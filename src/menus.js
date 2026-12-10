@@ -655,13 +655,14 @@ const CSS = `
 .fm-sring .fg { fill: none; stroke: #ff7a1a; stroke-width: 3.5; stroke-linecap: round; transform: rotate(-90deg); transform-origin: 50% 50%; }
 .fm-sring text { font-size: 11px; text-anchor: middle; dominant-baseline: central; }
 .fm-tchip.fm-sz > * { pointer-events: none; }
-.fm-seatrack { display: flex; gap: 8px; overflow-x: auto; padding: 8px 4px 14px; -webkit-overflow-scrolling: touch; }
+.fm-seatrack { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; padding: 8px 4px 14px; }   /* all tiers at once: a side-scrolling strip hid most of them behind a scrollbar */
 .fm-seacard { flex: none; width: 92px; padding: 8px 4px; border-radius: 14px; border: 2.5px solid var(--ink); background: #fff; color: var(--ink); text-align: center; font-size: 11px; font-weight: 800; display: flex; flex-direction: column; align-items: center; gap: 4px; }
 .fm-seacard.ready { background: #ffd84a; }
 .fm-seacard.claimed { background: #cfe9d4; opacity: 0.8; }
 .fm-seacard.lk { background: #dbe4f3; }
 .fm-seacard .si { font-size: 26px; line-height: 1.1; }
-.fm-seacard .sn { font-size: 11px; opacity: 1; }
+.fm-seacard .sn { font-size: 12px; opacity: 1; }
+.fm-seacard .sn:first-child { font-size: 13px; font-weight: 900; opacity: 0.7; }
 .fm-seacard .sb { min-height: 26px; padding: 0 8px; border-radius: 12px; border: 2px solid var(--ink); background: #3ecf6a; color: #fff; font-size: 11px; font-weight: 900; cursor: pointer; }
 .fm-seabar { height: 12px; margin: 6px 4px; border-radius: 8px; border: 2.5px solid var(--ink); background: rgba(255,255,255,.6); overflow: hidden; }
 .fm-seabar i { display: block; height: 100%; background: #ff7a3a; }
@@ -1010,7 +1011,7 @@ const CSS = `
 .fm-cgrow .tx small { font-size: 13px; color: #5a7196; font-weight: 800; }
 .fm-cgrow.lock { opacity: 0.62; filter: saturate(0.5); }
 /* legibility: small text gets solid colours, no outline stacks */
-.fm-tag, .fm-ihead, .fm-sum, .fm-today .tl, .fm-cur .num, .fm-toast .tt, .fm-globe .glt, .fm-node .nm, .fm-node .bn, .fm-bonushd, .fm-acthero .t1, .fm-stamp, .fm-chip, .fm-xchip { text-shadow: none !important; -webkit-text-stroke: 0 !important; }
+.fm-tag, .fm-ihead, .fm-sum, .fm-today .tl, .fm-cur .num, .fm-toast .tt, .fm-globe .glt, .fm-node .nm, .fm-node .bn, .fm-bonushd, .fm-acthero .t1, .fm-stamp, .fm-chip, .fm-xchip, .fm-seacard { text-shadow: none !important; -webkit-text-stroke: 0 !important; }
 .fm-today .tl { background: rgba(14, 24, 60, 0.7); padding: 3px 7px; border-radius: 9px; font-size: 11px; }
 .fm-ihead, .fm-sum { background: rgba(14, 24, 60, 0.55); padding: 3px 8px; border-radius: 9px; }
 .fm-node .stars b.on, .fm-cgn .stars b.on { text-shadow: 0 1px 1px rgba(0, 0, 0, 0.6); }
