@@ -188,7 +188,7 @@ export const words = {
   'TAHT SARSILIYOR!': 'THRONE SHAKING!', 'TAHT YIKILDI! BONUS': 'THRONE TOPPLED! BONUS', '👑 TAHT YIKILDI! BONUS': '👑 THRONE TOPPLED! BONUS',
   'HEYKEL SERİSİ! Tüm heykeller yıkıldı': 'STATUE STREAK! All statues toppled', 'TOP YUTULDU!': 'BALL SWALLOWED!', 'RAKİP YUTULDU!': 'RIVAL SWALLOWED!',
   'RAKİP SENİ TIRAŞLADI!': 'THE RIVAL SHAVED YOU!', 'PATRON YUTULDU!': 'BOSS SWALLOWED!', '👹 PATRON YUTULDU!': '👹 BOSS SWALLOWED!', 'PARAMPARÇA!': 'SHATTERED!',
-  'Ganimet kayboldu...': 'The loot vanished...', 'GÜÇLENDİN!': 'POWERED UP!', '💪 GÜÇLENDİN! hızlan, her şeyi ez': '💪 POWERED UP! speed up, crush everything',
+  'Ganimet kayboldu...': 'The loot vanished...', 'GÜÇLENDİN!': 'POWERED UP!', 'TAŞIYOR! ÇIĞ ÖFKESİ': 'OVERFLOW! AVALANCHE RAGE', '💪 GÜÇLENDİN! hızlan, her şeyi ez': '💪 POWERED UP! speed up, crush everything',
   'KAPI ÇOK BÜYÜK!': 'GATE TOO BIG!', 'KAPI KIRILDI!': 'GATE SMASHED!', 'YETERİNCE BÜYÜK DEĞİLSİN!': "YOU'RE NOT BIG ENOUGH!", 'GİZLİ YOL!': 'SECRET PATH!',
   'BÜYÜMEN LAZIM! Kapıya kadar ye ve büyü': 'GROW FIRST! Eat and grow until the gate', '❄️ Kar yağışı! Önündeki karı topla': '❄️ Snowfall! Collect the snow ahead',
   '✨ GANİMET!': '✨ LOOT!', '✨ GANİMET ALINDI!': '✨ LOOT COLLECTED!', 'SUYA DÜŞTÜN!': 'YOU FELL IN THE WATER!', 'ERİYORSUN — KAR TOPLA!': "YOU'RE MELTING — COLLECT SNOW!",

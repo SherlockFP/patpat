@@ -1426,7 +1426,7 @@ export class CigGame {
       // ÇIĞ DAĞLAR
       mom: 0, momT: 0, hitT: 0, hitPending: false, dn: 0, momMsg: false, hazFloor: 0, hazMsg: null, hazSeen: {}, chain: 0, chainT: 0, chainMul: 1, stripT: 0, stripNew: false, surgeT: 0, knockT: 0, knockV: 0, gateIdx: 0, tersDone: false, finalBroken: false, finalR: 0, bossFail: null, win: false, lastBounce: null, gateLog: [],
     });
-    this._startR = r0; this._stepR = r0 * 1.3;
+    this._startR = r0; this._stepR = r0 * 1.22; this.camStepR = r0; this._ovfN = 0;
     b.reset(r0);
     b.y = w.groundY(0, 0) + b.r * 0.92;
     b.speed = CFG.startSpeed * (this.L ? this.L.speedK * 1.2 : 1);
@@ -1499,11 +1499,15 @@ export class CigGame {
   // all growth goes through here: a mountain has a hard size cap (rCap)
   _grow(r3) {
     const b = this.ball;
-    b.setRadius(Math.min(Math.cbrt(r3), this.L ? this.L.rCap : Infinity));
-    if (b.r >= this._stepR) {   // growth you can see: a size pop every x1.3 of radius
-      this._stepR = b.r * 1.3;
+    b.setRadius(Math.min(Math.cbrt(r3), this.L ? this.L.rCap : Infinity), true);   // (eaten props stay on the ball until the next size pop buries them)
+    // overflow at the size cap: dead bites fill a meter, full = a short rampage (never past the final gate: the town score stays the same)
+    if (this.L && !this.G.finalBroken && Math.cbrt(r3) > this.L.rCap && this.powerT <= 0 && ++this._ovfN >= OVF_N) { this._ovfN = 0; this._power(); this._msg(2, 'TAŞIYOR! ÇIĞ ÖFKESİ'); }
+    if (b.r >= this._stepR) {   // growth you can see: a size pop every x1.22 of radius, the camera steps out with it (camStepR)
+      this._stepR = b.r * 1.22; this.camStepR = b.r;
+      b.bury();
       b.punch(0.14); b.squash(0.1);
-      this._h('kick', 0.1, 3);
+      this._h('kick', 0.16, 5);
+      this._h('sfx', 'step');
       this._h('haptic', 'light');
       this._h('burst', b.x, b.y + b.r * 0.4, b.d, 10, 0xffffff, 5 + b.r, 0.25 + b.r * 0.05, 5);
     }
@@ -1609,6 +1613,7 @@ export class CigGame {
     if (G.gateSlow <= 0 && b.speed < target * CFG.minSpeedFrac) b.speed = target * CFG.minSpeedFrac;
 
     this._melt(dt);
+    if (this.camStepR && b.r < this.camStepR * 0.9) { this.camStepR = b.r; this._stepR = b.r * 1.22; }   // shrank (melt / hit): the camera step follows down
     this._wave(dt, target);
     this._loot(dt);
     this._stallGuard(dt);
@@ -1778,7 +1783,7 @@ export class CigGame {
     if (rel > 0.7) this._h('hitStop', 0.03);
     if (!chunk) {
       _stickPos.set(q.x, q.y, -q.d);
-      if (b.stuck[q.def.name] || stuckTypes(b) < STUCK_MAX) b.stick(q.def, _stickPos, Math.max(q.s0, 0.2 * rb / q.def.radius), 0.6);   // (never below ~12% of the ball radius: no specks on the ball) every stuck type is a draw call: only the first STUCK_MAX types show on the ball
+      if (b.stuck[q.def.name] || stuckTypes(b) < STUCK_MAX) b.stick(q.def, _stickPos, Math.max(q.s0, 0.3 * rb / q.def.radius), 0.6);   // (never below ~12% of the ball radius: no specks on the ball) every stuck type is a draw call: only the first STUCK_MAX types show on the ball
     } else this.stats.chunksEaten++;
     G.combo = G.comboT > 0 ? G.combo + 1 : 1;
     if (G.combo === 1) this.fevAt = 40;   // a fresh chain: the first frenzy comes at x40
@@ -1794,7 +1799,7 @@ export class CigGame {
     if (!this.L && !chunk && q.r > b.r * 0.3 && nowT - (this._kgT || 0) > 0.4) { this._kgT = nowT; this._h('text', '+' + Math.max(1, Math.round(q.mass * M.tonMul * 1000)) + ' kg', q, ''); }   // endless: the weight you just gained pops at the bite
     if (nowT - this.lastPopT > 0.03) {
       this.lastPopT = nowT;
-      this._h('sfx', 'pop', clamp(q.r / Math.max(0.3, b.r) * 0.9, 0, 1), G.combo);
+      this._h('sfx', 'pop', clamp(q.r / Math.max(0.3, b.r) * 0.9, 0, 1), Math.round(8 * clamp(Math.log(b.r / (this._stepR / 1.22)) / Math.log(1.22), 0, 1)));   // (pitch climbs toward the next size pop)
       if (q.r > b.r * 0.35) this._h('puff', b.x, b.y + b.r * 0.55, -(b.d - b.r * 0.3), (Math.random() - 0.5) * 2, 1.6, 0, 0.4 + q.r * 0.5, 0.6, 0xf4f8ff, 0.5);
     }
     if (nowT - this.lastPopHapT > 0.09) {
@@ -2962,9 +2967,12 @@ export class CigGame {
     }
     if (this._inArena()) return;   // frozen
     W.t += dt;
-    W.v += (C.k * target - W.v) * Math.min(1, dt * 2);
+    // pressure gap: the wanted gap shrinks from gap0 to gapEnd over the run; above it the wall speeds up, so clean play holds it there and a hit puts it on your neck
+    const want = C.gapEnd ? lerp(C.gap0, C.gapEnd, clamp(b.d / this.L.dF, 0, 1)) : C.gap0 * C.clamp;
+    const k = C.gapEnd && b.d - W.d > want ? C.k + 0.5 * clamp((b.d - W.d - want) / 30, 0, 1) : C.k;
+    W.v += (k * target - W.v) * Math.min(1, dt * 2);
     W.d += W.v * dt;
-    const maxGap = C.gap0 * C.clamp;
+    const maxGap = C.gapEnd ? want * 1.25 : want;   // (blitz keeps its old gap0 * clamp leash)
     if (b.d - W.d > maxGap) W.d = b.d - maxGap;
     const gap = b.d - W.d;
     this._waveFx(dt, gap);
@@ -3223,7 +3231,7 @@ export class CigGame {
     // the world streams gates lazily: until the next one exists, read it from the plan (never "ETAP 6/6" / a missing size at the very start)
     if (!g && !G.finalBroken) { const pg = L.gates; for (let i = 0; i < pg.length; i++) if (pg[i].d + 4 >= b.d) { g = pg[i]; fb = true; break; } }
     const V = I.lv || (I.lv = { n: 0, label: '', S: 0, gateI: 0, gateD: 0, left: 0, need: 0, have: 0, ready: 0, kmh: 0, chainMul: 1, chain: 0, prog: 0, gap: 999, ters: 0, townNeed: 0, pct: -1, final: false, boss: false, locked: false, finalBroken: false,
-      gaugeFrom: 0, gaugeTo: 0, gauge: 0, notches: [], notchF: [], nN: 0, townPct: 0, townGoal: 0, townName: '', _L: null });
+      gaugeFrom: 0, gaugeTo: 0, gauge: 0, ovf: 0, notches: [], notchF: [], nN: 0, townPct: 0, townGoal: 0, townName: '', _L: null });
     V.n = L.n; V.label = L.label; V.S = L.S;
     V.gateI = g ? g.i : L.S - 1;
     V.gateD = g ? g.d : L.length;
@@ -3252,6 +3260,7 @@ export class CigGame {
     }
     V.gauge = clamp((V.have - V.gaugeFrom) / Math.max(0.1, V.gaugeTo - V.gaugeFrom), 0, 1);
     V.townPct = G.townPct || 0;
+    V.ovf = this._ovfN / OVF_N;
     V.boss = L.boss; V.locked = !!g && (g.locked || (fb && g.kind === 'boss')); V.finalBroken = G.finalBroken;
   }
 
@@ -3414,6 +3423,7 @@ export class CigGame {
 }
 
 const STUCK_MAX = 8;
+const OVF_N = 60;   // bites at the size cap per overflow rampage (50-70)
 function stuckTypes(b) { let n = 0; for (const k in b.stuck) n++; return n; }
 
 function newStats() {

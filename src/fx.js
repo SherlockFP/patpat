@@ -310,7 +310,9 @@ export class Fx {
   setTrailStyle(style) {
     const m = this.trail.material;
     m.color.setHex(style.rainbow ? 0xffffff : style.color);
-    m.vertexColors = !!style.rainbow;
+    m.vertexColors = true;      // always on: a plain trail's colours are 1 (the Rush ribbon fades out through its vertex alpha, see runner.updateTrail)
+    if (!style.rainbow) { this.trailCol.fill(1); this.trail.geometry.attributes.color.needsUpdate = true; }      // (vertex colours stay on: a rainbow left behind would tint the plain trail)
+    this.trailStyleN = (this.trailStyleN || 0) + 1;
     m.blending = style.glow ? THREE.AdditiveBlending : THREE.NormalBlending;
     m.opacity = style.glow ? 0.9 : 0.75;
     m.needsUpdate = true;
@@ -597,6 +599,7 @@ export class Fx {
   // so their shader would otherwise compile in the middle of a run). Call after the scene is built, e.g. at run start: fx.prewarm?.(renderer, scene, camera).
   prewarm(renderer, scene = this.scene, camera = this.camera) {
     if (!renderer || !renderer.compile || !scene || !camera) return;
+    this.renderer = renderer;      // kept for the runner's look-ahead warm-up (runner.update)
     const m = this.streaks, was = m.visible;
     m.visible = true;
     try { renderer.compile(scene, camera); } catch (e) { /* a failed warm-up must never stop the run */ }

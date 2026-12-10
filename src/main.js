@@ -312,6 +312,7 @@ const cigHost = {
   sfx(name, a, b) {
     switch (name) {
       case 'pop': audio.pop(a, b); break;
+      case 'step': audio.flake(9); audio.pop(1, 0); break;   // a size pop: the pop ladder resolves
       case 'bump': audio.bump(a); break;
       case 'crash': audio.crash(a); break;
       case 'whoosh': audio.whoosh(); break;
@@ -803,6 +804,7 @@ function updateLevelHud(V) {
   const gk = V.finalBroken ? 99 : V.gateI;
   if (gk !== h.gi) { h.gi = gk; for (let i = 0; i < h.marks.length; i++) h.marks[i].classList.toggle('passed', i < gk); }
   updateGauge(V);
+  if (introChip && introChip.style.display !== 'none' && (G.t > 5 || G.crushT > 0 || G.finalBroken)) introChip.style.display = 'none';   // the opening tip never lingers into the run / the town crush
   h.sz.style.display = 'none';   // the size/speed pill lives in the ETAP strip now
   const c = V.ters > 0 ? '🏔 ÇIĞ: ' + Math.round(V.ters) + ' m ↑' : V.chainMul >= 2 && !(G.crushT > 0) ? 'ZİNCİR x' + V.chainMul : '';   // (muted in the town-crush shot)
   if (c !== h.c) { h.c = c; h.ch.textContent = c; h.ch.style.display = c ? '' : 'none'; }
@@ -815,13 +817,14 @@ function updateGauge(V) {
   const h = lvHud;
   if (!h || !(V.gaugeTo > 0)) return;
   const town = V.townNeed > 0 && (V.townPct > 0 || V.finalBroken);   // phase 2: the destroyed share of the town
-  const f = town ? V.townPct / 100 : V.gauge, pct = Math.round(Math.max(0, Math.min(1, f)) * 100);
+  const ovf = !town && V.gauge >= 1 && V.ovf > 0;   // at the size cap the full bar turns into the overflow meter (bites -> a rampage); never an empty bar before the first capped bite
+  const f = town ? V.townPct / 100 : ovf ? V.ovf : V.gauge, pct = Math.round(Math.max(0, Math.min(1, f)) * 100);
   const nf = town ? (V.townGoal > 0 ? [V.townGoal / 100] : []) : V.notchF;
   if (G.lv && G.lv.length > 0) {   // the goal is a number: "KASABA 340 m" under a big town icon (DOM only when the 10 m step changes)
     const dl = town ? 0 : Math.max(0, Math.ceil((G.lv.length - ball.d) / 10)) * 10;
     if (dl !== h.gd) { h.gd = dl; h.gl.textContent = dl > 0 ? 'KASABA ' + dl + ' m' : 'KASABA'; }
   }
-  const k = (town ? 't' : 's') + pct + ':' + nf.length + ':' + (town ? 0 : Math.round(V.gauge * 50));
+  const k = (town ? 't' : 's') + pct + ':' + nf.length + ':' + (town ? 0 : Math.round(V.gauge * 50)) + (ovf ? 'o' : '');
   if (k === h.gk) return;
   if (h.gk === '' || h.gk[0] !== k[0]) {     // first payload or phase flip: rebuild the notches
     h.g.style.display = 'flex'; ui.el.hud.classList.add('has-gauge');
@@ -832,6 +835,7 @@ function updateGauge(V) {
     h.gIco.textContent = town ? '🏘️' : '⚪';
   }
   h.gk = k;
+  h.gb.classList.toggle('ovf', ovf);
   h.gf.style.width = pct + '%';
   for (let i = 0; i < h.gnotch.length; i++) h.gnotch[i].classList.toggle('passed', f >= nf[i]);
   const tp = V.townNeed > 0 ? (V.townPct >= V.townGoal && V.townGoal > 0 ? 3 : V.townPct >= V.townGoal * 0.55 ? 2 : V.townPct > 0 ? 1 : 0) : 0;
@@ -1226,6 +1230,7 @@ function cigFrame(dt) {
     fx.update(gdt, ball);
     updateWaveVis(gdt);
     ui.cigCrush?.(G.crushDone && (G.state === 'play' || G.state === 'end') ? G.crushTons : -1);
+    if (G.crushT > 0 && ui.el.toastSoft?.firstChild) ui.el.toastSoft.querySelectorAll('.ts').forEach((e) => e.remove());   // the town-crush shot owns the screen: no leftover tip toast over it
     if (ui._cc2 && !ui._cc2.top) { ui._cc2.top = 1; ui._cc2.el.style.top = '30%'; }   // the ton counter rides in the upper third: the crush (street + buildings) owns the middle
     updateCamera(dt);
     scenery.setBackdrop(G.lv || G.tier < 1 ? skyOfTheme(scenery.theme) : SKY_CYCLE[(G.tier - 1) % SKY_CYCLE.length]);
@@ -1324,15 +1329,16 @@ let camZoom = 0;   // extra zoom-out after a tier-up (decays)
 function updateCamera(dt, snap = false) {
   const b = ball;
   const r = b.r;
+  const rc = G.mode === 'cig' && game && game.camStepR ? game.camStepR : r;   // ÇIĞ: the camera steps out at each size pop, the ball swells on screen in between
   // pull back as the ball grows so it keeps ~20-25% of the screen height instead of half
   // (smoothed radius, and the pull-back keeps growing past r = 9 so big balls stay ~20-25% of the screen height)
-  camR = snap || camR === 0 ? r : camR + (r - camR) * (1 - Math.exp(-dt * 2.5));
+  camR = snap || camR === 0 ? rc : camR + (rc - camR) * (1 - Math.exp(-dt * 4));
   const z = (1 + camZoom) * (1 + 0.4 * clamp((camR - 1) / 8, 0, 1) + 0.045 * clamp(camR - 9, 0, 14)) * (G.mode === 'cig' && G.state === 'play' ? camGrowZ(camR, G.lv ? G.lv.r0 : CFG.startR) : 1);   // (+ the world shrinks as the ball grows)
   // steep enough that <= ~20-25% of the portrait screen is sky and the path stays visible over a big ball
   const near = G.lv && G.lv.n <= 5 ? 0.8 : 0.9;   // closer chase cam: the ball (not the HUD) is the biggest thing on screen (~20% of the width)
   const tight = 1 - 0.2 * clamp((2.2 - camR) / 1.4, 0, 1);   // a small ball (the opening seconds) gets a closer camera: it is not a speck in a white field
-  let back = (6.8 + r * 2.5) * z * near * tight;
-  let up = (8.5 + r * 4.2) * z * near * tight;
+  let back = (6.8 + rc * 2.5) * z * near * tight;
+  let up = (8.5 + rc * 4.2) * z * near * tight;
   let ox = b.x * 0.88;
   if (plus && plus.bossFx && !plus.bossFx.dead) { back *= 1.1; up *= 1.28; }   // boss fight: higher camera keeps the ball and the traps readable
   const cr = G.crushT > 0 ? clamp(G.crushT / 0.5, 0, 1) : 0;   // town-crush shot: a low camera close behind the ball

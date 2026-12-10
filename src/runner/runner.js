@@ -169,6 +169,7 @@ const GLOW_KINDS = new Set(['star', 'x2', 'superjump', 'crystal', 'timewarp', 'g
 const _gp = new Map();      // (chapter def -> biome track palette -> tinted palette): built once per pair, the track asks per piece
 const groundPal = (base, d) => { let m = _gp.get(d); if (!m) _gp.set(d, m = new Map()); let o = m.get(base); if (!o) m.set(base, o = Object.assign({}, base, d.ground, { checker: false })); return o; };
 const CH_SKY = { orman: 'dawn', ray: 'canyon', rampa: 'canyon', duello: 'night', kaydirak: 'night' };      // chapter -> sky backdrop (biomes.js setBackdrop); the rest keep the procedural sky
+const SP_RMAX = 0.05;      // set-piece camera: the ball's largest on-screen radius, as a share of the screen height
 const ROUND_KINDS = new Set(['helix', 'halfpipe', 'tube', 'loop', 'corkscrew']);
 // set pieces that get a name strip when the ball enters them ("BUZ TÜNELİ", no number: CHAPTER n is the only counted noun): variety you can read, not only see
 const SECTION_NAME = { helix: 'GİRDAP', waves: 'DALGALAR', skiJump: 'ATLAYIŞ RAMPASI', chasm: 'UÇURUM', zipline: 'HALAT', iceBridge: 'BUZ KÖPRÜ', halfpipe: 'YARIM BORU', tube: 'BUZ TÜNELİ', loop: 'DÖNGÜ', corkscrew: 'BURGU', junction: 'KAVŞAK', stairs: 'BASAMAKLAR', portal: 'PORTAL' };
@@ -443,6 +444,7 @@ export class Runner {
     let nRuns = 0; try { nRuns = this.ctx.meta?.stats?.().runs || 0; } catch (e) { nRuns = 0; }
     this._nRuns = nRuns;
     if (nRuns < 2 && typeof document !== 'undefined') { const h = document.getElementById('hud'); h?.classList.add('goal-intro'); setTimeout(() => h?.classList.remove('goal-intro'), 4500); }   // first runs: the goal pill is big for 4 s
+    if (typeof document !== 'undefined') document.getElementById('hud')?.classList.toggle('run1', nRuns < 1 && !level);      // the very first run: score, distance and the Yeti only (no BLAST letters / SET pill / power meter yet)
     if (typeof document !== 'undefined') { const h = document.getElementById('hud'); h?.classList.add('no-chap'); if (nRuns >= 3) setTimeout(() => h?.classList.remove('no-chap'), 10000); }   // chapter bar: not in the first 3 runs, not in the first 10 s of later ones (one goal at a time)
     this.quietRun = nRuns < 2;      // the first two runs: no jargon, no scoring toasts; only what teaches a control (TEACH_MSG)
     this.baseHard = level ? level.hardness : 1;
@@ -458,7 +460,7 @@ export class Runner {
     this.turnBufT = 0;                  // a turn swipe made just before its window opened waits here (s)
     this.laneBuf = 0; this.laneBufT = 0;   // a lane swipe made on the rope waits for the landing
     this.pTurns = 0;                    // PERFECT turns in a row
-    this.tagT = 0; this.tagPrio = 0;    // skill callout lock (game time) and its priority
+    this.tagT = 0; this.tagPrio = 0; this._slotT = 0; this._slotP = 0;    // skill callout lock (game time) and its priority
     this.cmbLvl = 0;                    // combo tier already celebrated (5 / 10 / 20 / 50)
     this.flowSt = 0; this.flowK = 0;    // FLOW STATE seconds left / its smoothed 0..1
     this.fovP = 0; this.fovX = 0;       // fov punch (decays) / sustained fov extras (smoothed), degrees
@@ -747,6 +749,14 @@ export class Runner {
     }
 
     this.track.ensure(this.b.s + 320);
+    // Look-ahead shader warm-up: the track, props and obstacles are built ~320 m (>= 8 s) ahead, but a material variant seen for the first time
+    // linked on its first draw (15-45 ms in getProgramInfoLog, at chapter / biome changes). compile() starts the link now, the driver finishes it off-thread.
+    if (play && performance.now() - (this._warmW || 0) > 2500) {      // (wall clock: a debug sim stepping minutes in one call warms once, not per 2.5 game-s)
+      this._warmW = performance.now();
+      const nc = this.chapters?.at(this.b.s + 400);      // the next chapter's sky backdrop: loaded and uploaded before its portal
+      if (nc && !nc.bonus) this.env?.preloadBackdrop?.(nc.def.look ? nc.def.look.sky : CH_SKY[nc.id]);
+      const R = this.ctx.fx.renderer; if (R) try { R.compile(this.ctx.scene, this.ctx.camera); this.env?.warmBackdrop?.(R, this.ctx.camera, this.ctx.scene); } catch (e) { /* a failed warm-up never stops the run */ }
+    }
     this.track.trim(this.b.s - 70);
     this.obstacles.trim(this.b.s - 70);
     this.obstacles.update(dt, beat, this.b);
@@ -773,6 +783,7 @@ export class Runner {
     const nm = SECTION_NAME[pc.kind];
     if (!nm || this.level || this.state !== 'play' || this.tut) return;
     if (this.chap && this.b.s < this.chap.s0 + 30) return;      // the chapter pill + first-entry sentence own the first 30 m (one message at a time)
+    if (ROUND_KINDS.has(pc.kind) || this.peak()) this.slot(7.5, true);      // the set piece's name always shows (a small pill) and holds the centre slot: flavour and skill tags wait (its own DÖNGÜ! call-out, 11, still lands)
     this.ctx.ui.runnerSection?.(nm);
   }
   syncLanes() {
@@ -1848,6 +1859,7 @@ export class Runner {
     if (ls !== undefined && this.time - ls < 4) return;
     this._bnSeen.set(text, this.time);
     if (!urgent && level <= 3 && this.ctx.ui.toastSoft) { this.ctx.ui.toastSoft(text); return; }   // info/milestones: top edge, never the road
+    if (!this.slot(urgent ? 10 : 9)) return;      // a set piece / BLAST / rage: one centre call-out at a time
     if (urgent || (this.bannerT <= 0 && !this.bannerQ.length)) { this.ctx.ui.banner(text, level); this.bannerT = hold; }
     else this.bannerQ.push(text, level, hold);
   }
@@ -2555,6 +2567,7 @@ export class Runner {
     const look = seg.bonus ? null : def.look;      // chapter look: sky backdrop + radio tint (the km / 500 m palette remix stays out of its way)
     const sky = seg.bonus ? null : look ? look.sky : CH_SKY[seg.id] || null;
     this._lookP = { sky, look, bi: biomeAt(this.b.s, this._ba || (this._ba = {})).index, s: this.b.s };
+    this.env?.preloadBackdrop?.(sky);
     if (!sky || def.biome) this._lookApply();      // the procedural sky matches the track at once; a backdrop sky waits for the next biome portal (sunset sky over a snow chute looked wrong)
     this.ctx.audio.milestone?.(2);
     if (def.board && this.state === 'play') this.after(1.0, () => { if (this.chap === seg && this.rocketT <= 0 && this.state === 'play') this.pickup({ kind: 'board', value: 1, dur: 14, s: this.b.s, u: this.b.u, h: this.b.h }); });      // GÖKYÜZÜ OTOBANI: a 14 s hoverboard flight to open it
@@ -3498,8 +3511,8 @@ export class Runner {
         if (b.vs < (e.minSpeed || 0)) b.vs = e.minSpeed * 1.05; // the boost strips guarantee entry speed
         this.score += 150 * this.mult;
         if (this.mom >= 0.5 && !this.level) { this.score += 300 * this.mult; audio.chime?.(); }
+        this.skillTag('DÖNGÜ!', '', 3, 11);      // (a call-out, not a float: it wins over a chapter banner and the BLAST it may light; first, so it holds the one centre slot)
         this.addMom(0.3);
-        this.skillTag('DÖNGÜ!', '', 3, 8);      // (a call-out, not a float: it wins over a chapter banner and the BLAST it may have lit)
         audio.whoosh?.(); platform.haptic('medium'); this.fovPunch(5); this.kick += 3;
         break;
       case 'grind':
@@ -3995,6 +4008,7 @@ export class Runner {
     audio.lose();
     platform.haptic('warning');
     this.trauma = Math.min(1, this.trauma + 0.5);
+    if (this.recFlag) this.recFlag.visible = false;      // (the death camera cut the REKOR flag to a sliver at the screen edge)
     this.deathFx();
   }
 
@@ -4397,9 +4411,9 @@ export class Runner {
     if (!this.trail) {
       const g = new THREE.BufferGeometry();
       this.trailPos = new Float32Array(TN * 2 * 3);
-      this.trailCol = new Float32Array(TN * 2 * 3).fill(1);
       g.setAttribute('position', new THREE.BufferAttribute(this.trailPos, 3).setUsage(THREE.DynamicDrawUsage));
-      g.setAttribute('color', this.ctx.fx.trail.geometry.attributes.color ? new THREE.BufferAttribute(this.ctx.fx.trailCol.slice(0, TN * 6), 3) : new THREE.BufferAttribute(this.trailCol, 3));
+      this.trailCol = new Float32Array(TN * 2 * 4).fill(1);      // RGBA: the alpha tapers the ribbon out behind the ball
+      g.setAttribute('color', new THREE.BufferAttribute(this.trailCol, 4).setUsage(THREE.DynamicDrawUsage));
       const idx = [];
       for (let i = 0; i < TN - 1; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
       g.setIndex(idx);
@@ -4411,6 +4425,12 @@ export class Runner {
       this.tpt = new Float32Array(TN * 7);
       this.tgap = new Uint8Array(TN);
       this.tn = 0;
+    }
+    const fx = this.ctx.fx, tm = fx.trail.material, C = this.trailCol;
+    if (!tm.vertexColors) { tm.vertexColors = true; tm.needsUpdate = true; }
+    if (this._tsN !== fx.trailStyleN) {      // the equipped trail's colours (rainbow palette or plain 1s), alpha kept
+      this._tsN = fx.trailStyleN; this.trailCol0 = null;
+      for (let i = 0; i < TN * 2; i++) { C[i * 4] = fx.trailCol[i * 3]; C[i * 4 + 1] = fx.trailCol[i * 3 + 1]; C[i * 4 + 2] = fx.trailCol[i * 3 + 2]; }
     }
     const P = this.tpt, G = this.tgap;
     const hw = this.rShown * (0.5 + 0.4 * this.mom + (this.blastT > 0 ? 0.3 : 0));       // the ribbon widens with momentum
@@ -4424,20 +4444,23 @@ export class Runner {
       if (far) this.trailPush(_tp.x, _tp.y, _tp.z, f.right.x, f.right.y, f.right.z, hw, false);
     }
     const arr = this.trailPos;
-    let n = 0;
+    let n = 0, cnt = 0;
+    for (let i = 0; i < this.tn; i++) if (!G[i]) cnt++;
     for (let i = 0; i < this.tn; i++) {
       if (G[i]) continue;
       const o = i * 7;
-      const fade = Math.min(1, n / 10);
-      const w = P[o + 6] * fade;
+      const u = cnt > 1 ? n / (cnt - 1) : 1;      // 0 at the tail .. 1 under the ball: a tapered, fading ribbon (not a flat stripe)
+      const w = P[o + 6] * (0.1 + 0.9 * u);
+      C[n * 8 + 3] = C[n * 8 + 7] = u * u * u;
       const jg = this._jag ? Math.sin(i * 2.4 + this.time * 25) * this._jag * this.rShown : 0;      // lightning trail: the ribbon zig-zags sideways
       arr[n * 6] = P[o] + P[o + 3] * (jg - w); arr[n * 6 + 1] = P[o + 1] + P[o + 4] * (jg - w); arr[n * 6 + 2] = P[o + 2] + P[o + 5] * (jg - w);
       arr[n * 6 + 3] = P[o] + P[o + 3] * (jg + w); arr[n * 6 + 4] = P[o + 1] + P[o + 4] * (jg + w); arr[n * 6 + 5] = P[o + 2] + P[o + 5] * (jg + w);
       n++;
     }
     this.trail.geometry.attributes.position.needsUpdate = true;
+    this.trail.geometry.attributes.color.needsUpdate = true;
     this.trail.geometry.setDrawRange(0, Math.max(0, (n - 1) * 6));
-    this.trail.visible = this.state !== 'idle';
+    this.trail.visible = this.state !== 'idle' && this.state !== 'dying';      // (the death camera sits low behind the ball: the ribbon filled the screen as a white wedge)
   }
 
   // the equipped STOMP look: coloured chunk bursts (fx.burst caps a call at 12), puff rings, a little extra shake
@@ -4552,6 +4575,7 @@ export class Runner {
     if (this.quietRun && !TEACH_MSG.has(text)) return;
     if (pri < 3 && this.time < this.tagT) return;    // a skill tag is on screen: one transient message at a time
     if (pri < 2) return;                           // low-value info text (buff ends, +50, KAPI 1/3 ...) is never shown
+    if (pri < 3 && this.peak()) return;            // set piece / BLAST / rage: flavour (FLOW!, SUPER FLOW!, +N) is dropped
     if (this.bannerT > 0 && pri < 3) return;      // one big centre text at a time: a banner owns the slot
     const lastSame = this.floatSeen.get(text);
     if (lastSame !== undefined && this.time - lastSame < (pri >= 3 ? 1.5 : 4)) return;   // repeat throttle
@@ -4569,6 +4593,7 @@ export class Runner {
     const p = this.ctx.ball.group.position;
     _v2.copy(p).project(this.ctx.camera);
     if (_v2.z > 1) return;
+    if (pri >= 2 && !this.slot(pri >= 3 ? 6 : 2)) return;
     this.floatT = this.time;
     this.floatPri = pri;
     this.floatSeen.set(text, this.time);
@@ -4577,6 +4602,17 @@ export class Runner {
     if (pri === 1) { this.ctx.ui.float(text, (_v2.x * 0.5 + 0.5) * window.innerWidth, H * 0.86, cls); return; }   // tiny info: below the ball, off the road
     if (/^\+\d/.test(text) && this.ctx.ui.annBusy?.()) return;      // one top-third slot: a +N score never floats under a chapter / goal card (the counter shows it)
     this.topMsg(text, cls);
+  }
+
+  // Peak moments (a set piece seen from the side / a helix, BLAST, YETİ ÖFKESİ): the screen is busy, so the centre call-outs share ONE slot.
+  peak() { return this.setPiece || this.blastT > 0 || this.furyT > 0; }
+  // May a centre call-out of this priority show now? Outside peaks always; in one it takes the slot for ~1.1 s and a lower or equal one waits it out (is dropped).
+  slot(prio, force = false) {
+    if (!force && !this.peak()) return true;
+    if (this.time < (this._slotT || 0) && prio <= this._slotP) return false;
+    this._slotT = this.time + 1.1; this._slotP = prio;
+    if (prio > 7 && this._tagA && this.time < this.tagT + 0.4) this._tagA.cancel();      // a stronger call-out clears a skill tag still on screen
+    return true;
   }
 
   // centre messages live just under the HUD (~21% of the screen height), never on the road
@@ -4595,6 +4631,8 @@ export class Runner {
     if (prio < 7 && this.ctx.ui.annBusy?.()) return;      // a banner / toast / chapter name owns the top: no second callout under it
     if (this.time - this.floatT < 0.9 && prio < 7) return;    // a centre float is showing: one transient message at a time
     if (this.time < this.tagT && prio < this.tagPrio) return;
+    if (prio < 7 && this.peak()) return;      // set piece / BLAST / rage: only the call-outs that matter (multiplier step, DÖNGÜ!, milestones)
+    if (!this.slot(prio)) return;
     this.tagT = this.time + (prio >= 5 ? 0.55 : 0.3);
     this.tagPrio = prio;
     let el = this._tagEl;
@@ -4619,7 +4657,7 @@ export class Runner {
     const rc = ppView.on ? (1 - ppView.y) * 0.5 * H + ppView.ry * H * 0.5 : (-_v2.y * 0.5 + 0.5) * H + H * 0.06;
     el.style.top = clamp(rc + (sub ? 78 : 58), H * 0.3, H * 0.94) + 'px';       // below the ball, off the road ahead
     const mt = main.startsWith('ÇARPAN x');      // the multiplier call-out (+ why it grew) sits up in the sky, smaller: never under the ball or over its trail
-    if (mt) el.style.top = Math.round(H * 0.34) + 'px';
+    if (mt) { el.style.left = '50%'; el.style.top = Math.round(Math.max(H * 0.34, 170)) + 'px'; }      // centred, well under the score / SET pill / Yeti bar (the left clamp put it over the score column)
     if (this.setPiece) { el.style.left = '50%'; el.style.top = Math.round(H * 0.84) + 'px'; }      // seen from the side the ball sweeps the whole screen: the callout waits low and centred
     el.style.fontSize = mt ? 'clamp(15px,4.4vw,21px)' : '';
     if (this._tagA) { this._tagA.cancel(); this._tagA.play(); }
@@ -4771,8 +4809,8 @@ export class Runner {
       if (on) {
         if (!this._tc0) this._tc0 = m.color.clone();
         m.color.copy(this._tc0).lerp(T, 0.35).multiplyScalar(1.3);
-        for (let i = 0; i < A.length; i += 3) { A[i] = Math.min(1, this.trailCol0[i] * 1.25 + T.r * 0.25); A[i + 1] = Math.min(1, this.trailCol0[i + 1] * 1.25 + T.g * 0.25); A[i + 2] = Math.min(1, this.trailCol0[i + 2] * 1.25 + T.b * 0.25); }
-      } else { A.set(this.trailCol0); if (this._tc0) { m.color.copy(this._tc0); this._tc0 = null; } }
+        for (let i = 0; i < A.length; i += 4) { A[i] = Math.min(1, this.trailCol0[i] * 1.25 + T.r * 0.25); A[i + 1] = Math.min(1, this.trailCol0[i + 1] * 1.25 + T.g * 0.25); A[i + 2] = Math.min(1, this.trailCol0[i + 2] * 1.25 + T.b * 0.25); }
+      } else { if (this.trailCol0) A.set(this.trailCol0); if (this._tc0) { m.color.copy(this._tc0); this._tc0 = null; } }
       ca.needsUpdate = true;
     }
     if (!this.halo && on) {
@@ -4974,11 +5012,11 @@ export class Runner {
       const fr = this.level ? (0.09 + 0.05 * loom) * (1 - 0.5 * calm) * (1 + 0.15 * open) * 0.6 : 0.054 + 0.07 * edge + 0.075 * lk + 0.03 * loom;       // (share of the view height: a corner at normal play, ~12% on the edge, 20% on a lunge, ~30% in the opening shot)
       fit = yetiFit(d3, this.ctx.camera.fov, RCFG.yetiH, fr);   // (the opening 3 s: a bigger shape, so the first frame shows what chases you)   // (14% of the view height at most: the head never fills the bottom corner)
       const side = b.u > 0.01 ? -1 : 1, hw = (tr.halfWidth(Math.max(0, gs)) || 3.8) - 0.3;
-      uT = clamp(b.u + side * (3.4 - (this.level ? 0.8 : 1.2) * loom + 1.2 * calm + 0.4 * open) * (this.level ? yetiSide(dCam) : Math.max(yetiSide(dCam), loom)), -hw - 1.2 - 1.2 * calm, hw + 1.2 + 1.2 * calm);
+      uT = clamp(b.u + side * (3.4 - (this.level ? 0.8 : 1.2) * loom + 1.2 * calm + 1.4 * open) * (this.level ? yetiSide(dCam) : Math.max(yetiSide(dCam), loom)), -hw - 1.2 - 1.2 * calm, hw + 1.2 + 1.2 * calm);
       if (dCam < 1.5 && ik <= 0) y.group.visible = false;      // right under / behind the camera: out of the picture anyway (and no draw call)
       if ((dCam < 5 && ik <= 0) || this.state === 'dying' || this.state === 'over') this.avalanche.group.visible = false;   // (the death view sits in front of the powder wall: it used to fill the screen white)   // its powder wall sits 6 m behind the Yeti: behind the camera too (3 draw calls saved while the Yeti is far)
     }
-    if (ik > 0) { fit += (1.25 - fit) * ik * ik; uT += (b.u - uT) * Math.sqrt(ik); }      // front shot: the whole Yeti at full size, centred in the ball's lane
+    if (ik > 0) fit += (1.25 - fit) * ik * ik;      // front shot: the whole Yeti at full size, beside the ball's lane (centred behind the ball it showed through it)
     y.u += (uT - y.u) * (ik > 0 || this.time < 0.3 ? 1 : Math.min(1, dt * 2.5));   // (it starts already on its side of the track)
     if (y.mixer) { y.runA.timeScale = 1 + 0.5 * y.spr; y.mixer.update(dt); }
     if (y.mat.userData.pulse) y.mat.emissiveIntensity = 1 + y.mat.userData.pulse * Math.sin(this.time * 3.5);      // (YETI skins with a glow breathe)
@@ -4994,7 +5032,7 @@ export class Runner {
     _q2.setFromAxisAngle(_ax.set(1, 0, 0), lean);
     y.mesh.quaternion.copy(_q).multiply(_q2);
     y.mesh.position.copy(_v);
-    if (this._introPuff) { this._introPuff = false; for (let i = 0; i < 14; i++) { const a = i * 0.45; this.ctx.fx.puff(_v.x + Math.cos(a) * 1.4, _v.y + 0.3 + (i % 3) * 0.5, _v.z + Math.sin(a) * 1.4, Math.cos(a) * 3, 2.2, Math.sin(a) * 3, 1.1 + (i % 4) * 0.2, 1.1, 0xffffff, 0.7); } }      // (the opening shot: it bursts out of the powder)
+    if (this._introPuff) { this._introPuff = false; for (let i = 0; i < 14; i++) { const c = Math.cos(i * 0.45), k = -1.8 - Math.abs(Math.sin(i * 0.45)) * 1.4; this.ctx.fx.puff(_v.x + _f.right.x * c * 1.4 + _f.tan.x * k, _v.y + 0.3 + (i % 3) * 0.5, _v.z + _f.right.z * c * 1.4 + _f.tan.z * k, _f.right.x * c * 3 - _f.tan.x * 2, 2.2, _f.right.z * c * 3 - _f.tan.z * 2, 1.1 + (i % 4) * 0.2, 1.1, 0xffffff, 0.7); } }      // (the opening shot: it bursts out of the powder behind it: a ring round it veiled the Yeti like a ghost)
     const rp = y.roar * (0.12 + 0.06 * Math.sin(y.t * 30));     // roar: a quick swell that rings out
     y.fit += (fit - y.fit) * (this.time < 0.3 || ik > 0 ? 1 : Math.min(1, dt * 6));   // (the first frame is already the small shape)
     const sc = y.scale * y.fit * (1 + Math.sin(y.t * 14) * 0.03 + eat * Math.sin(y.t * 16) * 0.06 + rp);
@@ -5118,7 +5156,7 @@ export class Runner {
       // Side view of the ring: the whole circle in frame, the ball going round it. Distance from the lens (the ring plus a margin must fit the narrower screen side), at the ring's height.
       const e = lk * lk * (3 - 2 * lk), R = this.camLoop.R, th = Math.tan(cam.fov * 0.00872665) * Math.min(1, cam.aspect);
       this.camLC.lerp(_lc, lk < 0.05 || snap ? 1 : 1 - Math.exp(-cdt * 5));
-      const D = clamp((R * 1.28 + 1.4) / th, 26, 90);
+      const D = clamp((R * 1.15 + 1.0) / th, 24, 90);      // (the ring fills the narrow side: the ball, ~R/13, is as big as a whole ring in frame allows)
       // from the last quarter of a ring until a ring radius past its exit the lens rises high and close (nearly overhead): seen flat from the side, the ring's near pass hides the ball just after the exit
       const cl = this.camLoop, hiT = b.s > cl.s0 + 0.7 * (cl.s1 - cl.s0) && b.s < cl.s1 + cl.R + 8 || b.s < this.camHiS ? 1 : 0;
       this.camHi += (hiT - this.camHi) * kfil(snap, cdt, hiT ? 6 : 12);
@@ -5129,6 +5167,12 @@ export class Runner {
       _ax.subVectors(_v, this.ctx.ball.group.position); _tp.x = 12 + (D + 2 * R - 12) * e * e * e;
       if (_ax.length() > _tp.x) _v.copy(this.ctx.ball.group.position).addScaledVector(_ax.normalize(), _tp.x);
       _x.lerp(WORLD_UP, e).normalize();
+    }
+    const spK = Math.max(hk2, this.camCorkK);
+    if (spK > 0.01 && !dying) {      // helix / corkscrew ride close behind: the ball's screen radius stays <= 5% of the screen height (it filled a third of the width and hid the lane)
+      const bp = this.ctx.ball.group.position;
+      _ax.subVectors(_v, bp); const d = _ax.length(), fr = r / (Math.max(0.1, d) * Math.tan(cam.fov * 0.00872665)) * 0.5;
+      if (fr > SP_RMAX) _v.copy(bp).addScaledVector(_ax, 1 + (fr / SP_RMAX - 1) * spK);
     }
     this.chaseK += ((this.chase && !dying && playing ? 1 : 0) - this.chaseK) * kfil(snap, cdt, 3);
     const ck = this.chaseK;
@@ -5219,7 +5263,7 @@ export class Runner {
     cam.rotateZ(this.tilt);
     if (playing || dying) { cam.updateMatrixWorld(); cam.matrixWorldInverse.copy(cam.matrixWorld).invert(); _v2.copy(this.ctx.ball.group.position).applyMatrix4(cam.matrixWorldInverse); const dp = -_v2.z; _v2.applyMatrix4(cam.projectionMatrix); const th = Math.tan(cam.fov * 0.00872665); if (playing) nfBall.value.set(_v2.x, _v2.y, dp, r / (dp * th)); ppView.on = dp > 0.5 && this.ctx.ball.group.visible; ppView.st = this.state + (dying ? ':' + this.cause : '') + (this.camLoopK > 0.3 ? ':ring' : ''); ppView.r = r; ppView.x = _v2.x; ppView.y = _v2.y; ppView.d = dp; ppView.th = th; ppView.ry = r / (dp * th); ppView.asp = cam.aspect; ppView.hy = Math.tan(Math.asin(cam.matrixWorld.elements[9])) / th; tr.toWorld(b.s + 150, 0, 0, _v2); _v2.project(cam); ppView.vy = _v2.y; ppView.vs = b.vs; } else ppView.on = false;
     // set pieces seen from the side (ring, corkscrew): a banner that would land on the ball moves down; lane warnings stay off
-    const sp = playing && (lk > 0.05 || this.camCorkK > 0.3);
+    const sp = playing && (lk > 0.05 || this.camCorkK > 0.3 || hk2 > 0.3);      // (helix too: its pulled-back lens put the ball where the lane warning sits)
     if (sp && !this.setPiece) this.ctx.ui.laneWarnClear?.();
     this.setPiece = sp;
     const spLow = this.setPiece && ppView.y > 0.02 ? 1 : 0;

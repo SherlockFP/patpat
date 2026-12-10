@@ -1105,3 +1105,12 @@ Kör eşleştirilmiş A/B (alan başına 3 hakem, aynı smoke kareleri): yeni s�
 - Arena: duyuru şeridi, kamera, REKOR, KRAL AVI ödülü.
 - Testler: check-levels zar-tohumlu ve 6 koşuluk istatistik kapısı (SIM_SEED=1..5 yeşil); feel-sim tarihten bağımsız (ctx.noMut); smoke 309 → 319 PASS, 0 FAIL; ortalama kare uyarısı yok, en kötü takılma 783 → 383 ms.
 - Sırada (Döngü 30): Rush takılması (bölüm geçişinde zaman dilimli inşa), tepe anlarda tek çağrı slotu, set-piece kamerası (top çok küçük/çok büyük), ÇIĞ eğlence yeniden tasarımı, ilk koşuda kademeli HUD.
+
+## Döngü 30 — ÇIĞ "büyüdüğünü hisset", Rush cilası, ikonlar
+Kör eşleştirilmiş A/B (Döngü 29 karelerine karşı, alan başına 3 hakem): 5/5 alanda daha iyi — 13 iyi / 1 kötü / 1 eşit; Δ Rush +0.8 · ÇIĞ +0.6 · Menü +0.6 · Arena +0.2 · Macera +0.1.
+Tahmini puan: Genel 7.4 · Rush 8.1 · ÇIĞ 7.7 · Arena 7.2 · Menü 7.7 · Macera 6.7.
+- ÇIĞ: kamera boy basamaklarıyla geri çekiliyor (her ×1.22'de vuruş + akor); lokma sesi basamağa doğru tizleşiyor; yenen eşyalar sonraki basamağa kadar topun üstünde; tavan boyda 60 lokma → "TAŞIYOR! ÇIĞ ÖFKESİ" güçlenmesi (turuncu bar); çığ dağ 1-9'da 70 m, 10-25'te 60 m, 26+'da 52 m'ye kadar yaklaşıyor (blitz eskisi gibi). Kasaba ezişinde eski ipucu yok, 'DUVAR!' ekran dışına taşmıyor, KULE/KASABA çipi çakışmıyor.
+- Rush: takılma kaynağı ilk çizimde shader bağlama (17-44 ms) + portalda gökyüzü yüklemesi → 320 m ileriyi 2.5 sn'de bir önceden derleme, sonraki bölüm gökyüzü portal öncesi yükleniyor. Tepe anlarında tek çağrı yuvası; ÇARPAN etiketi ekran ortasında; sarmal/tirbuşonda top ekran yüksekliğinin ≤%5'i; iz incelip sönen şerit; 1. koşuda BLAST harfleri / SET / güç metresi gizli.
+- Rush görsel: açılışta Yeti yanda ve katı (önündeki beyaz pufflar kaldırıldı); ölüm anında iz şeridi ve REKOR bayrağı yok; klasik topa iki küçük göz.
+- Menü/ikonlar: alt bar, günlük, hediye, sezon atkısı, sonuç ekranı ve ray çipleri artık aynı stilde SVG (bulanık emoji yerine).
+- Testler: check-levels SIM_SEED=1..5 yeşil; kasaba tesisat testi farklı dağları deniyor; smoke tam koşuda yük altında 3 zaman aşımı, tek başına 81/81 geçti.

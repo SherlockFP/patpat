@@ -150,6 +150,7 @@ export class CigObs {
       if (o.gone) continue;
       const dd = o.d - b.d;
       if (dd < -(6 * o.pr + 2 * b.r + 40)) { o.gone = true; this._dropLabel(o); continue; }
+      if (o.spr && dd < b.r) this._dropLabel(o);   // the ball is at it: the word has done its job (it filled the screen as the camera passed under it)
       if (dd > 520 + 3 * b.speed) continue;
       const hw = w.halfWidth(o.d);
       switch (o.k) {
@@ -260,7 +261,7 @@ export class CigObs {
     if (!spr) return;
     const s = clamp(o.pr * 3.2, 5, 60);
     spr.scale.set(s, s * 0.3, 1);
-    const S = o.sh[0], x = S ? S.x : o.lx || 0;
+    const x = o.sh.length ? o.sh.reduce((a, S) => a + S.x, 0) / o.sh.length : o.lx || 0;   // (centre of all the pieces: a wall's label sat on its left half, off screen)
     spr.position.set(x, w.groundY(x, o.d) + o.pr * 3.2, -o.d);
     w.group.add(spr);
     o.spr = spr;

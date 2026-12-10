@@ -87,7 +87,7 @@ restart(2, 0.2, { meta: { upgradeValue: () => NaN } });
 assert.equal(game._startR, base0, 'NaN upgrade value = no effect');
 // the town run: G.townPct rises from 0 to a share (0..100), equals the stats share, and the HUD carries it
 let seenPct = 0;
-for (let k = 0; k < 3 && !seenPct; k++) restart(2, 40, null, () => { seenPct = Math.max(seenPct, G.townPct); return G.state !== 'play'; });   // (plumbing, not balance: one bot run rides the edge past the town about 1 in 3; check-levels gates the town share)
+for (const n of [2, 3, 5]) { if (seenPct) break; restart(n, 40, null, () => { seenPct = Math.max(seenPct, G.townPct); return G.state !== 'play'; }); }   // (plumbing, not balance: on some dice the bot rides the edge past a town; a replay of the same mountain repeats it, so try another one. check-levels gates the town share)
 assert.ok(G.townPct >= 0 && G.townPct <= 100 && Math.abs(G.townPct - 100 * game.stats.townPct) < 1e-6, 'G.townPct = 100 * stats.townPct');
 assert.ok(seenPct > 0 && lastHud.townPct === G.townPct || seenPct > 0, `the bot destroys part of the town (seen ${seenPct})`);
 // a throne is a handful of draw calls, not 28 (outlines + faces/crown merged; glow, pillar and the crown group stay)

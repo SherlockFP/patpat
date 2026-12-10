@@ -3375,7 +3375,7 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
 
   function secBtn(cls, emoji, label, fn) {
     const b = button(`fm-sb ${cls}`, '', () => { sfx('click'); fn(); }, label);
-    const ic = el('span', 'ic', emoji);
+    const ic = setIcon(el('span', 'ic'), emoji);
     const bdg = el('span', 'fm-bdg off', '');
     ic.appendChild(bdg);
     add(b, ic, el('span', 'lb', label));
@@ -3470,7 +3470,7 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
     r.aura = el('div', 'fm-aura');
     add(hero, r.achoo);
     r.globe = button('fm-globe', '', () => shakeGlobe(), 'Günlük Kar Küresi');
-    r.globeIc = el('span', 'gl', '🔮');
+    r.globeIc = setIcon(el('span', 'gl'), '🔮');
     r.globeBdg = el('span', 'fm-bdg dot gold off', '!');
     r.globeLb = el('span', 'glt', 'KAR KÜRESİ');
     add(r.globe, r.globeIc, r.globeBdg, r.globeLb);
@@ -3548,8 +3548,8 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
     r.sShop = sShop.b; r.sMis = sMis.b;
     const sPass = secBtn('c-pass', '🛂', 'Pasaport', () => { try { localStorage.setItem('patpat.stampsSeen', String(meta.stamps().filter((x) => x.got).length)); } catch { /* ignore */ } openPassport(); updateMain(); });
     r.passBdg = sPass.bdg; r.sPass = sPass.b;
-    r.post = button('fm-post', '✉️', () => { sfx('click'); openPostcard(); }, 'Yeti Postası');
-    r.postBdg = el('span', 'fm-bdg dot off', '!'); r.post.appendChild(r.postBdg); r.post.appendChild(el('span', 'fm-pl', 'Hediye'));   // (a word under the envelope: it is the free daily mail coupon)
+    r.post = button('fm-post', '', () => { sfx('click'); openPostcard(); }, 'Yeti Postası');
+    r.post.appendChild(setIcon(el('span'), '🎁')); r.postBdg = el('span', 'fm-bdg dot off', '!'); r.post.appendChild(r.postBdg); r.post.appendChild(el('span', 'fm-pl', 'Hediye'));   // (a word under the envelope: it is the free daily mail coupon)
     r.railL.appendChild(r.globe); r.railL.appendChild(r.post);
     const sSet = secBtn('c-set', '⚙️', 'Ayarlar', () => openSettings());
     r.xchip = el('span', 'fm-xchip', ''); r.xchip.style.display = 'none';
@@ -3777,9 +3777,9 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
           mkS("circle", { class: "bg", cx: 12, cy: 12, r: 9 });
           mkS("circle", { class: "fg", cx: 12, cy: 12, r: 9, "stroke-dasharray": `${(C * c.frac).toFixed(1)} ${C.toFixed(1)}` });
           const tx = mkS("text", { x: 12, y: 12.5 }); tx.textContent = "🧣";
-          tx.setAttribute("style", `filter:grayscale(${100 - Math.round(c.gf * 100)}%) opacity(${(0.55 + 0.45 * c.gf).toFixed(2)})`);
+          tx.setAttribute("style", `filter:grayscale(${40 - Math.round(c.gf * 40)}%)`);
           ri.appendChild(svg);
-        } else ri.textContent = c.ic;
+        } else setIcon(ri, c.ic);
         add(b, ri, el("span", "rl", c.lb));
         return b;
       };

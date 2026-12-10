@@ -14,7 +14,7 @@ import { isScoreRecord } from './runner/goals.js';
 import { MEDALS, TIER_AT, MAX_TIER, tierInfo, leagueIdx, PB_NAME, PB_ICON } from './runner/ladder.js';
 import { platform } from './platform.js';
 import { shareCard } from './sharecard.js';
-import { setIcon, uiImg } from './uiicons.js';
+import { setIcon, uiImg, uiSvgHtml } from './uiicons.js';
 import { SKINS } from './skins.js';
 
 const $ = (id) => document.getElementById(id);
@@ -470,7 +470,7 @@ export class UI {
     window.__cigUi = this;
     b.style.display = '';
     { const old = document.getElementById('btn-share'); if (old) old.style.display = 'none'; }   // the image card replaces the old text share
-    b.textContent = '📸'; b.setAttribute('aria-label', 'PAYLAŞ'); b.title = 'PAYLAŞ';
+    b.innerHTML = uiSvgHtml('📸'); b.setAttribute('aria-label', 'PAYLAŞ'); b.title = 'PAYLAŞ';
     b.classList.toggle('rec', !!o.isRec);
     b.onclick = () => { b.disabled = true; shareCard(o).finally(() => { b.disabled = false; }); };
   }
@@ -535,7 +535,7 @@ export class UI {
     if (p && p.mystery && p.mystery.length) {      // mystery boxes of this run: what was inside
       const sum = { coins: 0, score: 0, gem: 0, chest: 0 }; for (const m of p.mystery) sum[m.k] += m.v;
       const bits = [sum.coins ? `❄️ +${fmtN(sum.coins)}` : '', sum.score ? `★ +${fmtN(sum.score)}` : '', sum.gem ? `💎 +${sum.gem}` : '', sum.chest ? `🎁 +${sum.chest}` : ''].filter(Boolean).join(' · ');
-      html = `<div class="rx-mb"><span>🎁 ${tr('GİZEM KUTUSU')} ×${p.mystery.length}</span><b>${bits}</b></div>` + html;
+      html = `<div class="rx-mb"><span>${uiSvgHtml('🎁')} ${tr('GİZEM KUTUSU')} ×${p.mystery.length}</span><b>${bits}</b></div>` + html;
     }      // the flakes only: LEVEL / SEASON bars sit behind Details (one number to sell)
     let nup = null;
     try { nup = this.hooks?.nextPower?.() || null; } catch { nup = null; }
@@ -555,11 +555,11 @@ export class UI {
     const showUp = !fts && !!(nup && nup.name) && (nup.afford || !(ai && coins > 0)), showAi = !fts && !showUp && !!ai && coins > 0;
     this._nupAfford = !!(nup && nup.afford);
     this._nupOn = showUp;   // the Next bar opens GÜÇ itself: no second GÜÇ button then
-    if (showAi) html = `<button type="button" class="rx-aff"><div>${ai.icon} <b>${tr(ai.name)}</b></div><small class="ru-d">${tr('ALABİLİRSİN!')} ❄️ ${fmtN(ai.price)} ▶</small></button>` + html;
-    if (fts) html = `<button type="button" class="rx-up ok rx-ftue"><div>🎁 ${tr('Bedava top açıldı:')} <b>${tr(fts.name)}</b></div><small class="ru-d">${tr(save.selected('skin') === fts.id ? 'TAKILDI ✓' : 'TAK ▶')}</small></button>` + html;
+    if (showAi) html = `<button type="button" class="rx-aff"><div>${uiSvgHtml(ai.icon)} <b>${tr(ai.name)}</b></div><small class="ru-d">${tr('ALABİLİRSİN!')} ❄️ ${fmtN(ai.price)} ▶</small></button>` + html;
+    if (fts) html = `<button type="button" class="rx-up ok rx-ftue"><div>${uiSvgHtml('🎁')} ${tr('Bedava top açıldı:')} <b>${tr(fts.name)}</b></div><small class="ru-d">${tr(save.selected('skin') === fts.id ? 'TAKILDI ✓' : 'TAK ▶')}</small></button>` + html;
     if (showUp) {   // ONE next target, one number: "Next: Magnet · 120 ❄️ left" + a fill bar; amber and pulsing once it is affordable
       const left = Math.max(0, nup.price - nup.have), fr = Math.round(clamp01(nup.have / Math.max(1, nup.price)) * 100);
-      html = `<button type="button" class="rx-up${nup.afford ? ' ok' : ''}"><div>${nup.icon} ${tr('Sıradaki:')} <b>${tr(nup.name)}</b> · ${nup.afford ? tr('ALABİLİRSİN!') + ' ▶' : fmtN(left) + ' ❄️ ' + tr('kaldı')}</div>${nup.desc ? `<small class="ru-d">${tr(nup.desc)}</small>` : ""}<div class="ru-b"><i style="width:${nup.afford ? 100 : fr}%"></i></div></button>` + html;
+      html = `<button type="button" class="rx-up${nup.afford ? ' ok' : ''}"><div>${uiSvgHtml(nup.icon)} ${tr('Sıradaki:')} <b>${tr(nup.name)}</b> · ${nup.afford ? tr('ALABİLİRSİN!') + ' ▶' : fmtN(left) + ' ❄️ ' + tr('kaldı')}</div>${nup.desc ? `<small class="ru-d">${tr(nup.desc)}</small>` : ""}<div class="ru-b"><i style="width:${nup.afford ? 100 : fr}%"></i></div></button>` + html;
     }
     let det = this.progressBlock() + `<div class="rx-row">${chips.join('')}</div>`;
     if (p && p.perk) det += `<div class="rx-line">${p.perk.icon} ${tr(p.perk.name)}</div>`;
@@ -598,7 +598,7 @@ export class UI {
     let nq = null, nf = -1;
     for (const m of qRows) { if (m.done || !(m.goal > 0)) continue; const f = (m.value || 0) / m.goal; if (f > nf) { nf = f; nq = m; } }
     if (nq) {
-      det += `<div class="rx-goal rx-next"><div class="rg-h">SIRADAKİ HEDEF</div><div class="rg-goal">${nq.icon || '📜'} ${nq.text} <b>${fmtN(Math.floor(nq.value || 0))}/${fmtN(nq.goal)}</b></div><div class="rg-b"><i class="gain" style="width:${Math.round(clamp01(nf) * 100)}%" data-to="${Math.round(clamp01(nf) * 100)}"></i></div></div>`;
+      det += `<div class="rx-goal rx-next"><div class="rg-h">SIRADAKİ HEDEF</div><div class="rg-goal">${uiSvgHtml(nq.icon || '📜')} ${nq.text} <b>${fmtN(Math.floor(nq.value || 0))}/${fmtN(nq.goal)}</b></div><div class="rg-b"><i class="gain" style="width:${Math.round(clamp01(nf) * 100)}%" data-to="${Math.round(clamp01(nf) * 100)}"></i></div></div>`;
     } else det += this.goalBlock(coins, true);
     if (mrep.html) det += mrep.html;
     if (!rk.score && tipTxt) det += `<div class="rx-dim">${tipTxt}</div>`;
@@ -801,7 +801,7 @@ export class UI {
     let html = `<div class="rx-head"><span>GÖREVLER</span><span class="rx-mult${up ? ' up' : ''}">ÇARPAN x${mult}${up ? ' ▲' : ''}</span></div>`;
     for (const m of rows.slice(0, 3)) {
       const f = clamp01((m.value || 0) / (m.goal || 1));
-      html += `<div class="rx-m${m.done ? ' done' : ''}${m.justDone ? ' just' : ''}"><span>${m.icon || '📜'}</span><span class="rx-t">${m.text}</span><span class="rx-b"><i style="width:${Math.round(f * 100)}%"></i></span><span class="rx-c">${m.done ? '✓' : ''}</span></div>`;
+      html += `<div class="rx-m${m.done ? ' done' : ''}${m.justDone ? ' just' : ''}"><span>${uiSvgHtml(m.icon || '📜')}</span><span class="rx-t">${m.text}</span><span class="rx-b"><i style="width:${Math.round(f * 100)}%"></i></span><span class="rx-c">${m.done ? '✓' : ''}</span></div>`;
     }
     return { html, notices };
   }
@@ -832,7 +832,7 @@ export class UI {
       const lv = (nm.match(/[aeıioöuüAEIİOÖUÜ](?=[^aeıioöuüAEIİOÖUÜ]*$)/) || ['e'])[0];
       const back = /[aıouAIOU]/.test(lv), endsV = /[aeıioöuüAEIİOÖUÜ]$/.test(nm);
       const dat = `${nm}'${endsV ? 'y' : ''}${back ? 'a' : 'e'}`;
-      h += left > 0 ? `<div class="rg-goal">${g.icon} ${dat} <b>${fmtN(left)} ❄️</b> kaldı</div>` : `<div class="rg-goal">${g.icon} ${tr(g.name)} <b>${tr('HAZIR!')}</b></div>`;
+      h += left > 0 ? `<div class="rg-goal">${uiSvgHtml(g.icon)} ${dat} <b>${fmtN(left)} ❄️</b> kaldı</div>` : `<div class="rg-goal">${uiSvgHtml(g.icon)} ${tr(g.name)} <b>${tr('HAZIR!')}</b></div>`;
       h += bar(g.price > 0 ? Math.max(0, g.have - gained) / g.price : 0, g.frac);
       h += `<div class="rg-sub"><span>${fmtN(g.have)} / ${fmtN(g.price)} ❄️</span>${gained ? `<em>+${fmtN(gained)}</em>` : ''}</div>`;
     }

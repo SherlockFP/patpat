@@ -2204,16 +2204,34 @@ export class Environment {
   /** id: 'dawn' | 'night' | 'canyon' | null (the procedural sky). */
   setBackdrop(id) {
     this._bdWant = id && BACKDROPS[id] ? id : null;
-    if (this._bdWant && !this._bdTex[this._bdWant]) {
-      const rec = this._bdTex[this._bdWant] = { tex: null };
+    this.preloadBackdrop(this._bdWant);
+  }
+
+  // Load a sky backdrop before it is shown (the runner asks at the chapter start; the sky itself waits for the next biome portal).
+  preloadBackdrop(id) {
+    if (id && BACKDROPS[id] && !this._bdTex[id]) {
+      const rec = this._bdTex[id] = { tex: null };
       try {      // (no DOM image loader, e.g. the node sims: the procedural sky simply stays)
-        new THREE.TextureLoader().load(`./sky/${this._bdWant}.jpg`, (tx) => {
+        new THREE.TextureLoader().load(`./sky/${id}.jpg`, (tx) => {
           if (this._disposed) { tx.dispose(); return; }
           tx.colorSpace = THREE.SRGBColorSpace; tx.wrapS = THREE.RepeatWrapping; tx.wrapT = THREE.ClampToEdgeWrapping; tx.anisotropy = 1;
           rec.tex = tx;
           try { const cv = document.createElement('canvas'), x = cv.getContext('2d', { willReadFrequently: true }), im = tx.image, h = Math.max(1, im.height * 0.08 | 0); cv.width = cv.height = 8; x.drawImage(im, 0, im.height - h, im.width, h, 0, 0, 8, 8); const d = x.getImageData(0, 0, 8, 8).data; let r = 0, g = 0, bl = 0; for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i + 1]; bl += d[i + 2]; } rec.tint = new THREE.Color().setRGB(r / 64 / 255, g / 64 / 255, bl / 64 / 255, THREE.SRGBColorSpace); } catch (e) { /* keep the fixed tint */ }      // fog + horizon take the sky texture's bottom colour
         }, undefined, () => { rec.tex = null; rec.failed = true; });
       } catch (e) { rec.failed = true; }
+    }
+  }
+
+  // Upload a loaded backdrop and link the sky's textured program ahead of the swap (at the swap they cost ~25 ms in one frame).
+  warmBackdrop(renderer, camera, scene) {
+    for (const k in this._bdTex) {
+      const rec = this._bdTex[k];
+      if (!rec.tex || rec.warm) continue;
+      rec.warm = true;
+      const m = this.bdMat, was = m.map;
+      renderer.initTexture?.(rec.tex);
+      if (!was) { m.map = rec.tex; m.needsUpdate = true; renderer.compile(this.bd, camera, scene); m.map = was; m.needsUpdate = true; }
+      return;      // one per call: one upload per frame at most
     }
   }
 

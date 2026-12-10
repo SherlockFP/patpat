@@ -43,6 +43,20 @@ export class Ball {
     this.badge = new THREE.Mesh(_badgeGeo[0], new THREE.MeshBasicMaterial({ color: BADGE_COL[0], transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide }));
     this.badge.visible = false; this.badge.frustumCulled = false; this.badge.renderOrder = 2;
     this.group.add(this.badge);
+    // classic skin only: two small ink eyes that follow the ball (not its spin) and turn to the camera (1 draw call). A scene child, not a group
+    // child (the group keeps exactly snowball + ring + riders); placed in onBeforeRender, so they also vanish whenever the ball is hidden.
+    this.eyes = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 10, 8), new THREE.MeshBasicMaterial({ color: 0x17345c }), 2);
+    const d = new THREE.Object3D();
+    for (let i = 0; i < 2; i++) { d.position.setFromSphericalCoords(1.0, 1.15, (i ? 1 : -1) * 0.36); d.lookAt(d.position.x * 2, d.position.y * 2, d.position.z * 2); d.scale.set(0.09, 0.14, 0.05); d.updateMatrix(); this.eyes.setMatrixAt(i, d.matrix); }
+    this.eyes.visible = false; this.eyes.frustumCulled = false;
+    this.eyes.onBeforeRender = (r, s, cam) => {
+      const e = this.eyes, g = this.group;
+      e.position.copy(g.position);
+      e.rotation.y = Math.atan2(cam.position.x - g.position.x, cam.position.z - g.position.z);
+      if (g.visible && g.parent) e.scale.copy(this.snow.scale).multiply(g.scale); else e.scale.setScalar(1e-6);
+      e.updateMatrixWorld();
+    };
+    scene.add(this.eyes);
     this._bl = 0; this._bt = 0;
     this.pp = 0; this.pv = 0; // scale punch spring (growth feedback)
     this.sq = 0; this.sqv = 0; // squash spring (landing / bounce): >0 = flattened
@@ -81,9 +95,11 @@ export class Ball {
     for (const f of this.flee) f.m.parent && f.m.parent.remove(f.m);
     this.flee.length = 0;
     if (this.group.parent) this.group.parent.remove(this.group);
+    this.eyes.removeFromParent();
     if (this.snow.geometry === this._ownGeo) this._ownGeo.dispose();
     if (this.snow.material === this._ownMat) this._ownMat.dispose();
     this.badge.material.dispose();   // (the five ring geometries are shared module-wide)
+    this.eyes.geometry.dispose(); this.eyes.material.dispose(); this.eyes.dispose();
   }
 
   // ---- EKİP TOPU: cute mini snowmen on top of the ball
@@ -108,6 +124,7 @@ export class Ball {
 
   applyScale() {
     this.snow.scale.setScalar(this.r * (1 + this.pp) * this.visK);
+    this.eyes.visible = this.snow.material?.userData?.skinId === 'classic';
   }
 
   // Growth punch: a quick springy overshoot of the snowball's scale (peak about 0.9 * a, settles in ~0.25 s).
@@ -200,10 +217,10 @@ export class Ball {
     }
   }
 
-  setRadius(r) {
+  setRadius(r, keepPile = false) {
     this.r = r;
     this.applyScale();
-    this.bury();
+    if (!keepPile) this.bury();
   }
 
   // Roll the visual sphere by the distance travelled this frame.
