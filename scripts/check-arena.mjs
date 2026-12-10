@@ -103,7 +103,7 @@ assert.equal(pickRival([ow(0), ow(5)], 0, 24), -1); // nobody eligible
 assert.equal(pickRival(field, 3, 24), 2); // the player's own slot (3) is never picked: 90 is next
 
 // ---- chase model (src/agar/chase.js: the pure rules agar.js uses): once you are big it must be possible to eat people
-import { speedFor, boostFor, pullOf, suckReach, tireMul, KR, MATCH_T, RING_AT, RING_K, RING_WARN, RING_SHRINK, ringArea, RAIN_FIRST, RAIN_GAP, RAIN_NEAR } from '../src/agar/chase.js';
+import { speedFor, camLz, boostFor, pullOf, suckReach, tireMul, KR, MATCH_T, RING_AT, RING_K, RING_WARN, RING_SHRINK, ringArea, RAIN_FIRST, RAIN_GAP, RAIN_NEAR } from '../src/agar/chase.js';
 const OLD = { sp: (m) => 17 * 1.265 * Math.pow(m, -0.12), bf: () => ({ t: 0.4, mul: 2.4, cd: 2.4 }), pb: 0.5, bcd: 1, react: 0, tire: 0, pull: 0 };
 const NEW = { sp: speedFor, bf: boostFor, pb: 0.18, bcd: 1.5, react: 1, tire: 1, pull: 1 };
 /** 1-D chase: hunter (mass pm) charges whenever HIZLAN is ready; the prey (mass qm) flees at its speed, reacts late, tires and counter-boosts. Returns 'caught within 3 charges'. */
@@ -132,6 +132,18 @@ const rate = (cfg, pm, qm, pc) => { let ok = 0; for (let i = 0; i < 400; i++) if
 assert.ok(speedFor(1000) > 10.5 && speedFor(1000) > OLD.sp(1000) * 1.1, 'big balls keep top speed: ' + speedFor(1000));
 assert.equal(speedFor(100), OLD.sp(100)); // small balls unchanged
 assert.ok(Math.abs(speedFor(150) - OLD.sp(150)) < 1e-9 && speedFor(151) < speedFor(150)); // continuous at 150
+// on screen (world speed / camera height, same formula as agar.js): a big ball no longer crawls, but bigger is still slower everywhere so small ones can escape
+const onScr = (m) => speedFor(m) / ((14 + 7.5 * KR * Math.sqrt(m)) * camLz(m));
+for (const [a, b] of [[20, 150], [150, 500], [500, 1500], [1500, 5000]]) assert.ok(speedFor(b) < speedFor(a) && onScr(b) < onScr(a), 'bigger must stay slower: ' + a + ' vs ' + b);
+assert.ok(onScr(1500) >= 0.25 * onScr(150), 'm=1500 crosses the screen at >= 25% of m=150 (was 21%): ' + (onScr(1500) / onScr(150)).toFixed(3));
+// HIZ PEDİ: seeded like the rest of the terrain, on plain snow, clear of ramps
+import { Terrain, NPAD, PAD_R } from '../src/agar/terrain.js';
+for (const seed of [1, 7, 12345, 987654321]) {
+  const A = new Terrain(1100), B = new Terrain(1100); A.gen(seed); B.gen(seed);
+  assert.deepEqual(A.pad, B.pad);
+  for (let i = 0; i < NPAD; i++) { const x = A.pad[i * 3], z = A.pad[i * 3 + 1]; assert.ok(A.zone(x, z) === 0 && A.rampAt(x, z, PAD_R * 4) < 0 && Math.hypot(x, z) < 1100 - 50, 'pad ' + i + ' seed ' + seed); assert.equal(A.padAt(x + PAD_R - 0.5, z, 1), i); }
+  assert.equal(A.padAt(0, 0, 1), -1);
+}
 const before = rate(OLD, 1000, 360), after = rate(NEW, 1000, 360); // 360 = 0.6 R of a 1000 ball
 console.log('check-arena: m=1000 vs 0.6R fleeing bot, caught within 3 charges: before ' + Math.round(before * 100) + '%, after ' + Math.round(after * 100) + '%');
 assert.ok(after >= 0.6 && before < 0.2, 'big ball must catch a fleeing bot: ' + before + ' -> ' + after);

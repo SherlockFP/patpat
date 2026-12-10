@@ -3,8 +3,10 @@ export const SPD = 1.265; // +15% then +10% movement speed for every cell (playe
 export const EAT_K = 1.1; // eat when 10% heavier; closer than that the two balls bump
 export const KR = 0.3; // radius = KR * sqrt(mass)
 export const MATCH_T = 240; // solo match length (s)
-// big balls keep their top speed: above m=150 the slow-down exponent drops from -0.12 to -0.04 (m=1000: 9.4 -> 10.9 m/s)
-export const speedFor = (m) => 17 * SPD * (m <= 150 ? Math.pow(m, -0.12) : Math.pow(150, -0.12) * Math.pow(m / 150, -0.04));
+// big balls keep their top speed: above m=150 the slow-down exponent drops from -0.12 to -0.02 (m=1000: 9.4 -> 11.35 m/s, m=1500: 11.26); still falls with mass so smaller balls can escape
+export const speedFor = (m) => 17 * SPD * (m <= 150 ? Math.pow(m, -0.12) : Math.pow(150, -0.12) * Math.pow(m / 150, -0.02));
+/** camera pull-back factor for a ball of mass m (agar.js camera height multiplier). 0.25 (was 0.45): big balls cross the screen ~30% faster (m=1500: 5.9% -> 7.7% of the view height per s) */
+export const camLz = (m) => 1 + 0.25 * Math.log(Math.max(1, m / 250));
 /** HIZLAN: a big ball charges longer, harder and more often (m=30: 0.4 s x2.4 / 2.4 s; m>=1500: 0.9 s x3.1 / 1.7 s) */
 export const boostFor = (m) => { const k = Math.min(1, m / 1500); return { t: 0.4 + 0.5 * k, mul: 2.4 + 0.7 * k, cd: 2.4 - 0.7 * k }; };
 /** suction: a ball that can eat (m > prey * EAT_K) drags prey that is close to its edge toward its centre; the reach and the pull grow with its size.

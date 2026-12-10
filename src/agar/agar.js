@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { VERSION, MAX_HUMANS, NET_LOCAL, pickRival } from './proto.js';
 import { LIM, QUICK_CHAT, cleanText } from './validate.js';
-import { Terrain, NICE, NDEEP, NRAMP } from './terrain.js';
+import { Terrain, NICE, NDEEP, NRAMP, NPAD, PAD_R, PAD_T, PAD_CD } from './terrain.js';
 import { generateNames, BOT_CHAT } from './names.js';
 import { Trails, Snowfall } from './snowfx.js';
 import { SKINS, TRAILS, makeSkin, disposeSkin } from '../skins.js';
@@ -14,7 +14,7 @@ import { ArenaProps, TIER_NAMES, TIER_HINT, tierOfM } from './props.js';
 import { meta } from '../meta.js';
 import { t } from '../i18n.js';
 import { takeArenaInvite, arenaInviteUrl } from './invite.js';
-import { SPD, EAT_K, KR, MATCH_T, speedFor, boostFor, pullOf, suckReach, tireMul, RING_AT, RING_K, RING_WARN, RAIN_FIRST, RAIN_GAP, RAIN_NEAR } from './chase.js';
+import { SPD, EAT_K, KR, MATCH_T, speedFor, camLz, boostFor, pullOf, suckReach, tireMul, RING_AT, RING_K, RING_WARN, RAIN_FIRST, RAIN_GAP, RAIN_NEAR } from './chase.js';
 export { SPD };
 // bot personalities: 0 none(human/boss) 1 Avci 2 Korkak 3 Toplayici 4 Kurnaz 5 Zorba
 const PERS_PREY = [1, 1.7, 0.45, 0.5, 0.8, 1]; // prey scan range multiplier
@@ -154,7 +154,7 @@ export class AgarMode {
     this.fdn = 0;
     this.lb = []; this.lbN = 0;
     this.lastLevel = 1;
-    this.terrain = new Terrain(R); this.seed = 1; this.uTime = { value: 0 };
+    this.terrain = new Terrain(R); this.padT = new Float32Array(NPAD); this.seed = 1; this.uTime = { value: 0 };
     this.storm = { on: false, x: 0, z: 0, dx: 0, dz: 0, t: 0, next: 40, r: 170 }; this.stormSndT = 0; this.rain = { st: 0, x: 0, z: 0, t: 0, next: 150 + Math.random() * 60, acc: 0 };
     this.duel = { on: false, a: -1, b: -1, ia: -1, ib: -1, cx: 0, cz: 0, nx: 1, nz: 0, r: 20, s: 0, t: 0, cd: 12, bt: [0, 0] };
     this.zn = { st: 0, t: 0, cx: 0, cz: 0, r: R, rt: R * RING_K, next: 300 }; this.sessT = 0; this.wo = { st: 0, t: 0, next: 240 + Math.random() * 120, k: 0 }; this.dirCalm = 25;
@@ -303,6 +303,14 @@ export class AgarMode {
     this.deepMesh = mk(flat(), decal({ map: deepTex }), NDEEP, false); this.deepMesh.position.y = 0.1; this.deepMesh.renderOrder = 1;
     this.iceMesh = mk(flat(), decal({ map: iceTex }), NICE, false); this.iceMesh.position.y = 0.14; this.iceMesh.renderOrder = 2;
     this.rampMesh = mk(new THREE.SphereGeometry(1, 14, 8, 0, 6.2832, 0, 1.5708), new THREE.MeshLambertMaterial({ color: 0xe9f4ff }), NRAMP, false);
+    // HIZ PEDİ: glowing chevron decals (instance colour dims a used pad)
+    const padTex = canvasTex(128, 128, (g, W, H) => {
+      const gr = g.createRadialGradient(W / 2, H / 2, 4, W / 2, H / 2, W / 2); gr.addColorStop(0, 'rgba(255,230,90,0.9)'); gr.addColorStop(0.75, 'rgba(255,200,40,0.6)'); gr.addColorStop(1, 'rgba(255,200,40,0)');
+      g.fillStyle = gr; g.fillRect(0, 0, W, H);
+      g.strokeStyle = '#fffbe0'; g.lineWidth = 11; g.lineCap = g.lineJoin = 'round';
+      for (let k = 0; k < 3; k++) { const y = 34 + k * 26; g.beginPath(); g.moveTo(W * 0.27, y + 20); g.lineTo(W / 2, y); g.lineTo(W * 0.73, y + 20); g.stroke(); }
+    });
+    this.padMesh = mk(flat(), decal({ map: padTex }), NPAD, true); this.padMesh.position.y = 0.18; this.padMesh.renderOrder = 3;
     // storm: two counter-rotating swirl discs
     const stormTex = canvasTex(256, 256, (g, W, H) => {
       const gr = g.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, W / 2); gr.addColorStop(0, 'rgba(235,245,255,0.35)'); gr.addColorStop(0.7, 'rgba(235,245,255,0.28)'); gr.addColorStop(1, 'rgba(235,245,255,0)');
@@ -633,6 +641,25 @@ export class AgarMode {
     const ra = this.rampMesh.instanceMatrix.array;
     for (let i = 0; i < NRAMP; i++) { const r = T.ramp[i * 3 + 2]; wm(ra, i * 16, T.ramp[i * 3], 0, T.ramp[i * 3 + 1], r); ra[i * 16 + 5] = r * 0.45; }
     this.rampMesh.count = NRAMP; this.rampMesh.instanceMatrix.needsUpdate = true;
+    const pa = this.padMesh.instanceMatrix.array;
+    for (let i = 0; i < NPAD; i++) { const h = T.pad[i * 3 + 2] / 2; wmq(pa, i * 16, T.pad[i * 3], 0, T.pad[i * 3 + 1], PAD_R, 1, PAD_R, 0, Math.sin(h), 0, Math.cos(h)); }
+    this.padMesh.count = NPAD; this.padMesh.instanceMatrix.needsUpdate = true;
+    this.padT.fill(0); this.padMesh.instanceColor.array.fill(1); this.padMesh.instanceColor.needsUpdate = true;
+  }
+
+  /** HIZ PEDİ: a lit pad under any ball fires once and goes dark for PAD_CD s. Host / solo grants the HIZ power-up (it reaches clients through the snapshot);
+   *  a client runs the same check on the smoothed cells only to dim the pad (visual, no effect). */
+  padTick(dt) {
+    const T = this.terrain, pt = this.padT, col = this.padMesh.instanceColor, auth = this.mp !== 'client';
+    for (let p = 0; p < NPAD; p++) if (pt[p] > 0 && (pt[p] -= dt) <= 0) { col.array.fill(1, p * 3, p * 3 + 3); col.needsUpdate = true; }
+    for (let i = 0; i < CAP; i++) {
+      const c = this.cells[i];
+      if (!c.on) continue;
+      const p = T.padAt(c.x, c.z, c.r), o = this.owners[c.o];
+      if (p < 0 || pt[p] > 0 || o.hideT > 0) continue;
+      pt[p] = PAD_CD; col.array[p * 3] = col.array[p * 3 + 1] = 0.3; col.array[p * 3 + 2] = 0.38; col.needsUpdate = true;
+      if (auth) { o.speed = Math.max(o.speed, PAD_T); this.sfxTo(o.id, 'slide', 1, c.x, c.z); }
+    }
   }
 
   setPupColor(i) {
@@ -1060,6 +1087,7 @@ export class AgarMode {
     if (this.mp !== 'client') this.dirTick(dt);
     this.stormTick(dt); this.rainTick(dt);
     this.props.tick(dt);
+    this.padTick(dt);
     this.nearTick(dt);
     { const me0 = this.owners[this.me]; this.botCap = Math.max(220, 3 * (me0 && me0.alive && !me0.bot ? me0.mass : 0), 3 * (this.medHuman || 0)); }
     this.botChatTick(dt);
@@ -2784,6 +2812,7 @@ export class AgarMode {
     const k = Math.min(1, dt * 12);
     for (let i = 0; i < CAP; i++) { const c = this.cells[i]; if (c.on) { c.x += (c.tx - c.x) * k; c.z += (c.tz - c.z) * k; } }
     for (const o of this.owners) { if (o.boostCd > 0) o.boostCd -= dt; if (o.shield > 0) o.shield -= dt; if (o.magnet > 0) o.magnet -= dt; if (o.speed > 0) o.speed -= dt; }
+    this.padTick(dt);
     this.sendT -= dt;
     if (this.sendT <= 0 && this.state === 'play') {
       this.sendT = 0.05;
@@ -2867,7 +2896,7 @@ export class AgarMode {
     let ht = 120 * zf;
     if (fo) {
       const rEff = Math.max(KR * Math.sqrt(fo.mass), fo.ext * 0.8);
-      const lz = 1 + 0.45 * Math.log(Math.max(1, fo.mass / 250)); // big balls: pull back further so the ball drops from ~35% to ~20% of the screen at 2000
+      const lz = camLz(fo.mass); // big balls: pull back further (gentler than before: too far back made a big ball crawl across the screen)
       ht = me.alive ? Math.max(30 * zf, (14 + 7.5 * rEff) * zf * lz * (0.72 + 0.28 * Math.min(1, (this.time - me.t0) / 50))) : Math.max(120 * zf, (16 + 7.5 * rEff) * zf * lz);
       const kk = Math.min(1, dt * (me.alive ? 6 : 1.5));
       this.camX += (fo.cx + (me.alive ? this.inp.dx * this.inp.mag * rEff * 0.5 : 0) - this.camX) * kk;
