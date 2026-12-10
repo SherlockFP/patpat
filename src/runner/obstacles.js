@@ -2480,7 +2480,7 @@ Object.assign(Obstacles.prototype, {
           const gates = kind === 'slalom' && !early && F.gates !== false && rng.chance(cd && cd.gates ? cd.gates : 0.55 * Math.max(0, 1 - (T.budget ? T.budget(s0) : plan.diff) / 0.4));
           if (plan.zone === 'coinRain') { if (!early && !(cd && cd.bonus) && rng.chance(0.3)) this._rows(plan, rowStart, rowEnd, { dense: false }); }
           else if (gates) { this._gates(plan, s0 + 9, s1 - 6); this._clock = Math.max(this._clock, s1 - 6); }
-          else if (!early && !dashPiece) this._rows(plan, rowStart, rowEnd, { dense, dens: kind === 'curve' ? 0.7 : 1 });      // (a dash chapter keeps the long straights free for the panel -> spring -> panel chain: its reward breather)
+          else if (!early && !dashPiece) this._rows(plan, rowStart, rowEnd, { dense, dens: kind === 'curve' ? (piece.bend === 'switch' ? 0.5 : 0.7) : 1 });      // (a dash chapter keeps the long straights free for the panel -> spring -> panel chain: its reward breather)
           route = plan.gates ? this._gateRoute(plan, 1) : this._routeFn(plan, 1);
           arcs = this._rowArcs(plan);
           if (cd && cd.crowd && !early && !plan.gates) this._crowd(plan, s0 + 8, s1 - 5);

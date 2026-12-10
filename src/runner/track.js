@@ -11,7 +11,7 @@
 // Set pieces (phase 2, at most one per ~250-400 m, switchable with track.features.<name> = false):
 //   helix, waves, skiJump, chasm, iceBridge, halfpipe, tube, zipline, corkscrew, loop.
 //   piece fields: helix{R,dir,turns,bank} wave{k,A,base}+valleyAt(s) slowmo{s0,s1,scale} ice{state,...} pipe{} tube{}
-//   zip{s0,s1,u,h} (needsZip) loop{s0,s1,R,minSpeed,plannedSpeed,shift} corkscrew{s0,s1,dir}
+//   curve.bend = 'sbend' | 'sweep' | 'switch' (Rush chapter 2+ variants, _bend: yawFn + rollAt) zip{s0,s1,u,h} (needsZip) loop{s0,s1,R,minSpeed,plannedSpeed,shift} corkscrew{s0,s1,dir}
 //   palette(s).checker = true -> Green Hill checkerboard (tileA/tileB top, earthA/earthB flanks).
 // Temple Run junctions (kind 'junction'): piece.junction = { id, s0 (turn window start), s (corner), dir (-1 left / +1 right), sEnd, Lc, R, win }; track.junctionAt(s)
 //   returns the junction whose [s0 - 60, s + 6] contains s (else null); opts.junctionOk(s) (false in the ice cave) and allows('junction') (campaign: level 11+) gate them.
@@ -556,11 +556,11 @@ Object.assign(Track.prototype, {
     const cd = !this.level && this.chapterAt ? this.chapterAt(s0).def : null;      // chapter rule (goals.js CHAPTERS): which pieces this stretch is made of
     if (cd && (cd.plain || cd.slalom || cd.gap)) {
       if (cd.gap && since >= 1 && rng.chance(cd.gap)) return 'gapRamp';
-      const w = cd.slalom ? { slalom: 5, straight: 1.5, curve: 1.5 } : cd.curves ? { curve: 6, straight: 1.2, slalom: 0.6 } : cd.plain ? { straight: 4, curve: 3, slalom: cd.bonus ? 0 : 1.2 } : null;
+      const w = cd.slalom ? { slalom: 5, straight: 1.5, curve: 1.5 } : cd.curves ? { curve: 6, straight: 1.2, slalom: 0.6 } : cd.plain ? { straight: 2.2, curve: 4.6, slalom: cd.bonus ? 0 : 1.2 } : null;      // (plain chapters: bends outnumber straights, the track never goes dull)
       if (w) { let tot = 0; for (const k in w) tot += w[k]; let r = rng.next() * tot; for (const k in w) { r -= w[k]; if (r <= 0) return k; } return 'straight'; }
     }
-    const sk = s0 * this.hardness;     // hardness unlocks the hard pieces earlier (Kabus) / later (Kolay)
-    const w = { straight: 5 - 3 * diff, curve: 4, slalom: 1.6 + 1.4 * diff, narrow: 0, gapRamp: 1.5 + diff, gapJump: 0, hexHoles: 0, split: 0, stairs: 0 };
+    const sk = s0 * this.hardness, rt = cd && this.chapterAt(s0).n >= 2 ? 1.6 : 1;     // hardness unlocks the hard pieces earlier (Kabus) / later (Kolay); rt: Rush chapter 2+ turns more (chapter 1 keeps its onboarding mix)
+    const w = { straight: (5 - 3 * diff) / rt, curve: 4 * rt, slalom: 1.6 + 1.4 * diff, narrow: 0, gapRamp: 1.5 + diff, gapJump: 0, hexHoles: 0, split: 0, stairs: 0 };
     if (sk >= 220) w.narrow = 1 + 1.6 * diff;
     if (sk >= 300) { w.stairs = 0.9; w.hexHoles = 0.9 + 1.4 * diff; }
     if (sk >= 400) w.split = 0.9 + 1.2 * diff;
@@ -642,6 +642,30 @@ Object.assign(Track.prototype, {
     return d;
   },
 
+  /** Rush bend variants of a 'curve' piece (obstacles.js treats them as curves): 0 'sbend' (heading swings +-A, net 0), 1 'sweep' (long banked sweeper),
+   *  2 'switch' (out to the side, then hard back across). Peak yaw rate <= K (a plain 62 deg / 42 m curve peaks at ~0.052 rad/m): rows on them stay as visible as on a curve. */
+  _bend(p, v, yaw0) {
+    const rng = this.rng, M = T.YAW_MAX, K = 0.045;
+    const bank = (t) => clamp(T.BANK_K * (p.yawFn(t + 0.5 / p.len) - p.yawFn(t - 0.5 / p.len)), -T.BANK_MAX, T.BANK_MAX);      // roll from the local yaw rate (per metre), like a curve
+    const sh = (x) => x - Math.sin(TAU * x) / TAU;      // the curve's own heading shape (zero rate at both ends)
+    if (v === 0) {
+      const A = Math.min(rng.range(14, 24) * DEG, M - Math.abs(yaw0) - 2 * DEG), sg = rng.sign();
+      if (A < 10 * DEG) return;      // too close to the heading limit: keep the plain curve
+      p.bend = 'sbend'; p.dYaw = 0; p.len = Math.max(rng.int(56, 72), Math.ceil(9.7 * A / K));      // (peak rate of 1.54 A sin(2 pi t) sin^2(pi t) is 9.7 A / len)
+      p.yawFn = (t) => { t = clamp(t, 0, 1); const q = Math.sin(PI * t); return p.yaw0 + sg * A * 1.54 * Math.sin(TAU * t) * q * q; };
+      p.rollAt = bank;
+    } else if (v === 1) {
+      p.bend = 'sweep'; p.dYaw = this._turn(yaw0, rng.range(35, 60) * DEG); p.len = rng.int(90, 120);
+      p.rollAt = (t) => clamp(1.7 * T.BANK_K * (p.dYaw / p.len) * (1 - Math.cos(TAU * t)), -T.BANK_MAX, T.BANK_MAX);      // the curve bank x1.7: a wide banked sweeper
+    } else {
+      const sg = Math.sign(yaw0) || rng.sign(), mid = sg * Math.min(M - 2 * DEG, Math.abs(yaw0) + rng.range(15, 30) * DEG), end = -sg * rng.range(20, 40) * DEG;
+      const d1 = mid - yaw0, d2 = end - mid, L1 = Math.max(26, Math.ceil(2 * Math.abs(d1) / K)), L2 = Math.max(30, Math.ceil(2 * Math.abs(d2) / K)), f = L1 / (L1 + L2);
+      p.bend = 'switch'; p.dYaw = d1 + d2; p.len = L1 + L2;
+      p.yawFn = (t) => { t = clamp(t, 0, 1); return t < f ? p.yaw0 + d1 * sh(t / f) : p.yaw0 + d1 + d2 * sh((t - f) / (1 - f)); };
+      p.rollAt = bank;
+    }
+  },
+
   /** Pitch at the end of a free-form piece: flat before pieces that need it, else a sample of PITCH_MIX. */
   _pitchPlan(p) {
     const rng = this.rng;
@@ -678,16 +702,17 @@ Object.assign(Track.prototype, {
     else p.curb = rng.next() >= Math.min(0.9, (0.1 + 0.55 * diff) * this.hardness);   // cliff share grows with hardness
     p.edge = p.curb ? 'wall' : 'cliff';
     const trim = p.curb ? T.CURB_W : T.TRIM_W;
-    const yaw0 = p.yaw0 - this._yawOff;
+    const yaw0 = p.yaw0 - this._yawOff, cn = !this.level && this.chapterAt ? this.chapterAt(s0).n : 0;     // cn: Rush chapter number (0 = campaign / tutorial)
     switch (kind) {
       case 'straight':
         p.len = s0 === 0 ? 40 : !this.level && this.chapterAt && this.chapterAt(s0).def.dash && s0 > 250 ? rng.int(62, 84) : rng.int(28, 56);      // (a dash chapter: longer straights, room for the panel -> spring -> panel chain)
-        if (s0 > 100 && rng.chance(0.35)) p.dYaw = this._turn(yaw0, rng.range(5, 16) * DEG);
+        if (s0 > 100 && rng.chance(cn >= 2 ? 0.85 : 0.35)) p.dYaw = this._turn(yaw0, rng.range(5, cn >= 2 ? 20 : 16) * DEG);      // Rush chapter 2+: most straights drift a little (chapter 1 / campaign stay calm)
         this._pitchPlan(p);
         break;
       case 'curve':
         p.len = rng.int(42, 66);
         p.dYaw = this._turn(yaw0, rng.range(25, 62) * DEG);
+        if (cn >= 2 && !this._noBend && rng.chance(cn >= 3 ? 0.5 : 0.3)) this._bend(p, cn >= 3 ? rng.int(0, 2) : rng.int(0, 1), yaw0);      // Rush chapter 2+: S-bend / banked sweeper, 3+ also a switchback
         this._pitchPlan(p);
         break;
       case 'slalom':
@@ -932,7 +957,7 @@ Object.assign(Track.prototype, {
         const exact = kind === 'straight' || kind === 'curve' || kind === 'slalom', e = s0 + p.len + 2, tol = exact ? 0 : 30, len0 = p.len;
         if (this._roundOk(e + tol, this.chapterAt(e + tol), SET_LEN.loop) && !this._juncDue(e) && this.biomeIndexAt(e - tol) === this.biomeIndexAt(e + tol + SET_LEN.loop + 10)) {      // (no biome portal inside the ring: it would cut it short)
           const rk = this._pickRound(e + tol, this.chapterAt(e + tol));
-          if (rk) { this._bonusAt = Math.max(this._bonusAt, e + 160); this._wideAt = Math.max(this._wideAt, e + 160); if (this._dbl) { this._dbl = false; this._q.unshift('loop'); } this._q.unshift(rk); p = this._spec(kind, s0, diff, bNow, flatten); if (exact && p.len !== len0) { p.len = len0; p.s1 = s0 + len0; } }
+          if (rk) { this._bonusAt = Math.max(this._bonusAt, e + 160); this._wideAt = Math.max(this._wideAt, e + 160); if (this._dbl) { this._dbl = false; this._q.unshift('loop'); } this._q.unshift(rk); this._noBend = true; p = this._spec(kind, s0, diff, bNow, flatten); this._noBend = false; if (exact && p.len !== len0) { p.len = len0; p.s1 = s0 + len0; } }      // (_noBend: no bend variant on a piece whose length is forced back to len0)
         }
       }
       if (L && p.s1 > L.length) {
