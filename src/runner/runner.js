@@ -209,7 +209,7 @@ export const depthFull = (d) => d >= DEPTH_FULL;
 
 /** HAFTANIN MUTATÖRÜ: one per ISO week (seeded from year+week), normal Rush runs only. Static table = no per-frame allocation. */
 export const MUTATORS = [
-  { id: 'ters', name: 'Ters Dünya', icon: '⇄', score: 1, desc: 'Sağ-sol yer değiştirdi' },
+  // (Ters Dünya, mirrored steering, was removed: players read inverted controls as a broken game)
   { id: 'hiz', name: 'Hız Çılgınlığı', icon: '⚡', score: 1.5, speed: 1.3, desc: '+%30 hız, x1.5 puan' },
   { id: 'dev', name: 'Dev Kar', icon: '🏔️', score: 1, tier: 3, desc: 'Büyük başla' },
   { id: 'altin', name: 'Altın Hafta', icon: '🪙', score: 1, coin: 2, desc: 'x2 altın' },
@@ -266,7 +266,7 @@ export class Runner {
     this.tut = !level && !this.ctx.noTut && !(save.runnerTutDone?.() ?? true);
     this.depth = level ? DEPTH_FULL : rushDepth(save, true);
     // HAFTALIK MUTATÖR: normal Rush only (not daily / campaign / tutorial), not in the first runs
-    this.week = (!level && !dly && !this.tut && depthFull(this.depth)) ? weekInfo() : null;
+    this.week = (!level && !dly && !this.tut && !this.ctx.noMut && depthFull(this.depth)) ? weekInfo() : null;      // ctx.noMut: sims stay date-independent
     this.mut = this.week ? this.week.mut : null;
     this.mutSpd = this.mut?.speed || 1; this.mutScore = this.mut?.score || 1; this.mutCoin = this.mut?.coin || 1;
     this.mutInv = this.mut?.id === 'ters'; this.mutFog = this.mut?.fog || 0; this.mutMag = !!this.mut?.magnet;

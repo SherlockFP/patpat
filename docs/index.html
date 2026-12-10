@@ -4,15 +4,20 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#bfe3ff" />
+  <link rel="manifest" href="manifest.webmanifest" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="description" content="PATPAT: kartopu ol, büyü, Yeti'den kaç! Tek parmakla oynanan dikey mobil oyun." />
   <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="icon-192.png" />
   <title>PATPAT</title>
-  <script type="module" crossorigin src="./assets/index-C8uIPkPD.js"></script>
+  <script type="module" crossorigin src="./assets/index-G0511ieu.js"></script>
   <link rel="modulepreload" crossorigin href="./assets/rolldown-runtime-hePW80VL.js">
-  <link rel="modulepreload" crossorigin href="./assets/skins-aaRoegst.js">
-  <link rel="stylesheet" crossorigin href="./assets/index-BGsxsO4o.css">
+  <link rel="modulepreload" crossorigin href="./assets/three.core-YNCergBC.js">
+  <link rel="modulepreload" crossorigin href="./assets/campaign-DNpDTzTR.js">
+  <link rel="modulepreload" crossorigin href="./assets/BufferGeometryUtils-CMHyx75U.js">
+  <link rel="stylesheet" crossorigin href="./assets/index-CEvx6nDS.css">
 </head>
 <body>
   <div id="app">
@@ -41,9 +46,10 @@
       <div class="hunger hidden" id="hunger" aria-label="Boyut"><span class="hg-ico" id="hg-ico">⛄</span><div class="hg-bar"><i class="hg-fill" id="hg-fill"></i></div></div>
       <div class="hud-flow hidden" id="hud-flow"><span class="flow-lbl" id="hud-flow-lbl">AKIŞ</span><div class="flowbar"><div class="flowfill" id="hud-flow-fill"></div></div></div>
       <div class="hud-record hidden" id="hud-record"></div>
+      <div class="hud-mom" id="hud-mom"><b class="mom-ico"></b><div class="mom-bar"><i></i></div></div>
       <div class="buffs" id="buffs"></div>
       <div class="cig-hud hidden" id="cig-hud">
-        <div class="cg-tier"><span class="cg-tn" id="cg-tn"></span><div class="cg-bar"><i id="cg-fill"></i></div></div>
+        <div class="cg-tier"><div class="cg-bar"><i id="cg-fill"></i><span class="cg-tn" id="cg-tn"></span></div></div>
         <div class="cg-row"><span id="cg-dist">0 m</span><span id="cg-best"></span></div>
       </div>
       <div class="hud-yeti hidden" id="hud-yeti">
@@ -54,6 +60,7 @@
     </div>
 
     <div id="speedlines"></div>
+    <div id="blastfx"></div>
     <div id="flash"></div>
     <div id="perks" class="hidden"><div class="perk-title" id="perk-title">BİR GÜÇ SEÇ</div><div class="perk-cards" id="perk-cards"></div></div>
     <div id="danger" class="hidden"></div>
@@ -112,7 +119,7 @@
         <div class="res-extra hidden" id="res-extra"></div>
       </div>
       <div class="res-actions">
-        <button class="btn big next" id="btn-next">SONRAKİ DAĞ ▶</button>
+        <button class="btn big next" id="btn-next">SONRAKİ KASABA ▶</button>
         <button class="btn big retry" id="btn-retry">↻ TEKRAR</button>
         <div class="row three">
           <button class="btn mid alt" id="btn-menu">⌂ MENÜ</button>

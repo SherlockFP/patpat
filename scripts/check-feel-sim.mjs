@@ -59,7 +59,7 @@ function make({ seed = 1, level = null, runs = 9 } = {}) {
   const save = new Proxy({ runnerTutDone: () => true, runnerBestDist: () => 0, runnerBest: () => 0, perm: () => ({}), runnerTurnHints: () => 9, selected: () => null, recordRunner: () => 0, recordDailyRunner: () => false, previewRunnerRank: () => 0, spend: () => true, coins: 0 },
     { get: (t, k) => (k in t ? t[k] : () => undefined) });
   const meta = { track() {}, stats: () => ({ runs: 9 }), multiplier: () => 1, crystals: 0, duration: () => 0, missions: () => [], reviveCost: () => 1, spendCrystals: () => true, letterHunt: () => ({}), sleds: () => 0 };
-  const ctx = { scene, camera, lib, ball, fx, ui, audio: quiet, platform: { haptic() {} }, save, input, meta, menus: { confetti() {} }, noTut: true };
+  const ctx = { scene, camera, lib, ball, fx, ui, audio: quiet, platform: { haptic() {} }, save, input, meta, menus: { confetti() {} }, noTut: true, noMut: true };
   const runner = new Runner(ctx);
   localStorage.setItem('patpat.rushRuns', String(runs));      // 9 = a veteran: every system on; pass runs: 0 for a new player
   runner.start(seed, level, {});
