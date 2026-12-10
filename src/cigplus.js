@@ -1778,7 +1778,7 @@ export class CigGame {
     if (rel > 0.7) this._h('hitStop', 0.03);
     if (!chunk) {
       _stickPos.set(q.x, q.y, -q.d);
-      if (b.stuck[q.def.name] || stuckTypes(b) < STUCK_MAX) b.stick(q.def, _stickPos, q.s0, 0.6);   // every stuck type is a draw call: only the first STUCK_MAX types show on the ball
+      if (b.stuck[q.def.name] || stuckTypes(b) < STUCK_MAX) b.stick(q.def, _stickPos, Math.max(q.s0, 0.2 * rb / q.def.radius), 0.6);   // (never below ~12% of the ball radius: no specks on the ball) every stuck type is a draw call: only the first STUCK_MAX types show on the ball
     } else this.stats.chunksEaten++;
     G.combo = G.comboT > 0 ? G.combo + 1 : 1;
     if (G.combo === 1) this.fevAt = 40;   // a fresh chain: the first frenzy comes at x40
@@ -1837,6 +1837,7 @@ export class CigGame {
     G.crushTons += p.mass * this.plus.mods.tonMul * this._cm();
     if (!G.crushDone) { G.crushDone = 1; G.crushT = 2.6; }   // the town-crush shot: slow-mo, a low camera, a big ton counter (main.js)
     if (G.t - (this._debT || 0) > 0.12 && p.r > 0.25 * b.r) { this._debT = G.t; this._h('debris', p.x, p.y, p.d, 4 + Math.round(8 * Math.min(1, p.r / b.r))); }
+    if (p.r > 0.4 * b.r) { this._h('burst', p.x, p.y + p.h * 0.4, p.d, 18, this.world.colorOf(p.type), 8 + p.r, 0.3 + p.r * 0.1, 7); this._h('dust', p.x, p.y, p.d, p.r * 1.5); }   // a building goes: a debris burst at its base
     const pct = this.stats.townPct = Math.min(1, G.townGot / tv);
     G.townPct = 100 * pct;   // 0..100, the town gauge (only changes when a town prop is swallowed / smashed, so it is always current)
     if (p.r > 0.8 * b.r) { this._h('hitStop', 0.06); this._h('kick', 0.5, 10); } else if (p.r > 0.4 * b.r) this._h('hitStop', 0.03);   // (the tower / big houses: a beat of weight)
@@ -1885,7 +1886,7 @@ export class CigGame {
   // Shatter something on the way. Gives a little growth (grow = true); never stops the ball.
   _smash(p, grow = false) {
     const w = this.world, b = this.ball, G = this.G;
-    w.kill(p);
+    if (p.twn && p.r > 0.4 * b.r) w.topple(p, 0, Math.sign(p.x - b.x) || 1); else w.kill(p);   // a town building tilts over and sinks (world.falls) instead of vanishing
     G.destroyed++;
     if (p.twn) this._townHit(p);
     this.stats.smashes++;
@@ -2298,7 +2299,7 @@ export class CigGame {
   }
   _tip(key, text) {
     const S = this._tipSeen();
-    if (S[key] || (this.L && this._inArena())) return;
+    if (S[key] || (this.L && (this._inArena() || this.L.daily)) || this.G.crushT > 0) return;   // (no lessons on the daily mountain or in the town-crush shot)
     S[key] = 1;
     try { localStorage.setItem('patpat.cig.tips', JSON.stringify(S)); } catch { /* ignore */ }
     this._msg(2, '💡 ' + text);
@@ -2611,7 +2612,7 @@ export class CigGame {
     if (mul > old) {
       this._h('sfx', 'milestone', mul - 1);
       this._h('haptic', 'medium');
-      if (mul >= 3) this._text('ZİNCİR x' + mul + '!', b, 'big', true);
+      if (mul >= 3 && !(G.crushT > 0)) this._text('ZİNCİR x' + mul + '!', b, 'big', true);
     }
     return mul;
   }

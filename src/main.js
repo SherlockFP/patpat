@@ -348,11 +348,13 @@ const cigHost = {
   track(ev, data) { meta.track(ev, data); },
   tier(name, i) {
     G.tier = i;
+    if (G.state === 'play') { G.timeScale = Math.min(G.timeScale, 0.7); camZoom = Math.max(camZoom, 0.45); }   // tier-up: ~0.6 s of slow-mo (timeScale climbs back 0.5/s) and a zoom-out that shows the new, bigger world
     if (ui.cigTier) ui.cigTier(name);
     else ui.banner?.(name, i);
   },
   hud(info) {
     ui.cigWave?.(info.waveGap, info.waveMax);
+    waveEdge(info.waveGap);
     ui.cigLadder?.(info.ladder, info.ladderNew);
     if (ui.cigHud) ui.cigHud(info);
     else { ui.setTons(info.tons); ui.setProgress(info.frac); }
@@ -383,6 +385,19 @@ const cigHost = {
     meta.track('cig_progress', { tons: game.totalTons(), dist: ball.d });
   },
 };
+
+// The avalanche at the screen edge, by distance: hidden at 100 m+ (only the gauge pill), a thin rim 100-50 m, then the snow band and a red vignette ramp up.
+// shortcut: restyles ui.cigWave's own DOM (ui._cw2) after each call; move this mapping into ui.cigWave when ui.js is free.
+function waveEdge(gap) {
+  const w = ui._cw2;
+  if (!w || !w.on || Math.round(gap) === w._eg) return;
+  w._eg = Math.round(gap);
+  const k = clamp((50 - gap) / 35, 0, 1), rim = clamp((100 - gap) / 50, 0, 1);
+  w.wall.style.height = (rim * 3 + 37 * Math.pow(k, 1.1)).toFixed(1) + '%';
+  w.wall.style.opacity = rim > 0 ? '1' : '0';
+  w.dust.style.opacity = (0.9 * k).toFixed(2);
+  w.root.style.boxShadow = k > 0 ? 'inset 0 0 ' + Math.round(40 + 80 * k) + 'px rgba(225,30,30,' + (0.55 * k).toFixed(2) + ')' : '';
+}
 
 // KOMBO ÖDÜLÜ: x10 / x25 / x50 = size punch + a short speed/growth burst (the existing fever state), a coin shower and a big popup.
 // Coins are banked in G.comboCoins and paid out (and listed) on the result screen. Allocation-free: constant tables, pooled fx.burst.
@@ -418,9 +433,10 @@ function showIntroChip(plan) {
     document.body.appendChild(nightEl);
   }
   const parts = [];
+  if (plan.daily) parts.push('<b class="mod"><span>' + plan.label + '</span></b>');   // GÜNÜN DAĞI #N
   if (plan.boss && !plan.daily) parts.push('<b class="pat' + (plan.bigBoss ? ' big' : '') + '">' + (plan.bigBoss ? '👑 ' : '👹 ') + 'PATRON SEVİYESİ</b>');
   if (plan.mod && (!plan.daily || plan.mod.special)) parts.push('<b class="mod">' + plan.mod.icon + ' <span>' + plan.mod.name + '</span>' + (plan.mod.coinK > 1 ? ' · ×' + plan.mod.coinK + ' ❄️' : '') + '</b>');   // (says what it does: the coin multiplier)
-  if (plan.town) parts.push('<b class="mod town">🏘️ Yuvarlan, yut, büyü!<br>Kasabayı ezmek için ' + fmtD(2 * plan.town.min) + ' m ol</b>');   // the goal and WHY you grow, told up front
+  if (plan.town && !plan.daily) parts.push('<b class="mod town">🏘️ Yuvarlan, yut, büyü!<br>Kasabayı ezmek için ' + fmtD(2 * plan.town.min) + ' m ol</b>');   // the goal and WHY you grow, told up front
   nightEl.style.display = plan.mod && plan.mod.night && !plan.daily ? 'block' : 'none';
   if (!parts.length) { introChip.style.display = 'none'; return; }
   introChip.innerHTML = parts.join('');
@@ -594,6 +610,7 @@ function leaveAgar() {
   ui.showPause(false);
   ball.group.visible = true;
   setCigVisible(true);
+  renderer.setPixelRatio(dpr);   // (AGAR's own quality ladder may have changed it)
   resize();
 }
 
@@ -752,8 +769,8 @@ function ensureLevelHud(plan) {
 function tonsCompact(t) {
   const f = (v, u) => (v < 10 ? v.toFixed(1) : String(Math.round(v))).replace('.', fmtD(1.5)[1]) + u;   // (the decimal separator follows the language: fmtD(1.5) = "1,5" / "1.5")
   if (t < 1000) return f(t, ' t');
-  if (t < 1e6) return f(t / 1e3, 'k t');
-  return f(t / 1e6, 'M t');
+  if (t < 1e6) return f(t / 1e3, ' kt');
+  return f(t / 1e6, ' Mt');
 }
 let lastHave = 0;
 function showSizeReadout(info) {
@@ -787,7 +804,7 @@ function updateLevelHud(V) {
   if (gk !== h.gi) { h.gi = gk; for (let i = 0; i < h.marks.length; i++) h.marks[i].classList.toggle('passed', i < gk); }
   updateGauge(V);
   h.sz.style.display = 'none';   // the size/speed pill lives in the ETAP strip now
-  const c = V.ters > 0 ? '🏔 ÇIĞ: ' + Math.round(V.ters) + ' m ↑' : V.chainMul >= 2 ? 'ZİNCİR x' + V.chainMul : '';
+  const c = V.ters > 0 ? '🏔 ÇIĞ: ' + Math.round(V.ters) + ' m ↑' : V.chainMul >= 2 && !(G.crushT > 0) ? 'ZİNCİR x' + V.chainMul : '';   // (muted in the town-crush shot)
   if (c !== h.c) { h.c = c; h.ch.textContent = c; h.ch.style.display = c ? '' : 'none'; }
   // the avalanche is close: red edge pulse
   const cl = ui.el.hud.classList;
@@ -891,11 +908,12 @@ function playCigLevel(n, opts = {}) {
 const streakGet = () => { try { return Math.max(0, Math.min(5, parseInt(localStorage.getItem('cigStreak') || '0', 10) || 0)); } catch { return 0; } };
 const streakSet = (v) => { try { localStorage.setItem('cigStreak', String(Math.max(0, v | 0))); } catch { /* optional */ } };
 
+const DAILY_N = [5, 7, 8, 10, 12, 13, 15];   // the daily mountain's tier by weekday (Sun..Sat): the same for every save, ~90 s
 function startCigLevel(arg, opts = {}) {
   const daily = !!(arg && typeof arg === 'object' && arg.daily);
   const force = !!opts.force || DEBUG;
   if (daily && !force && !save.cigDailyOpen()) { ui.toast?.("Günün Dağı için DAĞ 3'ü bitir"); return; }
-  let n = daily ? Math.max(3, save.cigCleared()) : Math.max(1, Math.min(MAX_DAG, Math.round(Number(arg)) || 1));
+  let n = daily ? DAILY_N[new Date().getDay()] : Math.max(1, Math.min(MAX_DAG, Math.round(Number(arg)) || 1));
   if (!daily && !force && n > save.cigUnlocked()) n = save.cigUnlocked();
   const fromMenu = G.state === 'menu' && G.mode === 'cig'; // lobby -> slope: the camera swoops out; retries cut cleanly
   leaveAgar();
@@ -967,12 +985,14 @@ function finishCigLevel() {
     if (!daily) { save.cigLvFailReset(n); streakSet(streakGet() + 1); }
     const firstClear = !!(rec && rec.firstClear);
     const prev = rec ? rec.prevStars : 0;
+    const dailyRe = daily && (save.dailyFor(G.dailySeed)?.pct || 0) >= 1;   // the daily mountain pays in full once a day, 5 ❄️ after that
     let coins = daily ? 20 + 4 * n : firstClear ? 25 + 4 * n + (plan.boss ? (plan.bigBoss ? 250 : 100) : 0) : 5 + 2 * stars;
     const bonus = [15, 22, 30];
     for (let k = prev + 1; k <= stars; k++) coins += bonus[k - 1];
+    if (dailyRe) coins = 5;
     let crystals = 0;
     if (plan.boss && !daily) { if (firstClear) crystals += plan.bigBoss ? 5 : 2; if (stars === 3 && prev < 3) crystals += plan.bigBoss ? 2 : 1; }
-    if (plan.coinK > 1) coins = Math.round(coins * plan.coinK);   // ALTIN / HAZİNE / ŞİMŞEK modifiers (the daily one too)
+    if (plan.coinK > 1 && !dailyRe) coins = Math.round(coins * plan.coinK);   // ALTIN / HAZİNE / ŞİMŞEK modifiers (the daily one too)
     const comboC = G.comboCoins | 0; G.comboCoins = 0;
     coins += comboC;
     save.addCoins(coins);
@@ -989,10 +1009,11 @@ function finishCigLevel() {
     meta.track('cig_end', { level: n, stars, tons: r.tons, pct: 0.9, reached: true, daily, theme: scenery.theme.id, endless: false });
     meta.track('cig_progress', { tons: r.tons, dist: peakD });
     const hasNext = !daily && n < MAX_DAG;
+    const townOk = townPct >= 0 && townPct >= Math.round(100 * plan.town.need);   // below the town goal: a neutral banner and the shortfall first (not "TOWN 0% DESTROYED")
     menus.showLevelComplete({
       level: planAsLevel(plan), stars, goalsMet, rewards: { coins, crystals }, hasNext,
-      labels: { banner: townPct >= 0 ? 'KASABA %' + townPct + ' YIKILDI' : 'DAĞ TAMAM!', bossBanner: 'PATRON YENİLDİ!', next: 'SONRAKİ KASABA ▶', map: 'KASABALAR', retry: '↻ TEKRAR' },
-      chips: (townPct >= 0 ? ['🏘️ ' + townPct + '%'] : []).concat(['⚪ ' + fmtD(2 * G.finalR) + ' m', '⚖️ ' + fmtTons(r.tons), '⏱ ' + clock(st.time)]).concat(comboC ? ['🔥 +' + comboC] : [], plan.bigBoss && firstClear ? ['👑 PATRON ÖDÜLÜ'] : [], lootChip ? [lootChip] : []),
+      labels: { banner: townOk ? 'KASABA %' + townPct + ' YIKILDI' : 'DAĞ TAMAM!', bossBanner: 'PATRON YENİLDİ!', next: 'SONRAKİ KASABA ▶', map: 'KASABALAR', retry: '↻ TEKRAR' },
+      chips: (townPct >= 0 ? ['🏘️ ' + townPct + '%' + (townOk ? '' : ' / ' + Math.round(100 * plan.town.need) + '%')] : []).concat(['⚪ ' + fmtD(2 * G.finalR) + ' m', '⚖️ ' + tonsCompact(r.tons), '⏱ ' + clock(st.time)]).concat(comboC ? ['🔥 +' + comboC] : [], plan.bigBoss && firstClear ? ['👑 PATRON ÖDÜLÜ'] : [], lootChip ? [lootChip] : []),
       special: !daily && firstClear && n === 10 ? '∞ ÇIĞ SONSUZ AÇILDI!' : !daily && firstClear && n === MAX_DAG ? '🏆 TÜM DAĞLAR TAMAM!' : null,
     }, {
       onNext: () => playCigLevel(n + 1),
@@ -1205,6 +1226,7 @@ function cigFrame(dt) {
     fx.update(gdt, ball);
     updateWaveVis(gdt);
     ui.cigCrush?.(G.crushDone && (G.state === 'play' || G.state === 'end') ? G.crushTons : -1);
+    if (ui._cc2 && !ui._cc2.top) { ui._cc2.top = 1; ui._cc2.el.style.top = '30%'; }   // the ton counter rides in the upper third: the crush (street + buildings) owns the middle
     updateCamera(dt);
     scenery.setBackdrop(G.lv || G.tier < 1 ? skyOfTheme(scenery.theme) : SKY_CYCLE[(G.tier - 1) % SKY_CYCLE.length]);
     scenery.update(gdt, camera, ball);
@@ -1314,7 +1336,7 @@ function updateCamera(dt, snap = false) {
   let ox = b.x * 0.88;
   if (plus && plus.bossFx && !plus.bossFx.dead) { back *= 1.1; up *= 1.28; }   // boss fight: higher camera keeps the ball and the traps readable
   const cr = G.crushT > 0 ? clamp(G.crushT / 0.5, 0, 1) : 0;   // town-crush shot: a low camera close behind the ball
-  if (cr) { back *= 1 - 0.2 * cr; up *= 1 - 0.5 * cr; }
+  if (cr) { back *= 1 - 0.3 * cr; up *= 1 - 0.62 * cr; ox *= 1 - 0.7 * cr; }   // low, and centred on the street: the buildings fill the frame
   const menu = G.state === 'menu';
   if (menu) {
     // Lobby: the ball is the hero — close, centred, slowly orbited, spinning on the snow.
@@ -1555,8 +1577,7 @@ function frame(now) {
   if (G.mode === 'agar' && agar) {
     SU.uTime.value = now / 1000;
     try { post.render(agar.scene, agar.camera); } catch (e) { if (frameErrors++ < 5) console.error('[agar render]', e); }
-    adaptResolution(rawMs);
-    return;
+    return;   // (AGAR runs its own quality ladder: the ÇIĞ governor must not fight it over the pixel ratio)
   }
 
   // a lost GL context draws nothing; a paused screen is static: draw it once, then the CPU and GPU rest until resume (resize() redraws it)

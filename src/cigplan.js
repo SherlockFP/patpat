@@ -12,7 +12,7 @@
 import { CFG, tierOf, hwFor } from './config.js';
 import { makeRng } from './rng.js';
 import { getLang } from './i18n.js';
-import { OBS_AT, obsLen, obsCount, obsItem } from './cigobs.js';
+import { OBS_AT, OBS_LEN, obsLen, obsCount, obsItem } from './cigobs.js';
 
 // 40 mountains. save.js CIG_LEVELS must be >= this or the last ones stay locked (main.js clamps to min(DAG_COUNT, CIG_LEVELS)).
 export const DAG_COUNT = 40;
@@ -291,10 +291,15 @@ function build(n, daily, assist, opts) {
   const obsKind = () => {
     if (!obsMade++ && obsFresh) return (obsLast = obsFresh);
     if (!obsBag.length) { obsBag = obsAvail.slice(); for (let q = obsBag.length - 1; q > 0; q--) { const j = (orng.next() * (q + 1)) | 0; [obsBag[q], obsBag[j]] = [obsBag[j], obsBag[q]]; } }
+    // a kind never follows itself, and a hazard with a set safe side (wall gap / crack / fence) never follows a groomer: the groomer's free side is luck
+    const bad = (k) => k === obsLast || (obsLast === 'groomer' && (k === 'wall' || k === 'crev' || k === 'fence'));
     let qi = obsBag.length - 1;
-    if (obsBag[qi] === obsLast && obsBag.length > 1) qi = 0;
+    if (bad(obsBag[qi])) qi = Math.max(0, obsBag.findIndex((k) => !bad(k)));
     return (obsLast = obsBag.splice(qi, 1)[0]);
   };
+  // steering hazards (an 'obst' or an ice wall) stay >= 1.5 s apart at the speed the mountain is rolled at (cigobs.js obsLen: 22 + 3.4 n m/s), and so does a shrink pad before an ice wall
+  const hzGap = 1.5 * (22 + 3.4 * n), hzOff = (p) => (p.kind === 'obst' ? 14 : p.kind === 'iceWall' ? 10 : -1);   // (where in its slot the hazard sits: obsItem's at, the ice wall's at). A lake's rock waits at its slot end (cigobs.js), met still sliding off the ice: the next hazard is spaced from there + 0.4 s
+  let lastHz = -1e9;
   for (let i = 0; i < S; i++) {
     const [a, b] = regions[i];
     const arenaStage = bossArena && i === S - 1;
@@ -348,11 +353,16 @@ function build(n, daily, assist, opts) {
     // BOWLİNG: a rolling-balls stretch in every stage after the first (first in the list = the last one the packer drops)
     if (!arenaStage && bowling && i >= 1) parts.unshift({ kind: 'rollers', len: rollLen, count: rollN, gold: 0 });
     for (let q = 0; q < obsStage[i]; q++) { const k = obsKind(); parts.splice(Math.min(parts.length, 1 + 2 * q), 0, { kind: 'obst', k, len: obsLen(k, n) }); }
+    // an ice wall goes behind the stage's hazards, not in front of one: a hazard's slot ends in a run-out, the ice wall's does not (no 1.5 s to steer).
+    // (the mountain's first part stays first: a hazard never opens the course)
+    for (let q = i ? 0 : 1, lo = parts.map((p) => p.kind).lastIndexOf('obst'); q < lo; q++) if (parts[q].kind === 'iceWall') { parts.splice(lo, 0, parts.splice(q, 1)[0]); q--; lo--; }
     if (!arenaStage) {
       // a power-up after the first part, an extra strip in the middle of later stages
       if (n >= 2 && parts.length) parts.splice(Math.min(1, parts.length), 0, { kind: 'pickup', len: RES.pickup, power: power() });
       if (n >= 9 && parts.length > 2) parts.splice(Math.ceil(parts.length / 2), 0, { kind: 'strip', len: RES.strip, extra: 1 });
       // pack them one after the other inside [a, b]; what does not fit is dropped (power-up / strip first, then from the end)
+      // lay the parts out from a + lead with `gap` between them; m: a steering hazard is pushed to >= hzGap after the previous one (this stage's or an earlier one's)
+      const lay = (lead, gap, m, put) => { let cur = a + lead, last = lastHz; for (const p of parts) { const o = hzOff(p); if (o >= 0 && m) cur = Math.max(cur, last + hzGap - o); if (put) p.start = Math.round(cur); if (o >= 0) last = cur + (p.k === 'lake' ? OBS_LEN.lake + hzGap / 4 : o); cur += p.len + gap; } return { end: cur - gap, last }; };
       const total = () => parts.reduce((s, p) => s + p.len, 0) + GAP * (parts.length - 1);
       while (parts.length > 1 && total() > b - a) {
         let idx = -1;
@@ -363,10 +373,13 @@ function build(n, daily, assist, opts) {
         if (idx < 0) idx = parts.length - 1;
         parts.splice(idx, 1);
       }
+      // the spacing never costs a part (the per-mountain budgets; dropping power-ups for it cost the bot its shields): a stage too full for it is packed plainly
+      const m = lay(0, GAP, 1).end <= b ? 1 : 0;
       const slack = Math.max(0, b - a - parts.reduce((s, p) => s + p.len, 0));
-      const gap = slack / (parts.length + 1);
-      let cur = a + gap;
-      for (const p of parts) { p.start = Math.round(cur); cur += p.len + gap; }
+      let gap = slack / (parts.length + 1), lo = 0;   // the widest even gap that still fits with the hazard pushes (bisection; 0 fits: checked above)
+      for (let q = 0; q < 24 && lay(gap, gap, m).end > b - gap; q++) { const g = (lo + gap) / 2; if (lay(g, g, m).end <= b - g) lo = g; else gap = g; }
+      if (lay(gap, gap, m).end > b - gap) gap = lo;
+      lastHz = lay(gap, gap, m, true).last;
     }
     for (const p of parts) { p.stage = i; if (p.kind === 'obst') Object.assign(p, obsItem(p.k, p.start, orng, n)); items.push(p); }
   }
@@ -493,11 +506,11 @@ function build(n, daily, assist, opts) {
   }
   // ---- extras (not daily): speed strips (boosters), warm puddles and salt strips (light shrink pads), dropped into free slots
   if (!daily) {
-    const freeSlot = (len) => {
+    const freeSlot = (len, pad) => {   // (pad: a shrink pad, never in the 1.5 s run-up to an ice wall: shrunk, it would not break it)
       const lo = 130, hi = dF - 40 - len;
       for (let k = 0; k < 60 && hi > lo; k++) {
         const s0 = Math.round(rng.range(lo, hi));
-        if (!items.some((p) => s0 < p.start + p.len + 10 && p.start < s0 + len + 10)) return s0;
+        if (!items.some((p) => (s0 < p.start + p.len + 10 && p.start < s0 + len + 10) || (pad && p.kind === 'iceWall' && p.at >= s0 + 10 && p.at < s0 + 10 + hzGap))) return s0;
       }
       return -1;
     };
@@ -508,7 +521,7 @@ function build(n, daily, assist, opts) {
     ];
     for (const [kind, count] of extras) {
       for (let c = 0; c < count; c++) {
-        const len = RES[kind], start = freeSlot(len);
+        const len = RES[kind], start = freeSlot(len, kind !== 'strip');
         if (start < 0) break;
         const stage = Math.min(S - 1, P.gates.filter((g) => g.d < start).length);
         items.push({ kind, start, len, at: start + 10, xf: rng.range(-0.55, 0.55), stage });

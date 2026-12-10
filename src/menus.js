@@ -20,10 +20,11 @@ import { hideBoot, runnerDeathText } from './ui.js';
 import { PUBLIC_URL } from './sharecard.js';
 import { platform } from './platform.js';
 import { tierOf, tierInfo, dcView, dayNum } from './runner/ladder.js';
-import { rivalScores, placeOf, weekDay, weekKey } from './runner/rivals.js';
+import { rivalScores, placeOf, weekDay, weekKey, nextAbove, rivalName } from './runner/rivals.js';
 import { setIcon, uiImg } from './uiicons.js';
 import { getLang, setLang, t as tr } from './i18n.js';
 import { hasArenaInvite } from './agar/invite.js';
+import { UPGRADES as PERKS } from './runner/perks.js';
 
 const STYLE_ID = 'freemon-menus-style';
 const VERSION = '1.0.0'; // keep in step with package.json and android/app/build.gradle versionName
@@ -2232,7 +2233,9 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
 
   function openPower(focusId) {      // focusId: scroll to and mark that upgrade row (the result screen's YOU CAN BUY IT button)
     sfx('click');
-    const p = openPanel({ id: 'up', title: 'GÜÇ', sub: 'KALICI GÜÇLENME', pills: ['coins', 'crystals'], tabs: POWER_BRANCHES.map((b) => `${b.icon} ${b.name}`), onTab: () => render() });
+    // 4th branch = the permanent Rush perks (save.perm; save keys unchanged): they used to be a second upgrade screen inside the wardrobe
+    const BR = [...POWER_BRANCHES, { id: 'perm', name: 'KALICI', icon: '🏔️', ids: [] }];
+    const p = openPanel({ id: 'up', title: 'GÜÇ', sub: 'KALICI GÜÇLENME', pills: ['coins', 'crystals'], tabs: BR.map((b) => `${b.icon} ${b.name}`), onTab: () => render() });
     // GÜÇ screen (PLAN_V3 8.2): three branches (TOP / GÜÇLER / KAZANÇ), 5 tiers each; the game lanes read meta.upgradeValue(id)
     const fmtUp = (u, v) => (u.durations ? `${String(v).replace('.', ',')} sn` : u.id === 'flakes' || u.id === 'xp' ? `×${v}` : u.id === 'topSize' ? `+${v.toFixed(2)} kademe` : u.id === 'topMagnet' ? `+${v.toFixed(2)} m` : u.id === 'topMelt' ? `-${Math.round(v * 100)}%` : `+${Math.round(v * 100)}%`);
     const buzz = (b) => { b.classList.add('fm-shake'); sfx('error'); setTimeout(() => b.classList.remove('fm-shake'), 340); };
@@ -2269,9 +2272,31 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
       return r;
     }
 
+    function permRow(u, lv) {      // same row as powerRow, bought through save.buyPerm (coupon aware via save.shopCharge)
+      const cost = save.permCost ? save.permCost(u.id) : null;
+      const r = el('div', 'fm-row fm-up');
+      const mid = el('div', 'fm-amid');
+      const pips = el('div', 'fm-pips');
+      for (let i = 0; i < 5; i++) pips.appendChild(el('i', i < lv ? 'on' : ''));
+      pips.appendChild(el('b', 'fm-pn', `${lv}/5`));
+      add(mid, el('div', 'fm-an', u.name), el('div', 'fm-ad', u.desc), pips);
+      add(r, setIcon(el('div', 'fm-aico'), u.icon), mid);
+      if (cost == null) r.appendChild(button('fm-btn sm on', 'MAKS ✓'));
+      else {
+        const pc = shopPrice(cost), afford = coins() >= pc;
+        const b = button(`fm-btn${afford ? '' : ' poor'}`, pc < cost ? `❄️ ${fmt(pc)} (%${couponPct()})` : `❄️ ${fmt(cost)}`, () => {
+          if (!afford || !save.buyPerm(u.id, cost)) { buzz(b); return; }
+          sfx('confirm'); p.refreshPills(true); render(); confetti(14);
+        });
+        r.appendChild(b);
+      }
+      return r;
+    }
+
     function render() {
       clear(p.list);
-      const br = POWER_BRANCHES[p.tab] || POWER_BRANCHES[0];
+      const br = BR[p.tab] || BR[0];
+      if (br.id === 'perm') { const lv = save.perm ? save.perm() : {}; for (const u of PERKS) p.list.appendChild(permRow(u, Math.min(5, lv[u.id] || 0))); return; }
       bestBuy = null; try { const c = cheapestPower(); if (c && c.afford) bestBuy = c; } catch { /* ignore */ }
       for (const id of br.ids) { const u = UPGRADES.find((x) => x.id === id) || GUC.find((x) => x.id === id); if (u) p.list.appendChild(powerRow(u)); }
       if (br.id === 'power') {
@@ -3625,7 +3650,7 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
 
     try {
       const c = campInfo();
-      r.mapSub.textContent = c.done ? `⭐ ${c.totalStars}/${c.maxStars}` : `Sıradaki: Bölüm ${c.current}`;
+      r.mapSub.textContent = `Bölüm ${c.current} · ⭐ ${c.totalStars}/${c.maxStars}`;   // always where you are + the star total
       r.cigSub.textContent = `Kasabayı yık · ${save.cigCleared() | 0}/${DAG_COUNT}`;
     } catch { /* ignore */ }
 
@@ -3648,8 +3673,14 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
       r.lg.textContent = ti ? ` ${ti.icon} ${(tr(ti.name) + ' ' + ti.label.slice(ti.name.length + 1)).toUpperCase()}${pl ? ' · #' + pl : ''}` : '';
       r.lg.style.color = ti ? ti.col : '';
     } catch { r.lg.textContent = ''; }
-    // score chase: today's best vs the record, and what is left to beat it
-    r.bestS.textContent = bd > 0 ? (tb >= bd ? `BUGÜN REKOR! ${fmt(tb)} puan` : tb > 0 ? `Bugün ${fmt(tb)} puan · rekora ${fmt(bd - tb)}` : `Sıradaki: ${fmt(bd + 1)} puan`)
+    // score chase: today's best vs the record, and what is left to beat it; no run today: the next weekly ghost rival, else the active mission SET
+    let nx = '';
+    try {
+      const rv = save.runnerRv ? save.runnerRv() : null, wk = weekKey();
+      if (rv && rv.wk === wk && rv.wb > 0) { const sc = rivalScores(wk, rv.A, weekDay()), i = nextAbove(sc, rv.wb); if (i >= 0) nx = `Sıradaki: #${i + 1} ${rivalName(wk, i + 1)} · ${fmt(sc[i])} puan`; }
+      if (!nx) { const mr = meta.missionsReport(); if (mr && mr.rows && mr.rows.length) nx = `Sıradaki: SET ${mr.rows.filter((m) => m.done).length}/${mr.rows.length} · ×${mr.mult}`; }
+    } catch { nx = ''; }
+    r.bestS.textContent = bd > 0 ? (tb >= bd ? `BUGÜN REKOR! ${fmt(tb)} puan` : tb > 0 ? `Bugün ${fmt(tb)} puan · rekora ${fmt(bd - tb)}` : nx || `Sıradaki: ${fmt(bd + 1)} puan`)
       : cc > 0 ? `ÇIĞ: DAĞ ${cc} · ⭐ ${cs}` : (cig.tons > 0 ? `ÇIĞ: ${fmtTons(cig.tons)}` : 'Yeti seni kovalıyor!');
 
     // missions (3 compact rows)
@@ -3922,7 +3953,7 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
   const WHEEL_FORCE = WQ.has('wheel');
   const WHEEL_BLOCK = !WHEEL_FORCE && ['debug', 'auto', 'play', 'cig', 'endless'].some((k) => WQ.has(k));
   const WSEG = [
-    { t: 'İNDİRİM', t2: '%50', c: 'url(#fmwD)', disc: true, w: 0 },
+    { t: tr('İNDİRİM'), t2: getLang() === 'en' ? '50%' : '%50', c: 'url(#fmwD)', disc: true, w: 0 },
     { t: '❄ 100', coins: 100, c: '#3fc1ff', w: 25 },
     { t: '💎 2', cr: 2, c: '#b07bff', w: 6 },
     { t: '❄ 250', coins: 250, c: '#35c46a', w: 12 },
@@ -4070,7 +4101,7 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
       if (seg.disc) {
         const d = el('div', 'rd');
         add(d, document.createTextNode('Marketteki ilk alımında '), el('b', '', '%50 İNDİRİM!'));
-        add(card, el('div', 'ri', '🎟'), el('div', 'rt', 'TEBRİKLER!'), d, el('div', 'rd', '🎟 Kuponun Dolap\'ta seni bekliyor.'), el('div', 'rd', `+${fmt(gift)} ❄️ hediye!`));
+        add(card, el('div', 'ri', '🎟'), el('div', 'rt', 'TEBRİKLER!'), d, el('div', 'rd', '🎟 Kuponun Dolap\'ta seni bekliyor.'), el('div', 'rd', tr(`+${fmt(gift)} ❄️ hediye!`)));
       } else {
         const what = seg.coins ? `+${fmt(seg.coins)} ❄️` : seg.cr ? `+${seg.cr} 💎` : '🎁 Kostüm sandığı (+1 kutu)';
         add(card, el('div', 'ri', seg.coins ? '❄️' : seg.cr ? '💎' : '🎁'), el('div', 'rt', 'TEBRİKLER!'), el('div', 'rd', what), el('div', 'rd', 'Yarın yine çevir!'));

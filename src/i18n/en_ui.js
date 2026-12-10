@@ -16,7 +16,7 @@ export const words = {
   'ÇARPTIN!': 'CRASHED!',
   'Büyük engellerin yanından dolan.': 'Go around the big obstacles.',
   'BİTİŞ!': 'FINISH!',
-  'Sıradaki:': 'Next:', 'ALABİLİRSİN!': 'YOU CAN BUY IT!',
+  'Sıradaki:': 'Next:', 'ALABİLİRSİN!': 'YOU CAN BUY IT!', 'Bedava top açıldı:': 'Free skin unlocked:', 'TAK ▶': 'EQUIP ▶', 'TAKILDI ✓': 'EQUIPPED ✓',
   'Yuvarlan, yut, büyü': 'Roll, eat, grow', "YETİ'DEN KAÇ!": 'RUN FROM THE YETI!',
   'OLMADI!': 'NOT QUITE!',
   'Küçük kayaya zıpla, büyük kayanın yanından dolan.': 'Jump small rocks, go around big ones.',

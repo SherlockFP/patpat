@@ -135,7 +135,8 @@ export const save = {
   },
   recordDaily(seed, result) {
     const prev = data.daily[seed];
-    if (!prev || result.tons > prev.tons) data.daily[seed] = result;
+    if (!prev || result.tons > prev.tons) data.daily[seed] = { ...result, pct: Math.max(result.pct || 0, prev ? prev.pct || 0 : 0) };   // (pct never drops: it gates the once-a-day full reward)
+    else if ((result.pct || 0) > (prev.pct || 0)) prev.pct = result.pct;
     persist();
   },
   recordRun(tons) {

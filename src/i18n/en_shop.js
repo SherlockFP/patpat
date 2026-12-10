@@ -6,7 +6,7 @@ export const words = {
   'KOLEKSİYON': 'COLLECTION', 'Burada henüz bir şey yok.': 'Nothing here yet.',
   'GÜNÜN FIRSATI': "TODAY'S DEAL", 'SETLER': 'SETS', 'TAMAM ✓': 'DONE ✓',
   'İNDİRİM': 'OFF', 'SET İNDİRİMİ': 'SET DISCOUNT', 'parça': 'pieces', 'eski fiyat': 'was',
-  'ALABİLİRSİN!': 'YOU CAN BUY IT!',
+  'ALABİLİRSİN!': 'YOU CAN BUY IT!', 'TOP, İZ, EFEKT VE ŞAPKA': 'BALLS, TRAILS, EFFECTS & HATS',
   // sets
   'Aşk Seti': 'Love Set', 'Buz Seti': 'Ice Set', 'Ateş Seti': 'Fire Set',
   // hop rings
@@ -54,4 +54,9 @@ export const patterns = [
   [/^KOLEKSİYON (\d+)\/(\d+) · %(\d+)$/, 'COLLECTION $1/$2 · $3%'],
   [/^(\d+)\/(\d+) parça · %(\d+) SET İNDİRİMİ$/, '$1/$2 pieces · $3% SET DISCOUNT'],
   [/^⭐ VİTRİN -%15 · ⏳ (.+)$/, '⭐ SHOWCASE -15% · ⏳ $1'],
+  // market row pieces (shop.js offTxt / wasTxt / set + bundle lines): the number stays outside the key
+  [/^%(\d+) İNDİRİM$/, '$1% OFF'],
+  [/^eski fiyat ❄️ ([\d.,]+)$/, 'was ❄️ $1'],
+  [/^(\d+)\/(\d+) parça$/, '$1/$2 pieces'],
+  [/^%(\d+) SET İNDİRİMİ$/, '$1% SET DISCOUNT'],
 ];

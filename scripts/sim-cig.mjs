@@ -50,6 +50,8 @@ export function simMountain(n, opts = {}) {
   }, { get: (t, k) => (k in t ? t[k] : () => {}) });
   const game = new CigGame({ world, ball, plus, G, host, level: plan });
   game.auto = true;
+  const hitLog = [], obstHit = game._obstHit.bind(game);   // every hazard hit: [what, d, ball r, hurt before] (why a run crashed)
+  game._obstHit = (f, what, ...a) => { hitLog.push([what, Math.round(ball.d), +ball.r.toFixed(2), +(G.hurt || 0).toFixed(2), +ball.x.toFixed(1), +ball.speed.toFixed(0)]); return obstHit(f, what, ...a); };
   game.bot.mode = opts.mode || 'greedy'; game.bot.noise = opts.noise ?? 0; game.bot.latency = opts.latency ?? 0.1;
   game.reset();
   G.state = 'play'; G.paused = false; G.comboCoins = 0; G.cmTier = 0;
@@ -80,7 +82,7 @@ export function simMountain(n, opts = {}) {
     }
   }
   const end = G.state === 'play' ? 'timeout' : G.cause;
-  const out = { n: plan.n, end, win: G.cause === 'win' || !!G.win, t: +game.stats.time.toFixed(1), par: plan.par, d: Math.round(ball.d), length: plan.length, hits: game.stats.hits, bounces: game.stats.bounces, gates: game.stats.gatesBroken, firstHud, rolled, eaten: game.stats.rolls, need: plan.stars[2].kind === 'rolls' ? plan.stars[2].count : 0, minGap: +minGap.toFixed(0), r: +ball.r.toFixed(2), near2, near6, maxVis: +maxVis.toFixed(2), townPct: game.stats.townPct || 0, finalR: G.finalR || ball.r, obs: plus.obs.list.length, obsHits: game.stats.obsHits, hk: game.stats.hk, near: game.stats.near, revived: !!G.revived };
+  const out = { n: plan.n, end, win: G.cause === 'win' || !!G.win, t: +game.stats.time.toFixed(1), par: plan.par, d: Math.round(ball.d), length: plan.length, hits: game.stats.hits, bounces: game.stats.bounces, gates: game.stats.gatesBroken, firstHud, rolled, eaten: game.stats.rolls, need: plan.stars[2].kind === 'rolls' ? plan.stars[2].count : 0, minGap: +minGap.toFixed(0), r: +ball.r.toFixed(2), near2, near6, maxVis: +maxVis.toFixed(2), townPct: game.stats.townPct || 0, finalR: G.finalR || ball.r, obs: plus.obs.list.length, obsHits: game.stats.obsHits, hk: game.stats.hk, near: game.stats.near, revived: !!G.revived, hitLog };
   game.dispose?.(); plus.dispose(); world.dispose();
   return out;
 }

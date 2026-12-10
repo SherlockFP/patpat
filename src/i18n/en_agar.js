@@ -17,6 +17,11 @@ export const words = {
   '🤖 BOTLARLA DEVAM': '🤖 CONTINUE VS BOTS',
   '5 haneli kodu gir.': 'Enter the 5-character code.',
   'RAKİBİNİ YUTTUN! +bonus': 'RIVAL EATEN! +bonus',
+  'REKOR': 'RECORD',
+  'KRAL AVI': 'KING HUNT',
+  'Rakibini 2 kez yut': 'Swallow the rival twice',
+  'Tacı 30 sn tut': 'Hold the crown 30 s',
+  'Bir kale ele geçir': 'Take a fort',
   'SON 1 DAKİKA! Çember daralıyor': 'LAST MINUTE! The ring is closing in',
   '⚡ HIZLI OYNA': '⚡ QUICK PLAY',
   'HIZLI OYNA': 'QUICK PLAY',
@@ -278,6 +283,7 @@ export const patterns = [
   [/^(.+)Oda (\S+) · (\d+)\/(\d+) oyuncu$/, (m, i, c, a, b) => i + 'Room ' + c + ' · ' + a + '/' + b + ' players'],
   [/^🤖 Botlarla$/, () => '🤖 With bots'],
   [/^RAKİP: (.+)$/, (m, n) => 'RIVAL: ' + n],
+  [/^KRAL AVI TAMAM! \+(\d+)$/, (m, n) => 'KING HUNT DONE! +' + n],
   // must stay LAST: it matches any 'x: y' line, so a specific pattern placed after it (lobby subtitle, 'Kod: ..') is shadowed and stays Turkish
   [/^(.+): (.+)$/, (m, n, q) => { const Q = words[q]; return Q ? n + ': ' + Q : m; }], // bot trash-talk in the feed
 ];

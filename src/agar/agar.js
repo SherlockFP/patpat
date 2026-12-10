@@ -46,6 +46,8 @@ const MAXPIECES = 16;
 const TIP_KEY = 'patpat.agar.tip';
 const BEST_KEY = 'patpat.agar.best', XP_KEY = 'patpat.agar.xp', NICK_KEY = 'patpat.agar.nick';
 const NET_OK_KEY = 'patpat.agar.netok'; // first-use online notice acknowledged
+const BTY_KEY = 'patpat.agar.bty', BTY_PAY = 30; // KRAL AVI: per-match bounty, picked by the solo match counter; pays snowflakes + one KÜRSÜ ÖDÜLÜ tick
+const BTY = [['Rakibini 2 kez yut', 2], ['Tacı 30 sn tut', 30], ['Bir kale ele geçir', 1]];
 const PUP_TYPES = [
   { id: 'mag', emoji: '🧲', name: 'MIKNATIS', col: 0xff5a5a, t: 9 },
   { id: 'shd', emoji: '🛡️', name: 'KALKAN', col: 0x4aa8ff, t: 7 },
@@ -716,6 +718,7 @@ export class AgarMode {
     this.match = this.mp ? null : { t: MATCH_T, w1: 0, s: 0 };
     this.matchDone = false;
     this.rival = -1; this.rivalT = 0;
+    this.bty = null; if (this.match) { const n = parseInt(lsGet(BTY_KEY, '0'), 10) || 0; lsSet(BTY_KEY, n + 1); this.bty = { k: n % BTY.length, v: 0, done: false }; } // seeded by the match index: rotates every match
     if (this.match) { this.zn.st = 0; this.zn.r = R; this.zn.next = 1e9; } // online rooms keep their ring; the ring of a solo match belongs to the last minute only
     if (this.match) { this.rain.st = 0; this.rain.next = RAIN_FIRST + Math.random() * 6; this.toast("4 dakikada ilk 3'e gir!", 3500); }
   }
@@ -732,6 +735,14 @@ export class AgarMode {
     this.rival = id;
     this.toast('RAKİP: ' + this.owners[id].name, 2200);
   }
+  /** KRAL AVI progress (solo match only): goal k gets n more; completing pays once */
+  bountyAdd(k, n) {
+    const b = this.bty; if (!b || b.done || b.k !== k || this.mp || this.matchDone) return;
+    b.v += n; if (b.v < BTY[k][1]) return;
+    b.done = true; this.toast('🎯 KRAL AVI TAMAM! +' + BTY_PAY + ' ❄️', 2600); this.audio?.milestone?.(4);
+    try { this.save?.addCoins?.(BTY_PAY); } catch { /* ignore */ }
+    try { this._track?.('arena_bounty', { bounty: 1 }); } catch { /* ignore */ } // meta.js counts it as one KÜRSÜ ÖDÜLÜ tick
+  }
   matchTick(dt) {
     const M = this.match;
     if (!M || this.matchDone || this.mp || (this.state !== 'play' && this.state !== 'dead')) return;
@@ -739,6 +750,7 @@ export class AgarMode {
     M.t -= dt;
     if (M.t > 0) {
       this.rivalTick(dt);
+      if (this.kingId === this.me && this.state === 'play') this.bountyAdd(1, dt);
       if (!M.w1 && M.t < RING_AT) { M.w1 = 1; this.toast('BUZ ÇEMBERİ! Dövüş zamanı', 2200); this.audio?.milestone?.(2); this.zoneBegin(); }
       const s = Math.ceil(M.t);
       if (M.t < 6 && s !== M.s) { M.s = s; this.toast(String(s), 700); this.snd('tick'); }
@@ -1635,9 +1647,9 @@ export class AgarMode {
     let kb = 0;
     if (this.kingId === prey.o && pred.o !== prey.o && prey.m > po.mass * 0.4) { kb = prey.m * 0.25; this.pushFeed('KRAL DÜŞTÜ! ' + this.owners[pred.o].name + ', ' + po.name + accSuffix(po.name) + ' devirdi'); if (pred.o === this.me) { this.toast('LİDERİ DEVİRDİN! +%25 kütle', 2400); this.audio?.milestone?.(4); this.pulseT = 0; this.camKick = Math.max(this.camKick, 0.2); } this.kingId = -1; this.king = null; }
     if (pred.o === this.me && prey.o !== this.me && (this.earlyEats | 0) < 4) { this.earlyEats = (this.earlyEats | 0) + 1; kb += 5; } // first swallows give a bit extra
-    if (pred.o === this.me && prey.o === this.rival && this.match) { kb += prey.m * 0.5; this.rival = -1; this.rivalT = 0; this.toast('RAKİBİNİ YUTTUN! +bonus', 2200); this.audio?.milestone?.(4); }
+    if (pred.o === this.me && prey.o === this.rival && this.match) { kb += prey.m * 0.5; this.rival = -1; this.rivalT = 0; this.toast('RAKİBİNİ YUTTUN! +bonus', 2200); this.bountyAdd(0, 1); this.audio?.milestone?.(4); }
     pred.m = Math.min(MAXM, pred.m + prey.m + kb);
-    if (pred.o === this.me && prey.o !== this.me && prey.m >= 6) this.floatTxt('+' + Math.round(prey.m + kb), prey.x, prey.z, '#7dffb0');
+    if (pred.o === this.me && prey.o !== this.me && prey.m >= 6 && prey.m < 12) this.floatTxt('+' + Math.round(prey.m + kb), prey.x, prey.z, '#7dffb0');
     { const pw = this.owners[pred.o]; if (pw.prot && pw.shield > 0) { pw.shield = 0; pw.prot = false; if (pred.o === this.me) this.toast('KORUMA BİTTİ'); } }
     this.owners[pred.o].xpRun += prey.m;
     prey.on = false;
@@ -1658,7 +1670,7 @@ export class AgarMode {
     pred.pop = 0.3; if (gain >= 25) this.hitT = Math.max(this.hitT, Math.min(0.09, 0.04 + gain / 4000));
     this.audio?.arena?.('gulp', 1, this.swStreak);
     this.platform?.haptic?.('light');
-    this.floatTxt('+' + Math.round(gain) + ' kütle', pred.x, pred.z - pred.r, '#7dffb0');
+    this._sf = this.floatTxt('+' + Math.round(gain), pred.x, pred.z - pred.r, '#7dffb0'); this._sfT = this.time; // meKill appends the chain to this one float
     if (po) this.pushFeed('Sen ➜ ' + po.name + accSuffix(po.name) + ' yuttun!', true);
   }
 
@@ -1668,6 +1680,7 @@ export class AgarMode {
     if (!el) { el = this.hud.call = document.createElement('div'); el.className = 'ag-call'; el.innerHTML = '<b></b><small></small>'; this.hud.root.appendChild(el); }
     el.firstChild.textContent = text; el.lastChild.textContent = sub || '';
     el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
+    this.callUntil = this.time + 1.6; this.hud.root.classList.add('ag-calling'); // one centre message at a time: ring banner + goal pill + own name step aside
   }
 
   /** big prop swallowed (called by props.js) */
@@ -1887,7 +1900,7 @@ export class AgarMode {
 
   fortTaken(id) {
     const o = this.owners[id];
-    if (id === this.me) { this.toast('KAR KALESİ senin! +kütle'); this.audio?.milestone?.(2); } else this.pushFeed(o.name + ' bir kaleyi ele geçirdi');
+    if (id === this.me) { this.toast('KAR KALESİ senin! +kütle'); this.audio?.milestone?.(2); this.bountyAdd(2, 1); } else this.pushFeed(o.name + ' bir kaleyi ele geçirdi');
   }
 
   fortGoal(o) {
@@ -2014,7 +2027,7 @@ export class AgarMode {
     if (c && c.on && c.o === this.me) c.m = Math.min(MAXM, c.m + bonus);
     const T = ['', '', 'ÇİFTE YUTUŞ!', 'ÜÇLÜ YUTUŞ!', 'DÖRTLÜ YUTUŞ!'];
     this.toast((T[n] || 'DURDURULAMAZ! x' + n) + ' +' + bonus + ' kütle', 1900);
-    if (c && c.on) this.floatTxt('🔥 x' + n, c.x, c.z, '#ffd24a');
+    if (this._sf && this._sf.isConnected && this.time - this._sfT < 0.5) this._sf.textContent += ' 🔥x' + n; else if (c && c.on) this.floatTxt('🔥 x' + n, c.x, c.z, '#ffd24a');
     this.audio?.milestone?.(Math.min(5, n + 1));
     if (n > (this.bestStreak || 0)) this.bestStreak = n;
   }
@@ -2144,7 +2157,7 @@ export class AgarMode {
     clearTimeout(this._tt); this.hud.toast.classList.remove('on');
     card.innerHTML = (md ? '<div class="ag-logo sm">MAÇ BİTTİ!</div>' + (pod ? '<div class="pod-slot"></div>' : '') + '<div class="ag-earn" style="margin-bottom:4px' + (pod ? ';display:none' : '') + '"><small>' + (elim ? 'durum' : 'sıran') + '</small>' + (elim ? '<b>ELENDİN</b>' : '<b>#' + this.matchRank + (this.matchRank === 1 ? ' 🥇' : this.matchRank === 2 ? ' 🥈' : this.matchRank === 3 ? ' 🥉' : this.matchRank <= 10 ? ' 🏅' : '') + '</b>') + '</div>' : '<div class="ag-logo sm">YENDİN: <span class="kn"></span></div>') +
       `<div class="ag-earn"><small>kazanılan</small><b>+${this.earned || 0} ❄️</b></div>` +
-      row('SÜRE', fmtT(this.time - o.t0)) + row('MAX KÜTLE', fmtM(o.maxMass) + (this.newBest ? ' 🏆 REKOR' : '')) + row('EN İYİ SIRA', rk ? '#' + rk : '-') + row('YEDİĞİN', o.kills) + (this.bestStreak >= 2 ? row('EN İYİ SERİ', '🔥 x' + this.bestStreak) : '') +
+      row('SÜRE', fmtT(this.time - o.t0)) + row('MAX KÜTLE', fmtM(o.maxMass) + (this.newBest ? t(' 🏆 REKOR') : '')) + row('EN İYİ SIRA', rk ? '#' + rk : '-') + row('YEDİĞİN', o.kills) + (md && this.bty ? row('KRAL AVI', this.bty.done ? '✔ +' + BTY_PAY + ' ❄️' : Math.floor(this.bty.v) + '/' + BTY[this.bty.k][1]) : '') + (this.bestStreak >= 2 ? row('EN İYİ SERİ', '🔥 x' + this.bestStreak) : '') +
       '<div class="ag-sub" style="margin:8px 0;font-weight:800;color:#ffd23a"></div>';
     if (pod) card.querySelector('.pod-slot').replaceWith(this.podiumEl());
     if (md) { let pg = null; try { pg = meta.progress('ch_podium3'); } catch (e) { /* ignore */ } if (pg) card.querySelector('.ag-sub').insertAdjacentHTML('beforebegin', row('KÜRSÜ ÖDÜLÜ', pg.claimed || pg.done ? '✔ Kara Delik açıldı' : 'Kara Delik ' + pg.value + '/' + pg.goal)); }
@@ -2546,7 +2559,9 @@ export class AgarMode {
       const an = el.animate([{ transform: 'translate(' + px + 'px,' + py + 'px)', opacity: 1 }, { transform: 'translate(' + px + 'px,' + (py - 46) + 'px)', opacity: 0 }], { duration: 850, easing: 'ease-out' });
       an.onfinish = () => el.remove();
       setTimeout(() => el.remove(), 1200);
+      return el;
     } catch (e) { /* cosmetic */ }
+    return null;
   }
   toast(t, ms) {
     const el = this.hud.toast;
@@ -2845,7 +2860,8 @@ export class AgarMode {
     let ht = 120 * zf;
     if (fo) {
       const rEff = Math.max(KR * Math.sqrt(fo.mass), fo.ext * 0.8);
-      ht = me.alive ? Math.max(30 * zf, (14 + 7.5 * rEff) * zf * (0.72 + 0.28 * Math.min(1, (this.time - me.t0) / 50))) : Math.max(120 * zf, (16 + 7.5 * rEff) * zf);
+      const lz = 1 + 0.45 * Math.log(Math.max(1, fo.mass / 250)); // big balls: pull back further so the ball drops from ~35% to ~20% of the screen at 2000
+      ht = me.alive ? Math.max(30 * zf, (14 + 7.5 * rEff) * zf * lz * (0.72 + 0.28 * Math.min(1, (this.time - me.t0) / 50))) : Math.max(120 * zf, (16 + 7.5 * rEff) * zf * lz);
       const kk = Math.min(1, dt * (me.alive ? 6 : 1.5));
       this.camX += (fo.cx + (me.alive ? this.inp.dx * this.inp.mag * rEff * 0.5 : 0) - this.camX) * kk;
       this.camZ += (fo.cz + (me.alive ? this.inp.dz * this.inp.mag * rEff * 0.5 : 0) - this.camZ) * kk;
@@ -3013,6 +3029,7 @@ export class AgarMode {
       const o = owners[i], sp = o.sprite;
       if (!o.alive || (o.hideT > 0 && i !== this.me)) { sp.visible = false; continue; }
       const isM = i === this.me;
+      if (isM && this.callUntil > this.time) { sp.visible = false; continue; } // the call-out owns that spot
       if (!isM && woR && (o.lx - me.lx) * (o.lx - me.lx) + (o.lz - me.lz) * (o.lz - me.lz) > woR * woR) { sp.visible = false; continue; }
       sp.visible = true;
       const w = Math.max(o.maxR * 2.2, camH * 0.1) * (isM ? 1.3 : 0.8);
@@ -3026,7 +3043,7 @@ export class AgarMode {
     { const sh = this.meShadow; if (me.alive) { sh.visible = true; sh.position.set(me.lx + me.maxR * 0.08, 0.4, me.lz + me.maxR * 0.14); sh.scale.setScalar(me.maxR * 1.32 + 1); } else sh.visible = false;
       const pr = this.pulseRing; if (this.pulseT >= 0 && me.alive) { this.pulseT += 0.016; const q = this.pulseT / 1.1; if (q >= 1) { this.pulseT = -1; pr.visible = false; } else { pr.visible = true; pr.position.set(me.lx, 0.7, me.lz); pr.scale.setScalar(me.maxR * (1.2 + q * 3.5) + 2); pr.material.opacity = 0.9 * (1 - q); } } else pr.visible = false; }
     const cr = this.crown;
-    if (king && king.alive) { const cs = Math.max(king.maxR * 1.1, camH * 0.06); { const bm = this.beam, bh = camH * 1.6, bw = Math.max(king.maxR * 0.5, camH * 0.012); bm.visible = true; bm.position.set(king.lx, bh * 0.5, king.lz); bm.scale.set(bw, bh, bw); const kd = me.alive ? Math.hypot(king.lx - me.lx, king.lz - me.lz) / (camH * 0.9) : 1; bm.material.opacity = (0.26 + 0.1 * Math.sin(this.time * 4)) * Math.min(1, Math.max(0.15, kd * kd)); } cr.visible = true; cr.position.set(king.lx, king.maxR * 2 + cs * 0.5, king.lz); cr.scale.setScalar(cs); if (this.qLv < 2) cr.rotation.y = this.time * 1.6; } else { cr.visible = false; if (this.beam) this.beam.visible = false; }
+    if (king && king.alive) { const cs = king === me ? Math.min(Math.max(king.maxR * 1.1, camH * 0.06), king.maxR * 0.55) : Math.max(king.maxR * 1.1, camH * 0.06); { const bm = this.beam, bh = camH * 1.6, bw = Math.max(king.maxR * 0.5, camH * 0.012); bm.visible = true; bm.position.set(king.lx, bh * 0.5, king.lz); bm.scale.set(bw, bh, bw); const kd = me.alive ? Math.hypot(king.lx - me.lx, king.lz - me.lz) / (camH * 0.9) : 1; bm.material.opacity = (0.26 + 0.1 * Math.sin(this.time * 4)) * Math.min(1, Math.max(0.15, kd * kd)); } cr.visible = true; cr.position.set(king.lx, king.maxR * 2 + cs * 0.5, king.lz); cr.scale.setScalar(cs); if (this.qLv < 2) cr.rotation.y = this.time * 1.6; } else { cr.visible = false; if (this.beam) this.beam.visible = false; }
     this.burRingM.opacity = 0.45 + 0.25 * Math.sin(this.time * 3);
     if (me.alive) mr.material.color.setHex(king === me ? 0xffd23a : 0xffffff); // the king of the arena is ringed in gold under its crown
     { const v = this.vacRing; if (this.vacT > 0) { const q = (this.time * 2.4) % 1; v.visible = true; v.position.x = this.vacX; v.position.z = this.vacZ; v.scale.setScalar(this.vacR * (1.12 - 0.3 * q)); v.material.opacity = 0.7 * (1 - q * q); } else v.visible = false; }
@@ -3108,6 +3125,7 @@ export class AgarMode {
       for (let q = ai; q < TR.ars.length; q++) TR.ars[q].style.display = 'none';
     }
     for (let i = L.length - 1; i >= 0; i--) { const l = L[i]; if (this.time > l.until || !play) { l.el.remove(); L.splice(i, 1); continue; }
+      if (l.s) continue;
       v.set(l.x, l.y, l.z).project(cam); const vis = v.z < 1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.05;
       l.el.style.opacity = vis ? '1' : '0'; if (vis) l.el.style.transform = 'translate(' + ((v.x * 0.5 + 0.5) * W) + 'px,' + ((-v.y * 0.5 + 0.5) * H) + 'px) translate(-50%,-100%)'; }
     if (!play || this.time < this._dT) return;
@@ -3115,8 +3133,8 @@ export class AgarMode {
     const seen = this._seen, inV = (x, y, z) => { v.set(x, y, z).project(cam); return v.z < 1 && Math.abs(v.x) < 0.8 && Math.abs(v.y) < 0.8; };
     const add = (key, txt, x, y, z) => {
       seen[key] = 1; try { localStorage.setItem('patpat.agar.seen', JSON.stringify(seen)); } catch (e) { /* ignore */ }
-      const el = document.createElement('div'); el.style.cssText = 'position:absolute;left:0;top:0;padding:3px 9px;border-radius:10px;font:900 14px "Trebuchet MS",system-ui,sans-serif;color:#fff;background:rgba(10,42,74,.78);border:2px solid #ffe066;white-space:nowrap;pointer-events:none;z-index:3;transition:opacity .3s';
-      el.textContent = txt; hud.root.appendChild(el); L.push({ el, x, y, z, until: this.time + 3 });
+      const el = document.createElement('div'); el.className = 'ag-hint'; // left-edge side stack (style.css .ag-side), never clipped at the screen edge
+      el.textContent = txt; hud.side.appendChild(el); L.push({ el, x, y, z, until: this.time + 3, s: 1 });
     };
     if (!seen.king && king && king.alive && king.id !== this.me && inV(king.lx, 0, king.lz)) add('king', 'KRAL ♛', king.lx, king.maxR * 2 + camH * 0.12, king.lz);
     if (!seen.bur) for (let b = 0; b < NBUR; b++) if (inV(BUR[b].x, 0, BUR[b].z)) { add('bur', 'YUVA: saklan!', BUR[b].x, BUR_R * 1.2, BUR[b].z); break; }
@@ -3174,15 +3192,15 @@ export class AgarMode {
     root.className = 'ag-root';
     root.innerHTML =
       '<div class="ag-tl"><div class="ag-mass"><div class="r1"><b class="m">0</b><span class="ag-rank"><b>-</b></span></div><small class="tt"></small><div class="rg"><i></i></div><div class="ag-lvl"><span class="lv">Sv 1</span><div class="bar"><i></i></div></div></div>' +
-      '<div class="ag-room"></div><div class="ag-feed"></div><div class="ag-chips"></div></div>' +
+      '<div class="ag-room"></div><div class="ag-bty"></div><div class="ag-feed"></div><div class="ag-chips"></div></div>' +
       '<div class="ag-goal">EN BÜYÜK OL</div>' +
-      '<div class="ag-tr"><div class="ag-lb"><div class="t"><span>LİDERLER</span><span class="ag-online">🟢<span class="on">0</span></span><span class="tg">▾</span></div><div class="rows"></div></div><canvas class="ag-map" width="84" height="84"></canvas></div><div class="ag-zn"></div>' +
-      '<div class="ag-stick"><i></i></div><div class="ag-toast" style="top:58%;left:8px;right:148px;padding:3px 10px;width:fit-content;max-width:calc(100% - 156px);border-radius:10px;background:rgba(8,22,48,.9);font-size:14px;line-height:1.15;text-shadow:0 2px 0 #0a2a4a;pointer-events:none;z-index:8"></div><div class="ag-avw" style="position:absolute;left:0;right:0;top:12%;text-align:center;font-size:34px;font-weight:900;color:#ff5a4d;text-shadow:0 3px 0 #3a0a0a,2px 2px 0 #3a0a0a,-2px 2px 0 #3a0a0a;pointer-events:none;opacity:0;transition:opacity .2s"></div><div class="ag-tip" style="position:absolute;left:14px;right:14px;top:calc(var(--sat,0px) + 196px);text-align:center;font-size:15px;font-weight:900;text-shadow:0 2px 0 #0a2a4a;color:#fff;background:rgba(10,42,74,.9);border-radius:14px;padding:5px 12px;pointer-events:none;z-index:8;opacity:0;transition:opacity .4s"></div><div class="ag-arrow" style="position:absolute;left:50%;top:50%;width:0;height:0;pointer-events:none;opacity:0;transition:opacity .4s"><div style="position:absolute;left:-14px;top:-150px;font-size:34px;color:#ffe066;opacity:.7">▲</div></div>' +
+      '<div class="ag-tr"><div class="ag-lb"><div class="t"><span>LİDERLER</span><span class="ag-online"><span class="oi">🟢</span><span class="on">0</span></span><span class="tg">▾</span></div><div class="rows"></div></div><canvas class="ag-map" width="84" height="84"></canvas></div><div class="ag-zn"></div>' +
+      '<div class="ag-stick"><i></i></div><div class="ag-side"><div class="ag-toast"></div></div><div class="ag-avw" style="position:absolute;left:0;right:0;top:12%;text-align:center;font-size:34px;font-weight:900;color:#ff5a4d;text-shadow:0 3px 0 #3a0a0a,2px 2px 0 #3a0a0a,-2px 2px 0 #3a0a0a;pointer-events:none;opacity:0;transition:opacity .2s"></div><div class="ag-tip" style="position:absolute;left:14px;right:14px;top:calc(var(--sat,0px) + 196px);text-align:center;font-size:15px;font-weight:900;text-shadow:0 2px 0 #0a2a4a;color:#fff;background:rgba(10,42,74,.9);border-radius:14px;padding:5px 12px;pointer-events:none;z-index:8;opacity:0;transition:opacity .4s"></div><div class="ag-arrow" style="position:absolute;left:50%;top:50%;width:0;height:0;pointer-events:none;opacity:0;transition:opacity .4s"><div style="position:absolute;left:-14px;top:-150px;font-size:34px;color:#ffe066;opacity:.7">▲</div></div>' +
       '<div class="ag-btns"><button type="button" class="ag-act split"><span>✂️</span><small>BÖL</small></button>' +
       '<button type="button" class="ag-act eject"><span>❄️</span><small>FIRLAT</small></button>' +
       '<button type="button" class="ag-act boost"><span>🚀</span><small>HIZLAN</small><i class="cd"></i></button></div>';
     const st = document.createElement('style');
-    st.textContent = '#ag-root .ag-btns{position:absolute;right:0;bottom:calc(var(--sab,0px) + 18px);width:min(240px,64vw);height:190px;display:block;pointer-events:none;transform:scale(.85);transform-origin:100% 100%}#ag-root .ag-act{position:absolute;margin:0;width:80px;height:80px;font-weight:900}#ag-root .ag-act span{font-size:28px}#ag-root .ag-act small{font-size:12px;letter-spacing:.03em;margin-top:3px}#ag-root .ag-act.boost{right:12px;bottom:0;width:100px;height:100px}#ag-root .ag-act.boost span{font-size:36px}#ag-root .ag-act.boost small{font-size:13px}#ag-root .ag-act.split{right:96px;bottom:104px;background:linear-gradient(180deg,#d28bff,#8a3fe0);box-shadow:0 6px 0 #4a1c8a,inset 0 3px 0 rgba(255,255,255,.4)}#ag-root .ag-act.eject{right:126px;bottom:6px;width:76px;height:76px;background:linear-gradient(180deg,#9fe9ff,#2fa6e8);box-shadow:0 6px 0 #165f93,inset 0 3px 0 rgba(255,255,255,.45)}#ag-root .ag-tl{width:130px}#ag-root .ag-mass{padding:4px 9px 5px}#ag-root .ag-mass .r1{display:flex;align-items:baseline;justify-content:space-between;gap:6px}#ag-root .ag-mass b.m{font-size:26px}#ag-root .ag-rank{background:none;border:0;box-shadow:none;padding:0;font-size:13px;font-weight:900;color:#bfe6ff}#ag-root .ag-rank b{font-size:14px;color:#bfe6ff}#ag-root .ag-mass .tt,#ag-root .ag-lvl{display:none!important}#ag-root .rg{height:6px;margin-top:3px;border-radius:3px;background:rgba(255,255,255,.2);overflow:hidden}#ag-root .rg i{display:block;height:100%;width:0;background:linear-gradient(90deg,#ffe9a8,#ffb21e)}#ag-root .ag-lvl{background:none;border:0;box-shadow:none;padding:0;margin-top:2px;font-size:10px}#ag-root .ag-lb{width:126px;padding:3px 6px}#ag-root .ag-lb .t{display:flex;justify-content:space-between;align-items:center;cursor:pointer;pointer-events:auto;font-size:10px}#ag-root .ag-online{background:none;border:0;box-shadow:none;padding:0;font-size:8px;opacity:.75;letter-spacing:0}#ag-root .ag-lb.col .rows{display:none}#ag-root .ag-map{width:62px;height:62px}#ag-root .ag-zn{position:absolute;left:0;right:0;top:calc(env(safe-area-inset-top,0px) + 52px);text-align:center;font:900 16px inherit;font-family:inherit;color:#8ff4ff;text-shadow:0 2px 0 #0a2a4a,1px 1px 0 #0a2a4a,-1px 1px 0 #0a2a4a;pointer-events:none;opacity:0;transition:opacity .3s}' +
+    st.textContent = '#ag-root .ag-btns{position:absolute;right:0;bottom:calc(var(--sab,0px) + 18px);width:min(240px,64vw);height:190px;display:block;pointer-events:none;transform:scale(.85);transform-origin:100% 100%}#ag-root .ag-act{position:absolute;margin:0;width:80px;height:80px;font-weight:900}#ag-root .ag-act span{font-size:28px}#ag-root .ag-act small{font-size:12px;letter-spacing:.03em;margin-top:3px}#ag-root .ag-act.boost{right:12px;bottom:0;width:100px;height:100px}#ag-root .ag-act.boost span{font-size:36px}#ag-root .ag-act.boost small{font-size:13px}#ag-root .ag-act.split{right:96px;bottom:104px;background:linear-gradient(180deg,#d28bff,#8a3fe0);box-shadow:0 6px 0 #4a1c8a,inset 0 3px 0 rgba(255,255,255,.4)}#ag-root .ag-act.eject{right:126px;bottom:6px;width:76px;height:76px;background:linear-gradient(180deg,#9fe9ff,#2fa6e8);box-shadow:0 6px 0 #165f93,inset 0 3px 0 rgba(255,255,255,.45)}#ag-root .ag-tl{width:130px}#ag-root .ag-mass{padding:4px 9px 5px}#ag-root .ag-mass .r1{display:flex;align-items:baseline;justify-content:space-between;gap:6px}#ag-root .ag-mass b.m{font-size:26px}#ag-root .ag-rank{background:none;border:0;box-shadow:none;padding:0;font-size:13px;font-weight:900;color:#bfe6ff}#ag-root .ag-rank b{font-size:14px;color:#bfe6ff}#ag-root .ag-mass .tt,#ag-root .ag-lvl{display:none!important}#ag-root .rg{height:6px;margin-top:3px;border-radius:3px;background:rgba(255,255,255,.2);overflow:hidden}#ag-root .rg i{display:block;height:100%;width:0;background:linear-gradient(90deg,#ffe9a8,#ffb21e)}#ag-root .ag-lvl{background:none;border:0;box-shadow:none;padding:0;margin-top:2px;font-size:10px}#ag-root .ag-lb{width:126px;padding:3px 6px}#ag-root .ag-lb .t{display:flex;justify-content:space-between;align-items:center;cursor:pointer;pointer-events:auto;font-size:10px}#ag-root .ag-online{background:none;border:0;box-shadow:none;padding:0;font-size:8px;opacity:.75;letter-spacing:0}#ag-root .ag-lb.col .rows{display:none}#ag-root .ag-map{width:62px;height:62px}#ag-root .ag-zn{position:absolute;left:0;right:0;top:calc(var(--sat,0px) + 140px);text-align:center;font:900 16px inherit;font-family:inherit;color:#8ff4ff;text-shadow:0 2px 0 #0a2a4a,1px 1px 0 #0a2a4a,-1px 1px 0 #0a2a4a;pointer-events:none;opacity:0;transition:opacity .3s}' +
       // small phones: fewer HUD layers (no level bar, online count, extra feed lines; bot chatter only while a room is on)
       '@media (max-height:640px),(max-width:380px){#ag-root .ag-lvl,#ag-root .ag-online,#ag-root .ag-feed .f:nth-child(n+3){display:none}#ag-root.ag-solo .ag-clog{display:none}}';
     root.appendChild(st);
@@ -3200,12 +3218,13 @@ export class AgarMode {
     tier.innerHTML = '<div style="font-size:20px;color:#ffe066">YENİ BÖLGE!</div><div style="font-size:48px;font-weight:900"></div><div style="font-size:15px;color:#cfe8ff"></div>';
     root.appendChild(tier);
     this.hud = {
-      tier, root, rows, chips, feeds, mass: q('.m'), tt: q('.tt'), rg: q('.rg'), rgBar: q('.rg i'), lv: q('.lv'), bar: q('.bar i'), online: q('.on'), room: q('.ag-room'), rank: q('.ag-rank b'), stick: q('.ag-stick'), knob: q('.ag-stick i'), toast: q('.ag-toast'), av: q('.ag-avw'), zn: q('.ag-zn'), lbBox: q('.ag-lb'), tip: q('.ag-tip'), arrow: q('.ag-arrow'),
+      tier, root, rows, chips, feeds, mass: q('.m'), tt: q('.tt'), rg: q('.rg'), rgBar: q('.rg i'), lv: q('.lv'), bar: q('.bar i'), online: q('.on'), room: q('.ag-room'), rank: q('.ag-rank b'), stick: q('.ag-stick'), knob: q('.ag-stick i'), toast: q('.ag-toast'), side: q('.ag-side'), bty: q('.ag-bty'), oi: q('.ag-online .oi'), av: q('.ag-avw'), zn: q('.ag-zn'), lbBox: q('.ag-lb'), tip: q('.ag-tip'), arrow: q('.ag-arrow'),
       map: q('.ag-map'), mctx: q('.ag-map').getContext('2d'), boost: q('.boost'), cd: q('.cd'), bsplit: q('.split'), beject: q('.eject'), btns: q('.ag-btns'),
     };
     { const w = document.createElement('div'); w.style.cssText = 'position:absolute;inset:0;pointer-events:none;opacity:0;z-index:3;will-change:opacity'; root.appendChild(w); this.hud.wo = w; }
     { const w = document.createElement('div'); w.style.cssText = 'position:absolute;left:50%;top:46px;transform:translateX(-50%);width:min(300px,56vw);pointer-events:none;z-index:4;display:none;text-align:center;font:900 13px "Trebuchet MS",system-ui,sans-serif;color:#ffe9a8;text-shadow:0 1px 3px #000'; w.innerHTML = '<span>BOSS TOPU</span><div style="height:11px;margin-top:3px;border-radius:6px;background:rgba(20,10,40,.7);border:2px solid #ffd35a;overflow:hidden"><i style="display:block;height:100%;width:100%;background:linear-gradient(90deg,#b13cff,#ff4f86)"></i></div>'; root.appendChild(w); this.hud.bb = w; }
-    if (Math.min(window.innerWidth, window.innerHeight) < 400 || window.innerHeight < 640) { this.hud.lbBox.classList.add('col'); q('.ag-lb .tg').textContent = '▸'; } // small phone: leaderboard starts folded
+    if (window.innerWidth < 400) this.lbMini = true; // narrow phone: 3-row mini leaderboard (top 2 + you) instead of folding it
+    else if (window.innerHeight < 640) { this.hud.lbBox.classList.add('col'); q('.ag-lb .tg').textContent = '▸'; } // short phone: leaderboard starts folded
     q('.ag-lb .t').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); const c = this.hud.lbBox.classList.toggle('col'); q('.ag-lb .tg').textContent = c ? '▸' : '▾'; });
     const press = (el, fn) => {
       el.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); this.audio?.init?.(); fn(); });
@@ -3316,14 +3335,15 @@ export class AgarMode {
         this.under = un; }
       let myRank = -1;
       for (let i = 0; i < n; i++) if (this.lb[i] === me) { myRank = i; break; }
+      const cut = this.lbMini ? 2 : 5;
       for (let i = 0; i < 5; i++) {
-        const r = h.rows[i], o = this.lb[i];
+        const r = h.rows[i], o = i < cut ? this.lb[i] : null;
         if (o) { r.style.display = 'flex'; r.classList.toggle('me', o === me); r.children[0].textContent = (i + 1) + '. ' + (o.id === this.rival ? '⚔ ' : '') + o.name; r.children[1].textContent = fmtM(o.mass); } else r.style.display = 'none';
       }
       const yr = h.rows[5];
-      if (myRank >= 5) { yr.style.display = 'flex'; yr.classList.add('me'); yr.children[0].textContent = (myRank + 1) + '. ' + me.name; yr.children[1].textContent = fmtM(me.mass); } else yr.style.display = 'none';
+      if (myRank >= cut) { yr.style.display = 'flex'; yr.classList.add('me'); yr.children[0].textContent = (myRank + 1) + '. ' + me.name; yr.children[1].textContent = fmtM(me.mass); } else yr.style.display = 'none';
       if (myRank >= 0 && this.state === 'play') {
-        if (myRank < this.prevRank && this.prevRank < 99) { const row = myRank < 5 ? h.rows[myRank] : yr; if (row.animate) row.animate([{ background: 'rgba(255,224,102,0.9)' }, { background: 'rgba(255,224,102,0)' }], { duration: 900 }); }
+        if (myRank < this.prevRank && this.prevRank < 99) { const row = myRank < cut ? h.rows[myRank] : yr; if (row.animate) row.animate([{ background: 'rgba(255,224,102,0.9)' }, { background: 'rgba(255,224,102,0)' }], { duration: 900 }); }
         this.prevRank = myRank;
       } else this.prevRank = 99;
       if (this.state === 'play' && this.lb[0]) { this.sumT += 0.25; if (this.sumT >= 300) { this.sumT = 0; this.toast('En büyük: ' + this.lb[0].name + ' · Sen: ' + (myRank >= 0 ? '#' + (myRank + 1) : '-')); } }
@@ -3332,6 +3352,7 @@ export class AgarMode {
         let g = '0%'; // progress bar toward the next rank
         if (me.alive && this.state === 'play') { if (myRank > 0) g = clampN(me.mass / Math.max(1, this.lb[myRank - 1].mass) * 100, 0, 100).toFixed(0) + '%'; else if (myRank === 0) g = '100%'; }
         if (h.rgBar.style.width !== g) h.rgBar.style.width = g; }
+      h.oi.textContent = this.mp ? '🟢' : '🤖'; // solo: bots, not people online
       h.online.textContent = String(this.mp === 'client' && this.presentN ? this.presentN : this.presentCount());
       if (myRank >= 0 && this.state === 'play' && myRank + 1 < me.bestRank) me.bestRank = myRank + 1;
       if (myRank >= 0 && this.state === 'play' && me.alive) {
@@ -3356,7 +3377,8 @@ export class AgarMode {
         this.chatDirty = false;
       }
       for (let i = 0; i < 6; i++) { const m = this.chatLog[this.chatLog.length - 6 + i]; ch.els[i].style.opacity = m && this.time - me.t0 >= 10 ? clampN((m.until - this.time) / 1.5, 0, 1).toFixed(2) : '0'; }
-      if (this.mp && this.net) { const hn = this.mp === 'host' ? this.net.clients.size + 1 : this.humans; h.room.style.display = ''; h.room.textContent = (this.net.pub === false ? '🔒 ' : this.net.pub ? '🌐 ' : '🏠 ') + 'Oda ' + this.net.code + ' · ' + hn + '/' + MAX_HUMANS + ' oyuncu'; } else { h.room.style.display = ''; h.room.textContent = (this.match && !this.matchDone && this.state !== 'title' ? '⏱ ' + fmtT(Math.ceil(Math.max(0, this.match.t))) + ' · ' : '') + (me.prot && me.shield > 0 ? '🛡 ' + fmtT(Math.ceil(me.shield)) : t('🤖 Botlarla')); }   // timer + shield in ONE pill
+      if (this.mp && this.net) { const hn = this.mp === 'host' ? this.net.clients.size + 1 : this.humans; h.room.style.display = ''; h.room.textContent = (this.net.pub === false ? '🔒 ' : this.net.pub ? '🌐 ' : '🏠 ') + 'Oda ' + this.net.code + ' · ' + hn + '/' + MAX_HUMANS + ' oyuncu'; } else { h.room.style.display = ''; h.room.textContent = (this.match && !this.matchDone && this.state !== 'title' ? '⏱ ' + fmtT(Math.ceil(Math.max(0, this.match.t))) + ' · ' : '') + (me.prot && me.shield > 0 ? '🛡 ' + fmtT(Math.ceil(me.shield)) : this.match ? '🤖' : t('🤖 Botlarla')); }   // timer + shield in ONE pill (short: '⏱ 3:57 · 🤖')
+      { const b = this.bty, s = b && !this.mp && this.state !== 'title' ? (b.done ? '✔ ' : '🎯 ') + t(BTY[b.k][0]) + (b.done ? '' : ' ' + Math.floor(b.v) + '/' + BTY[b.k][1]) : ''; if (h.bty._t !== s) { h.bty._t = s; h.bty.textContent = s; h.bty.style.display = s ? '' : 'none'; } }
       const xp = this.xp + me.xpRun, lv = lvlOf(xp), lo = 60 * (lv - 1) * (lv - 1), hi = 60 * lv * lv;
       h.lv.textContent = 'Sv ' + lv;
       h.bar.style.width = clampN(((xp - lo) / (hi - lo)) * 100, 0, 100).toFixed(0) + '%';
@@ -3373,6 +3395,7 @@ export class AgarMode {
       const cd = me.boostCd > 0 ? me.boostCd / (me.boostCdMax || 2.4) : 0;
       if (cd !== this._cd) { this._cd = cd; h.cd.style.height = (cd * 100).toFixed(0) + '%'; }
     }
+    if (this.callUntil && this.time > this.callUntil) { this.callUntil = 0; h.root.classList.remove('ag-calling'); }
     {
       const z = this.zn; let txt = '', col = '#8ff4ff';
       if (z.st === 1) txt = '❄ BUZ ÇEMBERİ! Çember ' + Math.ceil(z.t) + ' sn sonra daralıyor';

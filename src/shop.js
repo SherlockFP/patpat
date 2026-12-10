@@ -1,4 +1,4 @@
-// Customization shop: full-screen DOM overlay ("DOLAP") for ball skins, snow trails and power upgrades (what ❄️ is for).
+// Customization shop: full-screen DOM overlay ("DOLAP") for ball skins, snow trails and the other cosmetics (power upgrades live on the GÜÇ screen, menus.js openPower).
 //
 //   const close = openShop({ save, onClose, onSelect });
 //
@@ -6,12 +6,12 @@
 // Buying: save.spend(price) -> save.own(kind,id) -> save.select(kind,id) -> onSelect(kind,id).
 // Items are sorted by rarity (SIRADAN -> NADİR -> EPİK -> EFSANE), then price. Items with unlock.secret stay
 // hidden ("GİZLİ", name and look concealed) until save.isOwned(kind, id) becomes true.
-import { getLang } from './i18n.js';
+import { getLang, t as tr } from './i18n.js';
 import { SKINS, ABILITIES, TRAILS, RARITY, sortCatalog } from './skins.js';
 import { KINDS, BUNDLES as SETS, catalog, itemOf } from './cosmetics.js';
 import { createView } from './shopview.js';
 import { stageOf } from './effectballs.js';
-import { meta, ACHIEVEMENTS, UPGRADES as POWER_UPGRADES, SLED_PACK } from './meta.js';
+import { meta, ACHIEVEMENTS, UPGRADES as POWER_UPGRADES } from './meta.js';
 import * as Perks from './runner/perks.js';
 
 // Permanent run upgrades (runner/perks.js owns the list; this is only the fallback).
@@ -24,7 +24,6 @@ const PERM_FALLBACK = [
   { id: 'flow', icon: '🌊', name: 'Akış', desc: 'Akış kombosu daha yavaş söner' },
 ];
 const permList = () => (Array.isArray(Perks.UPGRADES) && Perks.UPGRADES.length ? Perks.UPGRADES : PERM_FALLBACK);
-const MAX_LV = 5;
 // Star-gated items unlock with ÇIĞ level stars + MACERA stars (the finite ÇIĞ levels are no longer the only way to earn them).
 function starsOf(sv) {
   let n = 0;
@@ -102,11 +101,13 @@ function weeklyOffers(sv, wk) {
   const tPick = seededPick(TRAILS.filter(gate), wk.seed + 7);
   const b = BUNDLES[wk.seed % BUNDLES.length];
   const out = [];
-  if (sPick) out.push({ id: 'w-skin', kind: 'skin', item: sPick, icon: '👕', name: sPick.name, price: Math.round(sPick.price * 0.6), was: sPick.price, cur: 'coins', tag: '%40 İNDİRİM' });
-  out.push({ id: 'w-bundle', kind: 'bundle', icon: '❄️', name: b.coins.toLocaleString('tr-TR') + ' ❄️ Paketi', price: b.cr, cur: 'crystals', coins: b.coins, tag: 'HAFTALIK PAKET' });
-  if (tPick) out.push({ id: 'w-trail', kind: 'trail', item: tPick, icon: '✨', name: tPick.name, price: Math.round(tPick.price * 0.6), was: tPick.price, cur: 'coins', tag: '%40 İNDİRİM' });
+  if (sPick) out.push({ id: 'w-skin', kind: 'skin', item: sPick, icon: '👕', name: sPick.name, price: Math.round(sPick.price * 0.6), was: sPick.price, cur: 'coins', tag: offTxt(40) });
+  out.push({ id: 'w-bundle', kind: 'bundle', icon: '❄️', name: tr(fmt(b.coins) + ' ❄️ Paketi'), price: b.cr, cur: 'crystals', coins: b.coins, tag: tr('HAFTALIK PAKET') });
+  if (tPick) out.push({ id: 'w-trail', kind: 'trail', item: tPick, icon: '✨', name: tPick.name, price: Math.round(tPick.price * 0.6), was: tPick.price, cur: 'coins', tag: offTxt(40) });
   return out;
 }
+// pazar row labels: the fixed text goes through tr() with the number outside the dictionary key (en_shop.js patterns flip the word order)
+const offTxt = (p) => tr(`%${p} İNDİRİM`), wasTxt = (n) => tr('eski fiyat ❄️ ' + fmt(n));
 const pzKey = (wk) => 'patpat.pazar.' + wk.key;
 function pzBought(wk) { try { return JSON.parse(localStorage.getItem(pzKey(wk)) || '[]'); } catch { return []; } }
 function pzMark(wk, id) { try { const a = pzBought(wk); if (!a.includes(id)) a.push(id); localStorage.setItem(pzKey(wk), JSON.stringify(a)); } catch { /* ignore */ } }
@@ -865,11 +866,19 @@ function buildPreview(kind, pv, secret) {
 // flat card icon for the effect kinds (a rotating 3D preview of the selected one sits on top of the list)
 const HOP_GLYPH = { star: '★', heart: '♥', diamond: '◆', flower: '✿', dash: '◌', double: '◎', ring: '○' };
 const KIND_GLYPH = { stomp: '💥', blast: '🔥', yeti: '👹', death: '💀', hat: '🎩', yacc: '🧣' };
+// hats / yeti gear: one icon per shape (fx.m), so the cards are told apart at a glance ('' = none)
+const ACC_ICO = { '': '🚫', beanie: '🧢', shades: '🕶️', scarf: '🧣', tophat: '🎩', pirate: '🏴‍☠️', horns: '😈', crown: '👑', halo: '😇' };
+const TINTED = { yeti: 1, death: 1, stomp: 1, blast: 1 };
+// hue (deg) of '#rrggbb', null for greys (the plain 'std' items keep the untinted glyph)
+const hueOf = (hex) => { const n = parseInt(String(hex).slice(1), 16), r = (n >> 16 & 255) / 255, g = (n >> 8 & 255) / 255, b = (n & 255) / 255, mx = Math.max(r, g, b), d = mx - Math.min(r, g, b); if (!(d > 0.15)) return null; return Math.round((mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4) * 60); };
 function buildFxPreview(kind, it, secret) {
   const pv = secret ? HIDDEN : it.preview;
   const wrap = h('div', `cs-prev fxp${pv.glow ? ' glow' : ''}`);
   setVars(wrap, pv);
-  wrap.appendChild(h('i', 'fg', secret ? '?' : kind === 'hop' ? HOP_GLYPH[it.fx.shape] || '○' : kind === 'emote' ? it.fx.e || '😶' : KIND_GLYPH[kind] || '✨'));
+  const g = h('i', 'fg', secret ? '?' : kind === 'hop' ? HOP_GLYPH[it.fx.shape] || '○' : kind === 'emote' ? it.fx.e || '😶' : kind === 'hat' || kind === 'yacc' ? it.ico || ACC_ICO[it.fx.m] || KIND_GLYPH[kind] : KIND_GLYPH[kind] || '✨');
+  const hu = !secret && TINTED[kind] ? hueOf(pv.b) ?? hueOf(pv.a) : null;
+  if (hu !== null) g.style.filter = `sepia(1) saturate(4) hue-rotate(${hu - 40}deg)`;   // sepia lands near 40deg: rotate the glyph onto the item's own colour
+  wrap.appendChild(g);
   return wrap;
 }
 const withFxb = (el, it, secret) => {      // effect balls: animated motes over the thumbnail
@@ -943,7 +952,7 @@ export function openShop({ save, onClose, onSelect } = {}) {
   const head = h('div', 'cs-head');
   const titles = h('div', 'cs-titles');
   titles.appendChild(h('div', 'cs-title', 'DOLAP'));
-  titles.appendChild(h('div', 'cs-sub', 'KAR TANESİYLE TOP VE İZ AL'));
+  titles.appendChild(h('div', 'cs-sub', 'TOP, İZ, EFEKT VE ŞAPKA'));
   const coins = h('div', 'cs-coins');
   coins.appendChild(h('span', 'ico', '❄️'));
   const coinsNum = h('span', 'num', fmt(shownCoins));
@@ -957,7 +966,7 @@ export function openShop({ save, onClose, onSelect } = {}) {
 
   const tabs = h('div', 'cs-tabs');
   tabs.setAttribute('role', 'tablist');
-  const TABS = [...KINDS.map((k) => ({ k: k.k, n: k.n, ic: k.ic })), { k: 'power', n: 'GÜÇLER', ic: '💪' }, { k: 'pazar', n: 'PAZAR', ic: '🛒' }];
+  const TABS = [...KINDS.map((k) => ({ k: k.k, n: k.n, ic: k.ic })), { k: 'pazar', n: 'PAZAR', ic: '🛒' }];
   const tabEl = {};
   for (const tb of TABS) {
     const b = h('button', 'cs-tab');
@@ -1262,13 +1271,12 @@ export function openShop({ save, onClose, onSelect } = {}) {
   function render(popId, bought) {
     renderGoal();
     for (const tb of TABS) tabEl[tb.k].classList.toggle('on', tb.k === kind);
-    const itemTab = kind !== 'pazar' && kind !== 'power';
+    const itemTab = kind !== 'pazar';
     stage.classList.toggle('hidden', !itemTab);
     coll.classList.toggle('hidden', !itemTab);
     filtBar.classList.toggle('hidden', !itemTab);
     refreshDots();
     if (kind === 'pazar') { renderPazar(); return; }
-    if (kind === 'power') { renderPower(); return; }
     if (plist.parentNode) { plist.remove(); scroll.appendChild(grid); }
     const all = sortCatalog(catalog(kind));
     const own = (it) => { const st = stateOf(it); return st.owned; };
@@ -1294,61 +1302,6 @@ export function openShop({ save, onClose, onSelect } = {}) {
       const any = catalog(kd.k).some((it) => it.new && !save.isOwned(kd.k, it.id) && !live.has(kd.k + ':' + it.id));
       tabEl[kd.k].classList.toggle('dot', any && kd.k !== kind);
     }
-  }
-
-  // ---- GÜÇLER: what coins are for. Permanent run upgrades + power-up durations + sled pack. ----
-  function upRow(icon, name, desc, lv, cost, onBuy) {
-    const row = h('div', 'cs-up');
-    row.appendChild(typeof icon === 'string' ? h('div', 'ui', icon) : icon);
-    const mid = h('div', 'um');
-    mid.appendChild(h('div', 'un', name));
-    { const ud = h('div', 'ud'); String(desc).split(' · ').forEach((p, i) => { if (i) ud.appendChild(document.createTextNode(' · ')); ud.appendChild(h('span', '', p)); }); mid.appendChild(ud); }
-    if (lv !== null) {
-      const pips = h('div', 'up');
-      for (let i = 0; i < MAX_LV; i++) pips.appendChild(h('i', i < lv ? 'on' : ''));
-      mid.appendChild(pips);
-    }
-    row.appendChild(mid);
-    let btn;
-    if (cost === null) btn = h('button', 'cs-btn on', 'MAKS ✓');
-    else {
-      const afford = save.coins >= cost;
-      btn = h('button', `cs-btn${afford ? '' : ' poor'}`, `❄️ ${fmt(cost)}`);
-      btn.addEventListener('click', () => {
-        if (!afford || !onBuy()) { anim(row, 'shake', 340); sfx(); return; }
-        sfx();
-        showCoins(save.coins, true);
-        renderPower();
-      });
-    }
-    btn.setAttribute('type', 'button');
-    row.appendChild(btn);
-    return row;
-  }
-
-  function renderPower() {
-    if (grid.parentNode) { grid.remove(); scroll.appendChild(plist); }
-    const keep = scroll.scrollTop;
-    plist.innerHTML = '';
-    plist.appendChild(h('div', 'cs-sec', 'KALICI GELİŞTİRMELER'));
-    const perm = save.perm ? save.perm() : {};
-    for (const u of permList()) {
-      const lv = Math.min(MAX_LV, perm[u.id] || 0);
-      const cost = save.permCost ? save.permCost(u.id) : null;
-      plist.appendChild(upRow(u.icon, u.name, `${u.desc} · Sv ${lv}/${MAX_LV}`, lv, cost, () => !!save.buyPerm(u.id, cost)));
-    }
-    plist.appendChild(h('div', 'cs-sec', 'GÜÇ SÜRELERİ'));
-    for (const u of POWER_UPGRADES) {
-      const lv = meta.upgradeLevel(u.id);
-      const cost0 = meta.upgradeCost(u.id), cost = cost0 > 0 && save.shopPrice ? save.shopPrice(cost0) : cost0;
-      const sec = (x) => String(x).replace('.', ','); // 3.5 -> 3,5 (Turkish decimal comma)
-      const cur = sec(meta.duration(u.id));
-      const nxt = lv < MAX_LV ? sec(u.durations[lv + 1]) : null;
-      plist.appendChild(upRow(u.icon, u.name, nxt ? `${cur} sn → ${nxt} sn · ${u.desc}` : `${cur} sn (en yüksek) · ${u.desc}`, lv, cost, () => meta.buyUpgrade(u.id)));
-    }
-    plist.appendChild(h('div', 'cs-sec', 'KIZAK'));
-    plist.appendChild(upRow('🛷', 'Kızak', `Bir çarpışmayı affeder · Stok: ${meta.sleds()}`, null, SLED_PACK.price, () => meta.buySled(1)));
-    scroll.scrollTop = keep;
   }
 
   // ---- PAZAR: daily offer, theme bundles, weekly offers ----
@@ -1391,7 +1344,7 @@ export function openShop({ save, onClose, onSelect } = {}) {
     const db = dailyBought();
     for (const o of dailyOffers(save)) {
       const done = db.includes(o.id) || save.isOwned(o.kind, o.item.id);
-      plist.appendChild(offerRow(miniOf(o.kind, o.item), o.item.name, `%${o.pct} İNDİRİM · eski fiyat ❄️ ${fmt(o.was)}`, o.price, 'coins', done, 'SENDE ✓', () => { save.own(o.kind, o.item.id); dailyMark(o.id); }));
+      plist.appendChild(offerRow(miniOf(o.kind, o.item), o.item.name, offTxt(o.pct) + ' · ' + wasTxt(o.was), o.price, 'coins', done, 'SENDE ✓', () => { save.own(o.kind, o.item.id); dailyMark(o.id); }));
     }
     // theme bundles
     plist.appendChild(h('div', 'cs-sec', 'SETLER'));
@@ -1400,7 +1353,7 @@ export function openShop({ save, onClose, onSelect } = {}) {
       const prev = h('div', 'ui set');
       for (const p of bi.pcs) prev.appendChild(miniOf(p.kind, p.it));
       const done = bi.miss.length === 0;
-      plist.appendChild(offerRow(prev, b.name, `${bi.have}/${bi.pcs.length} parça · %${BUNDLE_OFF} SET İNDİRİMİ`, bi.price, 'coins', done, 'TAMAM ✓', () => { for (const p of bi.miss) save.own(p.kind, p.it.id); }));
+      plist.appendChild(offerRow(prev, b.name, tr(`${bi.have}/${bi.pcs.length} parça`) + ' · ' + tr(`%${BUNDLE_OFF} SET İNDİRİMİ`), bi.price, 'coins', done, 'TAMAM ✓', () => { for (const p of bi.miss) save.own(p.kind, p.it.id); }));
     }
     // weekly offers
     const hd = h('div', 'cs-sec', 'YETİ PAZARI');
@@ -1410,7 +1363,7 @@ export function openShop({ save, onClose, onSelect } = {}) {
     pzTimer = setInterval(() => { if (closed || kind !== 'pazar') { clearInterval(pzTimer); return; } const w = isoWeekInfo(); left.textContent = '⏳ ' + fmtLeft(w.msLeft); dl.textContent = '⏳ ' + fmtLeft(dayLeft()); if (w.key !== wk.key) renderPazar(); }, 30000);
     for (const o of weeklyOffers(save, wk)) {
       const done = bought.includes(o.id) || (o.kind !== 'bundle' && save.isOwned(o.kind, o.item.id));
-      const desc = o.kind === 'bundle' ? o.tag + ' · 💎 ' + o.price + ' karşılığı' : o.tag + ' · eski fiyat ❄️ ' + fmt(o.was);
+      const desc = o.tag + ' · ' + (o.kind === 'bundle' ? tr('💎 ' + o.price + ' karşılığı') : wasTxt(o.was));
       plist.appendChild(offerRow(o.kind === 'bundle' ? h('div', 'ui', o.icon) : miniOf(o.kind, o.item), o.name, desc, o.price, o.cur, done, o.kind === 'bundle' ? 'ALINDI ✓' : 'SENDE ✓',
         () => { if (o.kind === 'bundle') save.addCoins(o.coins); else save.own(o.kind, o.item.id); pzMark(wk, o.id); }));
     }
@@ -1442,7 +1395,7 @@ export function openShop({ save, onClose, onSelect } = {}) {
     if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(raf);
     clearInterval(pzTimer);
     clearInterval(deneTm);
-    if (kind !== 'pazar' && kind !== 'power') markSeen(kind);
+    if (kind !== 'pazar') markSeen(kind);
     if (view) { view.dispose(); view = null; }
     root.remove();
     if (onClose) onClose();

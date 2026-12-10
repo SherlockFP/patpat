@@ -20,7 +20,7 @@
 //   world.gates / world.breakGate(g)  size gates;  world.events  (town / gate / golden cues for the HUD)
 //   world.zoneFree(d0, d1, kinds), world.specialQueue (golden snowballs for cigplus), world.dispose()
 import * as THREE from 'three';
-import { CFG, MASS, fallbackMass, tierOf, foodRelAt, expectedRAt } from './config.js';
+import { CFG, MASS, fallbackMass, tierOf, foodRelAt, expectedRAt, LADDER } from './config.js';
 import { planAt, planSlope, crateRadius, RAMP_AIR_K } from './cigplan.js';
 import { makeRng } from './rng.js';
 import { t, getLang } from './i18n.js';
@@ -70,6 +70,8 @@ const Q_MIX = [
   [[0.7, 0.06, 0.2], [0.25, 0.2, 0.4], [0.05, 0.4, 0.8]],
 ];
 const DECOR_SCALE = [1, 1.3, 1.75, 2.3, 3];
+const TEASE_N = [3, 4, 4, 5, 6, 6];   // size ladder preview: props of the NEXT class (LADDER[T + 1]) at natural size per 60-100 m, by tier
+const SPECK_K = 0.05;           // a static prop under this x the ball radius is a speck from a passed tier: drawn only right at the ball
 const STRUCT = new Set(['lift_pylon', 'water_tower', 'gondola_station', 'hotel', 'clocktower', 'apartment']);
 
 export class World {
@@ -1075,6 +1077,15 @@ export class World {
         if (R.chance(0.35 * seg / 20)) this.placeObstacle(d + R.range(0, seg), gr, T, hw);
       }
     }
+    // size ladder preview: a few things of the NEXT class at their natural size beside the racing line (a real car next to a penguin-sized ball reads "not yet")
+    if (d > 60 && d >= (this.nextTeaseD || 0) && LADDER[T + 1] && this.lib[LADDER[T + 1][1]]) {
+      const Rt = this.rngT || (this.rngT = makeRng(this.seed ^ 0x2545f491));   // (own stream: the rest of the slope stays what it was)
+      this.nextTeaseD = d + Rt.range(60, 100);
+      const type = LADDER[T + 1][1], s = Math.min(1, 1.05 * gr / this.lib[type].radius), r = this.lib[type].radius * s;   // (natural size, capped so the ball still smashes through it: a crunch, never a hit)
+      const r0 = this.rng; this.rng = Rt;   // (place()'s retries roll this.rng: on the main stream they would reshuffle the rest of the slope)
+      if (2 * r < hw * 0.6) for (let i = 0, n = TEASE_N[Math.min(T, TEASE_N.length - 1)]; i < n; i++) this.place(type, (i % 2 ? 1 : -1) * clamp(Rt.range(0.3, 0.55) * hw, r + 1.2 * gr, hw - r * 0.6), d + (i + Rt.next()) * seg / n, hw, { s, rot: Rt.range(0, 6.28), pad: 0.6 }) && (this.spent += r ** 3);   // (edible later: charged to the food ledger)
+      this.rng = r0;
+    }
     if (d > 200 && d >= this.nextRivalD) { this.placeRival(d + R.range(10, seg), gr, T, hw); this.nextRivalD = d + R.range(CFG.rivalGap[0], CFG.rivalGap[1]); }
     // life: skiers / walkers racing or wandering around
     if (d > 90 && R.next() < 0.1 * seg / 12) this.patMovers(d, seg, gr, T, hw);
@@ -1401,30 +1412,35 @@ export class World {
     return len;
   }
 
-  // KASABA (PLAN_V3 5): the last stretch of a mountain. 4 lanes of houses (swallowed or smashed, by your size), a clock tower now and then, cars
-  // between. Sized from the plan (R = the final gate's size), never from the live ball: a fair retry. Every prop gets p.twn = 1 and its
-  // footprint (r^2: a tower counts about 2.5 houses, not 4) goes on this.townVol; CigGame counts what you swallow or smash against it (the KASABA % number).
+  // KASABA (PLAN_V3 5): the last stretch of a mountain. Fewer, larger houses in 2 rows per side of an open street (they fill the low crush camera),
+  // cars in the street, the clock tower on the centre line half way. Sized from the plan (R = the final gate's size), never from the live ball: a fair retry.
+  // Every prop gets p.twn = 1 and its footprint (r^2: the tower counts about 2.5 houses, not 4) goes on this.townVol; CigGame counts what you swallow or smash against it (the KASABA % number).
   placeFinaleTown(it) {
     const P = this.lvl, R = P.town.R, Rg = this.rng, d0 = it.start;
     const hw = this.halfWidth(d0 + it.len * 0.5), W = Math.min(hw - 1.5, 3 * R);
-    const rows = clamp(Math.round(it.len / (1.9 * R)), 8, 16), pitch = (it.len - 12) / rows;
+    const rows = clamp(Math.round(it.len / (2.6 * R)), 5, 11), pitch = (it.len - 12) / rows;
     const cars = this.food.filter((e) => e.kind === 'car'), small = cars.length ? cars : this.town;
-    const tw = this.lib.clocktower;
+    const tw = this.lib.clocktower, mid = rows >> 1;
     this.zones.push({ d0: d0 - 6, d1: d0 + it.len + 6, kind: 'town' });
+    const put = (e, tr, x, d) => {
+      const s = clamp(tr / e.r, 0.2, 24);
+      if (e.r * s > 1.3 * R) return;   // (every building stays smashable by a ball that cracked the final gate)
+      x = clamp(x, -hw + 1, hw - 1);
+      const p = this.place(e.type, x, d, hw, { s, rot: x > 0 ? -Math.PI / 2 : Math.PI / 2, tonK: 1.5, pad: 0.1 });
+      if (!p) return;
+      p.twn = 1;
+      this.townVol += p.r * p.r;
+    };
     for (let i = 0; i < rows; i++) {
-      for (let k = 0; k < 4; k++) {
-        const roll = Rg.next(), tower = tw && (i * 4 + k) % 13 === 6;
-        const tr = (tower ? Rg.range(1, 1.2) : roll < 0.55 ? Rg.range(0.5, 0.85) : Rg.range(0.18, 0.38)) * R;
-        const e = tower ? { type: 'clocktower', r: tw.radius } : this.pick(roll < 0.55 ? this.houses : small, tr, 0.5, 1.8);
-        if (!e) continue;
-        const s = clamp(tr / e.r, 0.2, 24);
-        if (e.r * s > 1.3 * R) continue;   // (every building stays smashable by a ball that cracked the final gate)
-        const x = clamp(-W + (2 * W * (k + 0.5 + Rg.range(-0.25, 0.25))) / 4, -hw + 1, hw - 1);
-        const p = this.place(e.type, x, d0 + 6 + i * pitch + (k % 2) * pitch * 0.5 + Rg.range(-1, 1), hw, { s, rot: x > 0 ? -Math.PI / 2 : Math.PI / 2, tonK: 1.5, pad: 0.1 });
-        if (!p) continue;
-        p.twn = 1;
-        this.townVol += p.r * p.r;
+      const dd = d0 + 6 + i * pitch;
+      for (const side of [-1, 1]) {
+        for (let c = i === mid && tw ? 1 : 0; c < 2; c++) {   // inner / outer row, staggered half a pitch (the tower's row keeps a plaza: no inner houses)
+          const tr = Rg.range(0.62, 0.95) * R, e = this.pick(this.houses, tr, 0.5, 1.8);
+          if (e) put(e, tr, side * W * (c ? 0.78 : 0.36), dd + c * pitch * 0.5 + Rg.range(-1, 1));
+        }
       }
+      if (i === mid && tw) put({ type: 'clocktower', r: tw.radius }, 1.15 * R, 0, dd + pitch * 0.25);
+      else { const tr = Rg.range(0.18, 0.38) * R, e = this.pick(small, tr, 0.5, 1.8); if (e) put(e, tr, Rg.range(-0.12, 0.12) * W, dd + pitch * 0.25); }
     }
     const l = this.makeLabel('🏘️ ' + P.town.name, '#ffb347');
     if (l) {
@@ -2372,7 +2388,7 @@ export class World {
       // keep decor out of the camera corridor (between camera and ball / bottom of the view)
       if (p.d < ballD - 0.3 && p.d > ballD - this.camBack * 1.7 - 3 && p.r > 0.5 && p.x > this.camXlo - 4 - p.r && p.x < this.camXhi + 4 + p.r) continue;
       const dd = p.d - ballD;
-      if (dd > CULL_K * p.r) continue;   // a few pixels at this range: no instance (and no draw call for a type that only has these)
+      if (dd > CULL_K * p.r || (p.r < SPECK_K * this.ballR && dd > 4 + 2 * this.ballR)) continue;   // a few pixels at this range / a speck of a tier long passed: no instance (and no draw call for a type that only has these)
       const mesh = this.getMesh(p.type);
       if (mesh.count >= MESH_CAP) continue;
       if (!mesh.count || dd < mesh.userData.nd) mesh.userData.nd = dd;

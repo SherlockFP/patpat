@@ -77,7 +77,9 @@ export class CigObs {
   add(it) {
     const w = this.plus.world, gr = Math.max(0.5, this.plus._expR() / 1.15);
     const hw = w.halfWidth(it.at), k = it.k;
-    const pr = Math.max(0.5, w.expectAt(it.at), 1.3 * this.plus.ballR, 0.22 * hw);   // (the early mountains have a track 25 balls wide: a hazard the size of the ball would be a pebble there)
+    // (the early mountains have a track 25 balls wide: a hazard the size of the ball would be a pebble there). Capped at 0.25 hw = 1.3 x the ball the
+    // track was built for (hwFor: 5.2 r): a ball far ahead of the plan (late mountains: 2x) made groomers / cracks as wide as the track, no lane left
+    const pr = Math.max(0.5, Math.min(Math.max(w.expectAt(it.at), 1.3 * this.plus.ballR), 0.25 * hw), 0.22 * hw);
     const mk = (o) => { o.k = o.k || k; o.pr = pr; o.hit = false; o.clr = 9; o.gone = false; o.dmg = DMG[o.k] || 0.2; o.low = !!LOW[o.k]; this.list.push(o); return o; };
     const food = (x, d, n, step, q = 1.3) => {
       const T = tierOf(gr);
@@ -110,7 +112,7 @@ export class CigObs {
         break;
       }
       case 'lake': {
-        const d = it.start + 36, rx = it.lw * hw, rd = 6.5 * pr, cx = it.cxf * hw;
+        const d = it.start + 36, rx = it.lw * hw, rd = Math.min(6.5 * pr, OBS_LEN.lake - 48), cx = it.cxf * hw;   // (lake + rock stay inside the slot, rock at start + 84: a 6.5 pr lake put the rock ~140 m past where the plan spaced it, under 1.5 s before the next hazard)
         mk({ d, lx: cx, rx, rd, sh: [] });   // (no hit shape: the lake only makes you slide)
         food(cx, d - rd * 0.6, 6, rd * 0.22);
         if (it.rock !== null) mk({ k: 'rock', d: d + rd + 12, rr: 1.1 * pr, rot: 2, sh: [{ x: it.rock * hw, d: d + rd + 12, rx: 0.94 * pr, rd: 0.94 * pr, c: 1 }] });
@@ -165,7 +167,7 @@ export class CigObs {
         }
         default: break;
       }
-      if (dd < 60 && o.k !== 'lake' && !seen(o.k) && dd > 0 && G.t > 1) this._label(o, w);
+      if (dd < (o.k === 'lake' || o.k === 'crev' ? 40 : 60) && !seen(o.k) && dd > 0 && G.t > 1) this._label(o, w);   // (lake / crack: the word comes at 40 m, close enough to read against the snow)
       // hit test + clearance for near misses
       let best = 99;
       for (let s = 0; s < o.sh.length; s++) {
@@ -258,8 +260,8 @@ export class CigObs {
     if (!spr) return;
     const s = clamp(o.pr * 3.2, 5, 60);
     spr.scale.set(s, s * 0.3, 1);
-    const S = o.sh[0];
-    spr.position.set(S ? S.x : 0, w.groundY(S ? S.x : 0, o.d) + o.pr * 3.2, -o.d);
+    const S = o.sh[0], x = S ? S.x : o.lx || 0;
+    spr.position.set(x, w.groundY(x, o.d) + o.pr * 3.2, -o.d);
     w.group.add(spr);
     o.spr = spr;
     this.labels.push(spr);
@@ -326,6 +328,7 @@ export class CigObs {
         case 'crev': {
           const q = o.sh[0], gy = w.groundY(q.x, q.d), tl = this._tilt(q.x, q.d);
           Gl.emit(TP.lane, q.x, gy + 0.25, -q.d, 0, q.rx * 2 + 0.6 * pr, 1, q.rd * 2 + 1.4 * pr, tl, 0, 1, 0.2, 0.15, 0.6 * warnA);
+          S.emit(TP.cube, q.x, gy + 0.05, -q.d, 0, q.rx * 2 + 0.4 * pr, 0.14, q.rd * 2 + 0.4 * pr, tl, 0, 0.12, 0.2, 0.36, 1);   // dark rim around the crack
           S.emit(TP.cube, q.x, gy + 0.08, -q.d, 0, q.rx * 2, 0.16, q.rd * 2, tl, 0, 0.03, 0.06, 0.14, 1);
           S.emit(TP.cube, q.x, gy + 0.35 * pr, -q.d - q.rd, 0, q.rx * 2, 0.7 * pr, 0.3 * pr, tl, 0, 0.9, 0.96, 1, 1);   // snow lips on both sides make the crack read from afar
           S.emit(TP.cube, q.x, gy + 0.35 * pr, -q.d + q.rd, 0, q.rx * 2, 0.7 * pr, 0.3 * pr, tl, 0, 0.9, 0.96, 1, 1);
@@ -345,6 +348,8 @@ export class CigObs {
         }
         case 'lake': {
           const gy = w.groundY(o.lx, o.d), tl = this._tilt(o.lx, o.d);
+          Gl.emit(TP.ring, o.lx, gy + 0.26, -o.d, 0, o.rx * 1.14, o.rd * 1.14, 1, tl + Math.PI / 2, 0, 1, 0.2, 0.15, 0.7 * warnA);   // red base ring: the slide zone is a hazard
+          S.emit(TP.disc, o.lx, gy + 0.12, -o.d, 0, o.rx * 1.08, 1, o.rd * 1.08, tl, 0, 0.12, 0.22, 0.4, 1);   // dark rim: the ice reads against white snow
           S.emit(TP.disc, o.lx, gy + 0.16, -o.d, 0, o.rx, 1, o.rd, tl, 0, 0.52, 0.82, 1, 1);
           S.emit(TP.disc, o.lx, gy + 0.22, -o.d, 0.5, o.rx * 0.72, 1, o.rd * 0.72, tl, 0, 0.76, 0.94, 1, 1);
           Gl.emit(TP.ring, o.lx, gy + 0.3, -o.d, 0, o.rx, o.rd, 1, tl + Math.PI / 2, 0, 0.8, 0.95, 1, 0.6);

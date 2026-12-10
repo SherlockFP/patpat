@@ -1390,6 +1390,7 @@ body:has(.fm-ov) #result { visibility: hidden; }   /* a panel (GÜÇ ...) over t
    row 3  the chapter name strip and the soft toasts share ONE slot under the pill (never over it) */
 #hud.rush.rush.rush .hud-goal { top: calc(var(--sat) + 72px); }
 #hud.rush.rush.rush .chap-pill { top: calc(var(--sat) + 108px); max-width: calc(100vw - 20px); font-size: 13px; letter-spacing: 0.03em; }
+#hud.rush.rush.rush:has(.hud-goal.rage:not(.hidden), .hud-goal.fury:not(.hidden)) .chap-pill { top: calc(var(--sat) + 118px); }   /* the RAGE / FURY pill stays up during a chapter name: the name drops under it */
 #hud.rush.rush.rush ~ #toast-soft:not(.res) { top: calc(var(--sat) + 108px); }
 #hud.rush.rush.rush ~ #danger, #hud.rush.rush.rush.has-goal ~ #danger { top: calc(var(--sat) + 102px); font-size: 12px; padding: 1px 9px 2px; white-space: nowrap; letter-spacing: 0.04em; opacity: 0.92; animation: none; }   /* a one-line chip under the mission pill, never a slab over the lane */
 
@@ -1495,10 +1496,19 @@ html .fm-main > .fm-best .bk { font-size: 12px; color: #3b5380; }
 #hud.rush.rush.rush .hud-goal { top: calc(var(--sat) + 78px); }   /* the x-identity + daily word row sits between the score and the one goal line */
 
 /* ARENA: swallow call-out, podium ending */
-.ag-call { position: absolute; left: 0; right: 0; top: 12.5%; text-align: center; pointer-events: none; opacity: 0; z-index: 9; font-weight: 900; }
+.ag-call { position: absolute; left: 0; right: 0; top: calc(var(--sat) + 140px); text-align: center; pointer-events: none; opacity: 0; z-index: 9; font-weight: 900; }
 .ag-call b { display: block; font-size: 28px; line-height: 1.05; color: #ffe066; text-shadow: 0 3px 0 var(--ink), 2px 2px 0 var(--ink), -2px 2px 0 var(--ink); }
 .ag-call small { display: block; margin-top: 2px; font-size: 18px; color: #7dffb0; text-shadow: 0 2px 0 var(--ink), 1px 1px 0 var(--ink), -1px 1px 0 var(--ink); }
 .ag-call.on { animation: agCall 1.6s ease-out both; }
+/* ARENA announcement lane: call-out and ring banner share one slot below the timer pill; while a call-out is live the banner, goal pill and kill feed step aside */
+.ag-calling .ag-zn, .ag-calling .ag-goal, .ag-calling .ag-feed { opacity: 0 !important; }
+#ag-root .ag-room { white-space: nowrap; width: max-content; max-width: 100%; }   /* timer pill on one line: '⏱ 3:57 · 🤖' */
+.ag-bty { width: max-content; max-width: 100%; padding: 2px 7px; border-radius: 9px; background: rgba(8, 22, 48, 0.72); font: 900 11px/1.2 "Trebuchet MS", system-ui, sans-serif; color: #ffe066; text-shadow: 0 1px 0 var(--ink); }   /* KRAL AVI bounty under the timer */
+/* ARENA side stack: toasts (SEVİYE n!, RAKİP) + first-seen hints (KRİSTAL ...) at the left edge, wrapped, never clipped */
+.ag-side { position: absolute; left: 8px; top: 58%; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; max-width: min(62vw, calc(100% - 160px)); pointer-events: none; z-index: 8; }
+.ag-side .ag-toast, .ag-hint { position: static; max-width: 100%; padding: 3px 10px; border-radius: 10px; background: rgba(8, 22, 48, 0.9); font-size: 14px; line-height: 1.15; text-align: left; overflow-wrap: anywhere; text-shadow: 0 2px 0 #0a2a4a; }
+.ag-side .ag-toast:not(.on) { display: none; }
+.ag-hint { font: 900 14px/1.15 "Trebuchet MS", system-ui, sans-serif; color: #fff; background: rgba(10, 42, 74, 0.78); border: 2px solid #ffe066; }
 @keyframes agCall { 0% { opacity: 0; transform: scale(0.6); } 10% { opacity: 1; transform: scale(1.2); } 22% { transform: scale(1); } 78% { opacity: 1; } 100% { opacity: 0; transform: translateY(-16px); } }
 .ag-pod { flex: none; display: flex; align-items: flex-end; justify-content: center; gap: 6px; margin: 4px 0 8px; flex-wrap: wrap; }
 .ag-pod .pc { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; font-weight: 900; }

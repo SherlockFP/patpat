@@ -1093,3 +1093,15 @@ Genel 7.4 · Rush 7.5 · ÇIĞ 7.1 · Arena 6.8 · Menü 7.2 — çökme yok.
 - Olaylar seyreldi: bölge olayı her 2. katmanda (1,2 km), kar tanesi yağmuru koşu başına en fazla 1 (1,5 km sonrası), kart kapısı ~65-80 sn'de bir, Yeti öfkesi her 2. katmanda.
 - Kayalar çok daha seyrek ve sadece düzlüklerde; dönüş/takla/atlama sonrası sakin bölüm; geniş şerit (3→4) kısa (~60-100 m), 700-1100 m arayla.
 - Dikey taklalar artık üretilmiyor (yerine yumuşak tepeler); roket yuvarlak bölümlerde zemine yakın kalıyor.
+
+## Döngü 29 — değerlendirme + cila (çoklu ajan)
+Mutlak puan (önce → sonra): Genel 7.0 → 7.0 · Rush 7.4 → 7.3 · ÇIĞ 7.2 → 7.1 · Arena 7.0 → 7.0 · Macera 6.7 → 6.6 · Menü 7.1 → 7.1 (±0.1 gürültü).
+Kör eşleştirilmiş A/B (alan başına 3 hakem, aynı smoke kareleri): yeni sürüm 5/5 alanda daha iyi — 13 iyi / 1 kötü / 1 eşit; Δ Rush +0.3 · ÇIĞ +0.6 · Arena +1.0 · Menü +0.7 · Macera +0.2.
+- HOTFIX (be10c68): Ters Dünya haftalık mutatörü kaldırıldı (A/D ters çalışıyordu, oyuncular bozuk kontrol sandı).
+- Rush: rakip geçiş yazısı çevriliyor ve duyuru şeridi boşken çıkıyor; +N yazıları bölüm/hedef kartının altına girmiyor; öfke vinyeti + hız çizgileri toplam ≤0.35 opaklık; RAGE/FURY pill açıkken bölüm adı onun altına iniyor.
+- ÇIĞ: sonraki boyut sınıfından "tease" proplar, kasaba yeniden dizildi (2 sıra/yan, saat kulesi meydanda), bina devrilip çöküyor + toz, kasaba ezişinde yavaş çekim/kamera; göl/çatlak kenarı + 40 m etiket.
+- ÇIĞ denge: geç dağlarda engel yarıçapı ≤0.25×yarı-genişlik (iz kadar geniş tırpan/çatlak yoktu); göl+kaya kendi yuvasında; tırpandan hemen sonra duvar/çatlak/çit gelmiyor. dag33 bot 12/30 → 30/30, dag37 blitz 9/20 → 18/20. Tease yerleşimi artık kendi zarını kullanıyor (ana zar dizisini kaydırıp tüm dağ dizilimini değiştiriyordu).
+- Menü/Dolap: GÜÇLER sekmesi Dolap'tan çıktı (GÜÇ ekranında), sonuçta tek satın alma kartı, 1. koşu bedava top kartı, MACERA terimi her yerde "Level".
+- Arena: duyuru şeridi, kamera, REKOR, KRAL AVI ödülü.
+- Testler: check-levels zar-tohumlu ve 6 koşuluk istatistik kapısı (SIM_SEED=1..5 yeşil); feel-sim tarihten bağımsız (ctx.noMut); smoke 309 → 319 PASS, 0 FAIL; ortalama kare uyarısı yok, en kötü takılma 783 → 383 ms.
+- Sırada (Döngü 30): Rush takılması (bölüm geçişinde zaman dilimli inşa), tepe anlarda tek çağrı slotu, set-piece kamerası (top çok küçük/çok büyük), ÇIĞ eğlence yeniden tasarımı, ilk koşuda kademeli HUD.

@@ -241,7 +241,7 @@ ach('ch_fever10', 'Çılgın Kar', 'Toplam 10 ÇIĞ ÇILGINLIĞI yaşa. [özel]'
 ach('ch_play7', 'Her Gün Kar', '7 gün üst üste oyna. [özel]', '📆', 7, { trail: 'seri_izi' }, ['session'], (S) => S.ps.streak);
 ach('ch_arena1000', 'Dev Kartopu', 'Arenada 1.000 kütleye ulaş. [özel]', '⚪', 1000, { skin: 'arena_kral' }, ['arena_end'], (S, d, cur) => Math.max(cur, Math.floor(num(d.mass))));
 ach('ch_arenaLead', 'Zirvedeki Top', 'Arenada liderliği ele geçir. [özel]', '👑', 1, { skin: 'tac_top' }, ['arena_end'], (S, d, cur) => Math.max(cur, d.rank === 1 ? 1 : 0));
-ach('ch_podium3', 'Kürsü Kralı', "Arena maçında 3 kez ilk 3'e gir. [özel]", '🥇', 3, { skin: 'fx_karadelik' }, ['arena_end'], (S, d, cur) => (d.fin >= 1 && d.fin <= 3 ? cur + 1 : cur), { auto: true });
+ach('ch_podium3', 'Kürsü Kralı', "Arena maçında 3 kez ilk 3'e gir. [özel]", '🥇', 3, { skin: 'fx_karadelik' }, ['arena_end', 'arena_bounty'], (S, d, cur) => (d.bounty || (d.fin >= 1 && d.fin <= 3) ? cur + 1 : cur), { auto: true }); // arena_bounty: a finished KRAL AVI is one tick too
 ach('ch_streak5', 'Yutuş Fırtınası', "Arenada 5'li yutma serisi yap.", '🌀', 5, { coins: 200 }, ['arena_end'], (S, d, cur) => Math.max(cur, num(d.streak)));
 ach('ch_feed20', 'Diken Besleyici', '20 buz dikeni besle.', '🧊', 20, { crystals: 1 }, ['arena_feed'], (S) => S.st.arenaFeeds);
 
@@ -1044,6 +1044,7 @@ function handle(ev, d, newly) {
     case 'fever': st.fevers++; break;
     case 'arena_end': st.arenaRuns++; break;
     case 'arena_feed': st.arenaFeeds++; break;
+    case 'arena_bounty': break; // KRAL AVI done: only the ch_podium3 rule counts it
     case 'cig_end': onCigEnd(d); break;
     case 'endless_end': onEndlessEnd(d); break;
     case 'swallow': st.swallowed++; if (d.type === 'k_police') st.police++; break;

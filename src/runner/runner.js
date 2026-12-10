@@ -2128,11 +2128,11 @@ export class Runner {
       if (rank === 10 && !this._top10) { this._top10 = true; this._rvTop = true; }
     }
     const p = this._rvPend;
-    if (p && this.time - this._rvAt > 0.35) {
+    if (p && this.time - this._rvAt > 0.35 && !ui.annBusy?.()) {      // lowest in the top-third slot: waits out a chapter / goal card
       this._rvPend = null;
       const txt = p.a === p.b ? `#${p.a} ${rivalName(this._rvWk, p.a)} geçildi` : `#${p.a}-#${p.b} geçildi`;
       const pod = p.b <= 3;
-      ui.runnerTicker?.((this._rvTop ? 'İLK 10! ' : '') + (pod ? '🏆 ' : '') + txt, pod); this._rvTop = false;
+      ui.runnerTicker?.((this._rvTop ? t('İLK 10!') + ' ' : '') + (pod ? '🏆 ' : '') + t(txt), pod); this._rvTop = false;     // (translated before the prefixes: en_goals' anchored patterns miss '🏆 #3 …')
       this._rvK = this.time - (this._rvKT || -9) < 3 ? this._rvK + 1 : 1;      // chain overtakes: the pitch climbs
       this.ctx.audio.milestone?.(Math.min(5, this._rvK));
       this._rvKT = this.time; this.ctx.platform.haptic('light');
@@ -2393,7 +2393,8 @@ export class Runner {
     const hush = this.quietRun || this.bannerT > 0 || this.time - this.floatT < 1.3 || this.time < this.tagT || this.ctx.ui.annBusy?.();
     if (hush) ui.runnerDanger?.(0, 0, 0); else ui.runnerDanger?.(this.dangerBonus(), this.chainBonus(), this.riskT > 0 ? 4 : 0);
     const near = this.state === 'play' ? Math.max(0, Math.min(1, (9 - this.gap) / 5)) : 0;
-    ui.chaseVig?.(this.state === 'play' && !this.boss ? Math.max(near, clamp(3.5 - this.time, 0, 1)) : near);   // (opening 3 s: a red edge even before the Yeti is close, so the chase reads from the first frame)
+    this._vigK = Math.min(0.7, this.state === 'play' && !this.boss ? Math.max(near, clamp(3.5 - this.time, 0, 1)) : near);      // (0.7 x 0.5 = 0.35: the overlay budget; speed lines get what is left)
+    ui.chaseVig?.(this._vigK);   // (opening 3 s: a red edge even before the Yeti is close, so the chase reads from the first frame)
     this.ctx.audio.yetiNear?.(near);        // chase layer: rumble + footfalls speeding up as the Yeti closes in (fades out on its own)
     if (this.chapters && this.state === 'play' && this.countT <= 0) this.chapterTick();
     this.updateGoal();
@@ -4380,7 +4381,7 @@ export class Runner {
     // Ribbon trail pressed into the snow (uses the equipped trail's material).
     this.updateTrail(f, pos);
     if (this.glyphs) { _tp.copy(pos).addScaledVector(f.tan, -this.rShown * 1.1); this.glyphs.tick(dt, _tp.x, _tp.y - this.rShown * 0.4, _tp.z, this.rShown, playing); }
-    this.ctx.ui.speedLines?.(playing && this.camLoopK < 0.2 && !ROUND_KINDS.has(this.track.pieceAt(b.s)?.kind) ? Math.min(1.4, Math.pow(Math.max(0, speedK - 0.2) / 0.8, 1.3) + (this.rocketT > 0 ? 0.5 : 0) + (b.vs > RCFG.maxSpeed ? 0.3 : 0) + 0.3 * this.flowK + 0.5 * this.mom + (this.gearT > 0 ? this.gearT * 0.67 : 0)) : 0);
+    this.ctx.ui.speedLines?.(playing && this.camLoopK < 0.2 && !ROUND_KINDS.has(this.track.pieceAt(b.s)?.kind) ? Math.min((0.35 - 0.5 * (this._vigK || 0)) / 0.4, Math.pow(Math.max(0, speedK - 0.2) / 0.8, 1.3) + (this.rocketT > 0 ? 0.5 : 0) + (b.vs > RCFG.maxSpeed ? 0.3 : 0) + 0.3 * this.flowK + 0.5 * this.mom + (this.gearT > 0 ? this.gearT * 0.67 : 0)) : 0);      // overlays (ui maps k to opacity k*0.4, vignette k*0.5) (lines + rage vignette) <= 0.35 combined
   }
 
   trailPush(x, y, z, rx, ry, rz, w, gap) {
@@ -4574,6 +4575,7 @@ export class Runner {
     if (this.floatSeen.size > 40) this.floatSeen.clear();
     const H = window.innerHeight;
     if (pri === 1) { this.ctx.ui.float(text, (_v2.x * 0.5 + 0.5) * window.innerWidth, H * 0.86, cls); return; }   // tiny info: below the ball, off the road
+    if (/^\+\d/.test(text) && this.ctx.ui.annBusy?.()) return;      // one top-third slot: a +N score never floats under a chapter / goal card (the counter shows it)
     this.topMsg(text, cls);
   }
 
@@ -4871,8 +4873,8 @@ export class Runner {
       if (this.blastT <= 0) { this.blastT = 0; this.mom = 0; this.ctx.audio.whoosh?.(); }
     } else if (this.mom > 0 && (this.momIdle += dt) > 4) this.mom = Math.max(0, this.mom - 0.03 * dt);
     this.blastLook(dt); this.hopRing(dt); this.diveCue(dt);
-    const q = Math.round(this.mom * 50) + (this.blastT > 0 ? 100 : 0);
-    if (q !== this._momQ) { this._momQ = q; this.ctx.ui.runnerMom?.(this.mom, this.blastT > 0); }
+    const bl = this.blastT > 0 && this.camLoopK < 0.2, q = Math.round(this.mom * 50) + (bl ? 100 : 0);      // (inside a ring: no body.blast edge streaks / forced speed lines over the side view)
+    if (q !== this._momQ) { this._momQ = q; this.ctx.ui.runnerMom?.(this.mom, bl); }
     // the Yeti falls back visibly while you blast; every 7-10 s of clean running it lunges into the bottom edge of the picture (visual only: this.gap never changes)
     this.yFall += ((this.mom >= 0.6 || this.blastT > 0 ? 3 : 0) - this.yFall) * Math.min(1, dt * 2);
     if (this.lungeT > 0) this.lungeT -= dt;

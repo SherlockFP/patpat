@@ -15,6 +15,7 @@ import { MEDALS, TIER_AT, MAX_TIER, tierInfo, leagueIdx, PB_NAME, PB_ICON } from
 import { platform } from './platform.js';
 import { shareCard } from './sharecard.js';
 import { setIcon, uiImg } from './uiicons.js';
+import { SKINS } from './skins.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -190,7 +191,7 @@ export class UI {
         '.perk-pick .perk-card .bc-n{color:#10264a}.perk-pick .perk-card .bc-s{color:#2c4a78;font-weight:800}',
         // Rush result: score hero, signed gap + goal, TEKRAR first and biggest, revive smaller below it, one compact chip row
         '#result.rr #btn-retry{order:-3;font-size:34px;padding:18px 0}',
-        '#result.rr #btn-next.revive{order:-2;font-size:21px;padding:9px 0;width:100%}',
+        '#result.rr #btn-next.revive{order:-2;font-size:21px;padding:9px 0;width:100%;background:linear-gradient(180deg,#7fd0ff,#2f7dff);text-shadow:0 2px 0 #1d55b8}',   // gem blue: it costs 💎 (orange is the coin colour)
         '#result.rr #btn-card{order:1;align-self:center;width:auto;font-size:14px;padding:5px 18px;border-width:2px;border-radius:14px;box-shadow:0 3px 0 var(--ink)}',
         '.res-extra .rx-up{display:block;width:100%;box-sizing:border-box;font-family:inherit;margin:0 auto 6px;padding:8px 12px;border-radius:12px;background:rgba(23,52,92,.85);border:2px solid #ffcf3a;color:#fff;font-weight:900;font-size:17px;text-align:center;cursor:pointer}',
         '.res-extra .rx-up.ok{background:linear-gradient(180deg,#ffd45a,#ff9a1a);color:#3a1c00;border-color:var(--ink)}',
@@ -538,12 +539,25 @@ export class UI {
     }      // the flakes only: LEVEL / SEASON bars sit behind Details (one number to sell)
     let nup = null;
     try { nup = this.hooks?.nextPower?.() || null; } catch { nup = null; }
-    this._nupAfford = !!(nup && nup.afford);
-    this._nupOn = !!(nup && nup.name);   // the Next bar opens GÜÇ itself: no second GÜÇ button then
     let ai = null;      // wardrobe: the priciest thing the wallet can pay right now, one tap opens it
     try { ai = this.hooks?.affordItem?.() || null; } catch { ai = null; }
-    if (ai && coins > 0) html = `<button type="button" class="rx-aff"><div>${ai.icon} <b>${tr(ai.name)}</b></div><small class="ru-d">${tr('ALABİLİRSİN!')} ❄️ ${fmtN(ai.price)} ▶</small></button>` + html;
-    if (nup && nup.name) {   // ONE next target, one number: "Next: Magnet · 120 ❄️ left" + a fill bar; amber and pulsing once it is affordable
+    // run 1: the İLK ADIMLAR starter ball (meta.js fsCheck grants the cheapest unowned plain skin once run 1 is recorded; with a revive
+    // still open it is not recorded yet, so the same pick is predicted) fills the card instead of the buy cards
+    let fts = null;
+    try {
+      const f = meta.firstSteps();
+      if (f.runs <= 1 && !(this._best > 0)) {   // (no score before this run: a returning player on a fresh meta never sees it)
+        const nm = f.pending.map((x) => (/Bedava skin: ([^·]+)/.exec(x) || [])[1]).find(Boolean);
+        fts = nm ? SKINS.find((s) => s.name === nm.trim()) || null : f.next === 1 ? SKINS.filter((s) => s.price > 0 && !s.unlock && !save.isOwned('skin', s.id)).sort((a, b) => a.price - b.price)[0] || null : null;
+      }
+    } catch { fts = null; }
+    // at most ONE buy card: the Next upgrade when it is affordable (or nothing else is), else the wardrobe item
+    const showUp = !fts && !!(nup && nup.name) && (nup.afford || !(ai && coins > 0)), showAi = !fts && !showUp && !!ai && coins > 0;
+    this._nupAfford = !!(nup && nup.afford);
+    this._nupOn = showUp;   // the Next bar opens GÜÇ itself: no second GÜÇ button then
+    if (showAi) html = `<button type="button" class="rx-aff"><div>${ai.icon} <b>${tr(ai.name)}</b></div><small class="ru-d">${tr('ALABİLİRSİN!')} ❄️ ${fmtN(ai.price)} ▶</small></button>` + html;
+    if (fts) html = `<button type="button" class="rx-up ok rx-ftue"><div>🎁 ${tr('Bedava top açıldı:')} <b>${tr(fts.name)}</b></div><small class="ru-d">${tr(save.selected('skin') === fts.id ? 'TAKILDI ✓' : 'TAK ▶')}</small></button>` + html;
+    if (showUp) {   // ONE next target, one number: "Next: Magnet · 120 ❄️ left" + a fill bar; amber and pulsing once it is affordable
       const left = Math.max(0, nup.price - nup.have), fr = Math.round(clamp01(nup.have / Math.max(1, nup.price)) * 100);
       html = `<button type="button" class="rx-up${nup.afford ? ' ok' : ''}"><div>${nup.icon} ${tr('Sıradaki:')} <b>${tr(nup.name)}</b> · ${nup.afford ? tr('ALABİLİRSİN!') + ' ▶' : fmtN(left) + ' ❄️ ' + tr('kaldı')}</div>${nup.desc ? `<small class="ru-d">${tr(nup.desc)}</small>` : ""}<div class="ru-b"><i style="width:${nup.afford ? 100 : fr}%"></i></div></button>` + html;
     }
@@ -602,7 +616,10 @@ export class UI {
     const qt = ex.querySelector('.rx-qtoggle');
     const afEl = ex.querySelector('.rx-aff');
     if (afEl && ai) afEl.onclick = () => { try { this.hooks?.shopItem?.(ai.kind, ai.id); } catch { /* optional */ } };
-    const upEl = ex.querySelector('.rx-up');
+    const ftEl = ex.querySelector('.rx-ftue');
+    // shortcut: before run 1 is recorded this selects a ball fsCheck grants a moment later (same pick); app killed in between = an unowned pick until the next shop visit
+    if (ftEl) ftEl.onclick = () => { try { save.select('skin', fts.id); } catch { /* optional */ } ftEl.querySelector('small').textContent = tr('TAKILDI ✓'); };
+    const upEl = ex.querySelector('.rx-up:not(.rx-ftue)');
     if (upEl) upEl.onclick = () => { try { this.hooks?.power?.(nup && nup.id); } catch { /* optional */ } };      // opens GÜÇ at that upgrade's row
     if (qt) qt.onclick = () => { const l = ex.querySelector('.rx-qlist'); const open = l.classList.toggle('hidden'); qt.textContent = qt.textContent.replace(/^[▸▾]/, open ? '▸' : '▾'); const mid = ex.parentNode; if (!open && mid) mid.scrollTop = Math.max(0, qt.offsetTop - mid.offsetTop - 4); };
     ex.classList.toggle('hidden', !html);
@@ -642,7 +659,8 @@ export class UI {
     let cr = p && Number.isFinite(p.crystals) ? p.crystals : null;
     try { if (cr === null) cr = save.crystals(); } catch { cr = 0; }
     const coinRv = (p && p.coinRevive) || 0;
-    const show = !!coinRv || (!!canRevive && cost > 0 ? cr >= cost : !!canRevive && cost === 0 && cr > 0);
+    let run1 = false; try { run1 = save.runsTotal() <= 1; } catch { run1 = false; }
+    const show = !(run1 && !cr) && (!!coinRv || (!!canRevive && cost > 0 ? cr >= cost : !!canRevive && cost === 0 && cr > 0));   // run 1 without 💎: no ❄ DEVAM either (one choice: TEKRAR)
     this.reviveFn = show && typeof onRevive === 'function' ? onRevive : null;
     this.el.next.classList.toggle('hidden', !show);
     this.el.next.classList.toggle('revive', show);
@@ -659,6 +677,7 @@ export class UI {
     this.powerBtn();
     this.resultEmote(anyRec);
     this.resultFx(anyRec);
+    if (ftEl) ftEl.classList.remove('slidein');   // the run-1 reward is there at once: the card never shows up empty
     this.goalAnimate();
     this.countUp(score, (v) => { this.el.resPct.textContent = fmtN(v); }, 600, { tick: true, done: () => this.resultScoreDone(anyRec) });
     this.flushNotices(mrep.notices);

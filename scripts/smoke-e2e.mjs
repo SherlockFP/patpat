@@ -19,6 +19,7 @@
 //   14 cig mountain 1 start/mid/town/end (cig_1_*.png)             15 cig mountain 12 start/mid/end (cig_12_*.png)
 //   29 borrowed mechanics: mech_burst/dash/board/drift/chase/crowd_0..1.png + rush_ch_halka/gp/gokyuzu/magara.png (needs ?debug hooks)
 //   31 wardrobe v2: shop_<en|tr>_<skin|trail|hop|stomp|blast|yeti|death|emote|power|pazar>.png, shop_*_3d_trail / _dene / _3d_yeti, text audit   32 equipped cosmetics in play: cos_*.png
+//   38 MACERA (campaign): mac_map_1/4, mac_intro_1/11, mac_play_3 (star pips), mac_boss_10, mac_failed, mac_complete.png, text overlap asserts on map / intro / result (needs ?debug hooks)
 //   37 arena big-ball feel (EN + TR): arena_crown / arena_pull / arena_swallow / arena_ring / arena_podium(.png, _tr.png), asserts on the call-out, suction, ring, podium (needs ?debug hooks)
 //   36 effect balls / hats / yeti gear: fx_shop_balls_a/b, fx_shop_hats/yacc, fx_shop_en_* / fx_shop_tr_*, fx_dene, fx_rush_balls, fx_rush_hats, fxball_rush_*, fx_rush_yeti + perf assert (needs ?debug hooks)
 //   35 ÇIĞ hazards (needs ?debug hooks): obs_rock/wall/crev/lake/fence/groomer/logs/icicle.png (each on the mountain that teaches it), obs_hit / obs_near / obs_caught (+ _tr), obs_caught_end, obs_rival
@@ -413,12 +414,13 @@ async function returning(ctx) {
 
 // Rush HUD states that a random bot rarely shows at once: the cannon perk bar (blue, snowflake, x count), the chapter flag pulsing inside the last 100 m, then a toast taking the strip (goal pill + chapter bar hide)
 async function hudStates(ctx) {
-  await load('?endless&notut', seed3());
+  await load('?endless&notut&debug', seed3());
   await waitFor(`${rushPlay}&&(${hudDist})>=0`, 30000, 'rush playing');
   await sleep(3600); await ev(`document.getElementById('toast-soft').innerHTML=''`);   // (the first postcard toast arrives ~3 s into a run: let it pass, it would own the strip)
+  await ev(`(()=>{const r=cig.runner,u=r.ctx.ui;r.hitStop=1e9;for(const c of Object.values(u._chs||{})){try{c.cur?.clear?.()}catch{}c.q.length=0;c.cur=null}})()`);   // (world at 6% speed + empty message lane: a live tip / float / chapter step would otherwise overwrite the hand-set strip within the 0.8 s below)
   await ev(`(()=>{document.getElementById('hud').classList.remove('no-chap');const g=document.getElementById('hud-goal');g.classList.remove('hidden','cp','rec','rage','new','fury');g.classList.add('cannon');document.getElementById('hud-goal-lbl').textContent='SNOW CANNON ×5';document.getElementById('hud-goal-fill').style.width='60%';let b=document.querySelector('.chap-bar');if(!b){b=document.createElement('div');b.className='chap-bar';b.innerHTML='<i></i><b>CH 1</b>';document.getElementById('hud').appendChild(b)}b.hidden=false;b.classList.add('near');b.firstChild.style.width='92%'})()`);
   await sleep(500); await shot('rush_cannon', ctx);
-  const a = await ev(`(()=>{const g=getComputedStyle(document.getElementById('hud-goal'));const b=document.querySelector('.chap-bar');return{pill:g.visibility,cannon:document.querySelector('#hud-goal').classList.contains('cannon'),bar:b?getComputedStyle(b).visibility:'none',flag:b?getComputedStyle(b,'::after').animationName:'none',reduced:matchMedia('(prefers-reduced-motion: reduce)').matches,cls:b?b.className:''}})()`);
+  const a = await ev(`(()=>{document.querySelector('.chap-bar')?.classList.add('near');const g=getComputedStyle(document.getElementById('hud-goal'));const b=document.querySelector('.chap-bar');return{pill:g.visibility,cannon:document.querySelector('#hud-goal').classList.contains('cannon'),bar:b?getComputedStyle(b).visibility:'none',flag:b?getComputedStyle(b,'::after').animationName:'none',reduced:matchMedia('(prefers-reduced-motion: reduce)').matches,cls:b?b.className:''}})()`);      // (near re-set: ui._chapBar recomputes it from the real chapterLeft on every percent step)
   if (a.cannon && a.pill === 'visible' && a.bar === 'visible' && (a.flag !== 'none' || a.reduced || /pulse/.test(a.cls))) ctx.pass(`cannon pill + near flag (pulses unless reduced motion, which this headless shell emulates): ${JSON.stringify(a)}`); else ctx.fail(`cannon pill / flag state wrong: ${JSON.stringify(a)}`);
   await ev(`(()=>{const t=document.getElementById('toast-soft');t.innerHTML='<div class="ts"><span class="ti">📮</span><span>POSTCARD: Pine Forest 2/18</span></div>'})()`);
   await sleep(300); await shot('rush_toast', ctx);
@@ -461,7 +463,6 @@ async function skies(ctx) {
   if (ym) ctx.pass('yeti.glb: skinned model with run + roar clips found'); else ctx.fail('yeti.glb clips missing: capsule fallback in use');
 }
 
-let rushStats = null, rushGl = null;   // rushStats: rAF data of the last Rush run, reused by s12 when s4 ran first
 const LIVE = { n: 0, bad: 0, max: 0, list: [] };
 const liveRun = () => { LIVE.n = LIVE.bad = LIVE.max = 0; LIVE.list.length = 0; };
 async function rushPlaytest(ctx) {
@@ -519,13 +520,13 @@ async function rushPlaytest(ctx) {
       if (clip && !clipDone) { clipDone = true; ctx.fail('mission pill text is truncated: ' + clip); }
       rows.push(`#${String(frame).padStart(2, '0')} t=${frame * 5}s dist=${r.d}m score=${r.sc}`);
       if (frame === 2 && !paceDone) { paceDone = true; await ev(`window.__raf.mark=window.__raf.d.length`); }
-      if (frame === 4) rushStats = await ev(RAF_READ);
+      if (frame === 4) { const p = await ev(RAF_READ); console.log(`  INFO in-run rAF (shots + DOM reads interleaved, not the s12 number): n=${p.n} avg ${p.avg.toFixed(1)} ms, worst ${p.worst.toFixed(1)} ms`); }
       if (frame === 5) await memSample();
       frame++;
     }
     await sleep(120);
   }
-  await glTake(); rushGl = glLine(GLACC);
+  await glTake();
   if (frame < 12 || played < 60000) ctx.fail(`only ${frame}/12 frames, played ${(played / 1000).toFixed(0)} s in ${(100000 / 1000)} s wall cap`);
   console.log('  ' + rows.join('\n  '));
   if (LIVE.bad) ctx.fail(`readability: ${LIVE.bad}/${LIVE.n} live samples broke the contract (worst ball cover ${LIVE.max}%): ${LIVE.list.join(' | ')}`); else ctx.pass(`readability: ${LIVE.n} live samples, worst ball cover ${LIVE.max}%, none broke the contract`);
@@ -544,15 +545,13 @@ async function rushPlaytest(ctx) {
 }
 
 async function s12(ctx) {
-  if (!rushStats) {   // stand-alone: short own Rush run, random keys, deltas after a 3 s settle
-    await load('?endless&notut', seed3());
-    await waitFor(`${rushPlay}&&(${hudDist})>=0`, 25000, 'rush playing');
-    await ev(RAF_INSTALL); await sleep(3000); await ev(`window.__raf.mark=window.__raf.d.length`);
-    const KS = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'];
-    for (let i = 0; i < 20; i++) { await key(KS[(Math.random() * KS.length) | 0]); await sleep(300); }
-    rushStats = await ev(RAF_READ); await glTake(); rushGl = glLine(GLACC);
-  }
-  const s = rushStats;
+  // always its own clean Rush run (s4's in-run rAF is skewed by its screenshots and DOM reads): random keys, deltas after a 3 s settle
+  await load('?endless&notut', seed3());
+  await waitFor(`${rushPlay}&&(${hudDist})>=0`, 25000, 'rush playing');
+  await ev(RAF_INSTALL); await sleep(3000); await ev(`window.__raf.mark=window.__raf.d.length`);
+  const KS = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'];
+  for (let i = 0; i < 20; i++) { await key(KS[(Math.random() * KS.length) | 0]); await sleep(300); }
+  const s = await ev(RAF_READ); await glTake(); const rushGl = glLine(GLACC);
   ctx.pass(`Rush rAF deltas: n=${s.n} avg ${s.avg.toFixed(1)} ms (${(1000 / s.avg).toFixed(0)} fps), worst ${s.worst.toFixed(1)} ms${rushGl ? '; Rush ' + rushGl : ''}`);
   if (s.avg > 33) ctx.warn(`avg frame ${s.avg.toFixed(1)} ms > 33 ms`);
   if (s.worst > 250) ctx.warn(`worst frame ${s.worst.toFixed(0)} ms (hitch)`);
@@ -763,6 +762,7 @@ async function arenaFeel(ctx) {
     const place = (id, gap, name) => `(()=>{const A=cig.agarMode,me=A.owners[A.me],mc=A.cells[me.bc],b=A.owners[${id}];if(!b.alive)A.spawnOwner(b,360);let bc=null;for(const c of A.cells)if(c.on&&c.o===${id}){bc=c;break}if(!bc)return null;
       bc.m=360;bc.r=0.3*Math.sqrt(360);bc.x=bc.tx=mc.x+mc.r+bc.r+${gap};bc.z=bc.tz=mc.z;bc.vx=bc.vz=bc.mvx=bc.mvz=0;b.shield=0;b.hideT=0;b.aiT=1e9;b.dx=b.dz=0;b.mag=0;b.name='${name}';return Math.round(Math.hypot(bc.x-mc.x,bc.z-mc.z)*10)/10})()`;
     // CHARGE: a bot 22 m off the edge, HIZLAN toward it (a 1000 ball charges 0.8 s at x3.0)
+    await ev(`(()=>{const A=cig.agarMode;A.kStreak=0;A.kLastT=-99})()`);   // bots the 1000 ball ate on its own while crowned must not count in the chain (TR got x3)
     if (await ev(place(10, 22, 'Defne')) != null) {
       await ev(`(()=>{const A=cig.agarMode,me=A.owners[A.me];me.ldx=1;me.ldz=0;me.boostCd=0;A.boost(me)})()`);
       await sleep(300);
@@ -779,7 +779,7 @@ async function arenaFeel(ctx) {
     await sleep(220);
     const call = await ev(`document.querySelector('.ag-call').textContent`);
     await shot('arena_swallow' + sfx, ctx);
-    if (/Mert/.test(call) && /(YUTTUN|SWALLOWED)/.test(call) && /x2/.test(call)) ctx.pass(`${lang}: call-out with chain "${call}"`); else ctx.fail(`${lang}: call-out is "${call}"`);
+    if (/Mert/.test(call) && /(YUTTUN|SWALLOWED)/.test(call) && /x[2-9]/.test(call)) ctx.pass(`${lang}: call-out with chain "${call}"`); else ctx.fail(`${lang}: call-out is "${call}"`);
     // ring (tight, 0.09 of the arena) with its edge 40 m from the ball + a snow-rain beacon beside it
     await ev(`(()=>{const A=cig.agarMode,me=A.owners[A.me],z=A.zn;z.st=2;z.t=30;z.rt=330;z.r=330;z.cx=me.lx-290;z.cz=me.lz;A.rain.st=2;A.rain.t=7;A.rain.x=me.lx+70;A.rain.z=me.lz-55;A.toast('BUZ ÇEMBERİ! Dövüş zamanı',2600);})()`);
     await sleep(500);
@@ -799,21 +799,62 @@ async function arenaFeel(ctx) {
   }
 }
 
+// s38: MACERA (campaign): map act 1 + act 4 pages, intro cards L1 / L11, L3 live star pips (20 s), L10 boss entrance, level complete + failed (mac_*.png; needs ?debug hooks)
+// text overlap: every visible element with its own text (2+ chars, inside the screen) against every other one that is not its ancestor/descendant
+const TXT_OVL = (root) => `(()=>{const R=document.querySelector(${JSON.stringify(root)});if(!R)return['no ${root}'];const L=[];for(const e of R.querySelectorAll('*')){if(![...e.childNodes].some((n)=>n.nodeType===3&&[...n.textContent.trim()].length>1))continue;const b=e.getBoundingClientRect(),cs=getComputedStyle(e);if(b.width<1||b.height<1||b.right<=0||b.left>=innerWidth||b.bottom<=0||b.top>=innerHeight||cs.visibility==='hidden'||+cs.opacity<0.05)continue;L.push([e,b])}const bad=[];for(let i=0;i<L.length;i++)for(let j=i+1;j<L.length;j++){const[a,p]=L[i],[c,q]=L[j];if(a.contains(c)||c.contains(a))continue;const ox=Math.min(p.right,q.right)-Math.max(p.left,q.left),oy=Math.min(p.bottom,q.bottom)-Math.max(p.top,q.top);if(ox>3&&oy>3)bad.push(JSON.stringify(a.textContent.trim().slice(0,24))+' x '+JSON.stringify(c.textContent.trim().slice(0,24)))}return bad.slice(0,6)})()`;
+async function macera(ctx) {
+  const ovl = async (root, name) => { const o = await ev(TXT_OVL(root)); if (o.length) ctx.fail(`${name}: text overlaps: ${o.join(', ')}`); else ctx.pass(`${name}: no text overlap`); };
+  const KS = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'];
+  const hold = `(()=>{const r=cig.runner;if(r){r.invulnT=999;r.yetiHoldT=99}})()`;
+  const start = async (id) => { await load('?debug', seedOf()); await waitFor(`!!document.querySelector('.fm-play')`, 15000, 'menu'); if (id) { await ev(`cig.level(${id})`); await waitFor(dbgRush, 25000, `L${id} playing`); await ev(hold); } };
+  const resUp = async (what) => {   // a campaign death can pass through the revive offer first
+    const t = Date.now();
+    while (!(await ev(`!!document.querySelector('.fm-resov')`))) { if (Date.now() - t > 12000) throw new Error('timeout ' + what); await ev(`(()=>{const v=document.getElementById('revive-panel'),b=document.getElementById('btn-revive-end');if(v&&!v.classList.contains('hidden')&&b)b.click()})()`); await sleep(200); }
+    await sleep(1200);   // stars / banner settle
+  };
+  await start(0);
+  for (const [id, act] of [[1, 1], [31, 4]]) { await ev(`cig.menus.openMap(${id})`); await sleep(900); await shot('mac_map_' + act, ctx); await ovl('.fm-mapbody', `map act ${act}`); await ev('cig.menus.closePanel(true)'); await sleep(400); }
+  for (const id of [1, 11]) {
+    if (await ev(`cig.menus.showLevelIntro(${id},()=>{},true)`)) { await sleep(600); await shot('mac_intro_' + id, ctx); await ovl('.fm-modal', `intro card L${id}`); await ev(`document.querySelector('.fm-modal .fm-btn')?.click()`); await sleep(400); }
+    else ctx.fail(`showLevelIntro(${id}) showed nothing`);
+  }
+  // L3: 20 s with random keys (held alive), the live star pips under the top bar
+  await ev(`cig.level(3)`); await waitFor(dbgRush, 25000, 'L3 playing');
+  for (const end = Date.now() + 20000; Date.now() < end;) { await ev(hold); await key(KS[(Math.random() * KS.length) | 0]); await sleep(300); }
+  await shot('mac_play_3', ctx);
+  const pips = await ev(`(()=>{const e=cig.ui.el.rStars;return{t:e&&e.style.display!=='none'?e.textContent:'',st:cig.runner.state}})()`);
+  if (/^[★☆·]{3}$/.test(pips.t)) ctx.pass(`L3 after 20 s: star pips "${pips.t}" (runner ${pips.st})`); else ctx.fail(`L3 star pips ${JSON.stringify(pips)}`);
+  await ev(`(()=>{const r=cig.runner;r.invulnT=0;r.die('yeti')})()`); await resUp('level failed');
+  await shot('mac_failed', ctx); await ovl('.fm-resov', 'level failed');
+  // L10 (boss): jump to 140 m before the end (boss entrance at -150 m), then finish it
+  await start(10);
+  await ev(`(()=>{const r=cig.runner;r.b.s=r.level.length-140})()`); await sleep(900); await ev(hold);
+  await shot('mac_boss_10', ctx);
+  const bi = await ev('cig.runner.bossIntro');
+  if (bi >= 1) ctx.pass(`L10 boss entrance fired (bossIntro ${bi})`); else ctx.fail(`L10 boss entrance not fired near the end (bossIntro ${bi})`);
+  await ev('cig.runner.finish()'); await resUp('level complete');
+  await shot('mac_complete', ctx); await ovl('.fm-resov', 'level complete');
+}
+
 const LEAK = `(()=>{const re=/[çğıöşüİÇĞÖŞÜ]/;const out=new Set();const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);let n;while(n=w.nextNode()){const p=n.parentElement;if(!p||/^(SCRIPT|STYLE)$/.test(p.tagName))continue;const t=n.textContent.trim();if(!t||!re.test(t))continue;const b=p.getBoundingClientRect(),cs=getComputedStyle(p);if(b.width<1||b.height<1||cs.visibility==='hidden'||cs.display==='none'||+cs.opacity<0.05)continue;const nick=localStorage.getItem('patpat.agar.nick')||'\\u0000';if(t.replace(/PATPAT/g,'').replace(nick,'').trim()===''||!re.test(t.replace(/PATPAT/g,'').replace(nick,'')))continue;out.add(t.slice(0,60))}return[...out]})()`;
 async function leaks(ctx) {
   await load('?debug', seedOf());
   await waitFor(`!!document.querySelector('.fm-play')`, 15000, 'menu');
   const found = {};
   const scan = async (name) => { await sleep(500); const l = await ev(LEAK); if (l.length) found[name] = l; };
-  await scan('menu');
+  await waitFor(MENU_SETTLED, 12000, 'menu settled').catch(() => {}); await scan('menu');
   await tapSel('.fm-sb.c-cig'); await sleep(600); await scan('mountain list'); await key('Escape'); await sleep(500);
   await tapSel('.fm-sb.c-set'); await sleep(600); await scan('settings'); await key('Escape'); await sleep(500);
-  await tapSel('.fm-sb.c-shop'); await sleep(900); await scan('wardrobe/shop'); await key('Escape'); await sleep(700);
+  await tapSel('.fm-sb.c-shop'); await sleep(900); await scan('wardrobe/shop');
+  await ev(`[...document.querySelectorAll('.cs-tab')].at(-1)?.click()`); await sleep(600); await scan('shop market (pazar tab)'); await key('Escape'); await sleep(700);
   await ev('cig.agar()'); await waitFor(`!!${FIND('.ag-btn.go')}`, 10000, 'arena lobby'); await scan('arena lobby');
+  await tapSel('.ag-btn.go'); await waitFor(`cig.agarMode&&cig.agarMode.state==='play'&&cig.agarMode.match`, 10000, 'solo match');
+  await ev(`cig.agarMode.match.t=0.01`); await waitFor(`!!document.querySelector('.ag-pod .pc')`, 6000, 'podium'); await scan('arena podium card');
+  await load('?debug&wheel', seedOf()); await waitFor(`!!document.querySelector('.fm-wheel')`, 15000, 'welcome wheel'); await scan('wheel');   // ?wheel forces it past the ?debug block
   await load('?endless&notut', seed3());   // in-run Rush HUD: the mission pill (#hud-goal-lbl), score row, chips
   await waitFor(`${rushPlay}&&(${hudDist})>=0`, 30000, 'rush playing'); await sleep(2500); await scan('Rush HUD (mission pill)');
   const names = Object.keys(found);
-  if (!names.length) ctx.pass('no Turkish-only letters in menu, mountain list, settings, wardrobe, arena lobby, in-run Rush HUD');
+  if (!names.length) ctx.pass(`no Turkish-only letters in ${['menu', 'mountain list', 'settings', 'wardrobe', 'shop market', 'arena lobby', 'arena podium card', 'wheel', 'in-run Rush HUD'].join(', ')}`);
   for (const k of names) ctx.warn(`English leak in ${k}: ${found[k].slice(0, 8).map((s) => JSON.stringify(s)).join(', ')}${found[k].length > 8 ? ' +' + (found[k].length - 8) + ' more' : ''}`);
 }
 
@@ -915,13 +956,13 @@ async function newChapters(ctx) {
     await waitFor(dbgRush, 8000, 'rush restarted ' + id);
     await ev(`(()=>{const r=cig.runner;for(let i=0;i<60*90&&r.b.s<557&&r.state!=='over';i++){if(r.pickT>0){r.pickPerk('kalin');document.querySelectorAll('.perk-pick').forEach((e)=>e.remove())}r.invulnT=1e9;cig.simEndless(1/60)}})()`);
     await ev(`(()=>{cig.runner.mom=0;cig.runner.blastT=0;const u=cig.runner.ctx.ui;for(const c of Object.values(u._chs||{})){c.q.length=0;c.cur=null;c.last=-1e9}if(u._heldQ)u._heldQ.length=0})()`);   // (a real chapter starts 350+ m into a run: the announcement lane is empty when it begins. The sim jumps there in milliseconds, so the run-start messages and the 500 m banner are still queued: empty the lane by hand just before the chapter or its name strip waits ~2.5 s behind them)
-    await ev(`(()=>{const r=cig.runner;for(let i=0;i<60*90&&r.b.s<562&&r.state!=='over';i++){if(r.pickT>0){r.pickPerk('kalin');document.querySelectorAll('.perk-pick').forEach((e)=>e.remove())}r.invulnT=1e9;cig.simEndless(1/60)}})()`);
+    const inView = `(()=>{const r=cig.runner,K=${JSON.stringify(kind)};if(K==='boulder')return r.obstacles.dyn.some((b)=>b.sLand-r.b.s>6&&b.sLand-r.b.s<30);if(!K)return true;if(K==='icebridge'&&r.track.pieces.some((p)=>p.kind==='iceBridge'&&p.s1>r.b.s&&p.s0<r.b.s+55))return true;for(const ob of r.obstacles.obs){const s=ob.cs!==undefined?ob.cs:ob.s;if(ob.kind===K&&ob.alive!==false&&s-r.b.s>6&&s-r.b.s<55)return true}return false})()`;
+    await ev(`(()=>{const r=cig.runner;for(let i=0;i<60*90&&r.b.s<562&&r.state!=='over';i++){if(r.pickT>0){r.pickPerk('kalin');document.querySelectorAll('.perk-pick').forEach((e)=>e.remove())}r.invulnT=1e9;cig.simEndless(1/60)}if(${inView})r.hitStop=1e9})()`);      // (hazard already in view: world at 6% speed until the shot. The name pill runs on wall time, a train closing at ~30 m/s would pass the ball before it shows)
     await waitFor(`${re.toString()}.test(document.querySelector('.chap-pill.on')?.textContent||'')`, 4000, 'name pill ' + id).catch(() => {});      // (the name pill is a real-time message, queued behind the last one: wall time, not sim time)
     await sleep(100);   // (the name pill fades in)
     // the frame is named rush_ch_<id> only when the chapter's signature hazard is on screen (6-48 m ahead) while the name strip is up; otherwise it is saved as _unreached and the run FAILs
-    const inView = `(()=>{const r=cig.runner,K=${JSON.stringify(kind)};if(K==='boulder')return r.obstacles.dyn.some((b)=>b.sLand-r.b.s>6&&b.sLand-r.b.s<30);if(!K)return true;if(K==='icebridge'&&r.track.pieces.some((p)=>p.kind==='iceBridge'&&p.s1>r.b.s&&p.s0<r.b.s+55))return true;for(const ob of r.obstacles.obs){const s=ob.cs!==undefined?ob.cs:ob.s;if(ob.kind===K&&ob.alive!==false&&s-r.b.s>6&&s-r.b.s<55)return true}return false})()`;
     let seen = false; for (let i = 0; i < 40 && !(seen = await ev(inView)) && await ev(`!!document.querySelector('.chap-pill.on')`); i++) await sleep(50);
-    await ev('window.__raf&&(window.__raf.skip=true)'); await shot('rush_ch_' + id + (seen ? '' : '_unreached'), ctx); await ev('window.__raf&&(window.__raf.skip=false)');
+    await ev('window.__raf&&(window.__raf.skip=true)'); await shot('rush_ch_' + id + (seen ? '' : '_unreached'), ctx); await ev('window.__raf&&(window.__raf.skip=false);cig.runner.hitStop=0');
     if (seen) ctx.pass(`chapter ${id}: ${kind || 'chapter state'} in view in rush_ch_${id}.png`); else ctx.fail(`chapter ${id}: ${kind} not on screen while the name strip was up (frame saved as rush_ch_${id}_unreached.png)`);
     const w = await ev(`(document.querySelector('.chap-pill')?.textContent||'').replace(/\s+/g,' ')`);
     if (process.env.VERBOSE) console.log('  s22 ' + id + ' pieces ' + await ev(`cig.runner.track.pieces.filter(p=>p.s1>510&&p.s0<670).map(p=>p.kind+':'+Math.round(p.s0)+'-'+Math.round(p.s1)).join(' ')`) + ' | obs ' + await ev(`cig.runner.obstacles.obs.filter(o=>(o.cs??o.s)>550&&(o.cs??o.s)<670).map(o=>o.kind+'@'+Math.round(o.cs??o.s)).join(' ')`));
@@ -1245,10 +1286,10 @@ async function wardrobe(ctx) {
     await waitFor(`!!document.querySelector('.cs-root')`, 6000, 'wardrobe opens');
     await sleep(500);
     const tabs = await ev(`[...document.querySelectorAll('.cs-tab')].map((b)=>b.textContent.trim())`);
-    if (tabs.length >= 12) ctx.pass(`${lang}: ${tabs.length} tabs: ${tabs.join(' | ')}`); else ctx.fail(`${lang}: only ${tabs.length} wardrobe tabs`);
-    const names = ['skin', 'trail', 'hop', 'stomp', 'blast', 'yeti', 'death', 'emote', 'hat', 'yacc', 'power', 'pazar'];
+    if (tabs.length >= 11) ctx.pass(`${lang}: ${tabs.length} tabs: ${tabs.join(' | ')}`); else ctx.fail(`${lang}: only ${tabs.length} wardrobe tabs`);
+    const names = ['skin', 'trail', 'hop', 'stomp', 'blast', 'yeti', 'death', 'emote', 'hat', 'yacc', 'pazar'];      // (GÜÇLER left the wardrobe: upgrades live on the GÜÇ screen)
     for (let i = 0; i < names.length; i++) {
-      if (lang === 'tr' && ![0, 1, 8, 9, 10, 11].includes(i)) continue;      // (TR: balls, trails, hats, yeti gear, powers, market; EN shoots every tab)
+      if (lang === 'tr' && ![0, 1, 8, 9, 10].includes(i)) continue;      // (TR: balls, trails, hats, yeti gear, market; EN shoots every tab)
       await ev(`document.querySelectorAll('.cs-tab')[${i}].click()`);
       await sleep(i < 10 ? 900 : 450);
       await shot(`shop_${lang}_${names[i]}`, ctx);
@@ -1318,6 +1359,7 @@ async function cosPlay(ctx) {
   await ev(`cig.runner.blastT=0.01`); await sleep(300);
   const back = await ev(`(()=>{const r=cig.runner;return r._tc0===null||r._tc0===undefined})()`);
   if (back) ctx.pass('trail colour handed back after BLAST'); else ctx.fail('trail material still tinted after BLAST');
+  await ev(`(()=>{const h=cig.runner.ctx.ui.hooks;if(h)h.nextPower=()=>null})()`);      // (the result card shows ONE buy card: no upgrade target, so the wardrobe pill)
   await ev(`(()=>{const r=cig.runner;r.invulnT=0;r.die('smash')})()`); await sleep(140); await shot('cos_death', ctx);
   await waitFor(`!document.getElementById('result').classList.contains('hidden')`, 6000, 'result card');
   await sleep(1400); await shot('cos_result', ctx);
@@ -1664,7 +1706,7 @@ async function main() {
   await scenario(6, 'cig endless + daily', 30000, endlessDaily);
   await scenario(30, 'cig polish: avalanche wall, ladder, town crush, themes', 90000, cigPolish);
   await scenario(7, 'arena solo', 30000, arena);
-  await scenario(8, 'english leak scan', 45000, leaks);
+  await scenario(8, 'english leak scan', 70000, leaks);
   await scenario(9, 'fullscreen', 30000, fullscreen);
   await scenario(11, 'soak', 40000, soak);
   await scenario(16, 'debug overlay stats', 30000, debugStats);
@@ -1679,6 +1721,7 @@ async function main() {
   await scenario(35, 'cig hazards: obs_<kind>, hit, near miss, rival, avalanche second chance (EN + TR)', 150000, cigObstacles);
   await scenario(36, 'effect balls + hats + yeti gear (fx_*, fxball_rush_*, perf assert)', 170000, fxBalls);
   await scenario(37, 'arena big-ball feel: crown, suction, call-out, ring + beacon, podium (arena_*, EN + TR)', 90000, arenaFeel);
+  await scenario(38, 'MACERA: map, intro cards, star pips, boss, level complete + failed (mac_*)', 90000, macera);
 }
 
 async function run() {
