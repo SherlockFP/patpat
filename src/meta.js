@@ -381,7 +381,7 @@ export const MISSION_TPL = [
 ];
 const TPL_BY_ID = Object.fromEntries(MISSION_TPL.map((t) => [t.id, t]));
 // Runtime-only live counters for the current run (reconciled with the *_end payloads) + the notice queue (never saved).
-const RT = { turns: 0, stomps: 0, buffs: 0, doneRun: [], finished: null, notices: [], lastCigEnd: -1e9, lastStomp: -1e9, bonus: { coins: 0, chest: 0, xp: 0 } };
+const RT = { turns: 0, stomps: 0, buffs: 0, doneRun: [], finished: null, notices: [], lastCigEnd: -1e9, lastStomp: -1e9, bonus: { coins: 0, chest: 0, xp: 0 }, gx: 0 };
 const MISSION_EVENTS = new Set();
 for (const t of MISSION_TPL) for (const ev of Object.keys(t.on)) MISSION_EVENTS.add(ev);
 
@@ -606,7 +606,7 @@ function addXp(n) {
   n = Math.round(n);
   if (!(n > 0)) return;
   const before = levelFor(S.xp);
-  S.xp += n;
+  S.xp += n; RT.gx += n;
   const after = levelFor(S.xp);
   if (after > before && !quiet) { pushNotice({ kind: 'level', level: after }); fire('levelup', after, before); }
 }
@@ -917,7 +917,7 @@ function rollBox() {
 
 function onRunStart(d) {
   RT.turns = 0; RT.stomps = 0; RT.buffs = 0; RT.doneRun.length = 0;
-  RT.bonus = { coins: 0, chest: 0, xp: 0 };
+  RT.bonus = { coins: 0, chest: 0, xp: 0 }; RT.gx = 0;
   resetRunMissions();
   rollMissions();
   // (after the roll: a set that was finished in an earlier run and only rolled now must not show up again on THIS run's result screen)
@@ -1370,7 +1370,9 @@ export const meta = {
   levelInfo() {
     const L = levelFor(S.xp);
     const lo = xpAt(L), hi = xpAt(L + 1);
-    return { level: L, xp: S.xp, cur: S.xp - lo, need: hi - lo, frac: Math.max(0, Math.min(1, (S.xp - lo) / (hi - lo))) };
+    const frac = Math.max(0, Math.min(1, (S.xp - lo) / (hi - lo)));
+    const p0 = S.xp - RT.gx;   // XP this run (since run_start): the result bars fill from the pre-run point; a level-up restarts at 0
+    return { level: L, xp: S.xp, cur: S.xp - lo, need: hi - lo, frac, gain: RT.gx, from: p0 < lo ? 0 : Math.min(frac, (p0 - lo) / (hi - lo)), up: p0 < lo };
   },
   xpAt,
 

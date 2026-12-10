@@ -836,7 +836,7 @@ export class UI {
       h += bar(g.price > 0 ? Math.max(0, g.have - gained) / g.price : 0, g.frac);
       h += `<div class="rg-sub"><span>${fmtN(g.have)} / ${fmtN(g.price)} ❄️</span>${gained ? `<em>+${fmtN(gained)}</em>` : ''}</div>`;
     }
-    if (li) h += `<div class="rg-row"><span>SEVİYE ${li.level + 1}</span>${bar(li.frac, li.frac, 'sm')}<b>${fmtN(Math.max(0, li.need - li.cur))} XP</b></div>`;
+    if (li) h += `<div class="rg-row${li.up ? ' up' : ''}"><span>SEVİYE ${li.level}${li.up ? ' ▲' : ''}</span>${bar(li.from ?? li.frac, li.frac, 'sm')}<b>${li.gain > 0 ? `+${fmtN(li.gain)} XP` : `${fmtN(Math.max(0, li.need - li.cur))} XP`}</b></div>`;
     if (dt) h += `<div class="rg-row"><span>${dt.icon} ${String(dt.text).replace(/^[^:]+:s*/, '')}</span>${bar(dt.value / dt.goal, dt.value / dt.goal, 'sm')}<b>${fmtN(dt.value)}/${fmtN(dt.goal)}</b></div>`;
     return h + '</div>';
   }

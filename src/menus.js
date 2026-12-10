@@ -3094,8 +3094,8 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
       box.appendChild(add(el('div', 'gs'), el('span', '', `${fmt(g.have)} / ${fmt(g.price)} ❄️`), gained ? el('em', '', `+${fmt(gained)}`) : el('span')));
     }
     if (li) {
-      box.appendChild(add(el('div', 'gs'), el('span', '', `SEVİYE ${li.level + 1}`), el('span', '', `${fmt(Math.max(0, li.need - li.cur))} XP`)));
-      if (!compact) box.appendChild(bar(li.frac, li.frac));
+      box.appendChild(add(el('div', 'gs'), el('span', '', `SEVİYE ${li.level}${li.up ? ' ▲' : ''}`), li.gain > 0 ? el('em', '', `+${fmt(li.gain)} XP`) : el('span', '', `${fmt(Math.max(0, li.need - li.cur))} XP`)));
+      box.appendChild(bar(li.from ?? li.frac, li.frac));
     }
     return box;
   }

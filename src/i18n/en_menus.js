@@ -311,7 +311,7 @@ export const patterns = [
   P(/^Her gün tamamla, ödül büyüsün\. Seri günü: (\d+)\/5$/, 'Finish it every day and the reward grows. Streak day: $1/5'),
   P(/^\+(\d+) KRİSTAL$/, '+$1 CRYSTALS'), P(/^\+(\d+) KIZAK$/, '+$1 SLEDS'), P(/^Kutu x(\d+)$/, 'Box x$1'),
   P(/^Kupon: \+(\d+) ❄️$/, 'Coupon: +$1 ❄️'), P(/^🎟️ KUPON: \+(\d+) ❄️$/, '🎟️ COUPON: +$1 ❄️'),
-  P(/^SEVİYE (\d+)$/, 'LEVEL $1'), P(/^%(\d+) tamamlandı · bitişe (\S+) m kaldı!$/, '$1% done · $2 m to the finish!'),
+  P(/^SEVİYE (\d+)$/, 'LEVEL $1'), P(/^SEVİYE (\d+) ▲$/, 'LEVEL $1 ▲'), P(/^%(\d+) tamamlandı · bitişe (\S+) m kaldı!$/, '$1% done · $2 m to the finish!'),
   P(/^⭐ (\d+)\. yıldız: (.*)$/, '⭐ Star $1: $2'),
   P(/^(.*) modunu oyna\. (.*)$/, 'Play $1 mode. $2'),
   P(/^İlk kar taneleri cebinde\. Hoş geldin bonusu: \+(\d+) ❄️$/, 'First snowflakes are in your pocket. Welcome bonus: +$1 ❄️'),

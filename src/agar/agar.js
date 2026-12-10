@@ -2132,7 +2132,7 @@ export class AgarMode {
   bank(o) {
     if (o.maxMass > this.best) { this.best = o.maxMass; lsSet(BEST_KEY, Math.floor(this.best)); this.newBest = true; } else this.newBest = false;
     if (o.id === this.me && this._track) { try { this._track('arena_end', { mass: o.maxMass, streak: this.bestStreak || 0, rank: o.bestRank, fin: this.matchDone ? this.matchRank : 99 }); } catch (e) { /* ignore */ } }
-    this.xp += o.xpRun; lsSet(XP_KEY, Math.floor(this.xp));
+    this.xpGain = o.xpRun; this.xp += o.xpRun; lsSet(XP_KEY, Math.floor(this.xp));
     o.xpRun = 0;
     // ties into the main game's economy: snowflakes (coins) for the run
     this.earned = Math.max(0, Math.floor(Math.sqrt(Math.max(0, o.maxMass)) * 1.2 + o.kills * 3 + (this.chainPts | 0))); this.chainPts = 0;
@@ -2156,7 +2156,7 @@ export class AgarMode {
     const pod = md && !elim && this.podium;
     clearTimeout(this._tt); this.hud.toast.classList.remove('on');
     card.innerHTML = (md ? '<div class="ag-logo sm">MAÇ BİTTİ!</div>' + (pod ? '<div class="pod-slot"></div>' : '') + '<div class="ag-earn" style="margin-bottom:4px' + (pod ? ';display:none' : '') + '"><small>' + (elim ? 'durum' : 'sıran') + '</small>' + (elim ? '<b>ELENDİN</b>' : '<b>#' + this.matchRank + (this.matchRank === 1 ? ' 🥇' : this.matchRank === 2 ? ' 🥈' : this.matchRank === 3 ? ' 🥉' : this.matchRank <= 10 ? ' 🏅' : '') + '</b>') + '</div>' : '<div class="ag-logo sm">YENDİN: <span class="kn"></span></div>') +
-      `<div class="ag-earn"><small>kazanılan</small><b>+${this.earned || 0} ❄️</b></div>` +
+      `<div class="ag-earn"><small>kazanılan</small><b>+${this.earned || 0} ❄️</b></div>` + this.xpBarHtml() +
       row('SÜRE', fmtT(this.time - o.t0)) + row('MAX KÜTLE', fmtM(o.maxMass) + (this.newBest ? t(' 🏆 REKOR') : '')) + row('EN İYİ SIRA', rk ? '#' + rk : '-') + row('YEDİĞİN', o.kills) + (md && this.bty ? row('KRAL AVI', this.bty.done ? '✔ +' + BTY_PAY + ' ❄️' : Math.floor(this.bty.v) + '/' + BTY[this.bty.k][1]) : '') + (this.bestStreak >= 2 ? row('EN İYİ SERİ', '🔥 x' + this.bestStreak) : '') +
       '<div class="ag-sub" style="margin:8px 0;font-weight:800;color:#ffd23a"></div>';
     if (pod) card.querySelector('.pod-slot').replaceWith(this.podiumEl());
@@ -2171,6 +2171,13 @@ export class AgarMode {
     el.appendChild(card);
     this.hud.root.appendChild(el);
     this.resultEl = el;
+  }
+  /** arena level bar of the result: fills from the pre-match XP to now, '+N XP' */
+  xpBarHtml() {
+    const g = Math.max(0, this.xpGain || 0), L = lvlOf(this.xp), lo = 60 * (L - 1) ** 2, hi = 60 * L ** 2;
+    const at = (x) => Math.max(0, Math.min(1, (x - lo) / (hi - lo))), up = lvlOf(this.xp - g) < L, f0 = up ? 0 : at(this.xp - g), f1 = at(this.xp);
+    setTimeout(() => { const i = this.resultEl && this.resultEl.querySelector('.ag-xp i'); if (i) i.style.width = (f1 * 100).toFixed(1) + '%'; }, 400);
+    return `<div class="ag-xp${up ? ' up' : ''}"><span>${t('SEVİYE ' + L)}${up ? ' ▲' : ''}</span><div><i style="width:${(f0 * 100).toFixed(1)}%"></i></div><b>+${Math.floor(g)} XP</b></div>`;
   }
   /** MAÇ BİTTİ podium: the top 3 on 1-2-3 steps (centre = winner); a rank below 3 gets its own line */
   podiumEl() {
