@@ -1776,9 +1776,10 @@ export class AgarMode {
         if (this.owners[c.o].shield > 0 || (gap > 10 + orr * 4 && d - c.r > (c.o === this.kingId ? 60 + orr * 6 : 22 + orr * 4) * pmul * (pe === 5 && c.o === this.me ? 5 : 1))) continue;
         const s = (c.m / (d + 6)) * (c.o === this.kingId ? 2.5 : 1);
         if (s > preyS) { preyS = s; prey = c; preyD = d; preyNear = gap < 10 + orr * 4; }
-      } else if (!this.owners[c.o].bot && d - c.r - orr < keep + 40 && (!peer || d < peerD)) { peer = c; peerD = d; } // a human we can neither eat nor fear: do not hover around him
+      } else if (!this.owners[c.o].bot && d < 260 && (!peer || d < peerD)) { peer = c; peerD = d; } // a human we can neither eat nor fear: do not hover around him (seen far off, so a goal by him is dropped before the bot gets there)
     }
     let tx = 0, tz = 0, mode = 0, pk = -1, hunt = false;
+    const by = (x, z) => peer !== null && Math.hypot(x - peer.x, z - peer.z) < peer.r + orr + keep; // a goal by the near-equal human: pick the next one instead
     if (thr) { if (!o.hadThr) { o.hadThr = true; o.reactT = this.time + (pe === 2 ? 0.15 : 0.35) + Math.random() * 0.4; } if (this.time < o.reactT) thr = null; } else o.hadThr = false; // late reaction: the threat is noticed 0.35-0.75 s after it shows up
     if (thr) {
       mode = 1;
@@ -1810,13 +1811,13 @@ export class AgarMode {
     } else if (lurk) {
       mode = 2; const ld = Math.hypot(lurk.x - cx, lurk.z - cz) + 0.01, st = lurk.r * 2.2 + orr * 1.6 + 14;
       tx = lurk.x + (-(lurk.z - cz) / ld) * st; tz = lurk.z + ((lurk.x - cx) / ld) * st; // circle the big one at a safe distance, wait for a split
-    } else if (this.king && this.king.alive && this.king !== o && o.id % 4 === 1 && om > this.king.mass * 0.5 && Math.hypot(this.king.lx - cx, this.king.lz - cz) < 240) {
+    } else if (this.king && this.king.alive && this.king !== o && o.id % 4 === 1 && om > this.king.mass * 0.5 && Math.hypot(this.king.lx - cx, this.king.lz - cz) < 240 && !by(this.king.lx, this.king.lz)) {
       mode = 2; tx = this.king.lx; tz = this.king.lz;
-    } else if (this.rain.st > 0 && o.id % 2 === 0 && Math.hypot(this.rain.x - cx, this.rain.z - cz) < 650) {
+    } else if (this.rain.st > 0 && o.id % 2 === 0 && Math.hypot(this.rain.x - cx, this.rain.z - cz) < 650 && !by(this.rain.x, this.rain.z)) {
       mode = 3; tx = this.rain.x; tz = this.rain.z; // the PELET YAĞMURU beacon gathers the crowd
-    } else if (o.id % 3 !== 1 && (pk = this.pickupNear(cx, cz, 70 + orr * 2)) >= 0) {
+    } else if (o.id % 3 !== 1 && (pk = this.pickupNear(cx, cz, 70 + orr * 2)) >= 0 && !by(this.px[pk], this.pz[pk])) {
       mode = 3; tx = this.px[pk]; tz = this.pz[pk]; // contest power-ups with the player
-    } else if (om > 50 && o.id % 3 === 0 && this.fortGoal(o)) {
+    } else if (om > 50 && o.id % 3 === 0 && this.fortGoal(o) && !by(this.tmpF.x, this.tmpF.z)) {
       mode = 3; tx = this.tmpF.x; tz = this.tmpF.z;
     } else {
       // food
@@ -1826,20 +1827,20 @@ export class AgarMode {
       const gz0 = clampN(((cz - rad + R) / GS) | 0, 0, GN - 1), gz1 = clampN(((cz + rad + R) / GS) | 0, 0, GN - 1);
       for (let gx = gx0; gx <= gx1; gx++) for (let gz = gz0; gz <= gz1; gz++) {
         for (let i = this.ghead[gx * GN + gz]; i !== -1; i = this.fnext[i]) {
-          if (peer && Math.hypot(this.fx[i] - peer.x, this.fz[i] - peer.z) < peer.r + orr + keep) continue;
+          if (by(this.fx[i], this.fz[i])) continue;
           const d = Math.hypot(this.fx[i] - cx, this.fz[i] - cz) / (this.fv[i] >= 5 ? 3 : this.fv[i] >= 2 ? 1.5 : 1);
           if (d < bd) { bd = d; best = i; }
         }
       }
       const pt = this.props.tmpT;
-      if (this.props.bestFor(cx, cz, om, orr, pt) && (best < 0 || pt.g * (bd + 12) > PERS_PROP[pe] * (pt.d + 12))) { tx = pt.x; tz = pt.z; if (pe === 3 && Math.random() < 0.06) this.emote(o, '🍕'); } else if (best >= 0) { tx = this.fx[best]; tz = this.fz[best]; if (pe === 2 && Math.random() < 0.02) this.emote(o, '🍕'); } else {
+      if (this.props.bestFor(cx, cz, om, orr, pt) && !by(pt.x, pt.z) && (best < 0 || pt.g * (bd + 12) > PERS_PROP[pe] * (pt.d + 12))) { tx = pt.x; tz = pt.z; if (pe === 3 && Math.random() < 0.06) this.emote(o, '🍕'); } else if (best >= 0) { tx = this.fx[best]; tz = this.fz[best]; if (pe === 2 && Math.random() < 0.02) this.emote(o, '🍕'); } else {
         o.wanderT -= 0.2;
         if (o.wanderT <= 0 || Math.hypot(o.tx - cx, o.tz - cz) < 8) { const p = this.tmpP || (this.tmpP = { x: 0, z: 0 }); this.randPos(p, 20); o.tx = p.x; o.tz = p.z; o.wanderT = 8; }
         tx = o.tx; tz = o.tz;
       }
     }
-    // anything else that sits by the near-equal human (a prop, a pickup, the king himself): go the other way, it used to circle him at bump range
-    if (peer && mode !== 1 && !hunt && Math.hypot(tx - peer.x, tz - peer.z) < peer.r + orr + keep) { tx = cx + cx - peer.x; tz = cz + cz - peer.z; }
+    // what is left by the near-equal human (a wander point, a lurk spot): go the other way, the bot used to graze around him at bump range
+    if (mode !== 1 && !hunt && by(tx, tz)) { tx = cx + cx - peer.x; tz = cz + cz - peer.z; }
     let dx = tx - cx, dz = tz - cz;
     const dl = Math.hypot(dx, dz) + 0.001;
     dx /= dl; dz /= dl;
