@@ -16,6 +16,7 @@ import { platform, notify } from './platform.js';
 import { save, CIG_LEVELS } from './save.js';
 import { dailySeed, dailyNumber } from './rng.js';
 import { PostFX, VISUAL_MODES, SU, patchMaterial, makeGovernor } from './shaders.js';
+import { SecretZones } from './runner/secretzones.js';      // GİZLİ BÖLGE: rare look-only secret zones in YETİ RUSH
 import { makeSkin, disposeSkin, trailStyle, setGoldBall } from './skins.js';
 import { BallRig } from './ballrig.js';
 import { Scenery, themeForLevel, skyOfTheme, SKY_CYCLE } from './scenery.js';
@@ -92,6 +93,7 @@ let visualMode = 'normal';
 try { visualMode = localStorage.getItem('cig.visual') || 'normal'; } catch { /* ignore */ }
 post.setMode(visualMode);
 if (SOFTWARE_GL) post.setLite(true);
+const zones = new SecretZones({ renderer, scene, camera, post, gov });      // GİZLİ BÖLGE
 let pausedDrawn = false;   // a paused screen is static: it is drawn once, then the GPU / CPU rest until resume
 const camLook = new THREE.Vector3();
 let baseFov = 60;
@@ -1574,10 +1576,10 @@ function frame(now) {
   // A bug in one system must never freeze the picture (the pause / menu buttons still need a live page): log and carry on.
   try {
     if (G.mode === 'runner') {
-      if (runner && !G.paused) runner.update(dt);
+      if (runner && !G.paused) { runner.update(dt); zones.tick(runner, dt); }      // GİZLİ BÖLGE: after the biome look, before the draw
     } else if (G.mode === 'agar') {
       if (agar && !G.paused) agar.update(dt);
-    } else cigFrame(dt);
+    } else { zones.tick(null, dt); cigFrame(dt); }      // (leaving YETİ RUSH restores any secret-zone look)
   } catch (e) {
     if (frameErrors++ < 5) console.error('[frame]', e);
   }
@@ -1608,7 +1610,7 @@ function frame(now) {
   renderer.getDrawingBufferSize(_dbs);
   rig.update(dt, now / 1000, ball.snow.scale.x, _dbs.y, ball.group.visible);
   updateBallUniform();
-  post.render(scene, camera);
+  if (!zones.render()) post.render(scene, camera);      // GİZLİ BÖLGE draws its own frame (+ outline pass) while active
   adaptResolution(rawMs);
 
   if (DEBUG) {

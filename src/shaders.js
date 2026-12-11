@@ -283,6 +283,7 @@ uniform sampler2D tScene;
 uniform vec2 uRes;
 uniform float uTime;
 uniform int uMode; // 2 = pixel, 3 = postcard
+uniform float uPal; // pixel: colour levels per channel (9; a RETRO PİKSEL secret zone uses fewer)
 
 float bayer4( vec2 p ) {
   vec2 q = mod( floor( p ), 4.0 );
@@ -302,7 +303,7 @@ void main() {
 
   if ( uMode == 2 ) {
     // Retro: limited palette with ordered dithering on the low-res grid.
-    float levels = 9.0;
+    float levels = uPal;
     float d = bayer4( vUv * uRes ) - 0.5;
     c = floor( c * ( levels - 1.0 ) + 0.5 + d * 0.55 ) / ( levels - 1.0 );
     c = mix( c, c * vec3( 1.02, 1.0, 1.06 ), 0.5);
@@ -337,6 +338,7 @@ export class PostFX {
         uRes: { value: new THREE.Vector2(1, 1) },
         uTime: SU.uTime,
         uMode: { value: 0 },
+        uPal: { value: 9 },
       },
       depthTest: false,
       depthWrite: false,

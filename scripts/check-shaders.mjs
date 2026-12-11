@@ -166,5 +166,39 @@ ok(checkGlsl('void main() { vec3 a = vec2( 1.0 ) * 2; }').length >= 2, 'the type
   }
 }
 
+{ // GİZLİ BÖLGE (src/zonelook.js): every zone's material family assembled as three would, plus the sky and the outline hull
+  const Z = await import('../src/zonelook.js');
+  const { ZONES } = await import('../src/runner/secretzones.js');
+  const LIB = { std: 'standard', toon: 'toon', basic: 'basic', lambert: 'lambert' };
+  const stock = {}, sane = (src) => src.replace('#include <lights_physical_pars_fragment>', '');      // (that stock chunk has #if-split braces the brace counter cannot follow)
+  for (const k of Object.values(LIB)) stock[k] = new Set([...analyse('stock ' + k + ' fs', sane(THREE.ShaderLib[k].fragmentShader), { mine: false }).unknown, ...analyse('stock ' + k + ' vs', THREE.ShaderLib[k].vertexShader, { mine: false }).unknown]);
+  for (const zd of ZONES) {
+    if (!zd.base) continue;
+    for (const flat of [false, true]) {
+      const m = Z.zoneMaterial(new THREE.MeshLambertMaterial({ vertexColors: true }), zd.key, zd.base, flat), type = LIB[m.isMeshStandardMaterial ? 'std' : m.isMeshToonMaterial ? 'toon' : m.isMeshBasicMaterial ? 'basic' : 'lambert'];
+      const sh = compile(m, type), nm = `zone ${zd.key} (${type}${flat ? ', flat' : ''})`;
+      for (const [part, src] of [['fs', sane(sh.fragmentShader)], ['vs', sh.vertexShader]]) {
+        const r = analyse(nm + ' ' + part, src, { mine: true });
+        mustBeKnown(nm + ' ' + part, r, [...stock[type]]);
+        ok(/zCol|vZW/.test(r.code), nm + ' ' + part + ': zone code injected');
+      }
+      ok(/zLit\( outgoingLight/.test(sh.fragmentShader) && /diffuseColor\.rgb = zCol/.test(sh.fragmentShader) && /zFlash\.w > 0\.001/.test(sh.fragmentShader), nm + ': colour, light and flash hooks all found their chunk');
+      ok(['zT', 'zDpr', 'zFlash'].every((u) => u in sh.uniforms), nm + ': uniforms bound');
+    }
+  }
+  for (const [nm, src] of [['zone sky vs', Z.SKY_GLSL.vs], ['zone sky fs', Z.SKY_GLSL.fs], ['zone hull vs', Z.HULL_GLSL.vs], ['zone hull fs', Z.HULL_GLSL.fs]]) {
+    const r = analyse(nm, src, { mine: true });
+    mustBeKnown(nm, r, [...stock.basic, 'instanceMatrix', 'batchingMatrix', 'bindMatrix', 'bindMatrixInverse', 'boneTexture', 'skinIndex', 'skinWeight', 'fogColor', 'fogNear', 'fogFar', 'fogDensity', 'vFogDepth', 'linearToOutputTexel', 'getBatchingMatrix', 'getBoneMatrix', 'batchId', 'batchingTexture', 'batchingIdTexture', 'getIndirectIndex']);
+  }
+  const fenv = { gl_FragCoord: 'vec4', zT: 'float', zDpr: 'float' };
+  for (const zd of ZONES) {
+    const G = Z.ZGLSL[zd.key];
+    if (!G) { ok(!zd.base, zd.key + ': a material zone needs its GLSL'); continue; }
+    const src = Z.ZCOMMON.replace(/^(uniform|varying).*$/gm, '') + G.col + '\n' + G.lit + '\nvoid main() { vec3 c = zLit( zCol( vec3( 0.5 ), vec3( 1.0 ) ), vec3( 0.5 ), vec3( 1.0 ), vec3( 0.0, 1.0, 0.0 ) ); }';
+    for (const e of checkGlsl(src, fenv)) ok(false, `zone ${zd.key} snippets: ` + e);
+    for (const m of strip(src + (G.vert || '')).matchAll(/smoothstep\s*\(\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*,/g)) ok(parseFloat(m[1]) < parseFloat(m[2]), zd.key + ': smoothstep edge0 >= edge1');
+  }
+}
+
 console.log(fails ? `${fails} check(s) failed` : 'shaders: all checks passed');
 process.exit(fails ? 1 : 0);

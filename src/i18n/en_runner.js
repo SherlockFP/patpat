@@ -1,5 +1,7 @@
 // English strings for YETI RUSH (src/runner/*.js)
 export const words = {
+  // GİZLİ BÖLGE (secret zones, runner/secretzones.js)
+  'GİZLİ BÖLGE': 'SECRET ZONE', 'GERÇEKÇİ': 'REALISTIC', 'ÇÖP ADAM': 'STICKMAN', 'TUHAF ORMAN': 'WEIRD FOREST', 'RETRO PİKSEL': 'RETRO PIXEL', 'BLOK DÜNYA': 'BLOCK WORLD', 'x2 KAR TANESİ': 'x2 SNOWFLAKES',
   // set-piece names (the set-piece name strip)
   'GİRDAP': 'WHIRL', 'DALGALAR': 'WAVES', 'ATLAYIŞ RAMPASI': 'SKI JUMP', 'UÇURUM': 'CHASM', 'HALAT': 'ZIPLINE', 'BUZ KÖPRÜ': 'ICE BRIDGE', 'YARIM BORU': 'HALF-PIPE',
   'BUZ TÜNELİ': 'ICE TUNNEL', 'DÖNGÜ': 'LOOP', 'BURGU': 'CORKSCREW', 'KAVŞAK': 'JUNCTION', 'BASAMAKLAR': 'STAIRS', 'PORTAL': 'PORTAL',
@@ -190,6 +192,7 @@ const KILL = {
 };
 
 export const patterns = [
+  [/^(\d+)\/(\d+) gizli bölge bulundu$/, '$1/$2 secret zones found'],
   [/^ÇARPTIN: x([0-9,]+) → x([0-9,]+)$/, (s, a, b) => `HIT: x${a.replace(',', '.')} → x${b.replace(',', '.')}`],
   [/^✔ (\d+) m · TEMİZ KAT! \+(\d+) (.+)$/, '✔ $1 m · CLEAN LAYER! +$2 $3'],
   [/^([\d.,]+) m · ([\d.,]+) puan$/, '$1 m · $2 points'],      // the pause line (main.js): "90 m · 468 puan"
