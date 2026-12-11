@@ -21,7 +21,7 @@ export const ZONES = [
 for (const Z of ZONES) { Z.cSky = Z.sky.map(C); Z.cSun = C(Z.sunC); Z.cFog = C(Z.fog[0]); Z.cFlash = C(Z.flash); if (Z.hemi) { Z.cH0 = C(Z.hemi[0]); Z.cH1 = C(Z.hemi[1]); } if (Z.sun) Z.cS = C(Z.sun[0]); if (Z.ink) Z.cInk = C(Z.ink.c); }
 export const zoneBy = (k) => ZONES.find((z) => z.id === k || z.key === k) || null;
 
-export const ZONE_P = 0.07;     // chance per chapter boundary (chapter 2 on); the first hit is the run's only zone
+export const ZONE_P = 0.1;      // chance per chapter boundary (chapter 2 on); the first hit is the run's only zone
 export const ZONE_LEN = 320;    // metres
 const ZONE_MAX_N = 60;
 const LS = 'patpat.secretZones';
