@@ -784,7 +784,7 @@ export class Runner {
   laneSnap(l) { const n = LANES.length, m = (n - 1) / 2; return clamp(n % 2 ? Math.round(l) : Math.floor(l) + 0.5, -m, m); }
   sectionStrip(pc) {
     this._secPc = pc;
-    const nm = SECTION_NAME[pc.kind];
+    const nm = pc.secName || SECTION_NAME[pc.kind];      // (track.js SECS: a set-piece section names its first piece)
     if (!nm || this.level || this.state !== 'play' || this.tut) return;
     if (this.chap && this.b.s < this.chap.s0 + 30) return;      // the chapter pill + first-entry sentence own the first 30 m (one message at a time)
     if (ROUND_KINDS.has(pc.kind) || this.peak()) this.slot(7.5, true);      // the set piece's name always shows (a small pill) and holds the centre slot: flavour and skill tags wait (its own DÖNGÜ! call-out, 11, still lands)
@@ -2603,9 +2603,9 @@ export class Runner {
       }
       this._air = 0;
     }
-    if (seg.def.rain && this.state === 'play' && !this.boss && (this.rainT -= this.stepDt || 0.016) <= 0) {      // HEYELAN: a boulder lands ~1.9 s ahead, a red disc shows where
+    if ((this._secPc?.secDef || seg.def).rain && this.state === 'play' && !this.boss && (this.rainT -= this.stepDt || 0.016) <= 0) {      // HEYELAN: a boulder lands ~1.9 s ahead, a red disc shows where
       const NLn = LANES.length, pl = Math.round(this.lane + (NLn - 1) / 2), lane = Math.random() < 0.55 ? pl : (Math.random() * NLn) | 0;
-      this.rainT = this.obstacles.throwBoulder(lane, b.s + b.vs * 1.9 + 9, false, { soft: true, T: 1.9, sStart: b.s + 30, nearOk: !this.rainN }) < 0 ? 0.35 : (this.rainN++, 2.6 + Math.random() * 1.2);      // (the chapter's first boulder may land near a row: it is the one that names the chapter)
+      this.rainT = this.obstacles.throwBoulder(lane, b.s + b.vs * 1.9 + 9, false, { soft: true, T: 1.9, sStart: b.s + 30, nearOk: !this.rainN && !!seg.def.rain, shatter: !seg.def.rain }) < 0 ? 0.35 : (this.rainN++, 2.6 + Math.random() * 1.2);      // (the chapter's first boulder may land near a row: it is the one that names the chapter)
     }
   }
 

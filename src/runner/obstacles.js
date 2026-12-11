@@ -1804,7 +1804,7 @@ Object.assign(Obstacles.prototype, {
       if (!rm) rm = f0m;
       const tightRow = rm !== f0m, vq = lastR && vertRow(lastR) && (s - lastR.s) / vs < 0.62;
       const hardN = (lastR && lastR.hardN) || 0;
-      plan.lethalOk = !o.noLethal && !gustAt(s, 50) && diff >= 0.18 && !(lastR && lastR.lethal && s < 2500) && hardN < 2 && !(lastR && lastR.lethal && (s - lastR.s) / vs < 1.6);   // no two lethal rows in a row in the first km, none after 3 hard rows (never in round sections)
+      plan.lethalOk = !o.noLethal && !gustAt(s, 50) && !(plan.piece && plan.piece.secK === 'firtina') && diff >= 0.18 && !(lastR && lastR.lethal && s < 2500) && hardN < 2 && !(lastR && lastR.lethal && (s - lastR.s) / vs < 1.6);   // no two lethal rows in a row in the first km, none after 3 hard rows (never in round sections)
       plan.rowLethal = false; plan.rowRock = false;
       const pats = ['single', 'double', 'low', 'train', 'mover', 'rolling', 'beat', 'swing', 'ice', 'melt', 'conveyor', 'rail', 'oncoming', 'duck', 'slide', 'combo', 'laser', 'missile', 'phrase', 'critter', 'icegate', 'turret', 'pensled', 'rest'];
       const nk0 = T._q && T._q[0], forcedNext = hardEnd || nk0 === 'narrow' || nk0 === 'split' || nk0 === 'hexHoles' || nk0 === 'gapRamp' || nk0 === 'gapJump' || nk0 === 'skiJump' || nk0 === 'chasm' || nk0 === 'iceBridge' || nk0 === 'zipline' || nk0 === 'loop' || nk0 === 'finish';
@@ -2446,7 +2446,7 @@ Object.assign(Obstacles.prototype, {
       rows: [], batch: [], zone: T.zoneAt ? T.zoneAt(piece.s0 + piece.len / 2) : null, lethalOk: true, rowLethal: false, rowRock: false, rockOk: false,
       chap: !T.level && T.chapterAt ? T.chapterAt(piece.s0 + piece.len / 2) : null };      // Rush chapter (goals.js): its rule fields steer rows, fog / wind, pads, ice, coin rain
     if (plan.chap && plan.chap.def.bonus) plan.zone = 'coinRain';      // ALTIN DAMAR: the coin-rain relief zone, with no rows at all
-    const cd = plan.chap ? plan.chap.def : null;
+    const cd = plan.chap ? piece.secDef || plan.chap.def : null;      // (a set-piece section: track.js SECS merged over the chapter rule)
     const n0 = this.picks.length;
     const kind = piece.kind, s0 = piece.s0, s1 = piece.s1, F = T.features || {};
     if (kind === 'finish') {
@@ -2477,6 +2477,7 @@ Object.assign(Obstacles.prototype, {
           const calm = prev && (prev.kind === 'junction' || prev.kind === 'loop' || prev.kind === 'corkscrew' || prev.kind === 'helix' || prev.kind === 'halfpipe' || prev.kind === 'tube'
             || prev.kind === 'gapRamp' || prev.kind === 'gapJump' || prev.kind === 'skiJump' || prev.kind === 'chasm' || prev.kind === 'zipline' || prev.kind === 'iceBridge');
           let rowStart = s0 + (calm ? Math.max(14, 1.1 * vdP) : after ? Math.max(6, 0.4 * vdP + 3) : 3), padFlight = 0;
+          if (piece.secK === 'gol') rowStart = Math.max(rowStart, s0 + 64);      // DONMUŞ GÖL: the sheet's first 64 m stay row-free, room for its ice strip
           // spring pad / jump pad (+ coin arc): rows resume after the landing
           if (!early && !dense && kind === 'straight' && s0 >= TEACH_END && rng.chance(cd && cd.pads ? cd.pads : 0.14 + 0.1 * plan.diff)) {
             const vs = T.speedAt(s0 + 10), spring = F.spring !== false && rng.chance(0.65);
@@ -3494,8 +3495,9 @@ Object.assign(Obstacles.prototype, {
     if (!force) {
       if (this.dyn.length) return -1;      // max one thrown boulder (flying or rolling) at a time
       if (!(opt && opt.nearOk)) for (const r of this.rowsLog) if (Math.abs(r.s - s) < 15 + r.ext) return -1;      // never lands on / next to an obstacle row (>= 15 m clear; the first boulder of a rockfall chapter is exempt)
-      if (this._forcedStretch(s - 6, s + 100)) return -1;
-      const bad = this._trapMask(s - 8, s + 100);
+      const reach = opt && opt.shatter ? 8 : 100;      // an icicle (BUZ KANYONU) shatters where it lands: only its landing spot must be clear, not a 100 m roll
+      if (this._forcedStretch(s - 6, s + reach)) return -1;
+      const bad = this._trapMask(s - 8, s + reach);
       if (bad & bit6(l)) {
         const alt = ALLL.filter((x) => !(bad & bit6(x))).sort((a, b) => Math.abs(a - l) - Math.abs(b - l))[0];
         if (alt === undefined) return -1;
@@ -3506,7 +3508,7 @@ Object.assign(Obstacles.prototype, {
     if (idx < 0) return -1;
     const dIdx = this._alloc('disc');
     const sStart = opt && opt.sStart !== undefined ? opt.sStart : this.lastS - 24;
-    const b = { id: this._id++, lane: l, u: LANES[l], sLand: s, t0: this.time, T: Math.max(1.8, (opt && opt.T) || 1.8), soft: !!(opt && opt.soft), sStart, phase: 0, s: sStart, h: 6, idx, dIdx, f: new Float64Array(12), fL: this._frameOf(s),
+    const b = { id: this._id++, lane: l, u: LANES[l], sLand: s, t0: this.time, T: Math.max(1.8, (opt && opt.T) || 1.8), soft: !!(opt && opt.soft), shatter: !!(opt && opt.shatter), sStart, phase: 0, s: sStart, h: 6, idx, dIdx, f: new Float64Array(12), fL: this._frameOf(s),
       warned: false, hits: {}, vr: Math.max(13, this.ballVs * 0.75), rot: 0, tRoll: 0 };
     this._col('ball', idx, COL.rock, 1);
     this._col('disc', dIdx, 0xff2a1a, 1);
@@ -3556,7 +3558,7 @@ Object.assign(Obstacles.prototype, {
         }
       } else {
         b.vr += 3 * dt; b.s += b.vr * dt; b.h = 0.95;
-        if (this.time - b.tRoll > 7 || b.s > this.lastS + 220) { this._freeDyn(b); continue; }
+        if (this.time - b.tRoll > (b.shatter ? 0.12 : 7) || b.s > this.lastS + 220) { this._freeDyn(b); continue; }
       }
       b.rot += dt * 7;
       this._frameInto(b.s, b.f);

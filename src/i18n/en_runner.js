@@ -4,6 +4,7 @@ export const words = {
   'GİZLİ BÖLGE': 'SECRET ZONE', 'GERÇEKÇİ': 'REALISTIC', 'ÇÖP ADAM': 'STICKMAN', 'TUHAF ORMAN': 'WEIRD FOREST', 'RETRO PİKSEL': 'RETRO PIXEL', 'BLOK DÜNYA': 'BLOCK WORLD', 'x2 KAR TANESİ': 'x2 SNOWFLAKES',
   // set-piece names (the set-piece name strip)
   'GİRDAP': 'WHIRL', 'DALGALAR': 'WAVES', 'ATLAYIŞ RAMPASI': 'SKI JUMP', 'UÇURUM': 'CHASM', 'HALAT': 'ZIPLINE', 'BUZ KÖPRÜ': 'ICE BRIDGE', 'YARIM BORU': 'HALF-PIPE',
+  'BUZ KANYONU': 'ICE CANYON', 'DONMUŞ GÖL': 'FROZEN LAKE', 'ÇAM SLALOMU': 'PINE SLALOM', 'RAMPA ZİNCİRİ': 'RAMP CHAIN', 'KAR FIRTINASI': 'SNOWSTORM',
   'BUZ TÜNELİ': 'ICE TUNNEL', 'DÖNGÜ': 'LOOP', 'BURGU': 'CORKSCREW', 'KAVŞAK': 'JUNCTION', 'BASAMAKLAR': 'STAIRS', 'PORTAL': 'PORTAL',
   // buff cards
   'Mıknatıs': 'Magnet', 'Kar taneleri sana akar': 'Snowflakes flow to you',
