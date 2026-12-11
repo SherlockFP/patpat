@@ -40,7 +40,7 @@ const MAXM = LIM.MAXM;
 const capK = (id) => 0.55 + 1.05 * ((((id + 3) * 2654435761) >>> 0) % 997) / 996;
 // APEX: the 3 top personalities (ids 17, 36, 37). In a solo match they start at APEX_M0 and their cap follows the player: 1.6x at the start,
 // level (1x) from 2 min on, and below it they are pulled up at up to APEX_G/s, so #1 is reached around mid-match, not in the first minute (scripts/sim-arena.mjs)
-const APEX_K = 1.515, APEX_M0 = 1500, APEX_G = 0.3, apexLead = (el) => Math.max(1, 1.6 - el / 200);
+const APEX_K = 1.515, APEX_M0 = 1500, APEX_G = 0.3, apexLead = (el) => Math.max(0.88, 1.6 - el / 170);   // ends a bit under the player: a strong run can still finish top 3
 const BOSSM = 3600; // boss ball mass (fixed)
 const TITLES = [[0, 'Çömez'], [60, 'Kar Tanesi'], [150, 'Kartopu'], [400, 'Dev Kartopu'], [1000, 'Çığ'], [2500, 'Buzul'], [6000, 'Kış Kralı'], [15000, 'Efsane Yeti'], [35000, 'Kartopu Tanrısı']];
 const titleOf = (m) => { let k = 0; for (let i = 1; i < TITLES.length; i++) if (m >= TITLES[i][0]) k = i; return k; };
