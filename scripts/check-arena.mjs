@@ -182,4 +182,17 @@ assert.equal(t('Çömez'), 'Rookie');
 assert.equal(t('Sv 3'), 'Lv 3');
 assert.equal(t('ELENDİN'), 'ELIMINATED'); assert.equal(t('durum'), 'status'); assert.equal(t('Süre dolmadan elendin.'), 'You were eliminated before time ran out.');
 assert.equal(t("4 dakikada ilk 3'e gir!"), 'Reach the top 3 in 4 minutes!');
+
+// ---- the real AgarMode headless (scripts/sim-arena.mjs; last, its stub DOM must not leak into the checks above)
+const { runMatch, duel } = await import('./sim-arena.mjs');
+// a bot that can eat a still player commits and swallows it, straight in; one it cannot eat (within 10%) does not hover around him
+for (const pm of [100, 400, 1500]) for (const bid of [5, 6]) for (let pers = 1; pers <= 5; pers++) {
+  const a = duel(pm, 1.5, pers, bid), b = duel(pm, 1.05, pers, bid), id = ' m=' + pm + ' bot ' + bid + ' pers ' + pers;
+  assert.ok(a.caught !== null && a.caught < 5 && a.turn < 45, '1.5x bot must close in and eat (it used to orbit):' + id + ' ' + JSON.stringify(a));
+  assert.ok(b.gap > 30, 'a near-equal bot keeps away:' + id + ' ' + JSON.stringify(b));
+}
+// KRAL: a decent player first reaches #1 around mid-match (was ~15 s), never in the first 25 s
+const firsts = [1, 2, 3, 4, 5, 6, 7, 8, 9].map((s) => runMatch(s * 7919, { stopAtFirst: true }).first ?? 999).sort((a, b) => a - b);
+console.log('check-arena: decent player first #1 (s): ' + firsts.map(Math.round).join(' ') + ', median ' + Math.round(firsts[4]));
+assert.ok(firsts[4] >= 80 && firsts[4] <= 180 && firsts[0] >= 25, 'time to #1 out of band: ' + firsts.join(' '));
 console.log('check-arena: ok');

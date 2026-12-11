@@ -38,6 +38,9 @@ const MAXM = LIM.MAXM;
 // bot personalities: each bot settles at its own share of the dynamic bot cap (0.55x .. 1.6x), so the leaderboard never
 // shows a flat wall of equal masses and there are always a few bigger fish worth hunting
 const capK = (id) => 0.55 + 1.05 * ((((id + 3) * 2654435761) >>> 0) % 997) / 996;
+// APEX: the 3 top personalities (ids 17, 36, 37). In a solo match they start at APEX_M0 and their cap follows the player: 1.6x at the start,
+// level (1x) from 2 min on, and below it they are pulled up at up to APEX_G/s, so #1 is reached around mid-match, not in the first minute (scripts/sim-arena.mjs)
+const APEX_K = 1.515, APEX_M0 = 1500, APEX_G = 0.3, apexLead = (el) => Math.max(1, 1.6 - el / 200);
 const BOSSM = 3600; // boss ball mass (fixed)
 const TITLES = [[0, 'Çömez'], [60, 'Kar Tanesi'], [150, 'Kartopu'], [400, 'Dev Kartopu'], [1000, 'Çığ'], [2500, 'Buzul'], [6000, 'Kış Kralı'], [15000, 'Efsane Yeti'], [35000, 'Kartopu Tanrısı']];
 const titleOf = (m) => { let k = 0; for (let i = 1; i < TITLES.length; i++) if (m >= TITLES[i][0]) k = i; return k; };
@@ -708,7 +711,7 @@ export class AgarMode {
     o.tx = p.x; o.tz = p.z; o.wanderT = 0; o.mag = 0;
     o.dx = Math.cos(Math.random() * 6.28); o.dz = Math.sin(Math.random() * 6.28);
     if (!o.bot && this.state !== 'title') this.seedAround(p.x, p.z, m);
-    if (o.id === this.me && this.mp !== 'client' && this.state !== 'title') { this.sessT = this.time; for (let k = 4; k < NOWN; k++) { const b = this.owners[k]; if (!b.alive || !b.bot || b.human || b.cellN !== 1 || b.mass < 60 || Math.random() < 0.4) continue; const nm = 14 * Math.exp(Math.random() * 3.2); for (let i = 0; i < CAP; i++) { const c = this.cells[i]; if (c.on && c.o === b.id) { c.m = nm; c.r = KR * Math.sqrt(nm); } } b.mass = nm; } }
+    if (o.id === this.me && this.mp !== 'client' && this.state !== 'title') { this.sessT = this.time; for (let k = 4; k < NOWN; k++) { const b = this.owners[k]; const ap = this.match && capK(b.id) > APEX_K; if (!b.alive || !b.bot || b.human || b.cellN !== 1 || (!ap && (b.mass < 60 || Math.random() < 0.4))) continue; const nm = ap ? Math.max(b.mass, APEX_M0) : 14 * Math.exp(Math.random() * 3.2); for (let i = 0; i < CAP; i++) { const c = this.cells[i]; if (c.on && c.o === b.id) { c.m = nm; c.r = KR * Math.sqrt(nm); } } b.mass = nm; } }
     if (o.id === this.me && this.mp !== 'client' && this.state !== 'title') this.spawnPrey(o);
     if (o.id === this.me) { this.earlyEats = 0; this.firstEat = false; this.lastRankToast = 0; this.msDone = null; this.bigT = 0; this.rankBest = 99; }
   }
@@ -1089,7 +1092,7 @@ export class AgarMode {
     this.props.tick(dt);
     this.padTick(dt);
     this.nearTick(dt);
-    { const me0 = this.owners[this.me]; this.botCap = Math.max(220, 3 * (me0 && me0.alive && !me0.bot ? me0.mass : 0), 3 * (this.medHuman || 0)); }
+    { const me0 = this.owners[this.me]; this.botCap = Math.max(220, 3 * (me0 && me0.alive && !me0.bot ? me0.mass : 0), 3 * (this.medHuman || 0)); this.apexM = this.match ? Math.max(APEX_M0, (me0 && me0.alive ? me0.mass : 0) * apexLead(MATCH_T - this.match.t)) : 0; }
     this.botChatTick(dt);
     if (this.mp !== 'client') { this.fortTick(dt); this.zoneTick(dt); this.duelTick(dt); }
     if (this.mp !== 'client' && this.state === 'play') this.popTick(dt);
@@ -1172,7 +1175,9 @@ export class AgarMode {
       const d2 = c.x * c.x + c.z * c.z, lim = R - 1;
       if (d2 > lim * lim) { const k = lim / Math.sqrt(d2); c.x *= k; c.z *= k; }
       if (o.burCd <= 0 && c.m < BUR_M && o.cellN === 1 && this.mp !== 'client' && (!o.bot || o.fleeT > 0)) { for (let b = 0; b < NBUR; b++) { const bx = BUR[b].x - c.x, bz = BUR[b].z - c.z; if (bx * bx + bz * bz < BUR_IN * BUR_IN) { this.burIn(o, c, b); break; } } }
-      if (o.bot && c.m > this.botCap * capK(o.id)) c.m -= c.m * 0.012 * dt;
+      const ap = o.bot && this.apexM > 0 && capK(o.id) > APEX_K, cap = ap ? this.apexM : this.botCap * capK(o.id); // apex bots: their cap follows the player (ahead early, level late)
+      if (o.bot && c.m > cap) c.m -= c.m * 0.012 * dt;
+      else if (ap && o.mass < cap) c.m += c.m * Math.min(1, cap / o.mass - 1) * APEX_G * dt; // ...and they are pulled up to it, so #1 has to be earned
       if (c.m > 400) c.m -= c.m * 0.0006 * dt; // big balls slowly shrink: growth stays gradual (halved: a big ball is not punished for being big)
       if (this.zn.st === 2 && this.mp !== 'client' && c.m > 10 && !(o.shield > 0 && o.prot)) { const zx = c.x - this.zn.cx, zz = c.z - this.zn.cz; if (zx * zx + zz * zz > this.zn.r * this.zn.r) c.m = Math.max(10, c.m - (c.m * 0.025 + 0.6) * dt); }
     }
@@ -1751,7 +1756,7 @@ export class AgarMode {
   // ------------------------------------------------------------------ bot AI
   think(o) {
     const cells = this.cells;
-    let thr = null, thrD = 1e9, prey = null, preyS = 0, preyD = 0;
+    let thr = null, thrD = 1e9, prey = null, preyS = 0, preyD = 0, preyNear = false, peer = null, peerD = 0;
     const cx = o.lx, cz = o.lz, om = o.maxM, orr = o.maxR;
     const pe = o.pers, pmul = PERS_PREY[pe], tmul = PERS_THR[pe];
     let lurk = null, lurkD = 260;
@@ -1765,10 +1770,12 @@ export class AgarMode {
         const e = d - c.r;
         if (e < (14 + orr * 2.5 + c.r * 1.5) * tmul && e < thrD) { thrD = e; thr = c; }
         if (pe === 4 && c.m > om * 1.5) { const ld = this.owners[c.o].cellN > 1 ? d * 0.5 : d; if (ld < lurkD) { lurkD = ld; lurk = c; } }
-      } else if (c.m * EAT_K < om && this.owners[c.o].shield <= 0 && d < (c.o === this.kingId ? 60 + orr * 6 : 22 + orr * 4) * pmul * (pe === 5 && c.o === this.me ? 5 : 1)) {
+      } else if (c.m * EAT_K < om) {
+        const gap = d - c.r - orr; // edge to edge: a big prey right next to us must not fall outside a centre-distance scan
+        if (this.owners[c.o].shield > 0 || (gap > 10 + orr * 4 && d - c.r > (c.o === this.kingId ? 60 + orr * 6 : 22 + orr * 4) * pmul * (pe === 5 && c.o === this.me ? 5 : 1))) continue;
         const s = (c.m / (d + 6)) * (c.o === this.kingId ? 2.5 : 1);
-        if (s > preyS) { preyS = s; prey = c; preyD = d; }
-      }
+        if (s > preyS) { preyS = s; prey = c; preyD = d; preyNear = gap < 10 + orr * 4; }
+      } else if (!this.owners[c.o].bot && d - c.r - orr < 12 + orr * 2 && (!peer || d < peerD)) { peer = c; peerD = d; } // a human we can neither eat nor fear: do not hover around him
     }
     let tx = 0, tz = 0, mode = 0, pk = -1;
     if (thr) { if (!o.hadThr) { o.hadThr = true; o.reactT = this.time + (pe === 2 ? 0.15 : 0.35) + Math.random() * 0.4; } if (this.time < o.reactT) thr = null; } else o.hadThr = false; // late reaction: the threat is noticed 0.35-0.75 s after it shows up
@@ -1791,10 +1798,10 @@ export class AgarMode {
       mode = 2; const me = this.owners[this.me];
       tx = me.lx + (me.lx - cx) * 0.05; tz = me.lz + (me.lz - cz) * 0.05;
       if (o.boostCd <= 0 && om > 60 && Math.hypot(me.lx - cx, me.lz - cz) < orr * 3.2 + me.maxR && Math.random() < 0.4) this.boost(o);
-    } else if (prey && (o.id % 3 !== 0 || pe === 1 || pe === 5 || preyD < 20 + orr * 2)) {
+    } else if (prey && (o.id % 3 !== 0 || pe === 1 || pe === 5 || preyNear)) { // within reach every personality commits (it used to orbit the prey eating the pellets around it)
       mode = 2;
       if ((pe === 1 || pe === 5) && Math.random() < 0.12) this.emote(o, '😈');
-      tx = prey.x + prey.vx * 0.2; tz = prey.z + prey.vz * 0.2;
+      tx = prey.x + (prey.mvx + prey.vx) * 0.2; tz = prey.z + (prey.mvz + prey.vz) * 0.2; // lead by the real velocity (vx alone is only the knock-back)
       if (preyD < orr * 3.2 + prey.r) {
         if (o.boostCd <= 0 && om > 60 && Math.random() < 0.4) this.boost(o);
         else if (om > prey.m * 2.6 && om > 120 && o.cellN < 3 && o.splitCd <= 0 && Math.random() < 0.25) { o.ldx = (tx - cx) / (preyD + 0.01); o.ldz = (tz - cz) / (preyD + 0.01); this.split(o); }
@@ -1832,6 +1839,8 @@ export class AgarMode {
     let dx = tx - cx, dz = tz - cz;
     const dl = Math.hypot(dx, dz) + 0.001;
     dx /= dl; dz /= dl;
+    // HIZ PEDİ: a lit pad that is close and roughly on the way (within ~35 deg; a hunter only if it is nearer than the prey) is worth the small detour
+    for (let p = 0, pd = this.terrain.pad; p < NPAD; p++) { if (this.padT[p] > 0) continue; const px = pd[p * 3] - cx, pz = pd[p * 3 + 1] - cz, pl = Math.hypot(px, pz); if (pl > PAD_R && pl < 70 + orr * 3 && (mode !== 2 || pl < dl) && px * dx + pz * dz > pl * 0.82) { dx = px / pl; dz = pz / pl; break; } }
     // a bot that is being chased stays off the ice (it would slide straight into the hunter); everybody dodges the storm
     if (mode === 1) {
       const T = this.terrain, la = 28;
@@ -1842,6 +1851,7 @@ export class AgarMode {
         }
       }
     }
+    if (peer && mode !== 2) { dx -= ((peer.x - cx) / (peerD + 0.01)) * 1.5; dz -= ((peer.z - cz) / (peerD + 0.01)) * 1.5; }
     o.tiring = mode === 1;
     if (mode === 1) {
       if (thrD < orr * 1.2 + 3 && Math.random() < (pe === 4 ? 0.1 : 0.3)) { const a = (Math.random() < 0.5 ? -1 : 1) * (0.7 + Math.random() * 0.8), cs = Math.cos(a), sn = Math.sin(a), px = dx * cs - dz * sn; dz = dx * sn + dz * cs; dx = px; } // panic: a wrong turn when the hunter is right there
