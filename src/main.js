@@ -533,6 +533,7 @@ async function startEndless(level = null, opts = {}) {
   runner.onFinish = level ? (stats) => levelDone(level, stats) : null;
   runner.onFail = level ? (cause, stats) => levelFailed(level, cause, stats) : null;
   refreshSkin();
+  zones.tick(null, 0);      // GİZLİ BÖLGE: a retry mid-zone restores before start() disposes the old run
   runner.start(undefined, level, { retry: !!opts.retry });
   if (!prewarmed) { prewarmed = true; fx.prewarm?.(renderer, scene, camera); }   // compile the streak shader before the first fast frame (the 383 ms hitch)
 }
@@ -552,6 +553,7 @@ function leaveEndless() {
   if (G.mode !== 'runner') return;
   ui.runnerHud(false, '');
   try { runner?.closeOut?.(); } catch (e) { console.warn(e); }
+  zones.tick(null, 0);      // GİZLİ BÖLGE: originals back before dispose (else it frees the zone copies and leaks the originals; agar never ticks zones)
   runner?.dispose();
   G.mode = 'cig';
   scene.fog.color.set(HORIZON);

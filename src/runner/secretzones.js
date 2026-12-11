@@ -72,7 +72,7 @@ export class SecretZones {
     const f = typeof window !== 'undefined' ? window.__forceZone : null;
     if (f) { window.__forceZone = null; if (this.on) this.exit(false); const Z = zoneBy(f); if (Z) this.enter(Z, runner, runner.b.s + ZONE_LEN, true); }
     const ch = runner.chap;
-    if (!this.on && !this.used && this.roll && ch && !ch.bonus && ch.n === this.roll.n && runner.state === 'play') this.enter(zoneBy(this.roll.id), runner, Math.min(ch.s1 - 10, runner.b.s + ZONE_LEN), false);
+    if (!this.on && !this.used && this.roll && ch && !ch.bonus && ch.n === this.roll.n && runner.state === 'play') this.enter(zoneBy(this.roll.id), runner, Math.min(ch.s1 - 10, (ch.s0 ?? runner.b.s) + ZONE_LEN), false);      // anchored to the chapter start: the end (and the x2 stretch) does not depend on frame timing
     if (!this.on) return;
     if (runner.b.s >= this.s1 || runner.state === 'over' || runner.state === 'finished') { this.exit(false); return; }
     this.frame(runner, dt);
@@ -80,15 +80,18 @@ export class SecretZones {
 
   enter(Z, runner, s1, forced) {
     this.Z = Z; this.on = true; this.used = true; this.s1 = s1; this.run = runner; this.env = runner.env;
-    if (this.ckey !== Z.key) this.dropCache();
-    this.ckey = Z.key;
-    this.mc = runner.mutCoin; runner.mutCoin = this.mc * 2;      // shortcut: the x2 rides the weekly-mutator coin factor (no runner.js hook); restored on exit
+    const lite = !!(this.post?.lite || this.gov?.lite);
+    this.base = Z.base === 'std' && lite ? 'lambert' : Z.base;      // last quality rung: GERÇEKÇİ drops the physical shading (cheapest variant)
+    if (this.ckey !== Z.key + this.base) this.dropCache();
+    this.ckey = Z.key + this.base;
+    this.mc = runner.mutCoin; if (!forced) runner.mutCoin = this.mc * 2;      // shortcut: the x2 rides the weekly-mutator coin factor (no runner.js hook); restored on exit. A forced (?zone= preview) zone pays nothing extra
+    this.ball = runner.ctx?.ball?.snow || null;      // the ball keeps its own material (ghost / skins write to it mid-zone); it only gets the ink rim
     const env = this.env;
     if (env?.sky) { this.skyMat = this.skyMat || makeSkyMat(); this.sky0 = env.sky.material; env.sky.material = this.skyMat; const u = this.skyMat.uniforms; u.zTop.value.copy(Z.cSky[0]); u.zMid.value.copy(Z.cSky[1]); u.zHor.value.copy(Z.cSky[2]); u.zSunC.value.copy(Z.cSun); u.zKind.value = Z.kind; }
     if (this.post) { this.mode0 = this.post.mode; this.post.setMode(Z.post || 'normal'); if (this.post.mat?.uniforms.uPal) this.post.mat.uniforms.uPal.value = Z.pal || 9; }
     if (Z.ink) { this.hull = this.hull || makeHullMat(); ZU.zInk.value.copy(Z.cInk); ZU.zWob.value = Z.ink.wob; }
     this.env0 = this.scene.environment;
-    if (Z.key === 'real' && this.renderer && !this.envTex) this.envTex = buildEnv(this.renderer, Z);
+    if (Z.key === 'real' && this.renderer && !this.envTex && !lite) this.envTex = buildEnv(this.renderer, Z);      // the PMREM bake is synchronous: not on the last quality rung
     this.decorOn(Z, runner.b.s);
     if (Z.stick) this.stickOn(runner.yeti);
     this.scanT = 0; this.swapAll();
@@ -128,11 +131,12 @@ export class SecretZones {
 
   swap(o) {
     if (!o.isMesh || o === this.env?.sky) return;
+    if (o === this.ball) { if (this.Z.ink && !o.layers.isEnabled(OUTLINE_LAYER)) { o.layers.enable(OUTLINE_LAYER); this.list.push(o); } return; }
     const m = o.material;
     if (!m || Array.isArray(m) || m.isShaderMaterial || m.userData.zone || (m.transparent && !m.depthWrite)) return;      // particles / glows / custom shaders keep theirs
     const flat = !o.geometry?.attributes?.normal, M = flat ? this.cacheF : this.cache;
     let z = M.get(m);
-    if (!z) { z = zoneMaterial(m, this.Z.key, this.Z.base, flat); M.set(m, z); this.back.set(z, m); }
+    if (!z) { z = zoneMaterial(m, this.Z.key, this.base, flat); M.set(m, z); this.back.set(z, m); }
     o.material = z; this.list.push(o);
     if (this.Z.ink && !flat && !m.transparent) o.layers.enable(OUTLINE_LAYER);
   }

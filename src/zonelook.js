@@ -74,7 +74,7 @@ export const ZGLSL = {
 }`,
     vert: `{
   float zd = distance( mvPosition.xz, cameraPosition.xz );
-  float zk = smoothstep( 25.0, 220.0, zd );
+  float zk = smoothstep( 70.0, 240.0, zd );      // (from 70 m: hazards the player is reading sit where their colliders are)
   mvPosition.x += sin( mvPosition.z * 0.035 + zT * 0.6 ) * zk * 14.0;
   mvPosition.y += ( sin( mvPosition.x * 0.03 + zT * 0.4 ) * 6.0 - zd * zd * 0.0005 ) * zk;
 }`,
@@ -151,7 +151,7 @@ export function zoneMaterial(orig, key, base, flat) {
     sh.fragmentShader = fs.replace('#include <fog_fragment>', '#include <fog_fragment>' + FLASH_FRAG);
   };
   m.customProgramCacheKey = () => 'zone-' + key;
-  m.userData.zone = key;
+  m.userData.zone = key; m.userData.noPatch = true;      // the runner's streaming patcher must not chain its look onto ours (recompiles, vCigW unwritten)
   return m;
 }
 
