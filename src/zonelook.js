@@ -12,29 +12,42 @@ const L = 'vec3( 0.299, 0.587, 0.114 )';
 const COMMON = /* glsl */`
 uniform float zT;
 uniform float zDpr;
+uniform vec4 zBall;
 varying vec3 vZW;
 float zH( vec3 p ) {
   p = fract( p * 0.3183099 + 0.1 );
   p *= 17.0;
   return fract( p.x * p.y * p.z * ( p.x + p.y + p.z ) );
 }
+float zN( vec3 w ) {
+  return 0.5 + 0.5 * sin( w.x * 0.31 + sin( w.z * 0.17 ) * 2.0 ) * sin( w.z * 0.23 + w.x * 0.05 );
+}
 `;
 export const ZCOMMON = COMMON;
 // per zone: zCol (albedo, before lighting), zLit (lit colour + world normal, before output), ZVERT (world-space bend; only far away so the ball's surroundings stay true)
 export const ZGLSL = {
-  real: { // desaturated natural albedo, snow brightened + glints; the physical material does the rest
+  real: { // natural snow: icy-blue / bright parts become grey-white snow, the rest muted earth; contact shadow, view-dependent glints, filmic curve
     col: `vec3 zCol( vec3 c, vec3 w ) {
   float l = dot( c, ${L} );
-  c = mix( vec3( l ), c, 0.7 );
-  float s = smoothstep( 0.6, 0.85, min( c.r, min( c.g, c.b ) ) );
-  c = mix( c, vec3( 0.9, 0.93, 0.97 ), s * 0.6 );
-  return c * ( 0.9 + 0.1 * zH( floor( w * 1.7 ) ) );
+  float s = max( smoothstep( 0.35, 0.7, l ), clamp( ( c.b - max( c.r, c.g ) ) * 2.5, 0.0, 1.0 ) );
+  vec3 earth = mix( vec3( l ), c, 0.35 ) * vec3( 1.0, 0.94, 0.86 );
+  vec3 snow = vec3( 0.8, 0.83, 0.87 ) * ( 0.82 + 0.35 * clamp( l * 1.5, 0.0, 1.0 ) );
+  return mix( earth, snow, s ) * ( 0.92 + 0.14 * zN( w ) );
 }`,
     lit: `vec3 zLit( vec3 o, vec3 a, vec3 w, vec3 n ) {
-  float s = smoothstep( 0.7, 0.88, min( a.r, min( a.g, a.b ) ) );
-  float h = zH( floor( w * 3.1 ) );
-  float tw = step( 0.55, fract( h * 91.0 + zT * 0.8 ) );
-  return o + vec3( 1.0, 0.97, 0.9 ) * step( 0.975, h ) * tw * s * 1.6;
+  vec3 d = zBall.xyz - ( viewMatrix * vec4( w, 1.0 ) ).xyz;
+  float d2 = max( dot( d, d ), 0.0001 );
+  float f = max( dot( ( viewMatrix * vec4( n, 0.0 ) ).xyz, d ), 0.0 ) * inversesqrt( d2 );
+  o *= 1.0 - 0.6 * clamp( f * zBall.w * zBall.w / d2, 0.0, 1.0 );
+  vec3 v = cameraPosition - w;
+  float dist = length( v );
+  float s = smoothstep( 0.55, 0.7, min( a.r, min( a.g, a.b ) ) );
+  float h = zH( floor( w * 4.0 ) );
+  float tw = smoothstep( 0.8, 1.0, fract( h * 91.0 + dot( v / dist, vec3( 3.1, 1.7, 2.3 ) ) * 1.5 ) );
+  float pt = 1.0 - smoothstep( 0.12, 0.2, length( fract( w * 4.0 ) - 0.5 ) );
+  o += vec3( 1.0, 0.95, 0.85 ) * step( 0.92, h ) * tw * pt * s * ( 1.0 - smoothstep( 8.0, 40.0, dist ) ) * 2.5;
+  o *= 1.1;
+  return ( o * ( 2.51 * o + 0.03 ) ) / ( o * ( 2.43 * o + 0.59 ) + 0.14 );
 }`,
   },
   cartoon: { // comic colours; the toon ramp + black hull do the cel look
@@ -43,22 +56,31 @@ export const ZGLSL = {
   c = clamp( mix( vec3( l ), c, 1.7 ), 0.0, 1.0 );
   return min( c * 1.08 + 0.03, vec3( 1.0 ) );
 }`,
-    lit: 'vec3 zLit( vec3 o, vec3 a, vec3 w, vec3 n ) { return o; }',
+    lit: `vec3 zLit( vec3 o, vec3 a, vec3 w, vec3 n ) {
+  float sh = dot( o, ${L} ) / max( dot( a, ${L} ), 0.02 );
+  o *= ( sh < 0.45 ? 0.6 : ( sh < 0.9 ? 0.86 : 1.08 ) ) / max( sh, 0.05 );
+  vec3 v = cameraPosition - w;
+  float dist = length( v );
+  float e = ( 1.0 - smoothstep( 0.12, 0.26, abs( dot( n, v / dist ) ) ) ) * ( 1.0 - smoothstep( 0.6, 0.85, abs( n.y ) ) ) * ( 1.0 - smoothstep( 60.0, 110.0, dist ) );
+  return o * ( 1.0 - 0.92 * e );
+}`,
   },
-  ink: { // paper + pen: received light -> hatching density, stipple on the ground for speed
+  ink: { // pen on paper: white paper, sparse anti-aliased hatching only where the light does not reach, contours at grazing faces + the hull
     col: 'vec3 zCol( vec3 c, vec3 w ) { return c; }',
     lit: `vec3 zLit( vec3 o, vec3 a, vec3 w, vec3 n ) {
-  float v = dot( o, ${L} );
-  vec2 p = gl_FragCoord.xy / zDpr + vec2( sin( w.z * 0.7 ) * 2.0, 0.0 );
-  float h1 = step( fract( ( p.x + p.y ) * 0.17 ), 0.2 );
-  float h2 = step( fract( ( p.x - p.y ) * 0.17 ), 0.2 );
-  float ink = v < 0.5 ? h1 : 0.0;
-  ink = max( ink, v < 0.26 ? h2 : 0.0 );
+  float al = max( dot( a, ${L} ), 0.03 );
+  float sh = dot( o, ${L} ) / al;
+  vec2 p = gl_FragCoord.xy / zDpr;
+  float h1 = 1.0 - smoothstep( 0.6, 1.6, abs( fract( ( p.x + p.y ) * 0.09 ) - 0.5 ) / 0.09 );
+  float h2 = 1.0 - smoothstep( 0.6, 1.6, abs( fract( ( p.x - p.y ) * 0.09 ) - 0.5 ) / 0.09 );
+  float ink = h1 * max( 1.0 - smoothstep( 0.38, 0.5, sh ), 0.8 * ( 1.0 - smoothstep( 0.06, 0.2, al ) ) );
+  ink = max( ink, h2 * ( 1.0 - smoothstep( 0.12, 0.22, sh ) ) );
+  vec3 v = cameraPosition - w;
+  float dist = length( v );
+  ink = max( ink, ( 1.0 - smoothstep( 0.1, 0.22, abs( dot( n, v / dist ) ) ) ) * ( 1.0 - smoothstep( 0.6, 0.85, abs( n.y ) ) ) * ( 1.0 - smoothstep( 60.0, 110.0, dist ) ) );
   vec3 g = fract( w * 0.6 ) - 0.5;
-  float dot1 = step( 0.93, zH( floor( w * 0.6 ) ) ) * ( 1.0 - step( 0.09, length( g ) ) );
-  ink = max( ink, dot1 );
-  vec3 paper = vec3( 0.96, 0.94, 0.88 ) * ( 0.97 + 0.03 * zH( floor( vec3( gl_FragCoord.xy, 1.0 ) * 0.5 ) ) );
-  return mix( paper, vec3( 0.06, 0.06, 0.08 ), ink * 0.85 );
+  ink = max( ink, step( 0.96, zH( floor( w * 0.6 ) ) ) * ( 1.0 - step( 0.08, length( g ) ) ) * ( 1.0 - smoothstep( 15.0, 35.0, dist ) ) );
+  return mix( vec3( 0.97, 0.95, 0.9 ), vec3( 0.06, 0.06, 0.08 ), ink * 0.9 );
 }`,
   },
   forest: { // swapped channels, violet moss for snow, glowing spores; the far world sways and curves away
@@ -142,12 +164,12 @@ export function zoneMaterial(orig, key, base, flat) {
   if (orig.color && m.color) m.color.copy(orig.color);
   const G = ZGLSL[key];
   m.onBeforeCompile = (sh) => {
-    sh.uniforms.zT = ZU.zT; sh.uniforms.zDpr = ZU.zDpr; sh.uniforms.zFlash = SU.uFlash;      // (the hit flash keeps working in a zone)
+    sh.uniforms.zT = ZU.zT; sh.uniforms.zDpr = ZU.zDpr; sh.uniforms.zBall = SU.uBall; sh.uniforms.zFlash = SU.uFlash;      // (the hit flash keeps working in a zone)
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + VERT_PARS).replace('#include <project_vertex>', projectVert(G.vert));
     let fs = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + COMMON + 'uniform vec4 zFlash;\n' + G.col + '\n' + G.lit + '\n')
       .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = zCol( diffuseColor.rgb, vZW );')
       .replace('#include <opaque_fragment>', 'outgoingLight = zLit( outgoingLight, diffuseColor.rgb, vZW, ' + (base === 'basic' ? 'vec3( 0.0, 1.0, 0.0 )' : 'inverseTransformDirection( normal, viewMatrix )') + ' );\n#include <opaque_fragment>');
-    if (base === 'std') fs = fs.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix( roughnessFactor, 0.5, smoothstep( 0.7, 0.9, min( diffuseColor.r, min( diffuseColor.g, diffuseColor.b ) ) ) );');      // snow crust a touch glossier than rock / bark
+    if (base === 'std') fs = fs.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix( roughnessFactor, 0.42, smoothstep( 0.55, 0.7, min( diffuseColor.r, min( diffuseColor.g, diffuseColor.b ) ) ) ) * ( 0.8 + 0.4 * zN( vZW * 3.0 ) );');      // wind-packed snow glossier than rock / bark, in patches
     sh.fragmentShader = fs.replace('#include <fog_fragment>', '#include <fog_fragment>' + FLASH_FRAG);
   };
   m.customProgramCacheKey = () => 'zone-' + key;
@@ -179,6 +201,13 @@ void main() {
     float stripe = e > 0.06 ? 1.0 : step( 0.42, fract( e * 55.0 ) );
     c = mix( c, mix( vec3( 1.0, 0.2, 0.55 ), vec3( 1.0, 0.85, 0.25 ), clamp( e * 7.0 + 0.2, 0.0, 1.0 ) ), disk * stripe );
     c += vec3( 0.9, 0.1, 0.6 ) * 0.25 * ( 1.0 - smoothstep( 0.0, 0.12, abs( e ) ) );
+  } else if ( zKind > 3.5 ) {
+    c = e < 0.12 ? zHor : ( e < 0.35 ? zMid : zTop );
+    float a = atan( d.x, d.z );
+    float top = 0.065 + max( sin( a * 3.0 + 0.7 ), 0.0 ) * ( 0.05 + 0.05 * abs( sin( a * 14.0 ) ) + 0.03 * abs( sin( a * 23.0 + 1.0 ) ) );
+    float cd = min( top - e, e - 0.06 );
+    if ( top > 0.08 && cd > 0.0 ) c = cd < 0.007 ? vec3( 0.04, 0.04, 0.08 ) : ( e < 0.078 ? vec3( 0.78, 0.86, 1.0 ) : vec3( 1.0 ) );
+    c = s > 0.988 ? zSunC : ( s > 0.984 ? vec3( 0.04, 0.04, 0.08 ) : c );
   } else {
     c += zSunC * ( pow( max( s, 0.0 ), 80.0 ) * 0.8 + pow( max( s, 0.0 ), 6.0 ) * 0.15 );
   }

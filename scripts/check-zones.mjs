@@ -109,6 +109,31 @@ for (const Z of ZONES) {
   window.__forceZone = 'real'; Zl.tick(run, 0.016); ok(meshes[0].material.isMeshLambertMaterial && meshes[0].material.userData.zone === 'real', 'lite: realistic zone falls back to Lambert');
   run.b.s += 400; Zl.tick(run, 0.016); run.b.s = 0; ok(meshes[0].material === lam, 'lite: restored');
 }
+{ // the outline IS the cartoon / ink look: the hull pass runs on the last quality rung too (software GL screenshots had none), one hull per inked material
+  const Zl = new SecretZones({ scene, gov: { lite: true, level: 9 } }); run.b.s = 0;
+  const ballM = new THREE.Mesh(new THREE.SphereGeometry(1, 8, 6), new THREE.MeshLambertMaterial()); scene.add(ballM);
+  const r4 = Object.assign({}, run, { ctx: Object.assign({}, run.ctx, { ball: { snow: ballM } }) });
+  for (const key of ['cartoon', 'ink']) {
+    window.__forceZone = key; Zl.tick(r4, 0.016);
+    const inked = meshes.filter((m) => m.layers.isEnabled(OUTLINE_LAYER)), want = meshes.filter((m) => m.material.userData?.zone && m.geometry.attributes.normal && !m.material.transparent);
+    ok(Zl.outline && inked.length === want.length && inked.length >= 4, `${key} lite: hull pass on, ${inked.length} inked meshes`);
+    ok(new Set(inked.map((m) => m.material)).size === 2, `${key} lite: one zone material per original (lit + basic) carries the hull`);
+    ok(ballM.layers.isEnabled(OUTLINE_LAYER) && ballM.material.isMeshLambertMaterial && !ballM.material.userData.zone, `${key} lite: the ball gets the hand-drawn hull, keeps its material`);
+    r4.b.s += 400; Zl.tick(r4, 0.016); r4.b.s = 0;
+    ok(!ballM.layers.isEnabled(OUTLINE_LAYER) && meshes.every((m) => !m.layers.isEnabled(OUTLINE_LAYER)), `${key} lite: hull layer cleared`);
+  }
+  scene.remove(ballM);
+}
+{ // palette: GERÇEKÇİ's sky gradient + fog far from every biome it can open in (RGB distance, 0..1.73)
+  const { BIOMES } = await import('../src/runner/biomes.js');
+  const rgb = (h) => [(h >> 16) / 255, ((h >> 8) & 255) / 255, (h & 255) / 255], d = (a, b) => Math.hypot(...rgb(a).map((v, i) => v - rgb(b)[i]));
+  const far = (Z) => Math.min(...BIOMES.map((b) => ([b.sky.top, b.sky.mid, b.sky.horizon].reduce((s, c, i) => s + d(Z.sky[i], c), 0) / 3 + d(Z.fog[0], b.fog.color)) / 2));
+  const snow = BIOMES.find((b) => b.id === 'snow');
+  const v = far(zoneBy('real')); console.log(`palette: real sky + fog distance to the nearest biome ${v.toFixed(3)}`); ok(v > 0.2, `real: palette distance to the nearest biome ${v.toFixed(3)} > 0.2`);
+  const R = zoneBy('real'), warm = (h) => rgb(h)[0] - rgb(h)[2];
+  ok(warm(R.sun[0]) > warm(snow.sun.color) && warm(R.sky[2]) > 0.15 && rgb(R.hemi[0])[2] > rgb(R.hemi[0])[0], 'real: warm golden-hour sun / horizon, cool fill light');
+  ok(zoneBy('cartoon').kind === 4 && zoneBy('cartoon').ink.w >= 3, 'cartoon: banded outlined-cloud sky, bold hull');
+}
 ok(zoneBy('neon') === zoneBy('neon') && zoneBy('nope') === null, 'zoneBy by key / id');
 
 console.log(fails ? `${fails} check(s) failed` : `zones: all checks passed (${ZONES.length} zones)`);

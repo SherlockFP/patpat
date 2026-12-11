@@ -7,12 +7,12 @@ import { t } from '../i18n.js';
 import { ZU, OUTLINE_LAYER, zoneMaterial, makeSkyMat, makeHullMat, decorKinds, DECOR_N, DECOR_GAP } from '../zonelook.js';
 
 const C = (h) => new THREE.Color(h);
-// base: material family (null = keep the materials, post pass only). sky [top, mid, horizon], kind: 0 smooth, 1 banded, 2 paper, 3 synthwave sun.
+// base: material family (null = keep the materials, post pass only). sky [top, mid, horizon], kind: 0 smooth, 1 banded, 2 paper, 3 synthwave sun, 4 cartoon (flat bands, outlined puffy clouds and sun).
 // fog [colour, near, far]; hemi [sky, ground, intensity] / sun [colour, intensity] (null: keep the biome's); ink: hull outline { c, w px, wob }.
 export const ZONES = [
-  { id: 'gercekci', key: 'real', name: 'GERÇEKÇİ', base: 'std', sky: [0x3f6fae, 0x92b2d6, 0xd6dee8], kind: 0, sunC: 0xfff0d8, fog: [0xc8d2dc, 35, 300], hemi: [0xbcd2ee, 0x5a5e66, 0.8], sun: [0xfff0dc, 2.6], flash: 0xffffff },
-  { id: 'cizgi', key: 'cartoon', name: 'ÇİZGİ FİLM', base: 'toon', sky: [0x1f9bff, 0x6fd0ff, 0xe8fbff], kind: 1, sunC: 0xfff6a0, fog: [0xd8f4ff, 110, 420], hemi: [0xffffff, 0x9ab8ff, 1.5], sun: [0xffffff, 1.9], ink: { c: 0x0b0b14, w: 2.6, wob: 0 }, flash: 0xfff27a },
-  { id: 'murekkep', key: 'ink', name: 'ÇÖP ADAM', base: 'lambert', sky: [0xf5f0e1, 0xf5f0e1, 0xf5f0e1], kind: 2, sunC: 0x000000, fog: [0xf5f0e1, 70, 320], hemi: [0xffffff, 0x777777, 1.0], sun: [0xffffff, 2.2], ink: { c: 0x111118, w: 2.0, wob: 0.9 }, flash: 0xf5f0e1, stick: true },
+  { id: 'gercekci', key: 'real', name: 'GERÇEKÇİ', base: 'std', sky: [0x41587a, 0x9aa3ad, 0xe9c39a], kind: 0, sunC: 0xffc27a, fog: [0xcdbfae, 25, 280], hemi: [0x8aa2c4, 0x3e3c3a, 0.8], sun: [0xffcf96, 2.6], flash: 0xffffff },      // golden hour: muted steel sky, warm haze, warm sun + cool fill
+  { id: 'cizgi', key: 'cartoon', name: 'ÇİZGİ FİLM', base: 'toon', sky: [0x0a7bff, 0x38b6ff, 0xbff0ff], kind: 4, sunC: 0xffe14a, fog: [0xd8f4ff, 110, 420], hemi: [0xffffff, 0xd6e4ff, 1.2], sun: [0xfff6dc, 2.2], ink: { c: 0x0b0b14, w: 3.4, wob: 0 }, flash: 0xfff27a },      // (near-flat ambient: the bands come from the sun)
+  { id: 'murekkep', key: 'ink', name: 'ÇÖP ADAM', base: 'lambert', sky: [0xf5f0e1, 0xf5f0e1, 0xf5f0e1], kind: 2, sunC: 0x000000, fog: [0xf5f0e1, 70, 320], hemi: [0xffffff, 0x777777, 1.0], sun: [0xffffff, 2.2], ink: { c: 0x111118, w: 2.4, wob: 0.9 }, flash: 0xf5f0e1, stick: true },
   { id: 'orman', key: 'forest', name: 'TUHAF ORMAN', base: 'lambert', sky: [0x14062e, 0x5a1e70, 0xd77aa0], kind: 0, sunC: 0xff9ad5, fog: [0x3b1d52, 40, 250], hemi: [0xd0a8ff, 0x1c4a38, 1.4], sun: [0xffb3e6, 1.3], flash: 0xd77aff },
   { id: 'piksel', key: 'pixel', name: 'RETRO PİKSEL', base: null, post: 'pixel', pal: 5, sky: [0x1b1d6e, 0x4b6ee0, 0xffb46b], kind: 1, sunC: 0xffe08a, fog: [0xffb46b, 45, 230], flash: 0xffffff },
   { id: 'neon', key: 'neon', name: 'NEON SYNTHWAVE', base: 'basic', sky: [0x08021c, 0x34095a, 0xff3fa0], kind: 3, sunC: 0xffd040, fog: [0x220640, 25, 260], ink: { c: 0xff2bd6, w: 1.8, wob: 0 }, flash: 0xff3fd0 },
@@ -150,7 +150,7 @@ export class SecretZones {
     this.time += dt; ZU.zT.value = this.time;
     if ((this.scanT -= dt) <= 0) { this.scanT = 0.25; this.swapAll(); }      // new track pieces / props / pooled meshes join the look
     if (this.renderer) { ZU.zDpr.value = this.renderer.getPixelRatio(); this.renderer.getDrawingBufferSize(ZU.zRes.value); ZU.zW.value = (Z.ink ? Z.ink.w : 2) * ZU.zDpr.value; }
-    this.outline = !!Z.ink && !lite;      // the hull pass doubles the draw calls of the swapped meshes: not on the last quality rung
+    this.outline = !!Z.ink;      // also on the last quality rung: the outline IS the look (lite / software GL screenshots showed none); costs one extra draw per inked mesh for ~15 s
     if (Z.key === 'real') this.scene.environment = !lite && (!this.gov || this.gov.level <= 1) ? this.envTex : null;
     if (env) {
       env.fog.color.copy(Z.cFog); env.bg?.copy?.(Z.cFog);

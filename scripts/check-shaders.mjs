@@ -190,7 +190,8 @@ ok(checkGlsl('void main() { vec3 a = vec2( 1.0 ) * 2; }').length >= 2, 'the type
     const r = analyse(nm, src, { mine: true });
     mustBeKnown(nm, r, [...stock.basic, 'instanceMatrix', 'batchingMatrix', 'bindMatrix', 'bindMatrixInverse', 'boneTexture', 'skinIndex', 'skinWeight', 'fogColor', 'fogNear', 'fogFar', 'fogDensity', 'vFogDepth', 'linearToOutputTexel', 'getBatchingMatrix', 'getBoneMatrix', 'batchId', 'batchingTexture', 'batchingIdTexture', 'getIndirectIndex']);
   }
-  const fenv = { gl_FragCoord: 'vec4', zT: 'float', zDpr: 'float' };
+  for (const e of checkGlsl(Z.SKY_GLSL.fs, { gl_FragColor: 'vec4' })) ok(false, 'zone sky fs: ' + e);      // (the cartoon sky's clouds / bands are real code)
+  const fenv = { gl_FragCoord: 'vec4', zT: 'float', zDpr: 'float', zBall: 'vec4', viewMatrix: 'mat4', cameraPosition: 'vec3' };
   for (const zd of ZONES) {
     const G = Z.ZGLSL[zd.key];
     if (!G) { ok(!zd.base, zd.key + ': a material zone needs its GLSL'); continue; }
