@@ -57,7 +57,7 @@ export class SecretZones {
     this.scanT = 0; this.time = 0;
     this.skyMat = null; this.hull = null; this.envTex = null; this.decor = {}; this.stick = null;
     this._visit = (o) => this.swap(o);
-    this._unvisit = (o) => { const b = o.isMesh && this.back.get(o.material); if (b) o.material = b; };
+    this._unvisit = (o) => { const b = o.isMesh && this.back.get(o.material); if (b) { o.material = b; o.layers.disable(OUTLINE_LAYER); } };      // (a clone made mid-zone copied the outline bit too)
     this._sync = (z, o) => { z.opacity = o.opacity; z.visible = o.visible; if (o.color && z.color) z.color.copy(o.color); if (o.emissive && z.emissive) z.emissive.copy(o.emissive); };
   }
 

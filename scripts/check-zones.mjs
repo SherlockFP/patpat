@@ -73,6 +73,7 @@ for (const Z of ZONES) {
     for (let i = 0; i < 20; i++) { run.b.s += 2; Zs.tick(run, 0.05); }
     ok(late.material === zm, `${Z.key}: a mesh added mid-zone joins the look`);
     grp.remove(late);      // pooled away while still swapped
+    if (Z.ink) { const cl = meshes[0].clone(); grp.add(cl); meshes.push(cl); orig.set(cl, lam); }      // cloned mid-zone: copies the zone material and the outline bit
   } else ok(meshes[0].material === lam, `${Z.key}: post-only zone keeps the materials`);
   if (Z.stick) ok(ymesh.visible === false && Zs.stick, `${Z.key}: the Yeti is drawn as a stick figure`);
   run.b.s += 400; Zs.tick(run, 0.016);

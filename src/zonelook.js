@@ -30,7 +30,7 @@ export const ZGLSL = {
     col: `vec3 zCol( vec3 c, vec3 w ) {
   float l = dot( c, ${L} );
   float s = max( smoothstep( 0.35, 0.7, l ), clamp( ( c.b - max( c.r, c.g ) ) * 2.5, 0.0, 1.0 ) );
-  vec3 earth = mix( vec3( l ), c, 0.35 ) * vec3( 1.0, 0.94, 0.86 );
+  vec3 earth = mix( vec3( l ), c, 0.35 ) * vec3( 0.82, 0.76, 0.68 );
   vec3 snow = vec3( 0.8, 0.83, 0.87 ) * ( 0.82 + 0.35 * clamp( l * 1.5, 0.0, 1.0 ) );
   return mix( earth, snow, s ) * ( 0.92 + 0.14 * zN( w ) );
 }`,
