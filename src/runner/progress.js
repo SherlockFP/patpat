@@ -1,6 +1,7 @@
 // Settles the goal layer of one finished Rush run against the save (ladder, medal, personal bests, weekly league, record streak). Pure of DOM/THREE: `save` / `meta` are injected.
 import { dcStep, dayNum, tierOf, tierInfo, promotion, medalFor, MEDALS, nextMedalAt, comparePb, pbPay, pickNearest, toNextTier, TIER_AT, MAX_TIER } from './ladder.js';
 import { rivalScores, rivalName, placeOf, settle, anchor, weekDay } from './rivals.js';
+import { penMilestones, PEN_GOAL } from './hunt.js';
 
 /** New week: pay the last week's place once (day-6 table) and start this week's table. Idempotent per week. Returns { wk, place, coins, boxes } of the settled week or null. */
 export function rollWeek(save, meta, wk, best, pay = true) {
@@ -22,7 +23,7 @@ export function tableAround(wk, A, d, wb, n = 2) {
   return rows;
 }
 
-/** run = { score, dist, bestBefore, wk, hop, stomp, spd, blast, chap }. Writes the save, pays flakes, returns the payload the result screen draws. */
+/** run = { score, dist, bestBefore, wk, hop, stomp, spd, blast, chap, pen, penT }. Writes the save, pays flakes, returns the payload the result screen draws. */
 /** dry = a preview for the revive screen (the run is not over): reads only, pays nothing, no medal / promotion yet. */
 export function settleRun(save, meta, run, dry = false) {
   const { score, dist, bestBefore, wk } = run;
@@ -66,6 +67,18 @@ export function settleRun(save, meta, run, dry = false) {
   // record streak (save.recordRunner computed it)
   const sk = save.lastRunnerStreak?.();
   if (sk && ok && !dry) { out.streak = { n: sk.n, reward: sk.reward }; if (sk.reward) out.coins += sk.reward.coins; }
+  // SÜRÜ SEFERİ: banked penguins grow the village; every badge (10, 25, 50, ...) pays a box + 100 flakes; the run target pays PEN_GOAL here, with the best (a reload at the revive prompt pays neither)
+  if (run.pen > 0 && save.addRunnerPen) {
+    const before = save.runnerPen() | 0, goal = run.penT > 0 && run.pen >= run.penT ? PEN_GOAL : 0;
+    if (dry) out.pen = { run: run.pen, total: before + run.pen, best: Math.max(save.runnerPenBest() | 0, run.pen), ms: penMilestones(before, before + run.pen), goal };      // (the revive preview: the same row, nothing written)
+    else {
+      const total = save.addRunnerPen(run.pen) | 0, ms = penMilestones(before, total);
+      for (let i = 0; i < ms.length; i++) { meta?.addBoxes?.(1); out.coins += 100; }
+      out.coins += goal;
+      save.setRunnerPenBest(run.pen);
+      out.pen = { run: run.pen, total, best: save.runnerPenBest() | 0, ms, goal };
+    }
+  }
   if (out.coins > 0 && !dry) save.addCoins(out.coins);
   // ONE nearest goal
   const best = Math.max(bestBefore, score), cands = [];

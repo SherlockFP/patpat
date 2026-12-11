@@ -537,6 +537,7 @@ export class UI {
       const bits = [sum.coins ? `❄️ +${fmtN(sum.coins)}` : '', sum.score ? `★ +${fmtN(sum.score)}` : '', sum.gem ? `💎 +${sum.gem}` : '', sum.chest ? `🎁 +${sum.chest}` : ''].filter(Boolean).join(' · ');
       html = `<div class="rx-mb"><span>${uiSvgHtml('🎁')} ${tr('GİZEM KUTUSU')} ×${p.mystery.length}</span><b>${bits}</b></div>` + html;
     }      // the flakes only: LEVEL / SEASON bars sit behind Details (one number to sell)
+    if (pg && pg.pen) html += `<div class="rx-line rx-pg2">🐧 ${tr('KURTARILAN:')} ${fmtN(pg.pen.run)} · ${tr('KÖY:')} ${fmtN(pg.pen.total)}${pg.pen.goal ? ' · ❄️ +' + pg.pen.goal : ''}${pg.pen.ms && pg.pen.ms.length ? ` · <b class="rv-you">${tr('YENİ KÖY ROZETİ!')}</b>` : ''}</div>`;      // SÜRÜ SEFERİ: this run's rescue and the village
     let nup = null;
     try { nup = this.hooks?.nextPower?.() || null; } catch { nup = null; }
     let ai = null;      // wardrobe: the priciest thing the wallet can pay right now, one tap opens it

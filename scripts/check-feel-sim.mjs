@@ -301,7 +301,7 @@ function junction(f, { secBefore = 0 } = {}) {
 
 // ---------- SCORE: numbers grow fast, skill clearly out-scores passive play ----------
 {
-  const run = (skilled) => {
+  const run = (skilled, pens = false) => {
     const rnd0 = Math.random; let q = 99991; Math.random = () => ((q = (q * 1664525 + 1013904223) >>> 0) / 4294967296);   // same dice for both runs: only the player differs
     const h = make({ seed: 5 }), r = h.runner; goLive(h);
     const out = { s30: 0, s60: 0, d60: 0 }; let k = 0, nextNear = 3, nextOver = 5, nextPerfect = 12, jn = null;
@@ -314,20 +314,24 @@ function junction(f, { secBefore = 0 } = {}) {
         if (r.time >= nextNear) { r.handle({ type: 'near', toughness: 3, side: 1, s: r.b.s, u: 0 }); nextNear += 4; }
         if (r.time >= nextOver) { r.handle({ type: 'over', toughness: 2, s: r.b.s, u: 0 }); nextOver += 6; }
         if (r.time >= nextPerfect) { r.handle({ type: 'pad', kind: 'jump', onBeat: true }); nextPerfect += 15; }
+        if (pens && r.chap && !r.chap.bonus && r.penN < 3 && r.b.s > r.chap.s0 + 80 * (r.penN + 1)) r.pickup({ kind: 'pen', value: 1, s: r.b.s, u: 0, h: 1 });      // SÜRÜ SEFERİ: a good player brings every chapter's 3 chicks home (the road is cleared, so they are handed over)
       }
       step(h);
       if (!out.s30 && r.time >= 30) out.s30 = r.score;
     }
     Math.random = rnd0;
-    out.s60 = r.score; out.d60 = r.b.s; out.mult = r.mult; out.t = r.time; out.cause = r.cause; return out;
+    out.s60 = r.score; out.d60 = r.b.s; out.mult = r.mult; out.t = r.time; out.cause = r.cause; out.pen = r.penRun; return out;
   };
-  const p = run(false), s = run(true);
+  const p = run(false), s = run(true), sp = run(true, true);
   ok('both score runs lived the full 60 s (' + p.t.toFixed(0) + ' / ' + s.t.toFixed(0) + ' s, ' + p.cause + '/' + s.cause + ' at ' + Math.round(p.d60) + ' m)', p.t >= 59.9 && s.t >= 59.9);
   const ratio = (s.s60 / s.d60) / (p.s60 / p.d60);
   console.log(`score sim: passive ${Math.round(p.s30)} @30 s / ${Math.round(p.s60)} @60 s (${Math.round(p.d60)} m); skilled ${Math.round(s.s30)} / ${Math.round(s.s60)} (${Math.round(s.d60)} m); skilled/passive per metre = ${ratio.toFixed(2)}x`);
   ok('a passive 30 s run already reads in the thousands (>= 1500)', p.s30 >= 1500);
   ok('a passive 60 s run reads in the several thousands (>= 4000)', p.s60 >= 4000);
   ok('skilled play out-scores passive 2x to 4x per metre', ratio >= 2 && ratio <= 4);
+  const ratioP = (sp.s60 / sp.d60) / (p.s60 / p.d60);      // passive play banks no penguin (the cleared road has none to pick)
+  console.log(`score sim pens: skilled + herd ${Math.round(sp.s60)} (${Math.round(sp.d60)} m, ${sp.pen} banked); skilled/passive per metre = ${ratioP.toFixed(2)}x (+${(ratioP - ratio).toFixed(2)})`);
+  ok('penguins: the skilled ratio rises by at most 0.5 and stays inside 2x-4x (' + ratio.toFixed(2) + ' -> ' + ratioP.toFixed(2) + ', ' + sp.pen + ' banked)', sp.pen > 0 && ratioP - ratio <= 0.5 && ratioP >= 2 && ratioP <= 4);
 }
 
 // ---------- YETİ KOŞUSU: a rewarded 4 s sprint: multiplier +2, near miss x2, clean = bonus, a crash cancels it ----------
@@ -394,7 +398,8 @@ function junction(f, { secBefore = 0 } = {}) {
   Object.assign(h.ctx.meta, { missions: rows, multiplier: () => 3, track: (e, d) => { if (e === 'biome_seen') { tracked.push(d.id); seenCards.add(d.id); } }, cardSeen: (id) => seenCards.has(id), cards: () => ({ n: seenCards.size, total: 14 }) });
   r.start(61, null, {});
   const hint = h.log.ui.filter((x) => x[0] === 'hint' && x[1] === true).pop();
-  ok('run start: frame one has ONE goal (the strip shows the closest mission, 33% beats 20%); the bottom line only says why you run (the weekly twist waits for the next 2 s)', !!hint && /(YETİ'DEN KAÇ|RUN FROM THE YETI)/.test(hint[2]) && !/(GÖREV|MISSION)/.test(hint[2]) && !!(lastGoal(h) && /1\/3/.test(lastGoal(h)[4] || '')) && r.hintOn === true);
+  ok('run start (chapter run): frame one has ONE goal, the penguin rescue on the strip; the bottom line says where to take them (the weekly twist waits for the next 2 s)', !!hint && /(PENGUENLERİ İGLOYA GÖTÜR|BRING THE PENGUINS HOME)/.test(hint[2]) && !/(GÖREV|MISSION)/.test(hint[2]) && !!(lastGoal(h) && /^🐧 0\/\d+ · /.test(lastGoal(h)[4] || '')) && r.hintOn === true);
+  r.penOn = false;      // (from here: the strip a run without SÜRÜ SEFERİ shows, e.g. the daily: closest mission, 33% beats 20%)
   goLive(h); step(h, 150);
   ok('after the 2 s mission line the weekly twist (when there is one) gets 2 s', !r._mutLine || (r.hintOn === true && /(HAFTA|WEEK)/.test(h.log.ui.filter((x) => x[0] === 'hint').pop()[2])));
   step(h, 150);
@@ -907,6 +912,66 @@ function junction(f, { secBefore = 0 } = {}) {
     const gpC = cnt('gp'), baseC = cnt('yamac');
     ok(`drift GP: bends everywhere (${gpC} curves in 3 km, a plain chapter has ${baseC})`, gpC >= 8 && gpC >= 3 * baseC);
   }
+}
+// ---------- SÜRÜ SEFERİ: chicks on the track, a crash costs one, the igloo (chapter end) banks the herd; first runs scatter as before ----------
+{
+  const { ChapterPlan, CHAPTER_BY_ID } = await import('../src/runner/goals.js'), { PEN_PER_CHAP, PEN_PAY } = await import('../src/runner/hunt.js');
+  const two = () => { const q = new ChapterPlan(1, 0, () => 20); q.segs = [0, 1].map((i) => ({ n: i + 1, id: 'yamac', def: CHAPTER_BY_ID.yamac, s0: i * 300, s1: (i + 1) * 300, bonus: false, i })); return q; };
+  const h = make({ seed: 71 }), r = h.runner; r.start(71, null, { chapterPlan: two() }); goLive(h);
+  r.track.ensure(900);
+  const pk = r.obstacles.picks.filter((k) => k.kind === 'pen'), per = [0, 0, 0];
+  for (const k of pk) per[Math.min(2, Math.floor(k.s / 300))]++;
+  ok(`pens: chicks lie on the track, at most ${PEN_PER_CHAP} a chapter (${per.join('/')})`, pk.length > 0 && per.every((c) => c <= PEN_PER_CHAP) && pk.every((k) => k.s >= 80));
+  const obs = [...r.obstacles.byId.values()], inside = pk.filter((k) => obs.some((o) => o.ht > (k.h > 1 ? 1.4 : 0) && Math.abs(o.s - k.s) < (o.hs ?? o.rad ?? 1) + 1.2 && Math.abs(o.u - k.u) < (o.hu ?? o.rad ?? 1) + 0.8));
+  ok('pens: no chick inside / over anything a hop cannot clear (' + inside.map((k) => Math.round(k.s) + ' m').join(', ') + ')', inside.length === 0);
+  ok('pens: on in a chapter run, the target is set', r.penOn === true && r.penTarget >= 2);
+  for (const q of r.obstacles.picks) if (q.kind === 'pen' && q.alive) { q.alive = false; r.obstacles._freePick(q); }      // (from here the herd is the injected one: a chick the ball rolls over would shift the counts)
+  r.penN = 3;      // Penguen Top at max level: 3 starters follow from the start (never rescued, never banked)
+  for (let i = 0; i < 3; i++) r.pickup({ kind: 'pen', value: 1, s: r.b.s, u: 0, h: 1 });
+  r.tier = 3; r.stumbleT = 0; r.crash({ kind: 'rock', u: 0, s: r.b.s });
+  ok('pens: 3 picked, a crash lets the Yeti snatch one (' + r.penWild + ' rescued + starters = ' + r.penN + ', ' + r.penLost + ' lost)', r.penWild === 2 && r.penN === 5 && r.penLost === 1);
+  let pre = r.score, mm = r.mult, k = 0;
+  while (r.chap && r.chap.n === 1 && k++ < 3000) { pre = r.score; mm = r.mult; step(h); }
+  ok(`pens: the igloo banks the rescued chicks only, the starters keep following (+${Math.round(r.score - pre)} >= ${Math.round(2 * PEN_PAY * mm)})`, r.penRun === 2 && r.penN === 3 && r.penWild === 0 && r.score - pre >= 2 * PEN_PAY * mm * 0.98);
+  step(h, 40);
+  ok('pens: the strip reads the rescue (' + r._penT + ')', /^🐧 2\/\d+ · /.test(r._penT || ''));
+  { const g = make({ seed: 73 }).runner; g.penN = 3; g.chapterEnd(g.chapters.at(10));
+    ok('pens: starters alone bank nothing (no target / flakes from a max-level Penguen Top)', g.penRun === 0 && g.penN === 3 && g.goalRun(0, 0, 0).pen === 0); }
+  for (let i = 0; i < 2; i++) r.pickup({ kind: 'pen', value: 1, s: r.b.s, u: 0, h: 1 });
+  r.b.s = r.chap.s1 + 0.5; r.die('wall');      // the igloo crossed and a lethal hit in the same frame (physics runs before the HUD settles the chapter)
+  ok('pens: crossing the igloo and dying the same frame still banks the herd (' + r.penRun + ')', r.penRun === 4);
+  for (let i = 0; i < 3; i++) r.pickup({ kind: 'pen', value: 1, s: r.b.s, u: 0, h: 1 });
+  const lost0 = r.penLost; r.quietRun = true; r.tier = 3; r.stumbleT = 0; r.crash({ kind: 'rock', u: 0, s: r.b.s });
+  ok('pens: a first run (quietRun) still scatters the whole herd', r.penN === 0 && r.penWild === 0 && r.penLost === lost0);
+  const lv = make({ seed: 72, level: levelById(1) }).runner;
+  ok('pens: off in a Macera level (no chapters, no chicks)', !lv.penOn && !lv.obstacles.picks.some((q) => q.kind === 'pen'));
+}
+// ---------- SÜRÜ SEFERİ: TAM SÜRÜ (a chapter's every chick banked at once) is a skill goal: a bot that steers / hops for the chicks gets it sometimes, a passive one rarely ----------
+{
+  const { LANE_W } = await import('../src/runner/track.js'), D = 3200;
+  const run = (skilled) => {
+    const rnd0 = Math.random; let q = 4242; Math.random = () => ((q = (q * 1664525 + 1013904223) >>> 0) / 4294967296);
+    const h = make({ seed: 9 }), r = h.runner; goLive(h);
+    let k = 0, jn = null, swT = 0;
+    while (r.b.s < D && k++ < 12000 && r.state === 'play') {
+      if (r.jnJ && r.jnOpen && r.jnJ !== jn) { jn = r.jnJ; swipe(h, jn.dir * 40); }
+      if (r.grounded && r.gapEdgeAhead(r.b.s, r.b.vs * 0.3)) swipe(h, 0, -45);
+      if (skilled && !(r.jnJ && r.jnOpen)) {      // the next chick within 45 m: line up with its lane, hop for a raised one
+        const c = r.obstacles.picks.find((p) => p.alive && p.kind === 'pen' && p.s > r.b.s && p.s < r.b.s + 45);
+        if (c) {
+          const want = Math.round(c.u / LANE_W);
+          if (want !== r.lane && r.time > swT) { swipe(h, want > r.lane ? 40 : -40); swT = r.time + 0.2; }
+          if (c.h > 1 && r.grounded && c.s - r.b.s < r.b.vs * 0.3) swipe(h, 0, -45);
+        }
+      }
+      step(h);
+    }
+    Math.random = rnd0;
+    return { full: r.penFull, run: r.penRun, s: Math.round(r.b.s) };
+  };
+  const sk = run(true), pa = run(false);
+  console.log(`TAM SÜRÜ sim (${D} m): skilled ${sk.full}x (${sk.run} banked, ${sk.s} m), passive ${pa.full}x (${pa.run} banked, ${pa.s} m)`);
+  ok('pens: a skilled bot gets TAM SÜRÜ sometimes, a passive one rarely (' + sk.full + ' vs ' + pa.full + ')', sk.full >= 1 && pa.full <= 1 && pa.full < sk.full && sk.run > pa.run);
 }
 function clamp0(x) { return Math.max(0, Math.min(1, x)); }
 

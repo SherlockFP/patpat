@@ -232,5 +232,12 @@ ok('new UI strings have English entries and are not swallowed by catch-alls', ba
   ok('wardrobe: every new item name and tab label has an English entry', miss.length === 0, JSON.stringify(miss));
 }
 
+// ---- SÜRÜ SEFERİ: a full herd banked every chapter never out-pays the chapter's own flakes (chapters / km cancel out: per chapter) ----
+{
+  const { PEN_COIN, PEN_CAP } = await import('../src/runner/hunt.js'), { chapterReward } = await import('../src/runner/goals.js');
+  const worst = Math.min(...[1, 2, 3, 4, 5, 6, 7, 8].map((c) => chapterReward(c, false).coins));
+  ok('penguins: PEN_COIN x PEN_CAP per chapter <= the plainest chapter pay', PEN_COIN * PEN_CAP <= worst, `${PEN_COIN * PEN_CAP} <= ${worst}`);
+}
+
 if (fails) { console.log(`\n${fails} check(s) failed`); process.exit(1); }
 console.log('\nall economy checks passed');

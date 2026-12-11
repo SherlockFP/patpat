@@ -93,6 +93,9 @@ assert.equal(recTitle({ dist: false, score: false }), '');
   assert.equal(tt('SKOR'), 'SCORE');
   assert.equal(tt('⛔ 1.6 m gerekli'), '⛔ 1.6 m needed');
   assert.equal(tt('RİSK +3'), 'RISK +3');
+  for (const [a, e] of [['PENGUENLERİ İGLOYA GÖTÜR!', 'BRING THE PENGUINS HOME!'], ['Bu koşu: 4 penguen kurtar', 'This run: rescue 4 penguins'], ['SÜRÜ DOLU! İGLOYA GİT', 'HERD FULL! GET TO THE IGLOO'],
+    ['YETİ 1 PENGUEN KAPTI!', 'THE YETI GRABBED A PENGUIN!'], ['🐧 +3 KURTARILDI · İGLO', '🐧 +3 RESCUED · IGLOO'], ['TAM SÜRÜ!', 'FULL HERD!'], ['HEDEF TAMAM!', 'TARGET DONE!'], ['7 PENGUEN', '7 PENGUINS'],
+    ['İGLO · SIRADAKİ:', 'IGLOO · NEXT:'], ['KÖY 37 🐧 · HEDEF 6', 'VILLAGE 37 🐧 · TARGET 6'], ["🐧 2 penguen Yeti'de kaldı", '🐧 2 penguins left with the Yeti'], ['KURTARILAN:', 'RESCUED:'], ['KÖY:', 'VILLAGE:'], ['YENİ KÖY ROZETİ!', 'NEW VILLAGE BADGE!']]) assert.equal(tt(a), e);      // SÜRÜ SEFERİ
 }
 
 // ---- ONE stored record: death screen, menu (REKOR n) and live toast all read save.runnerBest(); the badge / gap maths can never contradict it ----
@@ -203,6 +206,13 @@ assert.equal(ui.el.resTons.textContent, 'BEAT YOUR BEST: 701 PTS', 'below the be
   assert.ok(ui.el.resExtra.innerHTML.includes('rx-lad up'), 'a promotion marks the rank row');
   const ln = (m) => `${ui.el.resTons.textContent}|${ui.el.resSub.textContent}`;
   assert.ok(/pts to #6 Emre/.test(ln()) || /Emre/.test(ln()), 'record run: the nearest goal sits under the +gap line: ' + ln());
+  // SÜRÜ SEFERİ: the rescue line with / without a badge, and absent without out.pen (neither throws)
+  ui.showRunnerResult({ ...base, prog: prog({ pen: { run: 12, total: 12, best: 12, ms: [10] } }) });
+  assert.ok(ui.el.resExtra.innerHTML.includes('🐧') && ui.el.resExtra.innerHTML.includes('VILLAGE') && ui.el.resExtra.innerHTML.includes('NEW VILLAGE BADGE!'), 'result: the rescue line + the new badge');
+  ui.showRunnerResult({ ...base, prog: prog({ pen: { run: 3, total: 40, best: 5, ms: [] } }) });
+  assert.ok(ui.el.resExtra.innerHTML.includes('🐧') && !ui.el.resExtra.innerHTML.includes('BADGE'), 'result: the rescue line, no badge');
+  ui.showRunnerResult({ ...base, prog: prog() });
+  assert.ok(!ui.el.resExtra.innerHTML.includes('🐧'), 'result: no rescue line without out.pen');
   ui._best = 1000; ui._bestD = 900;
   ui.showRunnerResult({ cause: 'wall', distance: 120, score: 300, coins: 0, best: 1000, bestDist: 900, isBest: false, isBestDist: false, rank: 0, toRecord: 780, crystals: 0 });   // (back to the state the checks below read)
 }

@@ -7,7 +7,7 @@ import { rivalScores, rivalName, placeOf, nextAbove, settle, placePrize, weekKey
 import { rollWeek, settleRun } from '../src/runner/progress.js';
 import { recordEqDist, isScoreRecord } from '../src/runner/goals.js';
 import { weekInfo } from '../src/runner/runner.js';
-import { HUNT_TR, HUNT_EN, HUNT_LEN, HUNT_STREAK, huntWord, letterRisk, LETTER_H, mboxRoll, pickGoal1, goal1Text } from '../src/runner/hunt.js';
+import { HUNT_TR, HUNT_EN, HUNT_LEN, HUNT_STREAK, huntWord, letterRisk, LETTER_H, mboxRoll, pickGoal1, goal1Text, penTarget, penMilestones } from '../src/runner/hunt.js';
 import { meta } from '../src/meta.js';
 
 let n = 0;
@@ -88,10 +88,11 @@ ok('weekKey matches the runner weekInfo (menu, run and result read one key)', we
 
 // ---- one settle pass against a fake save: pays once, old saves load, place consistent ----
 const mkSave = (init = {}) => {
-  const d = { coins: 0, lad: 0, pb: null, med: { b: 0, s: 0, g: 0, p: 0 }, rv: null, streak: null, ...init };
+  const d = { coins: 0, lad: 0, pb: null, med: { b: 0, s: 0, g: 0, p: 0 }, rv: null, streak: null, pen: 0, penBest: 0, ...init };
   return {
     d, addCoins(c) { d.coins += Math.floor(c); }, runnerLadTier: () => d.lad, setRunnerLadTier(t) { d.lad = Math.max(d.lad, t); }, runnerPb: () => ({ hop: 0, stomp: 0, spd: 0, blast: 0, chap: 0, ...(d.pb || {}) }), setRunnerPb(o) { d.pb = { ...o }; },
     runnerMedals: () => d.med, addRunnerMedal(id) { d.med[id]++; }, runnerRv: () => (d.rv ? { ...d.rv } : null), setRunnerRv(o) { d.rv = { ...o }; }, lastRunnerStreak: () => d.streak,
+    runnerPen: () => d.pen, addRunnerPen(x) { d.pen += x; return d.pen; }, runnerPenBest: () => d.penBest, setRunnerPenBest(x) { d.penBest = Math.max(d.penBest, x); },
   };
 };
 {
@@ -134,6 +135,20 @@ const mkSave = (init = {}) => {
 {
   const sv = mkSave(), d0 = JSON.stringify(sv.d), r = settleRun(sv, null, { score: 5200, dist: 900, bestBefore: 3000, wk, daily: true, hop: 9, stomp: 9, spd: 30, blast: 4, chap: 3 }, true);
   ok('dry settle (the revive preview) writes and pays nothing, shows no medal / promotion, still names ONE goal', JSON.stringify(sv.d) === d0 && r.coins === 0 && r.medal === 0 && !r.lad.up && !!r.near);
+}
+// ---- SÜRÜ SEFERİ: the run's penguin target, village badges, the settle writes the village (never on a dry settle) ----
+{
+  ok('penTarget: 2 in the first runs, best + 1 capped at 25 later', penTarget(0, 0) === 2 && penTarget(30, 9) === 25 && penTarget(0, 5) === 3 && penTarget(6, 5) === 7);
+  assert.deepEqual(penMilestones(9, 26), [10, 25]); n++;
+  let boxes = 0; const mt = { addBoxes(k) { boxes += k; } };
+  const sv = mkSave(), base = { score: 300, dist: 400, bestBefore: 5000, wk: '', hop: 0, stomp: 0, spd: 0, blast: 0, chap: 0 };
+  const c0 = settleRun(mkSave(), mt, base).coins, r = settleRun(sv, mt, { ...base, pen: 12 });
+  ok('settle pen 12 from 0: badge 10 crossed, 1 box, +100 flakes, village + best written', JSON.stringify(r.pen) === JSON.stringify({ run: 12, total: 12, best: 12, ms: [10], goal: 0 }) && boxes === 1 && r.coins === c0 + 100 && sv.d.pen === 12 && sv.d.penBest === 12);
+  const s2 = mkSave(), d0 = JSON.stringify(s2.d), q = settleRun(s2, mt, { ...base, pen: 30, penT: 3 }, true);
+  ok('dry settle with penguins (the revive preview) shows the rescue row, writes and pays nothing', JSON.stringify(s2.d) === d0 && q.coins === 0 && boxes === 1 && JSON.stringify(q.pen) === JSON.stringify({ run: 30, total: 30, best: 30, ms: [10, 25], goal: 150 }));
+  const s3 = mkSave(), g = settleRun(s3, mt, { ...base, pen: 3, penT: 3 }), g2 = settleRun(mkSave(), mt, { ...base, pen: 2, penT: 3 });
+  ok('the run target pays its 150 flakes in the settle, once, only when reached', g.coins === c0 + 150 && g.pen.goal === 150 && g2.coins === c0 && g2.pen.goal === 0);
+  ok('a run without penguins has no pen line', !settleRun(mkSave(), mt, base).pen);
 }
 
 

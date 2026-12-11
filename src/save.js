@@ -153,6 +153,11 @@ export const save = {
   runnerBestDist: () => data.runner?.bestDist || 0,
   runnerBestChapter: () => data.runner?.bestCh | 0,
   setRunnerBestChapter(n) { n = Math.max(0, Math.min(9999, n | 0)); if (n > (data.runner.bestCh | 0)) { data.runner.bestCh = n; persist(); } },
+  // SÜRÜ SEFERİ: penguins rescued in all Rush runs (the village) and the best single run
+  runnerPen: () => data.runner?.pen | 0,
+  addRunnerPen(n) { n = n | 0; if (n > 0) { data.runner.pen = Math.max(0, Math.min(99999, (data.runner.pen | 0) + n)); persist(); } return data.runner.pen | 0; },
+  runnerPenBest: () => data.runner?.penBest | 0,
+  setRunnerPenBest(n) { n = Math.max(0, Math.min(99999, n | 0)); if (n > (data.runner.penBest | 0)) { data.runner.penBest = n; persist(); } },
   // best Rush distance of today's local date (0 when none yet): the menu's "beat your best" hook
   runnerTodayBestScore: () => { const d = data.runner?.day; return d && d.k === localDay() && Number.isFinite(d.s) ? d.s : 0; },
   runnerTodayBest: () => { const d = data.runner?.day; return d && d.k === localDay() && Number.isFinite(d.d) ? d.d : 0; },

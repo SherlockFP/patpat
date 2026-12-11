@@ -25,7 +25,7 @@ import { LANES, LANE_W, setLanes, laneOf, hwFor } from './track.js';
 import { Critters } from './critters.js';
 import { gustAt } from './goals.js';
 import { nearFade } from './nearfade.js';
-import { letterRisk, LETTER_H, LETTER_FIRST, LETTER_REPEAT, LETTER_GAP, MBOX_FIRST, MBOX_EVERY } from './hunt.js';
+import { letterRisk, LETTER_H, LETTER_FIRST, LETTER_REPEAT, LETTER_GAP, MBOX_FIRST, MBOX_EVERY, PEN_FIRST, PEN_EVERY, PEN_PER_CHAP } from './hunt.js';
 import { GLB } from '../glb.js';
 
 const PI = Math.PI, TAU = PI * 2;
@@ -34,7 +34,7 @@ const smooth = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 const _c = new THREE.Color();
 const FR = { pos: new THREE.Vector3(), tan: new THREE.Vector3(), right: new THREE.Vector3(), up: new THREE.Vector3() };
 const DEFAULT_PAL = { tileA: 0xe8f1fb, tileB: 0xc9d9ee, edge: 0x7fb4e8, rail: 0x4a6a92, glow: 0xffd24a, under: 0x3a4f70 };
-export { LANES, LANE_W };
+export { LANES, LANE_W, merge };
 
 export const COL = {
   wood: 0xb07a42, wood2: 0x8f5f32, ice: 0x3fb4f5, melt: 0xff7a1a, flake: 0xffffff, snow: 0xffffff, pile: 0x6cc8ff,
@@ -279,6 +279,17 @@ function makeGeometries() {
     [new THREE.CylinderGeometry(0.15, 0.15, 0.4, 6), 0x3f9a4a, -0.38, 1.6, 0, 0, 0, PI / 2], [new THREE.CylinderGeometry(0.15, 0.15, 0.6, 6), 0x4fae56, -0.55, 1.88, 0], [new THREE.SphereGeometry(0.16, 6, 5), 0x5fbd62, -0.55, 2.18, 0],
   ], true);
   G.gem = gemGeometry();
+  {   // SÜRÜ SEFERİ chick: the 🐧 of the HUD in primitives (black body / head / flippers, white belly + face, orange beak + feet), belly on +z (towards the camera)
+    const K = 0x161a26, Wt = 0xffffff, O = 0xff8a1a, sp = (r, a = 10, b = 8) => new THREE.SphereGeometry(r, a, b);
+    G.peng = merge([
+      [sp(0.42, 12), K, 0, -0.08, 0, 0, 0, 0, 1, 1.15, 0.9], [sp(0.3, 12), K, 0, 0.42, 0.02],
+      [sp(0.34, 12), Wt, 0, -0.12, 0.2, 0, 0, 0, 0.9, 1.1, 0.6], [sp(0.22), Wt, 0, 0.42, 0.2, 0, 0, 0, 1, 0.9, 0.75],
+      [sp(0.055, 6, 4), K, 0.09, 0.47, 0.37], [sp(0.055, 6, 4), K, -0.09, 0.47, 0.37],
+      [new THREE.ConeGeometry(0.09, 0.24, 6), O, 0, 0.38, 0.42, PI / 2, 0, 0],
+      [sp(0.2, 8, 6), K, 0.42, -0.05, 0, 0, 0, 0.35, 0.35, 1, 0.7], [sp(0.2, 8, 6), K, -0.42, -0.05, 0, 0, 0, -0.35, 0.35, 1, 0.7],
+      [sp(0.12, 8, 4), O, 0.15, -0.58, 0.18, 0, 0, 0, 1, 0.45, 1.5], [sp(0.12, 8, 4), O, -0.15, -0.58, 0.18, 0, 0, 0, 1, 0.45, 1.5],
+    ], true);
+  }
   if (GLB.prop_coin) G.flake = GLB.prop_coin.clone().scale(1.8, 1.8, 1.8);   // Blender coin (0.5 m) at the size of the old one (0.9 m)
   for (const k in GLB_PROPS) if (GLB[GLB_PROPS[k]]) G[k] = GLB[GLB_PROPS[k]];   // our Blender props (baked colours); a pool exists only for the ones that loaded
   return G;
@@ -291,7 +302,7 @@ const GLB_CAP = { glbSnowman: 30, glbSign: 30, glbCrate: 80, glbSled: 40, glbLog
 const POOLS = {
   box: ['box', 'lit', 1500], cyl: ['cyl', 'lit', 320], ball: ['ball', 'lit', 520], pine: ['pine', 'lit', 70], plow: ['plow', 'lit', 24],
   rockS: ['rockS', 'lit', 70], rockS2: ['rockS2', 'lit', 70], rockB: ['rockB', 'lit', 40], rockB2: ['rockB2', 'lit', 40], cone: ['cone', 'lit', 140], dome: ['dome', 'lit', 60], cactus: ['cactus', 'lit', 50],
-  gem: ['gem', 'glow', 24], shadow: ['disc', 'shadow', 260],
+  gem: ['gem', 'glow', 24], peng: ['peng', 'glow', 24], shadow: ['disc', 'shadow', 260],
   ice: ['box', 'ice', 90], wedge: ['wedge', 'lit', 40], lamp: ['ball', 'glow', 120], disc: ['disc', 'glow', 140], puff: ['ball', 'ice', 60],
   ring: ['torus', 'pulse', 90], chev: ['chev', 'pulse', 300], hex: ['hex', 'pulse', 320],
   flake: ['flake', 'glow', 560], star: ['star', 'glow', 16], magnet: ['magnet', 'glow', 12], helmet: ['helmet', 'glow', 12],
@@ -300,7 +311,7 @@ const POOLS = {
   beam: ['beamBox', 'glow', 220],
 };
 // pickup kind -> pool
-const PICK_POOL = { flake: 'flake', snow: 'ball', x2: 'star', gem: 'gem', crystal: 'crystal', box: 'gift', mbox: 'gift', letter: 'letter', dletter: 'dletter', scarf: 'scarf', magnet: 'magnet', helmet: 'helmet', rocket: 'rocket', superjump: 'spring', timewarp: 'timewarp', ghost: 'ghost', risk: 'risk', clone: 'clone', cannon: 'rocket', bait: 'gem', bread: 'gem', board: 'gem' };
+const PICK_POOL = { flake: 'flake', snow: 'ball', x2: 'star', gem: 'gem', crystal: 'crystal', box: 'gift', mbox: 'gift', letter: 'letter', dletter: 'dletter', scarf: 'scarf', magnet: 'magnet', helmet: 'helmet', rocket: 'rocket', superjump: 'spring', timewarp: 'timewarp', ghost: 'ghost', risk: 'risk', clone: 'clone', cannon: 'rocket', bait: 'gem', bread: 'gem', board: 'gem', pen: 'peng' };      // (pen: the SÜRÜ SEFERİ chick; the pensled penguins are parts, not a pool)
 
 export function pulseOf(phase) {
   const p = phase > 0.5 ? phase - 1 : phase, a = 1 - Math.abs(p) / 0.3;
@@ -354,7 +365,7 @@ export class Obstacles {
     this.powerW = { cannon: 1, magnet: 1, x2: 1, superjump: 1, rocket: 1, helmet: 1, timewarp: 1, ghost: 1, risk: 1, clone: 1, board: 1 };
     this._cid = 'main';
     this.rng = makeRng((this.seed ^ 0xa5a5a5a5) >>> 0);
-    this.next = { power: 260, gem: 520, box: 340, letter: 300, scarf: 140, chain: 420, yeti: 330, plow: 1000, tunnel: 900, slide: 380, dl: LETTER_FIRST, mbox: MBOX_FIRST };   // distance accumulators for rare pickups
+    this.next = { power: 260, gem: 520, box: 340, letter: 300, scarf: 140, chain: 420, yeti: 330, plow: 1000, tunnel: 900, slide: 380, dl: LETTER_FIRST, mbox: MBOX_FIRST, pen: 0 };   // distance accumulators for rare pickups
     this.tutorial = !!opts.tutorial;
     this.endless = opts.endless ?? !track.level;
     this.scarves = opts.scarves ?? false;       // season hunt: scarf tokens (endless runs only)
@@ -363,6 +374,7 @@ export class Obstacles {
     this._snowOwed = 0;                         // snow piles still owed to the player (supply accumulator)
     this._clock = 0;                            // ROW CLOCK: s of the next row, carried across pieces
     this._nextCrit = 160;                       // s of the next critter group
+    this.pens = false; this.penEasy = false; this.penChap = 0; this._penSeg = null;      // SÜRÜ SEFERİ (setPens): penguin chicks, at most PEN_PER_CHAP per chapter
     this._teach = 0;                            // next scripted teaching row
     this._breath = null;                        // { a, b } the breather of the tension cycle
     this._gateS = -1;                           // start of the last chapter that got its gate (goals.js chapters)
@@ -578,6 +590,7 @@ export class Obstacles {
       if (k.kind === 'snow') { const q = 1 + 0.1 * pulse; this._set('ball', k.idx, k.f, k.u, 0.55 + 0.08 * Math.sin(t * 2.4 + k.ph), t * 0.8 + k.ph, 0, 1.05 * q, 1.0 * q, 1.05 * q); continue; }
       const bob = k.h + 0.1 * Math.sin(t * 2.4 + k.ph);
       if (k.kind === 'flake') this._set('flake', k.idx, k.f, k.u, bob, t * 5.24 + k.ph, 0, 0.95, 0.95, 0.95);
+      else if (k.kind === 'pen') this._set('peng', k.idx, k.f, k.u, k.h + 0.12 * Math.abs(Math.sin(t * 5 + k.ph)), 0.35 * Math.sin(t * 2.5 + k.ph), 0.12 * Math.sin(t * 5 + k.ph), k.sc, k.sc, k.sc);      // a chick hops and waddles, belly to the camera (never spins like a gem)
       else this._set(k.pool, k.idx, k.f, k.u, bob + 0.1, t * 2.4 + k.ph, k.kind === 'rocket' ? 0.5 : 0, k.sc, k.sc, k.sc);
     }
     this._updateDyn(dt, ball);
@@ -2622,6 +2635,21 @@ Object.assign(Obstacles.prototype, {
         const sp = riskSpot(true);
         if (sp) { this._pickup('mbox', sp.s, LANES[sp.lane], 2.5, { sc: 1.5, rad: 1.1 }); this.next.mbox = sp.s + this._hr.range(MBOX_EVERY[0], MBOX_EVERY[1]); }
       }
+      if (this.pens && plan.chap && !plan.chap.bonus && plan.chap !== this._penSeg) { this._penSeg = plan.chap; this.penChap = 0; }      // (counted per chapter segment: the track is built ahead of the ball, so the igloo cannot reset it)
+      if (this.pens && plan.chap && !plan.chap.bonus && s0 >= PEN_FIRST && normal && s1 > this.next.pen && this.penChap < PEN_PER_CHAP) {      // SÜRÜ SEFERİ: chick 1 on a free lane (mid - 9: the power-up / plow take mid), 2 beside a hazard row, 3 above one; no rng / _hr draw, so letters and rows stay where the seed puts them
+        const rk = this.penEasy ? 0 : letterRisk(this.penChap * 2);
+        let s = 0, lane = -1, h = LETTER_H[0];
+        const clr = (ss, l, top) => !plan.batch.some((o) => o.ht > top && Math.abs(o.s - ss) < (o.hs ?? o.rad ?? 1) + 1.2 && Math.abs(o.u - LANES[l]) < (o.hu ?? o.rad ?? 1) + 0.8);      // clearance: nothing taller than `top` under / around the chick
+        if (rk) for (const r of plan.rows) {
+          if (r.vert || r.s < s0 + 8 || r.s > s1 - 8 || r.free === FULL) continue;
+          const ss = r.s - (rk === 2 ? 0 : 4), bl = ALLL.filter((l) => !(r.free & bit(l)) && clr(ss, l, 1.4));      // (over / before a hazard only where a hop gets the ball to it)
+          if (bl.length) { s = ss; lane = bl[0]; h = LETTER_H[rk]; }      // (the LAST hazard row: riskSpot takes the first, so a chick never sits inside the mystery box / letter)
+        }
+        if (lane < 0) { s = freeS(mid - 9); const rl = laneOf(route(s)); lane = ALLL.find((l) => l !== rl && clr(s, l, 0)) ?? rl; h = 0.7; }      // (h 0.7: a free-lane chick stands on the snow, off the route unless a prop sits there)
+        this._pickup('pen', s, LANES[lane], h, { sc: 1.1, rad: 1.0 });
+        this.penChap++; plan.chap.pens = (plan.chap.pens | 0) + 1;      // (the chapter's chick count: TAM SÜRÜ = every one of them banked)
+        this.next.pen = s + PEN_EVERY[0] + (s % (PEN_EVERY[1] - PEN_EVERY[0]));
+      }
       if (this.boxes && s0 >= 100 && normal && s1 > this.next.box) {       // (surprise boxes / letters: only when a mode asks for them; the endless run credits rewards silently)
         const s = freeS(mid - 5);
         this._pickup('box', s, LANES[rng.int(0, NL - 1)], 1.1);
@@ -3321,6 +3349,8 @@ Object.assign(Obstacles.prototype, {
   /** effective hardness: explicit setHardness(k), else track.hardness. Read at spawn time, so mid-run changes only touch new pieces. */
   hk() { return this._hk != null ? this._hk : (this.track.hardness || 1); },
   setHardness(k) { this._hk = clamp(+k || 1, 0.4, 3); },
+  /** SÜRÜ SEFERİ: penguin chicks on the track (on) and all on a free lane (easy: the first runs) */
+  setPens(on, easy) { this.pens = !!on; this.penEasy = !!easy; this.penChap = 0; this._penSeg = null; },
 
   /** 'near' (passed within r + 0.7 m laterally without a hit) and 'over' (passed above while airborne) skill events, once per obstacle */
   _pass(ob, ball, events, cs, cu, hs, hu, ht) {
@@ -3371,7 +3401,7 @@ Object.assign(Obstacles.prototype, {
     for (const d of this.deb) if (d.on) { d.on = false; this._release('box', d.idx); d.idx = -1; }
     this.pending.length = 0; this.platforms.length = 0; this.rowsLog.length = 0; this._lastRockS = undefined; this._lastOnc = undefined; this._sigS = undefined; this._vt = null; this.warnQ.length = 0; this.byId.clear();
     this.maxExt = 4.6; this.gateChain = 0; this.nextBoulder = 1e9; this._bArmed = false; this._gateS = -1;
-    this.next = { power: 260, gem: 520, box: 340, letter: 300, chain: 420, yeti: 330, plow: 1000, tunnel: 900, slide: 380 };
+    this.next = { power: 260, gem: 520, box: 340, letter: 300, chain: 420, yeti: 330, plow: 1000, tunnel: 900, slide: 380, pen: 0 };
     this._carry = null; this._clock = 0; this._nextCrit = this.track.level ? 130 : 160; this._teach = 0; this._breath = null; this._snowOwed = 0; this.tierBias = 0;
     if (this.critters) this.critters.reset();
     this.rng = makeRng((this.seed ^ (this.track.seed | 0) ^ 0xa5a5a5a5) >>> 0);

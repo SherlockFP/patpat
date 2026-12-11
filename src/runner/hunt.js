@@ -14,6 +14,13 @@ export const huntWord = (key, en = false) => (en ? HUNT_EN : HUNT_TR)[(((dayN(ke
 export const letterRisk = (i) => (i >= 4 ? 2 : i >= 2 ? 1 : 0);
 export const LETTER_H = [1.2, 1.9, 2.6];            // pickup height per risk (m above the snow)
 export const LETTER_FIRST = 90, LETTER_REPEAT = [260, 380], LETTER_GAP = 150;   // first spawn (m), a missed letter shows again after 260-380 m, a new one waits 150 m behind a collected one
+// SÜRÜ SEFERİ: penguin chicks on the Rush track (endless chapters only); carry up to PEN_CAP, bank them at the chapter's igloo (chapter end)
+export const PEN_CAP = 5, PEN_FIRST = 80, PEN_EVERY = [140, 200], PEN_PER_CHAP = 3;
+/** this run's rescue target: 2 in the first runs, then one more than the best run (3..25) */
+export const penTarget = (best, nRuns) => (nRuns < 3 ? 2 : Math.max(3, Math.min(25, (best | 0) + 1)));
+export const PEN_MS = [10, 25, 50, 100, 200, 400];      // village badges (lifetime rescued): a box + 100 flakes each
+export const penMilestones = (a, b) => PEN_MS.filter((m) => a < m && m <= b);
+export const PEN_PAY = 60, PEN_FULL = 50, PEN_COIN = 6, PEN_GOAL = 150;      // per banked penguin x mult (60: a skilled run banking every chick moves the skilled/passive score sim by < 0.5, check-feel-sim) / TAM SÜRÜ (every chick a chapter laid, 2+, banked at once) x mult (50: the score sim bot gets it every chapter, the skilled ratio budget is 0.5; the real prize is the Yeti shaken off) / flakes per penguin (6: a full herd = 30, the chapter-1 pay, check-economy) / the run target's flakes (paid by settleRun: once per finished run, never at the revive prompt)
 
 /** Mystery box: a small random prize. r in [0,1) -> { k: 'coins' | 'score' | 'gem' | 'chest', v } (the same r always pays the same). */
 export function mboxRoll(r) {

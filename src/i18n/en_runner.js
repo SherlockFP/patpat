@@ -173,6 +173,10 @@ export const words = {
   'GÖKYÜZÜ!': 'SKY!', 'HALKA!': 'RING!', 'YÜKSEL!': 'CLIMB!',
   'TEMİZ BÖLÜM! x2': 'CLEAN CHAPTER! x2', 'BÖLÜM TAMAM': 'CHAPTER DONE', 'HAVA BONUSU': 'AIR BONUS', 'YETİ SERSEMLEDİ!': 'YETI STUNNED!',
   'Bitişe ulaş!': 'Reach the finish!', "Yeti Patronu'nu atlat: bitişe ulaş!": 'Dodge the Yeti Boss: reach the finish!',
+  // SÜRÜ SEFERİ (penguin rescue)
+  'PENGUENLERİ İGLOYA GÖTÜR!': 'BRING THE PENGUINS HOME!', 'SÜRÜ DOLU! İGLOYA GİT': 'HERD FULL! GET TO THE IGLOO', 'YETİ 1 PENGUEN KAPTI!': 'THE YETI GRABBED A PENGUIN!',
+  'TAM SÜRÜ!': 'FULL HERD!', 'HEDEF TAMAM!': 'TARGET DONE!', 'İGLO · SIRADAKİ:': 'IGLOO · NEXT:', 'İGLO': 'IGLOO',
+  'KURTARILAN:': 'RESCUED:', 'KÖY:': 'VILLAGE:', 'YENİ KÖY ROZETİ!': 'NEW VILLAGE BADGE!',
 };
 
 const W = (n) => words[n] || n;
@@ -222,4 +226,10 @@ export const patterns = [
   [/^ÇARPAN \+1 · (\d+) sn$/, 'MULTIPLIER +1 · $1 s'],
   [/^(\S+ )?(.+?) · RİSKLİ$/, (m, ic, n) => (ic || '') + W(n) + ' · RISKY'],
   [/^◀ (RİSKLİ|GÜVENLİ) · (RİSKLİ|GÜVENLİ) ▶$/, (m, a, b) => '◀ ' + W(a) + ' · ' + W(b) + ' ▶'],
+  [/^Bu koşu: (\d+) penguen kurtar$/, 'This run: rescue $1 penguins'],      // SÜRÜ SEFERİ
+  [/^🐧 \+(\d+) KURTARILDI · İGLO$/, '🐧 +$1 RESCUED · IGLOO'],
+  [/^(\d+) PENGUEN$/, '$1 PENGUINS'],
+  [/^KÖY (\d+) 🐧 · HEDEF (\d+)$/, 'VILLAGE $1 🐧 · TARGET $2'],
+  [/^🐧 (\d+) penguen Yeti'de kaldı$/, '🐧 $1 penguins left with the Yeti'],
+  [/^İGLO · SIRADAKİ: (.+)$/, (m, n) => 'IGLOO · NEXT: ' + W(n)],
 ];

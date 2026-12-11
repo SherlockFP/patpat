@@ -4,7 +4,7 @@ const UP = (s) => { const x = t(s); return x.toLocaleUpperCase(getLang() === 'en
 const UPL = (s) => s.toLocaleUpperCase(getLang() === 'en' ? 'en-US' : 'tr-TR');
 const NUM = (n) => Math.round(n).toLocaleString(getLang() === 'en' ? 'en-US' : 'tr-TR');
 import { Track, flightDist, LANES, setLanes } from './track.js';
-import { Obstacles } from './obstacles.js';
+import { Obstacles, merge } from './obstacles.js';
 import { ABILITIES, SKINS, trailStyle } from '../skins.js';
 import { fxOf, equipped, hopGeometry, Glyphs } from '../cosmetics.js';
 import { buildYetiAcc } from '../accessories.js';
@@ -22,7 +22,7 @@ import { starProgress } from '../campaign.js';
 import { REC_POP, pbBeats, PB_NAME, PB_ICON, recPops, recMetres, beatHz, RECORD_NEAR } from './ladder.js';
 import { rivalScores, rivalName, nextAbove, weekDay, weekKey } from './rivals.js';
 import { rollWeek, settleRun } from './progress.js';
-import { pickGoal1, goal1Text, mboxRoll } from './hunt.js';
+import { pickGoal1, goal1Text, mboxRoll, PEN_CAP, PEN_PAY, PEN_FULL, PEN_COIN, PEN_GOAL, penTarget } from './hunt.js';
 
 // YETİ RUSH — endless Temple-Run-style downhill run (RUNNER.md).
 // Core loop: the ball's SIZE is its health AND its hunger. It melts all the time; snow piles refill it, so you steer for
@@ -293,6 +293,9 @@ export class Runner {
     if (typeof document !== 'undefined') document.getElementById('hud')?.classList.remove('goal-intro');
     this.rhythm = new RhythmLane(this);
     this.obstacles = new Obstacles(scene, this.track, { seed: seed ^ 0x9e3779b9, jumpPadV: RCFG.jumpPadV, vGen: (s) => 1.1 * speedAt(s), tutorial: this.tut, endless: !level, scarves: !level && !this.tut });
+    // SÜRÜ SEFERİ: penguin chicks only in chapter runs (not the tutorial / Macera levels, which have no chapters, nor the daily: its seed stays comparable). Set before the first ensure() lays pieces.
+    this.penOn = !!(chp && !dly);
+    { let nr = 0; try { nr = this.ctx.meta?.stats?.().runs || 0; } catch (e) { nr = 0; } this.obstacles.setPens(this.penOn, nr < 3); }
     this.track.onPiece = (piece) => {
       const bi = biomeAt(piece.s0, _bi);
       this.obstacles.spawn(piece, piece.diff ?? Math.min(1, piece.s0 / 5000), piece.biome ?? bi.index, bi.biome.id);
@@ -487,6 +490,7 @@ export class Runner {
     this.stompN = 0;
     this.stompTotal = 0;
     this.penN = 0; this.penHist = []; this.penMeshes = this.penMeshes || [];   // KAR SÜRÜSÜ: little penguins following the ball
+    this.penRun = 0; this.penLost = 0; this.penWild = 0; this.penFull = 0; this.penTarget = penTarget(save.runnerPenBest?.() || 0, nRuns); this._village = save.runnerPen?.() || 0; this._igS = undefined; this._penK = -1;      // SÜRÜ SEFERİ: banked / snatched this run, chicks of the herd rescued this run (Penguen Top's starters are not), the run's target, the village before it
     this.snowChain = 0;
     this.snowT = -9;
 
@@ -640,7 +644,7 @@ export class Runner {
     // Rebalanced: the skill combo (flow) saturates at x5 with diminishing returns; size / chain / danger / power-ups add at most
     // +2.5 together, permanent progression at most +1.5, ÖFKE +1. Everything ADDS, nothing multiplies: hard ceiling ~x10.
     const comboM = 1 + 4 * (1 - Math.exp(-this.flow / 12));
-    const extras = Math.min(2.5, Math.min(2, noUp ? Math.max(0, this.tier - this.upTier) : this.tier) * 0.5 + 0.1 * (this.penN || 0) + this.chainBonus() * 0.5 + this.dangerBonus() * 0.5 + this.riskBonus(noUp) * 0.5);
+    const extras = Math.min(2.5, Math.min(2, noUp ? Math.max(0, this.tier - this.upTier) : this.tier) * 0.5 + 0.1 * Math.min(PEN_CAP, this.penN || 0) + this.chainBonus() * 0.5 + this.dangerBonus() * 0.5 + this.riskBonus(noUp) * 0.5);
     const keep = Math.min(1.5, 0.1 * ((this.ctx.meta?.multiplier?.() ?? 1) - 1) + (noUp ? 0 : 0.15 * Math.min(5, this.perm.speed || 0)));
     // (FLOW STATE gives the same +1 as ÖFKE and the two never stack: the ceiling stays ~x10)
     // (YETİ KOŞUSU gives +2 instead of that +1, never on top of it)
@@ -1728,6 +1732,7 @@ export class Runner {
     ui.runnerRecord?.(this.bestScore);       // one-argument form: a plain "REKOR <score>" label
     this.placeRecordFlag();
     this.landmarkTick();
+    this.iglooTick();
     this.ghostTick();
     this.bossIntroTick();
     this.patchScene();
@@ -2088,6 +2093,47 @@ export class Runner {
       if (!this._lookOn) this.env?.setRadio?.(w[0], w[1]);
       this.wxFog = w[2]; this.wxT = w[2] ? 14 : 0;
     }
+  }
+
+  // SÜRÜ SEFERİ: the igloo at the end of the chapter (left edge, off the lanes) where the herd is banked, with a sign naming the next chapter and up to 6 village penguins
+  iglooTick() {
+    if (!this.penOn) return;
+    const c = this.chap, s = this.b.s;
+    if (c && !c.bonus && c.s1 !== this._igS && c.s1 - s <= 260) { this._igS = c.s1; this._igL = -1; }      // (kept after the crossing: the next chapter's igloo only takes over 260 m out)
+    const at = this._igS ?? -1e9, ds = at - s;
+    let g = this.igloo;
+    if (ds > 260 || ds < -25) { if (g) g.visible = false; return; }
+    if (!g) {      // 3 draws: the igloo (dome + door tunnel + door in one geometry), the sign, the village penguins (one instanced mesh)
+      g = this.igloo = new THREE.Group(); g.matrixAutoUpdate = false;      // (the transform is set once per igloo, below)
+      g.add(new THREE.Mesh(merge([[new THREE.SphereGeometry(2.6, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), 0xffffff], [new THREE.CylinderGeometry(0.95, 0.95, 1.2, 10), 0xffffff, 2.5, 0.55, 0, 0, 0, Math.PI / 2], [new THREE.CircleGeometry(0.7, 12), 0x1d3a66, 3.11, 0.6, 0, 0, Math.PI / 2, 0]], false), nearFade(new THREE.MeshLambertMaterial({ vertexColors: true }))));      // the door tunnel points at the road
+      const cv = this.igCv = document.createElement('canvas'); cv.width = 512; cv.height = 96;
+      this.igTex = new THREE.CanvasTexture(cv);
+      g.add(new THREE.Mesh(new THREE.PlaneGeometry(6, 1.125).translate(0, 3.6, 0), nearFade(new THREE.MeshBasicMaterial({ map: this.igTex, side: THREE.DoubleSide }), 3, 9)));
+      const P = this.iglooPens = new THREE.InstancedMesh(this.obstacles.G.peng, this.obstacles.mats.glow, 6); P.count = 0; P.frustumCulled = false; g.add(P);      // (the chick's own geometry / material: owned by the obstacles, never disposed here)
+      for (let i = 0; i < 6; i++) { _m.makeRotationY(Math.PI / 2).scale(_v.setScalar(0.9)).setPosition(1.6, 0.55, 3 + 0.9 * i); P.setMatrixAt(i, _m); }
+      for (const o of g.children) o.matrixAutoUpdate = false;
+      this.ctx.scene.add(g);
+    }
+    if (this._igL !== at) {
+      this._igL = at;
+      const nx = this.chapters.at(at + 1), d = nx.def, name = UPL(nx.bonus ? t('ALTIN DAMAR') : d.parts ? d.parts.map(t).join(' × ') : t(d.name));
+      const c2 = this.igCv.getContext('2d'), txt = t('İGLO · SIRADAKİ:') + ' ' + name;
+      c2.fillStyle = '#17345c'; c2.fillRect(0, 0, 512, 96);
+      c2.lineWidth = 6; c2.strokeStyle = '#ffd23a'; c2.strokeRect(3, 3, 506, 90);
+      c2.fillStyle = '#fff'; c2.font = '900 40px system-ui, sans-serif'; c2.textAlign = 'center'; c2.textBaseline = 'middle';
+      const w = c2.measureText(txt).width; if (w > 480) c2.font = '900 ' + Math.floor(40 * 480 / w) + 'px system-ui, sans-serif';
+      c2.fillText(txt, 256, 50);
+      this.igTex.needsUpdate = true;
+      this.iglooPens.count = Math.min(6, Math.floor((this._village + this.penRun) / 10));
+      const tr = this.track, hw = (tr.halfWidth(at) || 3.8) + 3.2;
+      tr.frame(at, _f);
+      tr.toWorld(at, -hw, 0, _v);
+      g.position.copy(_v);
+      _m.makeBasis(_f.right, _f.up, _x.crossVectors(_f.right, _f.up));
+      g.quaternion.setFromRotationMatrix(_m);
+      g.updateMatrix();
+    }
+    g.visible = true;
   }
 
   // Record chase (once a frame, no allocation): equivalent-distance marker refreshed each second, last-300 m countdown + heartbeat,
@@ -2458,6 +2504,14 @@ export class Runner {
         return;
       }
     }
+    const ch = this.penOn ? this.chap || this.chapters.at(s) : null;      // (chap is set once the count-in is over: frame one already names the rescue)
+    if (ch && !this.quietRun && !ch.bonus) {      // SÜRÜ SEFERİ: rescued / target (+ the herd you carry) and the metres to the igloo; text rebuilt only when a number changes
+      const q = Math.max(0, Math.ceil((ch.s1 - s) / 10) * 10), k = (this.penRun * 10 + this.penWild) * 1e5 + q;
+      if (k !== this._penK) { this._penK = k; this._penT = `🐧 ${this.penRun}/${this.penTarget}${this.penWild ? ' +' + this.penWild : ''} · ${t('İGLO')} ${q} m`; }
+      h.goalKind = 'pen'; h.goalText = this._penT; h.goalFrac = clamp(this.penRun / Math.max(1, this.penTarget), 0, 1);      // (the bar is the rescue: it only moves (and pulses) when the igloo banks, never per metre)
+      this.goalStrip('rec', Math.max(1, q), h.goalFrac, this._penT);
+      return;
+    }
     const g1 = this._g1, rvHot = this.rvOn && this._rvI >= 0 && this.score >= 100 && this._rvSc[this._rvI] - this.score <= 150 && this._rvSc[this._rvI] - this.score < (this.passedScore || this.bestScore < 100 ? Infinity : this.bestScore - this.score);
     if (g1 && !this.quietRun && !(rvHot && g1.kind === 'letter')) {      // (a rival about to be passed beats the letter for those seconds)      // the ONE named goal (daily letter / rival / next league step): the same line the start card showed
       let q, frac;
@@ -2555,6 +2609,9 @@ export class Runner {
     }
   }
 
+  // SÜRÜ SEFERİ: the HUD settles chapters after physics; a crash / death in the frame the igloo was crossed settles it first
+  iglooDue() { if (this.penOn && this.penWild && this.chap && !this.chap.bonus && this.b.s >= this.chap.s1 && this.state === 'play' && this.countT <= 0) this.chapterTick(); }
+
   chapterEnter(seg) {
     const prev = this.chap, def = seg.def, ui = this.ctx.ui;
     if (prev && !prev.bonus) this.chapterEnd(prev);
@@ -2589,6 +2646,14 @@ export class Runner {
     this.coins += R.coins;       // (the run's coin path: banked with the run; it also feeds the run XP)
     this.chapXp += R.xp;         // the extra XP rides the run-end payload (endless_end.chapterXp): meta has no direct XP call
     this.chapDone++; if (clean) this.chapClean++;
+    if (this.penOn && this.penWild > 0) {      // SÜRÜ SEFERİ: the chicks rescued this run are banked at the chapter's igloo; Penguen Top's starters keep following (bonus chapters skip chapterEnd: the herd rides through ALTIN DAMAR)
+      const n = this.penWild, m = this.mult, was = this.penRun;
+      this.penRun += n; this.score += PEN_PAY * n * m; this.coins += PEN_COIN * n;
+      if (n >= Math.max(2, prev.pens | 0)) { this.penFull = (this.penFull || 0) + 1; this.score += PEN_FULL * m; this.gap = this.mutYMax; this.float('TAM SÜRÜ!', 'big'); }      // every chick the chapter laid (2+) brought home at once; it also shakes the Yeti off
+      if (!this.quietRun) this.queueBanner(t('🐧 +' + n + ' KURTARILDI · İGLO'), 3);
+      this.penN -= n; this.penWild = 0;
+      if (was < this.penTarget && this.penRun >= this.penTarget && !this.quietRun) this.ctx.ui.runnerCard?.(t('HEDEF TAMAM!'), t(this.penRun + ' PENGUEN'), 'cer', 2200, '❄️ +' + PEN_GOAL);      // (the flakes come with the run's settle, once)
+    }
     meta?.track?.('chapter_end', { n: prev.n, id: prev.id, clean, coins: R.coins, xp: R.xp });
     if (this.addFlow && clean) this.addFlow(4);
     if (!this.quietRun) this.queueBanner((clean ? t('TEMİZ BÖLÜM! x2') : t('BÖLÜM TAMAM')) + ' · +' + R.coins + ' ❄️ · +' + R.xp + ' XP', 3);
@@ -2698,21 +2763,24 @@ export class Runner {
     if (this.state !== 'play' || this.level || this.quietRun) return;
     this._loopTick();
     const g = this._g1, ui = this.ctx.ui;
-    if (g) { this.updateGoal(); ui.runnerCard?.(t('HEDEF'), this._g1T || this._g1Text(g, -1), 'goal', 1500); return; }
+    const sub = this.penOn ? '🐧 ' + t('Bu koşu: ' + this.penTarget + ' penguen kurtar') : '';      // SÜRÜ SEFERİ: the rescue target is the small second line under the run's goal
+    if (g) { if (!this.penOn) this.updateGoal(); ui.runnerCard?.(t('HEDEF'), (!this.penOn && this._g1T) || this._g1Text(g, -1), 'goal', 1500, sub); return; }      // (penOn: the strip holds the rescue, so the letter / rival text is built here)
     const m = this._mrow;
-    if (m) ui.runnerCard?.(t('HEDEF'), `${m.icon ? m.icon + ' ' : ''}${t(m.text)} ${m.value}/${m.goal} → x${nextMult(this.ctx.meta?.multiplier?.() ?? 1)}`, 'goal', 1500);
+    if (m) ui.runnerCard?.(t('HEDEF'), `${m.icon ? m.icon + ' ' : ''}${t(m.text)} ${m.value}/${m.goal} → x${nextMult(this.ctx.meta?.multiplier?.() ?? 1)}`, 'goal', 1500, sub);
+    else if (sub) ui.runnerCard?.(t('HEDEF'), sub, 'goal', 1500);
   }
 
   // Run start, runs 3+: one 2-second line "GÖREV: 3 yaratık ez (1/3) · ÇARPAN x4" (the open mission closest to done and what the set pays).
   goalIntro() {
     const meta = this.ctx.meta;
     const m = this._mrow = pickMission(meta?.missions?.());
+    if (this.penOn && this._nRuns >= 2) this.after(2.6, () => this.queueBanner(t(`KÖY ${this._village} 🐧 · HEDEF ${this.penTarget}`), 3));      // from run 3: the village so far and this run's target
     if (!m) return;
     this._msT = this.time + 0.5;
     const ui = this.ctx.ui;
     this.hintOn = true;
     if (this._nRuns >= 2) this.after(0.45, () => this._goalCard());
-    ui.hint?.(true, t("YETİ'DEN KAÇ!"));   // (frame one: ONE goal, the top pill; the bottom line only says why you run. This week's twist follows from run 4 on)
+    ui.hint?.(true, t(this.penOn && !this.quietRun ? 'PENGUENLERİ İGLOYA GÖTÜR!' : "YETİ'DEN KAÇ!"));   // (frame one: ONE goal, the top pill; the bottom line only says why you run. This week's twist follows from run 4 on)
     this.after(2, () => {
       if (this._mutLine && this._nRuns >= 3 && !this.jnOpen) { ui.hint?.(true, t(this._mutLine)); this.after(2, () => { this.hintOn = false; if (!this.jnOpen) ui.hint?.(false); }); return; }
       this.hintOn = false; if (!this.jnOpen) ui.hint?.(false);
@@ -3266,15 +3334,15 @@ export class Runner {
 
   // KAR SÜRÜSÜ: up to 5 tiny penguins queue behind the ball (each +0.1 on the multiplier); a crash scatters them.
   addPenguin() {
-    if (this.penN >= 5) { this.score += 50 * this.mult; return; }
-    this.penN++;
+    if ((this.penOn ? this.penWild : this.penN) >= PEN_CAP) { this.score += 50 * this.mult; if (this.penOn) this.float('SÜRÜ DOLU! İGLOYA GİT', 'big'); return; }      // (SÜRÜ SEFERİ: the cap counts rescued chicks, so Penguen Top's starters never block one)
+    this.penN++; if (this.penOn) this.penWild++;
     this.float(`KAR SÜRÜSÜ x${this.penN}  +0.${this.penN}`, 'big');
     this.ctx.audio.chime?.();
   }
 
   scatterPenguins() {
     if (!this.penN) return;
-    const n = this.penN; this.penN = 0;
+    const n = this.penN; this.penN = 0; this.penWild = 0;
     this.burst(6 + n * 2, 0x1a1d26, 3);
     this.float('SÜRÜ DAĞILDI!', '');
   }
@@ -3328,7 +3396,9 @@ export class Runner {
     this.ctx.meta?.track?.('crash', {});
     this.layersLost++;
     this.debris(e, 10);
-    this.scatterPenguins();
+    this.iglooDue();
+    if (this.penOn && !this.quietRun) { if (this.penN) { this.penN--; this.penWild = Math.max(0, this.penWild - 1); this.penLost++; this.float('YETİ 1 PENGUEN KAPTI!', 'bad'); } }      // SÜRÜ SEFERİ: a crash costs one chick, not the herd
+    else this.scatterPenguins();
     // A second crash while the Yeti is right behind you: it catches you.
     if (this.stumbleT > 0 && !this.buffs.has('yetikov')) {
       this.stumbleHits = (this.stumbleHits || 1) + 1;
@@ -3700,6 +3770,7 @@ export class Runner {
         this.float('SÜPER ZIPLAMA!', 'big');
         this.powerups = (this.powerups || 0) + 1; this.ctx.meta?.track?.('powerup', { kind: 'superjump' });
         break;
+      case 'pen': this.addPenguin(); break;      // SÜRÜ SEFERİ chick
       case 'bread':
         if (this.bread) { this.score += 300 * this.mult; ui.toastSoft?.('🥐 Çörek dolu'); }
         else { this.bread = 1; this.breadChip(); this.float('🥐 SICAK ÇÖREK', 'big'); }
@@ -3978,6 +4049,7 @@ export class Runner {
     if (this._baitEl) this._baitEl.style.display = 'none';
     if (this._scarfEl) this._scarfEl.style.display = 'none';
     if (this.state !== 'play') return;
+    this.iglooDue();      // (an igloo crossed this frame banks the herd before the Yeti takes it)
     this.saveGhost();
     this.endBoss(false);
     const { ui, audio, platform } = this.ctx;
@@ -4002,6 +4074,7 @@ export class Runner {
     this.flowStateEnd();
     ui._annReset?.();            // clear the announcement lanes: the death card must never be dropped behind a "TÖKEZLEDİN!"
     this.deathCard();
+    if (this.penOn && this.penN) { const n = this.penN; this.penLost += n; this.penN = 0; this.penWild = 0; ui.float?.('🐧 ' + n + " penguen Yeti'de kaldı", window.innerWidth * 0.5, window.innerHeight * 0.38, 'bad'); }      // (a revive continues without them)
     music.stinger('death');
     music.duck(true);
     audio.setRoll(0, 0);
@@ -4176,7 +4249,7 @@ export class Runner {
 
   // what the goal layer needs to know about this run
   goalRun(score, dist, bestBefore) {
-    return { score, dist, bestBefore, wk: this.ctx.save.runnerRv ? weekKey() : '', daily: !!this.daily, hop: this.maxChain, stomp: this.stompTotal, spd: Math.round(this.maxVs * 10) / 10, blast: Math.round(this.maxBlast * 10) / 10, chap: this.runChap };
+    return { score, dist, bestBefore, wk: this.ctx.save.runnerRv ? weekKey() : '', daily: !!this.daily, hop: this.maxChain, stomp: this.stompTotal, spd: Math.round(this.maxVs * 10) / 10, blast: Math.round(this.maxBlast * 10) / 10, chap: this.runChap, pen: this.penRun || 0, penT: this.penOn ? this.penTarget : 0 };
   }
 
   // The result screen. While a revive is possible the run is NOT recorded yet (a revive continues the same run).
@@ -5302,6 +5375,7 @@ export class Runner {
     this._rcpKill();
     this._tagA?.cancel(); clearTimeout(this._tagTm); this._tagEl?.remove(); this._tagEl = this._tagM = this._tagS = this._tagA = null;
     this.stormEl?.remove(); this.stormEl = null;
+    if (this.igloo) { this.ctx.scene.remove(this.igloo); this.igloo.traverse((o) => { if (o.isMesh && o !== this.iglooPens) { o.geometry.dispose(); o.material.map?.dispose(); o.material.dispose(); } }); this.iglooPens.dispose(); this.igloo = null; this.iglooPens = null; }
     if (this.lmGate) { this.ctx.scene.remove(this.lmGate); this.lmGate.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.material.map?.dispose(); o.material.dispose(); } }); this.lmGate = null; }
     document.getElementById('rcol')?.remove(); this._baitEl = this._scarfEl = this._cannonEl = this._breadEl = null;
     this.introEl?.remove(); this.introEl = null; this._introPend = false; this.accGroup?.parent?.remove(this.accGroup); this.accGroup = null;
