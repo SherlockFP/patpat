@@ -53,6 +53,15 @@ export function simMountain(n, opts = {}) {
   const hitLog = [], obstHit = game._obstHit.bind(game);   // every hazard hit: [what, d, ball r, hurt before] (why a run crashed)
   game._obstHit = (f, what, ...a) => { hitLog.push([what, Math.round(ball.d), +ball.r.toFixed(2), +(G.hurt || 0).toFixed(2), +ball.x.toFixed(1), +ball.speed.toFixed(0)]); return obstHit(f, what, ...a); };
   game.bot.mode = opts.mode || 'greedy'; game.bot.noise = opts.noise ?? 0; game.bot.latency = opts.latency ?? 0.1;
+  // growth trace: every _grow is booked to the source that caused it (food / chunk kind / crate / smash / gate ...), split by the stage it happened in
+  const src = {}, gateLog = [];   // src[stage][source] = r^3 gained; stage = gates broken so far (S = the town)
+  let tag = null, rCapD = 0, gapFinal = -1;
+  const wrap = (o, k, t) => { const f = o[k]; o[k] = function (...a) { const p = tag; tag = typeof t === 'function' ? t(...a) : t; try { return f.apply(this, a); } finally { tag = p; } }; };
+  for (const [k, t] of [['_breakCrate', 'crate'], ['_gateAid', 'rain'], ['_gateSupply', 'bounceAid'], ['_loseSnow', 'regrab'], ['_smash', (p) => (p.twn ? 'town' : 'smash')], ['_gateBreak', 'gate'], ['_golden', 'golden'], ['_rivalContact', 'rival'], ['_dominoFell', 'domino'], ['_dominoDone', 'domino'], ['_throneFell', 'throne'], ['_statueBroken', 'statue'], ['_killEnemy', 'enemy']]) if (game[k]) wrap(game, k, t);
+  const sc = world.spawnChunk; world.spawnChunk = function (...a) { const p = sc.apply(this, a); if (p) p._src = tag || 'chunk'; return p; };
+  wrap(game, '_arrive', (q) => (q.kind === 'chunk' ? 'c:' + (q._src || 'chunk') : q.twn ? 'town' : 'food'));
+  const gr = game._grow; game._grow = function (r3) { const v0 = ball.r ** 3, out = gr.call(this, r3), st = G.finalBroken ? 'town' : 's' + (G.gateIdx | 0), m = src[st] || (src[st] = {}), k = tag || 'other'; m[k] = (m[k] || 0) + ball.r ** 3 - v0; if (!rCapD && ball.r >= plan.rCap - 1e-6) rCapD = ball.d; return out; };
+  const gb = game._gateBreak; game._gateBreak = function (g) { const r0 = ball.r, out = gb.call(this, g); if (g.kind !== 'mini') { gateLog.push({ i: g.i, d: g.d, r: +(r0 / plan.rEnd).toFixed(2), m: +(r0 / g.minR).toFixed(2), gap: game.wave.on ? Math.round(ball.d - game.wave.d) : -1 }); if (G.finalBroken && gapFinal < 0) gapFinal = game.wave.on ? Math.round(ball.d - game.wave.d) : -1; } return out; };
   game.reset();
   G.state = 'play'; G.paused = false; G.comboCoins = 0; G.cmTier = 0;
   plus.planTo(Math.min(world.genD, world.planEnd || Infinity) - 30);
@@ -82,7 +91,7 @@ export function simMountain(n, opts = {}) {
     }
   }
   const end = G.state === 'play' ? 'timeout' : G.cause;
-  const out = { n: plan.n, end, win: G.cause === 'win' || !!G.win, t: +game.stats.time.toFixed(1), par: plan.par, d: Math.round(ball.d), length: plan.length, hits: game.stats.hits, bounces: game.stats.bounces, gates: game.stats.gatesBroken, firstHud, rolled, eaten: game.stats.rolls, need: plan.stars[2].kind === 'rolls' ? plan.stars[2].count : 0, minGap: +minGap.toFixed(0), r: +ball.r.toFixed(2), near2, near6, maxVis: +maxVis.toFixed(2), townPct: game.stats.townPct || 0, finalR: G.finalR || ball.r, obs: plus.obs.list.length, obsHits: game.stats.obsHits, hk: game.stats.hk, near: game.stats.near, revived: !!G.revived, hitLog };
+  const out = { n: plan.n, end, win: G.cause === 'win' || !!G.win, t: +game.stats.time.toFixed(1), par: plan.par, d: Math.round(ball.d), length: plan.length, hits: game.stats.hits, bounces: game.stats.bounces, gates: game.stats.gatesBroken, firstHud, rolled, eaten: game.stats.rolls, need: plan.stars[2].kind === 'rolls' ? plan.stars[2].count : 0, minGap: +minGap.toFixed(0), r: +ball.r.toFixed(2), near2, near6, maxVis: +maxVis.toFixed(2), townPct: game.stats.townPct || 0, finalR: G.finalR || ball.r, obs: plus.obs.list.length, obsHits: game.stats.obsHits, hk: game.stats.hk, near: game.stats.near, revived: !!G.revived, hitLog, src, gateLog, gapFinal, rCapAt: rCapD ? +(rCapD / plan.length).toFixed(2) : 0, rEnd: plan.rEnd, rCap: plan.rCap, finalBroken: !!G.finalBroken };
   game.dispose?.(); plus.dispose(); world.dispose();
   return out;
 }

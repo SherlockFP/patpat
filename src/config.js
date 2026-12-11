@@ -129,8 +129,8 @@ export const CFG = {
     bounceBack: [12, 24],                  // metres the ball is thrown back
     bounceDur: 0.5,
     supplyTo: 0.92, supplyMax: 2,          // the first 2 bounces drop snow chunks up to 0.92 * need
-    capK: 1.35,
-    feed: 2.6, feedMin: 0.45, feedMax: 1.6, // food potential vs. the plan's growth
+    capK: 2.0,                             // size cap = capK x rEnd (growth above rEnd counts half: cigplus _grow)
+    feed: 1.5, feedMin: 0.45, feedMax: 1.6, // food potential vs. the plan's growth
     speedK0: 0.92, speedKStep: 0.012,
     surgeT: 1.2, surgeMul: 0.12,           // tier-up speed wave
     stripT: 2.0, stripMul: 1.3, stripRam: 0.12,

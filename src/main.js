@@ -790,7 +790,8 @@ function updateLevelHud(V) {
   const s = V.finalBroken ? 'BİTİŞ' : V.final ? 'FİNAL' : 'ETAP ' + (V.gateI + 1) + '/' + V.S;
   const t0 = V.finalBroken ? '🏁' : V.locked ? '👹 ' + fmtD(V.need) + ' m' : V.need > 0 ? '⛔ ' + fmtD(V.need) + ' m' : m5 + ' m';
   // KASABA mountains: ONE gauge "⚪ have → 🏘️ target" (the stage gates are ticks on the bar), the destroyed % once the town starts
-  const t = V.townNeed > 0 ? (V.finalBroken || V.have >= V.townNeed ? ((V.pct | 0) > 0 || V.finalBroken ? '🏘️ KASABA %' + (V.pct | 0) : '⚪ ' + fmtD(V.have) + ' m ✓ 🏘️ ' + fmtD(V.townNeed) + ' m') : '⚪ ' + fmtD(V.have) + ' m → 🏘️ ' + fmtD(V.townNeed) + ' m')
+  // one goal: the next town landmark your size does not smash yet (+ the town time your lead on the avalanche buys), in the town its % and clock
+  const t = V.townNeed > 0 ? (V.finalBroken ? '🏘️ KASABA %' + (V.pct | 0) + (V.townT >= 0 ? ' · ⏳ ' + V.townT + ' SN' : '') : '⚪ ' + fmtD(V.have) + ' m ' + (V.lmkAll ? '✓ ' : '→ ') + V.lmkIcon + ' ' + V.lmkName + ' ' + fmtD(V.townNeed) + ' m' + (V.lead > 0 ? ' · ⏳ ' + V.lead + ' SN' : ''))
     : V.final || V.finalBroken ? s + ' · ' + t0 : t0;   // plain target (⛔ 1.6 m); the stage count lives in the bar's gate pips
   const r = V.finalBroken ? 2 : V.ready;
   if (h.s !== '-') { h.s = '-'; h.gs.textContent = ''; h.gs.style.display = 'none'; }
@@ -985,12 +986,14 @@ function finishCigLevel() {
     const stars = Math.max(1, goalsMet.filter(Boolean).length);
     G.lastEval = { win, stars, goalsMet };
     if (sim) return;
+    const prevBest = daily ? 0 : save.cigTownPct(n);   // (read before the record overwrites it: a replay pays for every % above your best)
     const rec = daily ? null : save.recordCigLevel(n, { stars, tons: r.tons, size: 2 * G.finalR, time: st.time, pct: townPct >= 0 ? townPct : undefined });
     if (!daily) { save.cigLvFailReset(n); streakSet(streakGet() + 1); }
     const firstClear = !!(rec && rec.firstClear);
     const prev = rec ? rec.prevStars : 0;
     const dailyRe = daily && (save.dailyFor(G.dailySeed)?.pct || 0) >= 1;   // the daily mountain pays in full once a day, 5 ❄️ after that
-    let coins = daily ? 20 + 4 * n : firstClear ? 25 + 4 * n + (plan.boss ? (plan.bigBoss ? 250 : 100) : 0) : 5 + 2 * stars;
+    let coins = daily ? 20 + 4 * n : firstClear ? 25 + 4 * n + (plan.boss ? (plan.bigBoss ? 250 : 100) : 0) : 5 + 2 * stars + Math.max(0, townPct - prevBest);
+    const newBest = !daily && !firstClear && townPct > prevBest ? townPct - prevBest : 0;
     const bonus = [15, 22, 30];
     for (let k = prev + 1; k <= stars; k++) coins += bonus[k - 1];
     if (dailyRe) coins = 5;
@@ -1017,7 +1020,7 @@ function finishCigLevel() {
     menus.showLevelComplete({
       level: planAsLevel(plan), stars, goalsMet, rewards: { coins, crystals }, hasNext,
       labels: { banner: townOk ? 'KASABA %' + townPct + ' YIKILDI' : 'DAĞ TAMAM!', bossBanner: 'PATRON YENİLDİ!', next: 'SONRAKİ KASABA ▶', map: 'KASABALAR', retry: '↻ TEKRAR' },
-      chips: (townPct >= 0 ? ['🏘️ ' + townPct + '%' + (townOk ? '' : ' / ' + Math.round(100 * plan.town.need) + '%')] : []).concat(['⚪ ' + fmtD(2 * G.finalR) + ' m', '⚖️ ' + tonsCompact(r.tons), '⏱ ' + clock(st.time)]).concat(comboC ? ['🔥 +' + comboC] : [], plan.bigBoss && firstClear ? ['👑 PATRON ÖDÜLÜ'] : [], lootChip ? [lootChip] : []),
+      chips: (townPct >= 0 ? [!daily && !firstClear ? '🏘️ %' + townPct + ' · rekor %' + Math.max(townPct, prevBest) : '🏘️ ' + townPct + '%' + (townOk ? '' : ' / ' + Math.round(100 * plan.town.need) + '%')] : []).concat(newBest ? ['YENİ REKOR! +' + newBest + ' ❄️'] : [], townPct >= 100 ? ['KASABA DÜMDÜZ!'] : []).concat(['⚪ ' + fmtD(2 * G.finalR) + ' m', '⚖️ ' + tonsCompact(r.tons), '⏱ ' + clock(st.time)]).concat(comboC ? ['🔥 +' + comboC] : [], plan.bigBoss && firstClear ? ['👑 PATRON ÖDÜLÜ'] : [], lootChip ? [lootChip] : []),
       special: !daily && firstClear && n === 10 ? '∞ ÇIĞ SONSUZ AÇILDI!' : !daily && firstClear && n === MAX_DAG ? '🏆 TÜM DAĞLAR TAMAM!' : null,
     }, {
       onNext: () => playCigLevel(n + 1),

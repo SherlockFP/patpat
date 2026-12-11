@@ -67,7 +67,7 @@ export const words = {
   // ---- cigplan hints ----
   'Küçükleri ye, büyü. Kapıyı kırmak için üstündeki ⛔ boyuta ulaşmalısın.': 'Eat the small, grow big. Reach the ⛔ size shown on the gate to smash it.',
   'Kasalara çarp: içinden kar fışkırır. Hepsi senin!': 'Smash crates: snow bursts out. It is all yours!',
-  'Çığ arkandan geliyor. Kapıya çarpıp durursan seni yakalar.': 'The avalanche is behind you. If you stall at a gate, it catches you.',
+  'Çığ arkandan geliyor. Ne kadar öndeysen kasabada o kadar vaktin olur.': 'The avalanche is behind you. Your lead is your town time.',
   'Hız şeridinden geç: hızlanırsın ve kapıya daha sert çarparsın.': 'Cross a speed strip: you accelerate and hit gates harder.',
   'PATRON yolu kapatıyor: ondan büyük gel ve onu yut. Küçüksen çarpıp parçalanırsın!': 'The BOSS blocks the way: come bigger and swallow it. If you are small, you shatter!',
   'Arka arkaya kır, zincir kur: çarpan büyür, kar erimez.': 'Smash back to back to build a chain: the multiplier grows and snow will not melt.',
@@ -220,7 +220,10 @@ export const words = {
   'Rakip kartopunu yut': 'Swallow the rival snowball',
   "Yeti'nin İni! Yeti hızlı ve sana kaya fırlatıyor. Kayalardan kaç!": "The Yeti's Den! The Yeti is fast and throws boulders at you. Dodge them!",
   // ---- KASABA (ÇIĞ finale) + ÇIĞ SONSUZ ladder
-  'Dağın dibindeki KASABAYI yık! Küçükleri ye, büyü, kapıları kır: ⛔ boyuta ulaşmalısın.': 'Destroy the TOWN at the foot of the mountain! Eat small things, grow, smash the gates: reach the ⛔ size.',
+  'Büyük gel, çok yık! Kasabadaki her bina bir boy ister: ye, büyü, kapıları kır.': 'Come big, smash big! Every building needs a size.',
+  // BÜYÜK GEL, ÇOK YIK: the town size ladder, the town clock, the shockwave, the replay record
+  'KULE': 'TOWER', 'KALE': 'CASTLE', 'KASABA SENİN! ⏳ 8 SN': 'THE TOWN IS YOURS! ⏳ 8 S', 'ÇIĞ KASABAYA ULAŞTI!': 'THE AVALANCHE REACHED THE TOWN!', 'KASABA DÜMDÜZ!': 'TOWN FLATTENED!',
+  '🕰️ KULEYİ YIKACAK KADAR BÜYÜKSÜN!': '🕰️ BIG ENOUGH FOR THE TOWER!', '🏰 KALE SENİN!': '🏰 THE CASTLE IS YOURS!',
   'KASABAYI YIK!': 'DESTROY THE TOWN!', '🍎 HER ŞEYİ YE, BÜYÜ!': '🍎 EAT EVERYTHING TO GROW!', 'Günün Kasabası': "Today's Town",
   // ---- ÇIĞ ENGELLERİ (cigobs.js): one-word first-time labels, hit / near-miss / revive callouts, the crash result
   'KAYA!': 'ROCK!', 'DUVAR!': 'WALL!', 'YARIK!': 'CREVASSE!', 'GÖL!': 'LAKE!', 'ÇİT!': 'FENCE!', 'PALET!': 'GROOMER!', 'KÜTÜK!': 'LOGS!', 'SARKIT!': 'ICICLE!',
@@ -325,6 +328,13 @@ export const patterns = [
   [/^✓ ETAP (\d+) · ⚪ ([\d.,]+) m$/, '✓ STAGE $1 · ⚪ $2 m'],
   [/^⚪ ([\d.,]+) m$/, '⚪ $1 m'],
   [/^⚪ ([\d.,]+) m (→|✓) 🏘️ KASABA ([\d.,]+) m$/, '⚪ $1 m $2 🏘️ TOWN $3 m'],      // the size -> town pill: the target is named
+  [/^⚪ ([\d.,]+) m (→|✓) (\S+) (EV|OTEL|KULE|KALE) ([\d.,]+) m(?: · ⏳ (\d+) SN)?$/, (m, a, b, c, d, e, f) => '⚪ ' + a + ' m ' + b + ' ' + c + ' ' + { EV: 'HOUSE', OTEL: 'HOTEL', KULE: 'TOWER', KALE: 'CASTLE' }[d] + ' ' + e + ' m' + (f ? ' · ⏳ ' + f + ' S' : '')],   // the next town landmark + the lead
+  [/^🏘️ KASABA %(\d+) · ⏳ (\d+) SN$/, '🏘️ TOWN $1% · ⏳ $2 S'],
+  [/^KASABAYA ⏳ (\d+) SN ÖNDESİN!$/, '$1 S AHEAD OF THE AVALANCHE!'],
+  [/^(🏰|🕰️|🏠) ÇOK BÜYÜK · ⚪ ([\d.,]+) m GEREK$/, '$1 TOO BIG · NEED ⚪ $2 m'],
+  [/^💥 ŞOK DALGASI! (\d+) BİNA$/, '💥 SHOCKWAVE! $1 BUILDINGS'],
+  [/^🏘️ %(\d+) · rekor %(\d+)$/, '🏘️ $1% · best $2%'],
+  [/^YENİ REKOR! \+(\d+) ❄️$/, 'NEW BEST! +$1 ❄️'],
   [/^(\d+) kez PERFECT yap$/, 'Get $1 PERFECTs'],
   [/^Yeti (\d+) m'den fazla yaklaşmasın$/, "Don't let the Yeti within $1 m"],
   [/^Bitişte ([\d.,]+) m boyuta ulaş$/, 'Reach $1 m size at the finish'],

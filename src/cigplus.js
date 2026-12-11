@@ -1424,7 +1424,7 @@ export class CigGame {
       onRamp: false, lastRamp: 0, tier: tierOf(r0), peakR: r0, slowT: 0, t: 0, endT: 0, cause: '', result: null,
       townGot: 0, townPct: 0, town70: 0, goldenTons: 0, bonusTons: 0, gatesBroken: 0, gateSlow: 0, comboUiT: 0, sprayT: 0, finalized: false, avl: tierOf(r0),
       // ÇIĞ DAĞLAR
-      mom: 0, momT: 0, hitT: 0, hitPending: false, dn: 0, momMsg: false, hazFloor: 0, hazMsg: null, hazSeen: {}, chain: 0, chainT: 0, chainMul: 1, stripT: 0, stripNew: false, surgeT: 0, knockT: 0, knockV: 0, gateIdx: 0, tersDone: false, finalBroken: false, finalR: 0, bossFail: null, win: false, lastBounce: null, gateLog: [],
+      mom: 0, momT: 0, hitT: 0, hitPending: false, dn: 0, momMsg: false, hazFloor: 0, hazMsg: null, hazSeen: {}, chain: 0, chainT: 0, chainMul: 1, stripT: 0, stripNew: false, surgeT: 0, knockT: 0, knockV: 0, gateIdx: 0, townT: -1, townEnd: 0, lmkI: 0, tersDone: false, finalBroken: false, finalR: 0, bossFail: null, win: false, lastBounce: null, gateLog: [],
     });
     this._startR = r0; this._stepR = r0 * 1.22; this.camStepR = r0; this._ovfN = 0;
     b.reset(r0);
@@ -1451,18 +1451,18 @@ export class CigGame {
     const lo = this.dieR(), hi = Math.max(this.G.peakR, lo + 0.01);
     return clamp((this.ball.r - lo) / (hi - lo), 0, 1);
   }
-  targetSpeed() {
+  // plan = true: the speed of the plan's ball of radius r at half momentum, no power / fever / strip / surge (the avalanche paces itself on it: _chase)
+  targetSpeed(r = this.ball.r, plan = false) {
     const M = this.plus.mods;
-    const r = this.ball.r;
     const cap = CFG.maxSpeed * (1 + 0.25 * clamp(Math.log2(Math.max(1, r / 8)), 0, 3)); // huge balls may go a bit faster (it feels slow otherwise)
-    let v = Math.min(cap, CFG.baseSpeed + CFG.sizeSpeed * Math.sqrt(r)) * M.speedMul * (this.powerT > 0 ? CFG.powerSpeed : 1) * (this.feverT > 0 ? 1.1 : 1);
+    let v = Math.min(cap, CFG.baseSpeed + CFG.sizeSpeed * Math.sqrt(r)) * M.speedMul * (!plan && this.powerT > 0 ? CFG.powerSpeed : 1) * (!plan && this.feverT > 0 ? 1.1 : 1);
     if (this.L) {
       // every mountain is faster than the last (speedK), a tier-up gives a short speed wave, a speed strip a longer boost
       const G = this.G, K = CFG.lvl;
-      v *= this.L.speedK * (1 + K.surgeMul * clamp(G.surgeT / K.surgeT, 0, 1));
-      if (G.stripT > 0) v *= 1 + (K.stripMul - 1) * Math.min(1, G.stripT / 0.5);
+      v *= this.L.speedK * (plan ? 1 : 1 + K.surgeMul * clamp(G.surgeT / K.surgeT, 0, 1));
+      if (!plan && G.stripT > 0) v *= 1 + (K.stripMul - 1) * Math.min(1, G.stripT / 0.5);
       v *= 1 + 0.2 * clamp(1 - G.t / 20, 0, 1);   // brisk first 20 s
-      v *= 1.15 * (1 + 0.35 * G.mom);             // ÇIĞ DAĞLAR: +15% top speed, momentum up to +35%
+      v *= 1.15 * (1 + 0.35 * (plan ? 0.5 : G.mom));   // ÇIĞ DAĞLAR: +15% top speed, momentum up to +35%
     }
     return v;
   }
@@ -1498,7 +1498,9 @@ export class CigGame {
   _band() { return this.L ? bandRel(this.world.expectAt(this.ball.d), this.ball.r) : bandAt(this.ball.r, this.ball.d); }
   // all growth goes through here: a mountain has a hard size cap (rCap)
   _grow(r3) {
-    const b = this.ball;
+    const b = this.ball, L = this.L;
+    if (L) { const m = Math.max(b.r ** 3, L.rEnd ** 3); if (r3 > m) r3 = m + (r3 - m) * 0.5; }   // above the plan's end size eating still helps, half as much
+    if (L && L.town && this.G.finalBroken && r3 > b.r ** 3) r3 = b.r ** 3 + (r3 - b.r ** 3) * TOWN_GROW;   // the town is a size ladder: the size you bring decides it, smashing it must not climb it for you
     b.setRadius(Math.min(Math.cbrt(r3), this.L ? this.L.rCap : Infinity), true);   // (eaten props stay on the ball until the next size pop buries them)
     // overflow at the size cap: dead bites fill a meter, full = a short rampage (never past the final gate: the town score stays the same)
     if (this.L && !this.G.finalBroken && Math.cbrt(r3) > this.L.rCap && this.powerT <= 0 && ++this._ovfN >= OVF_N) { this._ovfN = 0; this._power(); this._msg(2, 'TAŞIYOR! ÇIĞ ÖFKESİ'); }
@@ -1511,6 +1513,9 @@ export class CigGame {
       this._h('haptic', 'light');
       this._h('burst', b.x, b.y + b.r * 0.4, b.d, 10, 0xffffff, 5 + b.r, 0.25 + b.r * 0.05, 5);
     }
+    // town landmarks: one toast the first time the ball is big enough for the tower / the castle
+    const lm = L && L.town && L.town.lmk, G = this.G;
+    while (lm && G.lmkI < lm.length && b.r >= lm[G.lmkI].r) { const k = lm[G.lmkI++]; if (k.name === 'KULE' || k.name === 'KALE') { this._msg(2, k.name === 'KULE' ? '🕰️ KULEYİ YIKACAK KADAR BÜYÜKSÜN!' : '🏰 KALE SENİN!'); this._h('haptic', 'success'); } }
   }
   _cm() { return this.L ? this.G.chainMul || 1 : 1; }   // chain multiplier for the ton score
   _inArena() { const L = this.L; return !!(L && L.finale.kind === 'boss' && !this.G.finalBroken && this.ball.d > L.dF - 170); }
@@ -2020,6 +2025,7 @@ export class CigGame {
     G.bumpCd = 0.35;
     const ratio = p.r / Math.max(0.2, b.r);
     b.speed *= 0.95;
+    if (p.twn && !p.tooBig) { p.tooBig = 1; this._msg(2, (p.kale ? '🏰' : p.type === 'clocktower' ? '🕰️' : '🏠') + ' ÇOK BÜYÜK · ⚪ ' + fmtD(2 * p.r / CFG.smashRatio) + ' m GEREK'); }   // (town: the size that smashes it)
     if (!p.hurt) { p.hurt = true; this._obstHit(lerp(0.1, 0.2, clamp((ratio - 1.4) / 2.5, 0, 1)), 'prop'); }   // (a prop that is too big for you is a real hit, once: the red tint on it was the warning)
     this.stats.bumps++;
     this._h('sfx', 'bump', clamp(p.r / (8 + b.r), 0.2, 0.6));
@@ -2406,7 +2412,7 @@ export class CigGame {
   // the avalanche reached you: the first time (mountains) it only throws you ahead, the second time the run is over
   _caught() {
     const G = this.G, b = this.ball, W = this.wave, C = this.L && this.L.chase;
-    if (this.L && !G.revived && G.state === 'play') {
+    if (this.L && this.L.n <= 5 && !G.revived && G.state === 'play') {   // (the free second chance is for the first mountains with an avalanche)
       G.revived = true; G.hitIFr = 2.2;
       W.d = b.d - (C ? C.gap0 : 110);
       b.speed = Math.max(b.speed, this.targetSpeed()); G.gateSlow = 0; G.shake += 1.6; b.punch(0.2);
@@ -2542,6 +2548,15 @@ export class CigGame {
       // finale payoff: a gold flash, a camera punch and a rising chime on top of the slow-mo (the win burst follows at the line)
       this._h('flash', 'gold'); this._h('kick', 0.5, 10); this._h('sfx', 'milestone', 4);
       this._msg(2, L.town ? '🏘️ ' + L.town.name : '⚪ ' + fmtD(2 * b.r) + ' m');
+      // the lead on the avalanche buys town time (DAĞ 1-2: a fixed 8 s; TERS and ŞİMŞEK keep their open town: blitz is unchanged)
+      if (L.town && !L.ters && !(L.mod && L.mod.id === 'blitz')) { G.townT = L.n <= 2 ? 8 : clamp(4 + this._gapNow() / 15, 5, 14); this._msg(3, L.n <= 2 ? 'KASABA SENİN! ⏳ 8 SN' : 'KASABAYA ⏳ ' + Math.round(G.townT) + ' SN ÖNDESİN!'); }
+      // ŞOK DALGASI: a ball well over the plan flattens the first buildings it could smash anyway
+      if (L.town && b.r / L.rEnd >= 1.15) {
+        const near = w.query(b.x, g.d + 10, b.r * 2.5, []);
+        let k = 0;
+        for (let i = 0; i < near.length; i++) { const p = near[i]; if (p.alive && p.twn && p.r / CFG.smashRatio <= b.r && Math.hypot(p.x - b.x, p.d - g.d - 10) < b.r * 2.5 + p.r) { this._smash(p); k++; } }
+        if (k) { this._h('hitStop', 0.18); this._h('flash', 'gold'); this._h('burst', b.x, b.y, g.d + 10, 30, 0xffd45a, 14 + b.r, 0.4 + b.r * 0.06, 9); this._msg(3, '💥 ŞOK DALGASI! ' + k + ' BİNA'); }
+      }
     } else this._msg(1, '✓ ETAP ' + (g.i + 1) + ' · ⚪ ' + fmtD(2 * b.r) + ' m');   // growth readout at every gate; short and small, the HUD chip is the source of truth
     this._tierCheck();
   }
@@ -2750,6 +2765,7 @@ export class CigGame {
     const gs = this.world.gates;
     for (let i = 0; i < gs.length; i++) if (gs[i].cd > 0) gs[i].cd -= dt;
     this._momTick(dt);
+    if (G.finalBroken) this._townTick(dt);
     // PATRON failsafe: the boss prop got lost from the lists before the ball reached it: resolve the size rule right there
     const bp = this.world.bossProp;
     if (this.L.boss && !G.finalBroken && bp && !bp.enemy.done && (!bp.alive || !this.world.enemies.includes(bp)) && this.ball.d + this.ball.r >= bp.enemy.homeD - bp.r * 0.6) {
@@ -2757,6 +2773,23 @@ export class CigGame {
       if (this._bossCanEat()) { this.plus.bossFx = null; this._bossDown(); this._bossFinale(bp); this._msg(3, '👹 PATRON YUTULDU!'); } else this._bossCrash(bp);
     }
     this.stats.time = G.t;
+  }
+
+  // the lead on the avalanche right now (m): the town clock is 4 + gap / 15 s (DAĞ 1-2 and the start of a run: the opening gap)
+  _gapNow() { const W = this.wave, C = this.L.chase; return W.on && C && !C.ters ? this.ball.d - W.d : C ? C.gap0 : 0; }
+
+  // KASABA clock: the town is yours for G.townT s, then the avalanche rolls in behind you and the run ends as a WIN 1.2 s later (the town never loses you a run)
+  _townTick(dt) {
+    const G = this.G, b = this.ball, W = this.wave;
+    if (G.townT < 0 || G.state !== 'play') return;
+    if (G.townEnd > 0) {
+      W.d += W.v * dt;
+      if ((G.townEnd -= dt) <= 0) this._win();
+      return;
+    }
+    if ((G.townT -= dt) > 0) return;
+    G.townT = 0; G.townEnd = 1.2;
+    if (this.L.chase) { W.on = true; W.d = b.d - 25; W.v = 1.4 * b.speed; W.vis = 1; this._h('sfx', 'rumble'); this._h('haptic', 'warning'); G.shake += 0.6; this._msg(4, 'ÇIĞ KASABAYA ULAŞTI!'); }   // (no avalanche on DAĞ 1-2: the run just ends)
   }
 
   _levelAfter() {
@@ -2957,9 +2990,11 @@ export class CigGame {
     const G = this.G, b = this.ball, W = this.wave, C = this.L.chase;
     if (G.state !== 'play' || !C || G.t < C.t0 || G.finalBroken) return;   // (the avalanche stops at the final gate: the town is yours)
     if (C.ters) { this._tersChase(dt, target); return; }
+    const vp = C.gapEnd ? this.targetSpeed(this.world.expectAt(b.d), true) : target;   // (mountains: the wall runs at the PLAN's pace, so your lead is yours; blitz keeps chasing your own speed)
+    const k0 = C.gapEnd ? lerp(0.85, C.pace, clamp(b.d / this.L.dF, 0, 1)) : C.k;   // (pace: a real ball outgrows the plan ball as the run goes on: cigplan chase.pace)
     if (!W.on) {
       if (this._gateNear(120)) return;   // wait: one message at a time, the gate sign goes first
-      W.on = true; W.d = b.d - C.gap0; W.v = C.k * target; W.t = 0; W.calm = 0; W.warnT = 1; W.n++;
+      W.on = true; W.d = b.d - C.gap0; W.v = k0 * vp; W.t = 0; W.calm = 0; W.warnT = 1; W.n++;
       this.stats.waves++;
       this._msg(3, 'ÇIĞ ARKANDAN GELİYOR!');
       this._h('sfx', 'rumble');
@@ -2969,10 +3004,10 @@ export class CigGame {
     W.t += dt;
     // pressure gap: the wanted gap shrinks from gap0 to gapEnd over the run; above it the wall speeds up, so clean play holds it there and a hit puts it on your neck
     const want = C.gapEnd ? lerp(C.gap0, C.gapEnd, clamp(b.d / this.L.dF, 0, 1)) : C.gap0 * C.clamp;
-    const k = C.gapEnd && b.d - W.d > want ? C.k + 0.5 * clamp((b.d - W.d - want) / 30, 0, 1) : C.k;
-    W.v += (k * target - W.v) * Math.min(1, dt * 2);
+    const k = C.gapEnd && b.d - W.d > 1.5 * want ? k0 + 0.5 * clamp((b.d - W.d - 1.5 * want) / 30, 0, 1) : k0;
+    W.v += (k * vp - W.v) * Math.min(1, dt * 2);
     W.d += W.v * dt;
-    const maxGap = C.gapEnd ? want * 1.25 : want;   // (blitz keeps its old gap0 * clamp leash)
+    const maxGap = C.gapEnd ? C.gap0 * 1.6 : want;   // (blitz keeps its old gap0 * clamp leash)
     if (b.d - W.d > maxGap) W.d = b.d - maxGap;
     const gap = b.d - W.d;
     this._waveFx(dt, gap);
@@ -3246,7 +3281,12 @@ export class CigGame {
     V.gap = this.wave.on && !L.ters ? b.d - this.wave.d : 999;
     V.ters = L.chase && L.chase.ters && this.wave.on ? Math.max(0, this.wave.d - b.d) : 0;
     V.final = !!g && (g.kind === 'final' || g.kind === 'boss');
-    V.townNeed = L.town ? 2 * L.town.min : 0; V.pct = L.town ? Math.round(100 * this.stats.townPct) : -1;
+    // one goal on screen: the next town landmark the ball is not big enough for yet (the last one stays once all are beaten)
+    const lm = L.town && L.town.lmk, k = lm ? lm[Math.min(G.lmkI, lm.length - 1)] : null;
+    V.townNeed = k ? 2 * k.r : 0; V.lmkIcon = k ? k.icon : ''; V.lmkName = k ? k.name : ''; V.lmkAll = !!lm && G.lmkI >= lm.length;
+    V.pct = L.town ? Math.round(100 * this.stats.townPct) : -1;
+    V.lead = L.town && !L.ters && !(L.mod && L.mod.id === 'blitz') && !G.finalBroken && L.chase && this.wave.on ? Math.round(clamp(4 + this._gapNow() / 15, 5, 14)) : 0;   // seconds of town the current lead buys
+    V.townT = G.finalBroken && G.townT >= 0 ? Math.ceil(G.townT) : -1;
     // town gauge (PLAN_V3 5): ball diameter -> town size, the stage gates as notches on the same bar (diameters in m, fractions 0..1 along the bar)
     if (V._L !== L) {
       V._L = L; V.gaugeTo = 2 * L.finale.minR; V.townGoal = L.town ? Math.round(100 * L.town.need) : 0; V.townName = L.town ? L.town.name : '';
@@ -3371,7 +3411,9 @@ export class CigGame {
           if (lat < 1.25 * (b.r + p.r) && dd < look) s -= 250 / (1 + Math.max(0, dd) * 0.03);
           continue;
         }
-        if (this._edible(p)) {
+        if (p.twn && (this._edible(p) || p.r <= b.r * this._momK() * CFG.smashRatio)) {   // the town: a building you can eat or smash is the point, aim at it
+          if (lat < b.r + p.r * CFG.contactK) s += 4 * (1 + p.r / b.r) / (1 + Math.max(0, dd) * 0.04);
+        } else if (this._edible(p)) {
           if (need > have + 0.15) continue;
           const reach = Rs * 0.85 + p.r * 0.4;
           if (lat < reach) s += ((p.r / b.r) ** 2 + 0.1) / (1 + dd * 0.06) * (1 - 0.5 * lat / reach);
@@ -3424,6 +3466,7 @@ export class CigGame {
 
 const STUCK_MAX = 8;
 const OVF_N = 60;   // bites at the size cap per overflow rampage (50-70)
+const TOWN_GROW = 0.15;   // share of the growth a ball still gets in the finale town (cigplus _grow)
 function stuckTypes(b) { let n = 0; for (const k in b.stuck) n++; return n; }
 
 function newStats() {

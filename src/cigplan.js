@@ -65,9 +65,9 @@ export const BOSS_IDS = { 5: 'yeti', 10: 'robot', 15: 'golem', 20: 'yeti', 25: '
 
 // one-time intro cards (shown BEFORE the mountain starts, never during play)
 export const INTRO = {
-  1: { icon: '🏘️', text: 'Dağın dibindeki KASABAYI yık! Küçükleri ye, büyü, kapıları kır: ⛔ boyuta ulaşmalısın.', mech: 'gate' },
+  1: { icon: '🏘️', text: 'Büyük gel, çok yık! Kasabadaki her bina bir boy ister: ye, büyü, kapıları kır.', mech: 'gate' },
   2: { icon: '📦', text: 'Kasalara çarp: içinden kar fışkırır. Hepsi senin!', mech: 'crate' },
-  3: { icon: '🌨️', text: 'Çığ arkandan geliyor. Kapıya çarpıp durursan seni yakalar.', mech: 'chase' },
+  3: { icon: '🌨️', text: 'Çığ arkandan geliyor. Ne kadar öndeysen kasabada o kadar vaktin olur.', mech: 'chase' },
   4: { icon: '⚡', text: 'Hız şeridinden geç: hızlanırsın ve kapıya daha sert çarparsın.', mech: 'strip' },
   5: { icon: '👹', text: 'PATRON yolu kapatıyor: ondan büyük gel ve onu yut. Küçüksen çarpıp parçalanırsın!', mech: 'boss' },
   6: { icon: '🔗', text: 'Arka arkaya kır, zincir kur: çarpan büyür, kar erimez.', mech: 'chain' },
@@ -184,8 +184,8 @@ function build(n, daily, assist, opts) {
   const rollN = 4 + (n >= 20 ? 1 : 0) + (n >= 30 ? 1 : 0), rollLen = Math.min(320, Math.max(150, Math.round(0.7 * rollN * ROLL_EVERY * (28 + 3.2 * n))));
   const ters = !daily && !boss && n >= 7 && n % 7 === 0;   // TERS ÇIĞ: the avalanche runs ahead, you chase it
   const tNom = Math.min(90, Math.round(45 + 1.5 * (n - 1)) + (boss ? 8 : 0));
-  const townSecs = boss ? 0 : TOWN_SECS;   // (boss mountains end with the PATRON, not a town)
-  const par = blitz ? blitzPar(n) : Math.round(L.parK * (tNom + townSecs));
+  const townSecs = boss ? 0 : n >= 3 && !blitz ? 14 : TOWN_SECS;   // (boss mountains end with the PATRON, not a town; DAĞ 3+ get a longer town, the lead on the avalanche decides how much of it you get: cigplus G.townT)
+  const par = blitz ? blitzPar(n) : Math.round(L.parK * (tNom + Math.min(townSecs, 10)));   // (the town clock ends the run early: par counts at most 10 s of it)
   const speedK = L.speedK0 + L.speedKStep * (n - 1);
   // (DAG 31+: slower size growth; the world's props / tiers were only ever tuned up to DAG 30's ~33 m radius)
   const rEnd = 1.8 * Math.pow(1.105, Math.min(n, 30) - 1) * (1 + 0.035 * Math.max(0, n - 30));
@@ -203,7 +203,7 @@ function build(n, daily, assist, opts) {
     n, id: 'dag' + n, label: daily ? 'GÜNÜN DAĞI' : 'DAĞ ' + n, name: daily ? 'Günün Dağı' : NAMES[n - 1], seed, daily,
     ters, boss, bossId, bigBoss, mod, coinK: mod && mod.coinK ? mod.coinK : 1, bossHits: boss ? 6 + Math.floor(n / 5) : 0,
     speedK, tNom, par, r0, rEnd, rCap, tierStart: tierOf(r0), tierCap: tierOf(rEnd), hw0, length, dF, S,
-    gateK, star2K, r2: star2K * rEnd, meltMul: n <= 2 ? 0.7 : n <= 5 ? 0.85 : 1, assist,
+    gateK, star2K, r2: star2K * rEnd, feedMul: n <= 2 ? 1.3 : 1, meltMul: n <= 2 ? 0.7 : n <= 5 ? 0.85 : 1, assist,
     gates: [], finale: null, town: null, townLen, items: [], widths: [], chase: null, twist: null, mech: [], intro: null,
     crates: { total: 0, gold: 0, target3: 0 }, stars: [],
   };
@@ -227,6 +227,8 @@ function build(n, daily, assist, opts) {
   P.finale = { kind: bossArena ? 'boss' : (n % 2 ? 'wall' : 'gate'), d: dF, minR: fg.minR };
   // KASABA (PLAN_V3 5): after the final gate the course runs through the mountain's town; R = the size that broke the gate (TERS: the plan ball, its gate is only 0.3 of that), min = the final gate's size, every building is at most 1.3 R (smashable even by a ball that cracked the gate)
   if (townLen) P.town = { d0: dF + 24, d1: length - 8, R: ters ? Math.max(fg.minR, 0.72 * rEnd) : fg.minR, min: fg.minR, need: TOWN_NEED, name: daily ? 'Günün Kasabası' : NAMES[n - 1] + ' Kasabası' };
+  // BÜYÜK GEL, ÇOK YIK: the town is a size ladder sized from the plan's end ball Rb (world.placeFinaleTown); each landmark is the ball radius that smashes it (building radius = need x smashRatio)
+  if (P.town) { const Rb = P.town.Rb = rEnd * (n <= 2 ? 0.85 : 1); P.town.lmk = [{ icon: '🏠', name: 'EV', r: 0.75 * Rb }, { icon: '🏨', name: 'OTEL', r: 1.15 * Rb }, { icon: '🕰️', name: 'KULE', r: 1.35 * Rb }].concat(n >= 3 ? [{ icon: '🏰', name: 'KALE', r: 1.7 * Rb }] : []); }
   // PATRON: a fixed size (radius) from the plan. Ball >= it at contact: swallow it; smaller: crash. It is also the finish barrier's
   // requirement (the boss IS the barrier), so the HUD chip shows it. Fair: a bit under a normal final gate at that distance.
   P.bossNeedR = boss ? Math.round((BOSS_K + 0.02 * Math.floor((n - 1) / 10)) * fg.minR * 20) / 20 : 0;
@@ -241,7 +243,8 @@ function build(n, daily, assist, opts) {
     if (assist) gap0 += 20;
     if (blitz) { k = Math.min(0.9, k + 0.1); gap0 = Math.max(60, gap0 - 15); }
     const gapEnd = blitz ? 0 : n >= 26 ? 52 : n >= 10 ? 60 : 70;   // pressure gap: the wall closes in to ~gapEnd m by the town and stays in view (not in blitz: its k is already 0.9, the extra pull made the bot lose dag37)
-    P.chase = { t0: 6, gap0, gapEnd, k, clamp: 1.35 };
+    // pace (not blitz): the wall runs at pace x the PLAN ball's speed (cigplus _chase); a real ball rolls 1.1-1.45x faster (idle .. greedy, sim), so a ball that only rolls loses ~50 m of its lead by the town, a hungry one keeps it
+    P.chase = { t0: 6, gap0, gapEnd, k, clamp: 1.35, pace: n <= 15 ? Math.min(1.45, 1.15 + 0.025 * n) : 1.15 };   // (DAĞ 16+: a smaller gap0, more hazards and no free second chance already press; 1.45 there lost the perfect bot one late hit)
   }
   // modifier twist: not on boss mountains (they stay a clean size duel) except the existing late-game rush
   P.twist = mod && mod.twist && !boss ? mod.twist : n >= 26 ? 'rush' : null;

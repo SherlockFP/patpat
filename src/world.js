@@ -167,7 +167,7 @@ export class World {
   foodMulAt(d, gr) {
     if (!this.lvl) return 1;
     const L = CFG.lvl;
-    const k = ((L.feed * 3 * planSlope(this.lvl, d)) / Math.max(1e-4, foodRelAt(gr))) * (this.lvl.n >= 6 ? 0.8 : 1);
+    const k = ((L.feed * (this.lvl.feedMul || 1) * 3 * planSlope(this.lvl, d)) / Math.max(1e-4, foodRelAt(gr))) * (this.lvl.n >= 6 ? 0.8 : 1);
     return k < L.feedMin ? L.feedMin : k > L.feedMax ? L.feedMax : k;
   }
 
@@ -1413,10 +1413,12 @@ export class World {
   }
 
   // KASABA (PLAN_V3 5): the last stretch of a mountain. Fewer, larger houses in 2 rows per side of an open street (they fill the low crush camera),
-  // cars in the street, the clock tower on the centre line half way. Sized from the plan (R = the final gate's size), never from the live ball: a fair retry.
+  // cars in the street, the clock tower on the centre line half way. Sized from the plan, never from the live ball: a fair retry.
+  // BÜYÜK GEL, ÇOK YIK: a size ladder from the plan's end ball Rb (P.town.Rb). Each building's radius = the ball radius that smashes it x smashRatio:
+  // inner houses need 0.5-0.75 Rb, outer ones 0.9-1.15 Rb, the clock tower (KULE) 1.35 Rb, DAĞ 3+ a KALE (a gold-tinted bigger tower near the end) 1.7 Rb. Bigger than you: it glances you off.
   // Every prop gets p.twn = 1 and its footprint (r^2: the tower counts about 2.5 houses, not 4) goes on this.townVol; CigGame counts what you swallow or smash against it (the KASABA % number).
   placeFinaleTown(it) {
-    const P = this.lvl, R = P.town.R, Rg = this.rng, d0 = it.start;
+    const P = this.lvl, R = P.town.Rb || P.town.R, Rg = this.rng, d0 = it.start, SR = CFG.smashRatio;
     const hw = this.halfWidth(d0 + it.len * 0.5), W = Math.min(hw - 1.5, 3 * R);
     const rows = clamp(Math.round(it.len / (2.6 * R)), 5, 11), pitch = (it.len - 12) / rows;
     const cars = this.food.filter((e) => e.kind === 'car'), small = cars.length ? cars : this.town;
@@ -1424,22 +1426,24 @@ export class World {
     this.zones.push({ d0: d0 - 6, d1: d0 + it.len + 6, kind: 'town' });
     const put = (e, tr, x, d) => {
       const s = clamp(tr / e.r, 0.2, 24);
-      if (e.r * s > 1.3 * R) return;   // (every building stays smashable by a ball that cracked the final gate)
       x = clamp(x, -hw + 1, hw - 1);
       const p = this.place(e.type, x, d, hw, { s, rot: x > 0 ? -Math.PI / 2 : Math.PI / 2, tonK: 1.5, pad: 0.1 });
       if (!p) return;
+      if (p.d > P.town.d1) { this.kill(p); return; }   // (a big outer house pushed past the course end by the overlap retries)
       p.twn = 1;
       this.townVol += p.r * p.r;
+      return p;
     };
+    if (P.n >= 3 && tw) { const k = put({ type: 'clocktower', r: tw.radius }, 1.7 * SR * R, 0, P.town.d1 - 20); if (k) { k.tint = [1.45, 1.2, 0.6]; k.kale = 1; } }   // KALE first: the houses make room for it
     for (let i = 0; i < rows; i++) {
       const dd = d0 + 6 + i * pitch;
       for (const side of [-1, 1]) {
         for (let c = i === mid && tw ? 1 : 0; c < 2; c++) {   // inner / outer row, staggered half a pitch (the tower's row keeps a plaza: no inner houses)
-          const tr = Rg.range(0.62, 0.95) * R, e = this.pick(this.houses, tr, 0.5, 1.8);
+          const tr = (c ? Rg.range(0.9, 1.15) : Rg.range(0.5, 0.75)) * SR * R, e = this.pick(this.houses, tr, 0.5, 1.8);
           if (e) put(e, tr, side * W * (c ? 0.78 : 0.36), dd + c * pitch * 0.5 + Rg.range(-1, 1));
         }
       }
-      if (i === mid && tw) put({ type: 'clocktower', r: tw.radius }, 1.15 * R, 0, dd + pitch * 0.25);
+      if (i === mid && tw) put({ type: 'clocktower', r: tw.radius }, 1.35 * SR * R, 0, dd + pitch * 0.25);
       else { const tr = Rg.range(0.18, 0.38) * R, e = this.pick(small, tr, 0.5, 1.8); if (e) put(e, tr, Rg.range(-0.12, 0.12) * W, dd + pitch * 0.25); }
     }
     const l = this.makeLabel('🏘️ ' + P.town.name, '#ffb347');
