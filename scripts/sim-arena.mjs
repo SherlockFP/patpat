@@ -8,7 +8,12 @@ const { EAT_K, KR } = await import('../src/agar/chase.js');
 
 /** seeded Math.random so a seed replays the same match */
 export function seedRandom(seed) { let s = seed >>> 0; Math.random = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
-export function newGame() { const g = new AgarMode({ renderer: stub(), ui: stub(), audio: null, save: stub(), platform: null, onExit() {} }); g.adaptQuality = () => {}; g.popCenter = () => 45; return g; } // wall clock out: frame time and hour of day would make a seed non-repeatable
+// wall clock out: frame time and hour of day would make a seed non-repeatable. popCenter on the prototype, the constructor already reads it (an
+// instance stub came too late: the bot count, so the random stream, followed the hour the check ran at). Date frozen for any other wall-clock read.
+const T0 = Date.UTC(2026, 0, 5, 12), RD = Date;
+globalThis.Date = class extends RD { constructor(...a) { if (a.length) super(...a); else super(T0); } static now() { return T0; } };
+AgarMode.prototype.popCenter = () => 45;
+export function newGame() { const g = new AgarMode({ renderer: stub(), ui: stub(), audio: null, save: stub(), platform: null, onExit() {} }); g.adaptQuality = () => {}; return g; }
 newGame(); // fills the module caches (props.js prop library) so the first seeded match draws the same randoms as the rest
 
 /** decent player: flee the nearest ball that can eat it, else chase the best edible ball, else the nearest pellet; boosts to catch or escape */

@@ -1760,6 +1760,7 @@ export class AgarMode {
     const cx = o.lx, cz = o.lz, om = o.maxM, orr = o.maxR;
     const pe = o.pers, pmul = PERS_PREY[pe], tmul = PERS_THR[pe];
     let lurk = null, lurkD = 260;
+    const keep = 32 + orr * 2; // edge gap kept from a near-equal human: food, pickups, the king next to him are not worth hovering around him
     const blind = o.dumbT > this.time; // a mistake: for a second the bot does not notice bigger balls
     for (let i = 0; i < CAP; i++) {
       const c = cells[i];
@@ -1775,9 +1776,9 @@ export class AgarMode {
         if (this.owners[c.o].shield > 0 || (gap > 10 + orr * 4 && d - c.r > (c.o === this.kingId ? 60 + orr * 6 : 22 + orr * 4) * pmul * (pe === 5 && c.o === this.me ? 5 : 1))) continue;
         const s = (c.m / (d + 6)) * (c.o === this.kingId ? 2.5 : 1);
         if (s > preyS) { preyS = s; prey = c; preyD = d; preyNear = gap < 10 + orr * 4; }
-      } else if (!this.owners[c.o].bot && d - c.r - orr < 12 + orr * 2 && (!peer || d < peerD)) { peer = c; peerD = d; } // a human we can neither eat nor fear: do not hover around him
+      } else if (!this.owners[c.o].bot && d - c.r - orr < keep + 40 && (!peer || d < peerD)) { peer = c; peerD = d; } // a human we can neither eat nor fear: do not hover around him
     }
-    let tx = 0, tz = 0, mode = 0, pk = -1;
+    let tx = 0, tz = 0, mode = 0, pk = -1, hunt = false;
     if (thr) { if (!o.hadThr) { o.hadThr = true; o.reactT = this.time + (pe === 2 ? 0.15 : 0.35) + Math.random() * 0.4; } if (this.time < o.reactT) thr = null; } else o.hadThr = false; // late reaction: the threat is noticed 0.35-0.75 s after it shows up
     if (thr) {
       mode = 1;
@@ -1795,11 +1796,11 @@ export class AgarMode {
       if (thrD < orr * 1.5 + 4 && o.boostCd <= 0 && om > 40 && Math.random() < 0.18) this.boost(o);
       if (pe === 2 && Math.random() < 0.3) this.emote(o, 'kaç!');
     } else if (o.id === this.rival && this.rivalGo(o)) {
-      mode = 2; const me = this.owners[this.me];
+      mode = 2; hunt = true; const me = this.owners[this.me];
       tx = me.lx + (me.lx - cx) * 0.05; tz = me.lz + (me.lz - cz) * 0.05;
       if (o.boostCd <= 0 && om > 60 && Math.hypot(me.lx - cx, me.lz - cz) < orr * 3.2 + me.maxR && Math.random() < 0.4) this.boost(o);
     } else if (prey && (o.id % 3 !== 0 || pe === 1 || pe === 5 || preyNear)) { // within reach every personality commits (it used to orbit the prey eating the pellets around it)
-      mode = 2;
+      mode = 2; hunt = true;
       if ((pe === 1 || pe === 5) && Math.random() < 0.12) this.emote(o, '😈');
       tx = prey.x + (prey.mvx + prey.vx) * 0.2; tz = prey.z + (prey.mvz + prey.vz) * 0.2; // lead by the real velocity (vx alone is only the knock-back)
       if (preyD < orr * 3.2 + prey.r) {
@@ -1825,6 +1826,7 @@ export class AgarMode {
       const gz0 = clampN(((cz - rad + R) / GS) | 0, 0, GN - 1), gz1 = clampN(((cz + rad + R) / GS) | 0, 0, GN - 1);
       for (let gx = gx0; gx <= gx1; gx++) for (let gz = gz0; gz <= gz1; gz++) {
         for (let i = this.ghead[gx * GN + gz]; i !== -1; i = this.fnext[i]) {
+          if (peer && Math.hypot(this.fx[i] - peer.x, this.fz[i] - peer.z) < peer.r + orr + keep) continue;
           const d = Math.hypot(this.fx[i] - cx, this.fz[i] - cz) / (this.fv[i] >= 5 ? 3 : this.fv[i] >= 2 ? 1.5 : 1);
           if (d < bd) { bd = d; best = i; }
         }
@@ -1836,6 +1838,8 @@ export class AgarMode {
         tx = o.tx; tz = o.tz;
       }
     }
+    // anything else that sits by the near-equal human (a prop, a pickup, the king himself): go the other way, it used to circle him at bump range
+    if (peer && mode !== 1 && !hunt && Math.hypot(tx - peer.x, tz - peer.z) < peer.r + orr + keep) { tx = cx + cx - peer.x; tz = cz + cz - peer.z; }
     let dx = tx - cx, dz = tz - cz;
     const dl = Math.hypot(dx, dz) + 0.001;
     dx /= dl; dz /= dl;
@@ -1851,7 +1855,7 @@ export class AgarMode {
         }
       }
     }
-    if (peer && mode !== 2) { dx -= ((peer.x - cx) / (peerD + 0.01)) * 1.5; dz -= ((peer.z - cz) / (peerD + 0.01)) * 1.5; }
+    if (peer && mode !== 2 && peerD - peer.r - orr < 12 + orr * 2) { dx -= ((peer.x - cx) / (peerD + 0.01)) * 1.5; dz -= ((peer.z - cz) / (peerD + 0.01)) * 1.5; }
     o.tiring = mode === 1;
     if (mode === 1) {
       if (thrD < orr * 1.2 + 3 && Math.random() < (pe === 4 ? 0.1 : 0.3)) { const a = (Math.random() < 0.5 ? -1 : 1) * (0.7 + Math.random() * 0.8), cs = Math.cos(a), sn = Math.sin(a), px = dx * cs - dz * sn; dz = dx * sn + dz * cs; dx = px; } // panic: a wrong turn when the hunter is right there
