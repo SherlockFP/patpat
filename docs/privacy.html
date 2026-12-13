@@ -45,7 +45,7 @@
       <li>Hesap, e-posta, telefon, konum, rehber, kamera veya mikrofon istemiyoruz.</li>
       <li>Reklam, analitik, çökme raporlama, çerez ve takip yok. Oyun içi satın alma yok.</li>
       <li>İlerlemen (rekorlar, kostümler, görevler, ayarlar) yalnızca cihazında saklanır. Kendi sunucumuz yok; kişisel veri toplamıyor, satmıyor, paylaşmıyoruz.</li>
-      <li>İnternet yalnızca iki durumda kullanılır: menü yazı tipi (Google Fonts) ve KARTOPU ARENA'nın çevrim içi odaları. Ayrıntılar aşağıda.</li>
+      <li>Menü yazı tipi uygulamaya dahildir. KARTOPU ARENA'nın çevrim içi odaları internet bağlantısı kullanır.</li>
     </ul>
   </div>
 
@@ -54,7 +54,7 @@
   <p>Bu veriler cihazından dışarı gönderilmez. Uygulamayı kaldırdığında (web sürümünde tarayıcının site verilerini temizlediğinde) silinir. Android otomatik yedekleme bu uygulamada kapalıdır; verilerin Google hesabına yedeklenmez ve yeni bir telefona aktarılmaz. Oyun, hata ayıklama için son 20 hata kaydını yalnızca cihazında tutar (ağ yok); Ayarlar > "Hata bildir" ile bunu sen kopyalayıp istersen bize gönderebilirsin.</p>
 
   <h2>2. İnternete bağlanılan durumlar</h2>
-  <p><b>a) Menü yazı tipi.</b> Menü başlıkları için "Lilita One" yazı tipi, internet varsa Google Fonts'tan (<code>fonts.googleapis.com</code>, <code>fonts.gstatic.com</code>) yüklenir. Bu istekte IP adresin ve tarayıcı / cihaz bilgin Google'a ulaşır; Google'ın kendi gizlilik politikası geçerlidir. İnternet yoksa sistem yazı tipi kullanılır ve oyun aynen çalışır.</p>
+  <p><b>a) Menü yazı tipi.</b> Lilita One oyun dosyalarından yüklenir. Harici yazı tipi hizmetlerine istek gönderilmez.</p>
   <p><b>b) KARTOPU ARENA çevrim içi odalar.</b> Yalnızca Arena'da "HIZLI OYNA", "AÇIK ODALAR", "ODA KUR" veya "KODLA KATIL" seçeneklerini kullanırsan. "TEK OYUNCU" ve diğer tüm modlar (YETİ RUSH, MACERA, ÇIĞ, GÜNÜN DAĞI) internet kullanmaz.</p>
   <ul>
     <li><b>Oda keşfi</b> ("HIZLI OYNA", "AÇIK ODALAR" ve herkese açık oda): herkese açık üçüncü taraf Nostr röle sunucularına (Trystero kütüphanesi) WebSocket bağlantısı ve WebRTC için bir STUN sunucusu (Cloudflare) kullanılır. Herkese açık bir oda kurarsan oda kodu, oda adı, takma adın, oyuncu sayısı ve harita bilgisi bu kanaldan diğer oyunculara duyurulur. "Özel oda" ve "KODLA KATIL" bu kanalı kullanmaz.</li>
@@ -95,7 +95,7 @@
       <li>No account, email, phone number, location, contacts, camera or microphone.</li>
       <li>No ads, analytics, crash reporting, cookies or tracking. No in-app purchases.</li>
       <li>Your progress (records, costumes, quests, settings) stays on your device only. We run no server; we do not collect, sell or share personal data.</li>
-      <li>The internet is used in two cases only: the menu font (Google Fonts) and the online rooms of KARTOPU ARENA. Details below.</li>
+      <li>The menu font is bundled with the app. KARTOPU ARENA online rooms use an internet connection.</li>
     </ul>
   </div>
 
@@ -104,7 +104,7 @@
   <p>This data is never sent off your device. It is deleted when you uninstall the app (on the web version: when you clear the browser's site data). Android automatic backup is disabled for this app; your data is not backed up to your Google account and does not transfer to a new device. For debugging the game keeps the last 20 error messages on your device only (no network); you can copy them via Settings > "Report a bug" and send them to us if you wish.</p>
 
   <h2>2. When the game connects to the internet</h2>
-  <p><b>a) Menu font.</b> For the menu headings, the "Lilita One" font is loaded from Google Fonts (<code>fonts.googleapis.com</code>, <code>fonts.gstatic.com</code>) when you are online. That request lets Google see your IP address and browser / device information; Google's own privacy policy applies. Offline, a system font is used and the game works the same.</p>
+  <p><b>a) Menu font.</b> Lilita One loads from the game files. The game makes no requests to external font services.</p>
   <p><b>b) KARTOPU ARENA online rooms.</b> Only if you use "QUICK PLAY" (HIZLI OYNA), "OPEN ROOMS" (AÇIK ODALAR), "CREATE ROOM" (ODA KUR) or "JOIN WITH CODE" (KODLA KATIL) in Arena. "SOLO" (TEK OYUNCU) and every other mode (YETI RUSH, ADVENTURE, AVALANCHE, TODAY'S MOUNTAIN) use no internet.</p>
   <ul>
     <li><b>Room discovery</b> ("QUICK PLAY", "OPEN ROOMS" and public rooms): a WebSocket connection to public third-party Nostr relay servers (the Trystero library) and a STUN server (Cloudflare) for WebRTC. If you open a public room, its code, room name, your nickname, player count and map are announced to other players over this channel. A private room and "JOIN WITH CODE" do not use this channel.</li>
