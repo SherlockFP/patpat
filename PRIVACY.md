@@ -17,7 +17,7 @@ Oyundaki Ayarlar > "Gizlilik Politikası" bağlantısı da aynı sayfayı açar 
 - Hesap, e-posta, telefon, konum, rehber, kamera veya mikrofon istemiyoruz.
 - Reklam, analitik, çökme raporlama, çerez ve takip yok. Oyun içi satın alma yok.
 - İlerlemen (rekorlar, kostümler, görevler, ayarlar) yalnızca cihazında saklanır. Kendi sunucumuz yok; kişisel veri toplamıyor, satmıyor, paylaşmıyoruz.
-- İnternet yalnızca iki durumda kullanılır: menü yazı tipi (Google Fonts) ve KARTOPU ARENA'nın çevrim içi odaları. Ayrıntılar aşağıda.
+- Menü yazı tipi uygulamaya dahildir. KARTOPU ARENA'nın çevrim içi odaları internet bağlantısı kullanır.
 
 ### 1. Cihazında saklanan veriler
 
@@ -27,7 +27,7 @@ Bu veriler cihazından dışarı gönderilmez. Uygulamayı kaldırdığında (we
 
 ### 2. İnternete bağlanılan durumlar
 
-**a) Menü yazı tipi.** Menü başlıkları için "Lilita One" yazı tipi, internet varsa Google Fonts'tan (`fonts.googleapis.com`, `fonts.gstatic.com`) yüklenir. Bu istekte IP adresin ve tarayıcı / cihaz bilgin Google'a ulaşır; Google'ın kendi gizlilik politikası geçerlidir. İnternet yoksa sistem yazı tipi kullanılır ve oyun aynen çalışır.
+**a) Menü yazı tipi.** Lilita One oyun dosyalarından yüklenir. Harici yazı tipi hizmetlerine istek gönderilmez.
 
 **b) KARTOPU ARENA çevrim içi odalar.** Yalnızca Arena'da "HIZLI OYNA", "AÇIK ODALAR", "ODA KUR" veya "KODLA KATIL" seçeneklerini kullanırsan. "TEK OYUNCU" ve diğer tüm modlar (YETİ RUSH, MACERA, ÇIĞ, GÜNÜN DAĞI) internet kullanmaz.
 
@@ -73,7 +73,7 @@ Bu sayfa güncellenirse yukarıdaki tarih değişir. Reklam, satın alma, hesap 
 - No account, email, phone number, location, contacts, camera or microphone.
 - No ads, analytics, crash reporting, cookies or tracking. No in-app purchases.
 - Your progress (records, costumes, quests, settings) stays on your device only. We run no server; we do not collect, sell or share personal data.
-- The internet is used in two cases only: the menu font (Google Fonts) and the online rooms of KARTOPU ARENA. Details below.
+- The menu font is bundled with the app. KARTOPU ARENA online rooms use an internet connection.
 
 ### 1. Data stored on your device
 
@@ -83,7 +83,7 @@ This data is never sent off your device. It is deleted when you uninstall the ap
 
 ### 2. When the game connects to the internet
 
-**a) Menu font.** For the menu headings, the "Lilita One" font is loaded from Google Fonts (`fonts.googleapis.com`, `fonts.gstatic.com`) when you are online. That request lets Google see your IP address and browser / device information; Google's own privacy policy applies. Offline, a system font is used and the game works the same.
+**a) Menu font.** Lilita One loads from the game files. The game makes no requests to external font services.
 
 **b) KARTOPU ARENA online rooms.** Only if you use "QUICK PLAY" (HIZLI OYNA), "OPEN ROOMS" (AÇIK ODALAR), "CREATE ROOM" (ODA KUR) or "JOIN WITH CODE" (KODLA KATIL) in Arena. "SOLO" (TEK OYUNCU) and every other mode (YETI RUSH, ADVENTURE, AVALANCHE, TODAY'S MOUNTAIN) use no internet.
 

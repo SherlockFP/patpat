@@ -41,7 +41,7 @@ const LICENSES = [
   ['Kenney asset packs (kenney.nl)', 'CC0 1.0: 3D models and sound effects'],
   ['rubberduck (OpenGameArt)', 'CC0 1.0: sound effects'],
   ['PATPAT logo and UI icons (public/ui)', 'AI image generation for PATPAT; source sheets in store/src (lp_logo, lp_modes, lp_powers_alpha)'],
-  ['Lilita One (Juan Montoreano)', 'SIL Open Font License 1.1, loaded from Google Fonts when online'],
+  ['Lilita One (Juan Montoreano)', 'SIL Open Font License 1.1 · fonts/Lilita-One-OFL.txt'],
 ];
 const MIT_TEXT = 'Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions: The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.';
 const KONAMI = ['up', 'up', 'down', 'down', 'left', 'right', 'left', 'right', 'b', 'a'];
@@ -87,6 +87,12 @@ const CSS = `
   background:
     radial-gradient(ellipse 85% 42% at 50% 56%, rgba(40, 20, 100, 0) 0%, rgba(40, 20, 100, 0) 55%, rgba(26, 14, 78, 0.38) 100%),
     linear-gradient(180deg, rgba(34, 24, 104, 0.84) 0%, rgba(40, 52, 140, 0.44) 17%, rgba(46, 78, 170, 0.14) 36%, rgba(36, 60, 140, 0.08) 56%, rgba(28, 22, 92, 0.58) 82%, rgba(22, 14, 74, 0.86) 100%);
+}
+.fm-main::before {
+  content: ""; position: absolute; z-index: -1; inset: 0 0 56%; pointer-events: none;
+  background: linear-gradient(180deg, #112560a6, transparent 55%), url("./sky/dawn.jpg") center 65% / cover;
+  mask-image: linear-gradient(#000 0% 85%, transparent);
+  -webkit-mask-image: linear-gradient(#000 0% 85%, transparent);
 }
 .fm-main.fm-hide { display: none; }
 .fm-main.fm-under { visibility: hidden; }
@@ -1259,15 +1265,6 @@ function previewEl(kind, id) {
 
 function injectStyle() {
   if (document.getElementById(STYLE_ID)) return;
-  if (!document.getElementById('freemon-font')) {
-    try {
-      const lk = document.createElement('link');
-      lk.id = 'freemon-font';
-      lk.setAttribute('rel', 'stylesheet');
-      lk.setAttribute('href', 'https://fonts.googleapis.com/css2?family=Lilita+One&display=swap');
-      (document.head || document.body).appendChild(lk);
-    } catch { /* offline / blocked: falls back to system-ui 900 */ }
-  }
   const st = document.createElement('style');
   st.id = STYLE_ID;
   st.textContent = CSS;
@@ -3503,7 +3500,7 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
     r.info = infoCard;
     root0.appendChild(infoCard);
     r.sum = el('div', 'fm-sum', '');
-    r.sum.addEventListener('click', (e) => { e.stopPropagation(); sfx('open'); if (r.today && r.today.style.display !== 'none') openToday(); else openDailyTasks(); }); // the daily bar IS the BUGÜN button
+    r.sum.addEventListener('click', (e) => { e.stopPropagation(); sfx('open'); if (r._dailyBonus) openDaily(); else openDailyTasks(); });
     infoCard.insertBefore(r.sum, infoCard.firstChild);
     // SIRADAKİ HEDEF: a slim line inside the GÜNLÜK card (one compact block instead of two)
     r.sgoal = button('fm-sgoal', '', () => { sfx('click'); if (r._sgFn) r._sgFn(); }, 'Sıradaki hedef');
@@ -3672,7 +3669,7 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
       const ti = tierInfo(tierOf(bd)), rv = save.runnerRv ? save.runnerRv() : null, wk = weekKey();
       const pl = rv && rv.wk === wk && rv.wb > 0 ? placeOf(rivalScores(wk, rv.A, weekDay()), rv.wb) : 0;
       r.lg.textContent = ti ? ` ${ti.icon} ${(tr(ti.name) + ' ' + ti.label.slice(ti.name.length + 1)).toUpperCase()}${pl ? ' · #' + pl : ''}` : '';
-      r.lg.style.color = ti ? ti.col : '';
+      r.lg.style.color = ti ? '#23538d' : '';
     } catch { r.lg.textContent = ''; }
     // score chase: today's best vs the record, and what is left to beat it; no run today: the next weekly ghost rival, else the active mission SET
     let nx = '';
@@ -3719,7 +3716,7 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
     if (bd <= 0 && att !== 'first') r.bestV.textContent = (ccB > 0 || (cigB && cigB.tons > 0)) ? 'RUSH\'I DENE!' : 'İLK KOŞU?';
     // compact daily card: 1-line summary when done or on short screens (tap to expand)
     {
-      const nT = dtl.tasks.length, nDone = dtl.tasks.filter((m) => m.claimed).length;
+      const nT = dtl.tasks.length, nDone = dtl.tasks.filter((m) => m.done || m.claimed).length;
       const allDone = nT > 0 && dtl.tasks.every((m) => m.claimed || m.done);
       let shortScr = false; try { shortScr = window.innerHeight < 760; } catch { /* ignore */ }
       const cmp = !r.expanded;
@@ -3729,7 +3726,9 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
       clear(r.sum);
       const pips = el('span', 'sp');
       for (let k = 0; k < Math.max(nT, 1); k++) pips.appendChild(el('i', k < nDone ? 'on' : ''));
-      add(r.sum, el('span', 'sl', `GÜNLÜK ${nDone}/${nT}`), pips, db.streak > 0 ? el('span', 'ss', `🔥${db.streak}`) : null, rdy ? el('span', 'sr rdy', 'AL') : el('span', 'sr', '🎁'));
+      r._dailyBonus = db.available && !dtl.claimable;
+      if (r._dailyBonus) add(r.sum, el('span', 'sl', 'GÜNLÜK ÖDÜL'), el('span', 'sr rdy', 'AL'));
+      else add(r.sum, el('span', 'sl', `GÜNLÜK ${nDone}/${nT}`), pips, db.streak > 0 ? el('span', 'ss', `🔥${db.streak}`) : null, rdy ? el('span', 'sr rdy', 'AL') : el('span', 'sr', '🎁'));
     }
     // BUGÜN: live events as round shortcuts in the side rails (right rail first, then left under the globe / post)
     try {

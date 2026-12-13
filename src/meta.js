@@ -957,7 +957,7 @@ function onCigEnd(d) {
   st.totalTons += tons;
   const reached = d.reached !== false;
   if (d.daily && reached) st.dailyRuns++;
-  if (num(d.pct) >= 0.99) st.flattened++;
+  if (reached && num(d.pct) >= 0.99) st.flattened++;
   const theme = typeof d.theme === 'string' ? d.theme : (!d.daily ? LEVEL_CYCLE[(Math.max(1, num(d.level, 1) | 0) - 1) % LEVEL_CYCLE.length] : '');
   if (theme === 'night' && reached) st.nightRuns++;
   pushRecent('c');

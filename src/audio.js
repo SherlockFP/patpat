@@ -48,6 +48,9 @@ const MIX = {
 // Pickup streak: rungs 0..RUNG_TOP of the music's scale (about 1.5-2 octaves), sparkle layer from SPARK_AT up; a pause longer than
 // STREAK_GAP starts the climb again. Pickups are never closer than STREAK_MIN apart (a magnet pulling ten flakes is not a buzz).
 const RUNG_TOP = 9, SPARK_AT = 7, STREAK_GAP = 0.9, STREAK_MIN = 0.055;
+// Long lines and magnets: answer the initial climb with a softer phrase in the
+// same scale. Only the last note returns to the high, glittering peak.
+const STREAK_REPLY = [7, 6, 5, 6, 4, 5, 7, RUNG_TOP];
 const FALLBACK_CHORD = [67, 71, 74]; // G major (MIDI), the key of the ambient bed and the pop walk
 // Global governor: at most GOV_N one-shots (below P_BIG) start inside GOV_WIN seconds; the rest of a pile-up is dropped.
 const GOV_N = 6, GOV_WIN = 0.1;
@@ -91,7 +94,7 @@ let roll = null;
 let yeti = null; // chase bed + footfalls, see yetiNear()
 const lastAt = {
   milestone: -1, pop: -1, popS: -1, bump: -1, crash: -1, land: -1, ui: -1, whoosh: -1, hop: -1, flake: -1, stomp: -1, near: -1, turn: -1,
-  pof: -1, chime: -1, star: -1, shim: -99, spark: -99, tier: -99, best: -99, burst: -99, roar: -99,
+  pof: -1, chime: -1, star: -1, starFinal: -99, minor: -99, shim: -99, spark: -99, tier: -99, best: -99, burst: -99, roar: -99,
 };
 let streakN = 0, streakT = -9; // consecutive pickups walk up the ladder, reset after a pause
 const gov = new Float64Array(GOV_N).fill(-9); // start times of the last GOV_N one-shots (ring)
@@ -208,6 +211,7 @@ function dropCtx() {
   if (ambTimer) { clearInterval(ambTimer); ambTimer = 0; }
   ambG = ambLp = null;
   ambOn = false;
+  ambNext = 0;
   samplesStarted = false; sampleTries = 0;
   for (const k in lastAt) lastAt[k] = -99; // these timestamps belonged to the old context's clock
   gov.fill(-9); streakT = -9; whooshT = -9; selT = -9; arenaChainT = 0;
@@ -534,6 +538,7 @@ function init() {
     if (nav && nav.audioSession) nav.audioSession.type = 'playback'; // iOS: ignore the silent switch
   } catch (e) { /* ignore */ }
   try {
+    if (ctx?.state === 'closed') dropCtx(); // no sound may have run since the OS closed it
     if (!ctx) {
       const AC = globalThis.AudioContext || globalThis.webkitAudioContext;
       if (!AC) return;
@@ -610,6 +615,10 @@ function silenceRoll() {
   const t = ctx.currentTime;
   roll.out.gain.cancelScheduledValues(t);
   roll.out.gain.setTargetAtTime(0, t, 0.03);
+  // The tremolo is additive on the output AudioParam and can keep the loop
+  // audible even when the gain itself is zero after a pause or mute.
+  roll.lfoG.gain.cancelScheduledValues(t);
+  roll.lfoG.gain.setTargetAtTime(0, t, 0.03);
   roll.sp = 0;
 }
 
@@ -731,18 +740,19 @@ function sparkle(v, t, amt, f) {
 
 /**
  * Pickup streak (snow flakes, coins, snow piles): consecutive pickups climb the music's scale one rung each (rung 0 = the key's root,
- * RUNG_TOP = about two octaves up), brighter as they climb, with a glitter layer on the top rungs. A pause longer than STREAK_GAP
+ * RUNG_TOP = about two octaves up), then play the answer phrase. A pause longer than STREAK_GAP
  * starts the climb again. `i` = explicit rung (the game keeps its own chain); omit it to let the audio count. >= 55 ms apart, so a
  * magnet pulling ten flakes never turns into a buzz.
  */
 function pickupStreak(i) {
   if (!ready() || !throttle('flake', STREAK_MIN)) return;
   const t = ctx.currentTime;
-  const k0 = Number.isFinite(i) ? Math.max(0, Math.floor(i)) : t - streakT > STREAK_GAP ? 0 : streakN + 1;
-  streakN = Math.min(k0, 99);
+  const explicit = Number.isFinite(i);
+  streakN = explicit ? Math.min(RUNG_TOP, Math.max(0, Math.floor(i))) : t - streakT > STREAK_GAP ? 0 : streakN + 1;
   streakT = t;
-  const k = Math.min(k0, RUNG_TOP);
-  const v = begin(P_POP, 0.45, MIX.flake);
+  const reply = streakN > RUNG_TOP;
+  const k = reply ? STREAK_REPLY[(streakN - RUNG_TOP - 1) % STREAK_REPLY.length] : streakN;
+  const v = begin(P_POP, 0.45, MIX.flake * (reply && k !== RUNG_TOP ? 0.76 : 1));
   if (!v) return;
   const tt = t + 0.002;
   const r = k / RUNG_TOP;
@@ -753,7 +763,7 @@ function pickupStreak(i) {
   tone(v, 'sine', tt, f * 2, 0, 0, 0.03 + 0.03 * r, 0.002, 0.06, lp); // octave: brighter as the streak grows
   tone(v, 'sine', tt, f * 2.76, 0, 0, 0.01 + 0.014 * r, 0.001, 0.04, lp); // glassy bell partial
   nz(v, whiteBuf, tt, 'highpass', 3200, 0, 0.7, 0, 0.03, 0.001, 0.012); // attack tick
-  sparkle(v, tt, (k - SPARK_AT + 1) / (RUNG_TOP - SPARK_AT + 1), f);
+  if (!reply || k === RUNG_TOP) sparkle(v, tt, (k - SPARK_AT + 1) / (RUNG_TOP - SPARK_AT + 1), f);
 }
 
 /** Flake pickup (kept for the runner): the pickup streak, optionally at an explicit rung. */
@@ -1144,9 +1154,24 @@ function land(intensity01) {
 }
 
 function milestone(level) {
-  if (!ready() || !throttle('milestone', 0.9)) return; // checkpoints / tier-ups / buff cards never pile their rumbles on top of each other
+  if (!ready()) return;
   const lv = Math.max(1, Math.min(6, Math.floor(num(level, 1))));
-  if (lv >= 3) dipMusic(0.25, 0.9);
+  if (lv < 3) {
+    // Stars and gates get a short, pitched pickup. Reserve the avalanche swell
+    // for major upgrades, even when one follows a pickup immediately.
+    if (ctx.currentTime - lastAt.milestone < 0.65 || !throttle('minor', 0.45)) return;
+    const v = begin(P_FX, 0.6, MIX.milestone);
+    if (!v) return;
+    const ch = chord(), t = ctx.currentTime + 0.002;
+    for (let i = 0; i <= lv; i++) {
+      const f = mtof(ch[i] + 12), ti = t + i * 0.06;
+      tone(v, 'triangle', ti, f, 0, 0, 0.28, 0.003, i === lv ? 0.38 : 0.18);
+      tone(v, 'sine', ti, f * 2, 0, 0, 0.08, 0.002, 0.1);
+    }
+    return;
+  }
+  if (!throttle('milestone', 0.9)) return;
+  dipMusic(0.25, 0.9);
   const v = begin(P_JINGLE, 2.4, MIX.milestone);
   if (!v) return;
   const t = ctx.currentTime + 0.01;
@@ -1222,7 +1247,10 @@ function ui(kind) {
 function star(i) {
   if (!ready() || !throttle('star', 0.25)) return;
   const k = Math.max(0, Math.min(2, Math.round(num(i, 0))));
-  const v = begin(P_JINGLE, 1.6, MIX.star);
+  // Burst lines and gate chains repeatedly send the final star. Keep each
+  // ping but let the high harmonics and the jingle ring out just once.
+  const repeat = k === 2 && !throttle('starFinal', 1);
+  const v = begin(P_JINGLE, 1.6, MIX.star * (repeat ? 0.65 : 1));
   if (!v) return;
   const t = ctx.currentTime + 0.005;
   const tn = t + 0.07;
@@ -1231,14 +1259,14 @@ function star(i) {
   tone(v, 'sine', tn, f, 0, 0, 0.28, 0.003, 0.7 + 0.15 * k); // bell
   tone(v, 'sine', tn, f * 2.76, 0, 0, 0.035, 0.002, 0.28); // inharmonic bell partials (quiet)
   tone(v, 'sine', tn, f * 5.4, 0, 0, 0.012, 0.002, 0.12);
-  if (k === 2) {
+  if (k === 2 && !repeat) {
     tone(v, 'triangle', tn, f * 2, 0, 0, 0.12, 0.004, 1.0);
     tone(v, 'sine', tn, f * 1.5, 0, 0, 0.1, 0.004, 0.9);
   }
   // sampled glass "ping" an octave above the bell and tuned to it (so it rings with the
   // synth instead of against it); the last star adds the rising stinger
   if (has('coin')) smp('coin', SM.coin, (f * 2) / COIN_HZ, P_JINGLE, tn, 0);
-  if (k === 2 && has('jingle_star')) smp('jingle_star', SM.starJingle, STAR_RATE, P_JINGLE, tn, 0);
+  if (k === 2 && !repeat && has('jingle_star')) smp('jingle_star', SM.starJingle, STAR_RATE, P_JINGLE, tn, 0);
 }
 
 function win() {

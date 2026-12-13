@@ -318,7 +318,13 @@ export class Track {
     else if (!cfg) this.setHardness(1);
     if (cfg && cfg.seed != null) this.seed = cfg.seed >>> 0;
     this._init();
-    if (this.level) this.finishS = this.level.length;
+    if (this.level) {
+      this.finishS = this.level.length;
+      const course = cfg.course;
+      if (course?.opener && SET[course.opener] && this.allows(course.opener)) this.level.opener = course.opener;
+      if (course?.corner) this._nextCorner = course.corner;
+      if (course?.zone) this.setZone(course.zone.kind, course.zone);
+    }
     if (this.onReset) this.onReset();
   }
 
@@ -652,6 +658,18 @@ Object.assign(Track.prototype, {
     const L = this.level, diff = this._diff(sEst);
     if (this._bossStarted) return this._forced.length ? this._forced.shift() : 'straight';   // boss finale: chasm, straight, skiJump, then run-in
     if (L && sEst > L.length - 150) return 'straight';                                         // calm run-in before the finish
+    // Keep an approach and recovery piece around the featured move. Give it
+    // priority over the distance lottery, which can exclude the entire lesson
+    // on short, low-hardness courses. The regular queue still sets pitch etc.
+    if (L?.opener && sEst >= 200) {
+      if (this._qSince === 0) { this._qSince++; return 'straight'; }
+      const kind = L.opener;
+      L.opener = null;
+      this._lastSet = kind;
+      this._nextSet = sEst + SET_LEN[kind] + 290;
+      this._qSince = 0;
+      return kind;
+    }
     const sc = L ? null : this.secAt(sEst);
     if (sc) {      // set-piece section: its own piece rhythm (kanyon: split / straight, rampa: ramp / pad straight, çam: slalom, göl / fırtına: plain)
       const k = sc.k === 'kanyon' ? (this._qSince >= 1 ? 'split' : 'straight') : sc.k === 'rampa' ? (this._qSince >= 1 ? 'gapRamp' : 'straight') : sc.k === 'cam' ? 'slalom' : this.rng.chance(0.7) ? 'straight' : 'curve';
@@ -667,8 +685,8 @@ Object.assign(Track.prototype, {
     const chapSoon = !L && this.chapterAt && this.chapterAt(sEst + 140) !== this.chapterAt(sEst);      // a chapter starts within ~140 m: no long set piece across the border (its first metres must show the chapter's rule)
     if (!kind) kind = sEst >= this._nextSet && !this.zoneAt(sEst) && !(cd && cd.plain) && !chapSoon && this.rng.chance(0.8) ? this._pickSet(sEst, diff) : null;      // (endless: no other set piece before the first ring, it must have its chance in the first chapters)
     if (!kind) kind = this._pickKind(sEst, diff, this._qSince);
-    // the Sonic ring is an endless-Rush moment (side camera, round clock in _gen): campaign / tutorial queues never get one, a gentle rolling-hills section takes the slot (a loop pushed into _q by hand still builds: tests)
-    if (kind === 'loop') kind = 'waves';
+    // The tutorial skips rings. Campaign courses unlock them with the loop lesson.
+    if (!L && kind === 'loop') kind = 'waves';
     this._qSince = HAZARD[kind] ? 0 : this._qSince + 1;
     return kind;
   },
@@ -936,7 +954,7 @@ Object.assign(Track.prototype, {
   /** can a lane-count change / bonus piece start at s0? (not in zones / boss / junction windows / right after hazards; loops are queue pieces, never overlapped) */
   _laneOk(s0) {
     const L = this.level;
-    if (s0 < 400 || this.zone || this._bossStarted || this._finished || this._since < 1 || this._juncDue(s0)) return false;
+    if (s0 < 400 || (this.zone && (!L || s0 < this.zone.until)) || this._bossStarted || this._finished || this._since < 1 || this._juncDue(s0)) return false;
     if (L && L.length && s0 > L.length - 260) return false;
     return true;
   },
@@ -987,7 +1005,9 @@ Object.assign(Track.prototype, {
       p = this._spec('portal', s0, diff, bNow, true);
     } else {
       if (L && L.boss && !this._bossStarted && s0 >= L.length - 225) {
-        this._bossStarted = true; this._forced = ['chasm', 'straight', 'skiJump']; this._q.length = 0;
+        this._bossStarted = true;
+        this._forced = [this.allows('chasm') ? 'chasm' : 'waves', 'straight', this.allows('skiJump') ? 'skiJump' : 'slalom'];
+        this._q.length = 0;
       }
       while (this._q.length < 3) this._q.push(this._qPick(s0 + 40 * (this._q.length + 1)));
       let kind = this._q.shift();
@@ -1117,9 +1137,12 @@ Object.assign(Track.prototype, {
           mb.quad(P(s0, f0 * hT0, h0, 0), P(s0, f1 * hT0, h0, 1), P(s1, f1 * hT1, h1, 2), P(s1, f0 * hT1, h1, 3), ux, uy, uz, cc);
         }
         if (hT0 > 2.6) {   // lane lines at the lane boundaries (u = +-1.2)
-          const lc = scl(C.B, 0.82);
-          for (const sg of SG) {
-            const u0 = sg * LANE_W * 0.5;
+          // Short ice-blue inlays read at speed. The two fixed separators
+          // on wide pieces used to point directly at the playable lanes.
+          const lc = !C.checker && Math.floor(s0) % 6 < 2 ? mixc(C.A, [0.82, 0.96, 1], 0.46) : scl(C.B, 0.86);
+          const count = Math.max(2, Math.round(2 * w0 / LANE_W));
+          for (let lane = 1; lane < count; lane++) {
+            const u0 = (lane - count * 0.5) * LANE_W;
             mb.quad(P(s0, u0 - 0.05, h0 + 0.012, 0), P(s0, u0 + 0.05, h0 + 0.012, 1), P(s1, u0 + 0.05, h1 + 0.012, 2), P(s1, u0 - 0.05, h1 + 0.012, 3), ux, uy, uz, lc);
           }
         }
@@ -1130,7 +1153,8 @@ Object.assign(Track.prototype, {
           // snow bank: sloped inner face + flat top
           mb.quad(P(s0, sg * (hT0 - FOOT), h0, 0), P(s0, sg * hT0, h0 + CH, 1), P(s1, sg * hT1, h1 + CH, 2), P(s1, sg * (hT1 - FOOT), h1, 3),
             -0.7 * hx + 0.7 * ux, 0.7 * uy, -0.7 * hz + 0.7 * uz, C.checker ? ((i + (sg > 0 ? 1 : 0)) & 1 ? C.earthA : C.earthB) : C.B);
-          mb.quad(P(s0, sg * hT0, h0 + CH, 0), P(s0, sg * w0, h0 + CH, 1), P(s1, sg * w1, h1 + CH, 2), P(s1, sg * hT1, h1 + CH, 3), ux, uy, uz, C.A);
+          const trim = C.checker ? C.A : mixc(C.A, [0.85, 0.95, 1], Math.floor(s0) % 12 < 3 ? 0.8 : 0.28);
+          mb.quad(P(s0, sg * hT0, h0 + CH, 0), P(s0, sg * w0, h0 + CH, 1), P(s1, sg * w1, h1 + CH, 2), P(s1, sg * hT1, h1 + CH, 3), ux, uy, uz, trim);
         } else {
           mb.quad(P(s0, sg * hT0, h0, 0), P(s0, sg * w0, h0, 1), P(s1, sg * w1, h1, 2), P(s1, sg * hT1, h1, 3), ux, uy, uz, C.A);
         }

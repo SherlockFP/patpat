@@ -191,6 +191,8 @@ export class CigObs {
   }
 
   _hit(o, S, b, game, hw) {
+    // A shield / invulnerable pass must also cancel the sideways shove.
+    if (!game._obstHit(o.dmg, o.k, o)) return;
     const lim = Math.max(0.5, hw - b.r * 0.55);
     if (o.k === 'wall') {
       const side = Math.sign(o.gx - S.x) || 1;
@@ -207,7 +209,6 @@ export class CigObs {
       b.x = clamp(S.x + side * (reach + 0.82 * b.r + 0.1), -lim, lim);
       b.vx = side * (4 + 0.2 * b.speed);
     }
-    game._obstHit(o.dmg, o.k, o);
   }
 
   _logs(o, b, dt, hw, dd) {

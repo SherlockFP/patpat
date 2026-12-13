@@ -1,4 +1,4 @@
-// cigplan.js — ÇIĞ DAĞLAR: the 30 finite mountains as pure data.
+// cigplan.js — ÇIĞ DAĞLAR: the 40 finite mountains as pure data.
 //
 // No DOM, no three.js: only config.js and rng.js, so it can be imported from node. The same n (and the same options)
 // always gives the same plan, so a retry is fair and the layout can be inspected: dagPlan(7) -> everything the world
@@ -86,7 +86,23 @@ export const INTRO = {
 };
 
 // third-star kind for the hand-made mountains
-const STAR3 = { 1: 'nobounce', 2: 'crates', 3: 'nobounce', 4: 'secret', 5: 'nohit', 6: 'chain', 7: 'rival', 8: 'nohit', 9: 'gold', 10: 'time', 11: 'crates', 12: 'chain' };
+const STAR3 = {
+  1: 'nobounce', 2: 'crates', 3: 'throne', 4: 'secret', 5: 'nohit', 6: 'chain', 7: 'rival', 8: 'nohit', 9: 'gold', 10: 'time',
+  11: 'crates', 12: 'chain', 14: 'statues', 16: 'secret', 21: 'statues', 22: 'secret', 26: 'statues', 31: 'secret', 34: 'throne', 39: 'statues',
+};
+
+// Reserve the main attraction BEFORE packing the optional scenery. In a crowded
+// stage the old soft-drop list could remove the very thing the player came for.
+// Statue runs alternate sides. Allow more turning distance at the higher speeds.
+const LANDMARKS = {
+  3: { stage: 1, kind: 'throne' }, 4: { stage: 0, kind: 'secret' },
+  8: { stage: 0, kind: 'cannon' }, 12: { stage: 2, kind: 'bridge' },
+  14: { stage: 2, kind: 'statues', count: 2, len: 90 },
+  16: { stage: 1, kind: 'secret' }, 21: { stage: 2, kind: 'statues', count: 3, len: 158 },
+  22: { stage: 1, kind: 'secret' }, 26: { stage: 3, kind: 'statues', count: 3, len: 192 },
+  31: { stage: 1, kind: 'secret' }, 34: { stage: 2, kind: 'throne' },
+  39: { stage: 6, kind: 'statues', count: 3, len: 256 },
+};
 
 // metres of track a part needs (everything the part places stays inside [start, start + len])
 const RES = { crateLine: 44, crateWall: 64, iceWall: 48, ramp: 95, mush: 90, army: 60, town: 90, golden: 50, patch: 100, rival: 70, cannon: 90, bridge: 130, fork: 124, pickup: 14, strip: 14, puddle: 12, salt: 16, gate: 84, arena: 170, statues: 66, secret: 92, domino: 40, throne: 58 };
@@ -102,11 +118,11 @@ const HAND = {
   1: [['TWN'], ['RMP', 'GLD']],
   2: [['CL', 'MSH'], ['CL', 'TWN']],
   3: [['CL', 'ARM'], ['GLD', 'CL']],
-  4: [['CL', 'RMP'], ['ARM', 'CL']],
+  4: [['CL'], ['ARM', 'CL']],
   5: [['CL', 'IW', 'ARM'], ['ARENA']],
   6: [['CW', 'MSH'], ['IW', 'TWN', 'CL']],
   7: [['CL', 'RIV'], ['CW', 'ARM', 'GLD'], ['IW', 'CL', 'RMP']],
-  8: [['CL', 'CAN'], ['CW', 'MSH', 'CAN'], ['ARM', 'CL', 'IW']],
+  8: [[], ['CW', 'MSH', 'CAN'], ['ARM', 'CL', 'IW']],
   9: [['CL', 'GLD', 'CAN'], ['CW*', 'ARM', 'RMP'], ['IW', 'CL*', 'TWN']],
   10: [['CL', 'CAN'], ['CW', 'ARM', 'MSH'], ['ARENA']],
 };
@@ -279,7 +295,8 @@ function build(n, daily, assist, opts) {
   }
   const items = [];
   const hand = !daily ? HAND[n] : null;
-  let rivalPlaced = false, townPlaced = false, bridgePlaced = false;
+  const landmark = !daily && LANDMARKS[n];
+  let rivalPlaced = false, townPlaced = false, bridgePlaced = landmark?.kind === 'bridge';
   let lastKind = '';
   let crateCycle = (n + 1) % 3;
   // ÇIĞ ENGELLERİ (cigobs.js): obsCount(n) hazards share the stages by length and are packed like any other part (so they always fit); own random
@@ -349,11 +366,22 @@ function build(n, daily, assist, opts) {
     }
     // DOMİNO ÇAM: one pine row per mountain from DAĞ 2
     if (!arenaStage && n >= 2 && i === Math.min(2, S - 1)) parts.unshift({ kind: 'domino', len: RES.domino });
-    if (!arenaStage && !daily && n >= 3 && i === Math.min(1, S - 1)) parts.unshift({ kind: 'statues', len: RES.statues });
+    if (!arenaStage && !daily && n >= 3 && landmark?.kind !== 'statues' && i === Math.min(1, S - 1)) parts.unshift({ kind: 'statues', len: RES.statues });
     // KARDAN ADAM TAHTI: a toppled-snowman tower in a side area (from DAĞ 3, never boss / TERS mountains)
-    if (!arenaStage && !daily && !boss && !ters && n >= 3 && i === Math.min(2, S - 1)) parts.unshift({ kind: 'throne', len: RES.throne });
+    if (!arenaStage && !daily && !boss && !ters && n >= 3 && landmark?.kind !== 'throne' && i === Math.min(2, S - 1)) parts.unshift({ kind: 'throne', len: RES.throne });
     // GİZLİ KAR TÜNELİ: a cracked ice wall at the slope edge (about one per mountain, from DAĞ 4)
-    if (!arenaStage && n >= 4 && i === Math.min(1, S - 1)) parts.unshift({ kind: 'secret', len: RES.secret });
+    if (!arenaStage && n >= 4 && landmark?.kind !== 'secret' && i === Math.min(1, S - 1)) parts.unshift({ kind: 'secret', len: RES.secret });
+    if (landmark && landmark.stage === i) {
+      const { kind, count, len } = landmark;
+      const part = { kind, len: len || RES[kind], featured: true };
+      if (count) part.count = count;
+      if (kind === 'statues' || kind === 'bridge') {
+        // A steering challenge gets its own run-out after the stage hazards.
+        parts = parts.filter((p) => p.kind === 'crateLine' || p.kind === 'crateWall');
+        parts.push(part);
+      } else if (n === 4) parts.push(part);
+      else parts.unshift(part);
+    }
     // BOWLİNG: a rolling-balls stretch in every stage after the first (first in the list = the last one the packer drops)
     if (!arenaStage && bowling && i >= 1) parts.unshift({ kind: 'rollers', len: rollLen, count: rollN, gold: 0 });
     for (let q = 0; q < obsStage[i]; q++) { const k = obsKind(); parts.splice(Math.min(parts.length, 1 + 2 * q), 0, { kind: 'obst', k, len: obsLen(k, n) }); }
@@ -371,7 +399,8 @@ function build(n, daily, assist, opts) {
       while (parts.length > 1 && total() > b - a) {
         let idx = -1;
         for (let q = parts.length - 1; q >= 0; q--) if (parts[q].kind === 'pickup' || parts[q].kind === 'strip') { idx = q; break; }
-        if (idx < 0) for (let q = parts.length - 1; q >= 0; q--) if (OBS_SOFT.includes(parts[q].kind)) { idx = q; break; }   // (the hazards come before the nice-to-have parts, never before crates / bowling balls / gates)
+        if (idx < 0) for (let q = parts.length - 1; q >= 0; q--) if (!parts[q].featured && OBS_SOFT.includes(parts[q].kind)) { idx = q; break; }   // (the hazards come before the nice-to-have parts, never before crates / bowling balls / gates)
+        if (idx < 0 && parts.some((p) => p.featured)) idx = parts.findIndex((p) => !p.featured && p.kind !== 'obst');
         if (idx < 0) for (let q = parts.length - 1; q >= 0; q--) if (parts[q].kind === 'obst') { idx = q; break; }
         if (idx < 0) for (let q = parts.length - 1; q >= 0; q--) if (parts[q].kind !== 'fork') { idx = q; break; }
         if (idx < 0) idx = parts.length - 1;
@@ -393,7 +422,7 @@ function build(n, daily, assist, opts) {
     const fl = RES.fork, mid = dF * 0.5;
     const SOFT1 = ['pickup', 'strip', 'crateLine'], SOFT2 = [...SOFT1, 'crateWall', 'iceWall', 'army', 'statues', 'domino', 'secret', 'throne', 'mush', 'cannon'];
     const free = (s0, pad, gm, soft) => s0 > 130 && s0 + fl < dF - 60
-      && !items.some((p) => (soft ? !soft.includes(p.kind) : true) && s0 < p.start + p.len + pad && p.start < s0 + fl + pad)
+      && !items.some((p) => (p.featured || !soft || !soft.includes(p.kind)) && s0 < p.start + p.len + pad && p.start < s0 + fl + pad)
       && !P.gates.some((g) => s0 < g.d + 30 && g.d - gm < s0 + fl);
     let at = -1;
     const tiers = [[14, L.gatePre + 40, 0.1], [8, L.gatePre + 20, 0.3], [4, 24, 0.3], [2, 12, 0.45]];
@@ -461,7 +490,7 @@ function build(n, daily, assist, opts) {
       p.side = rng.sign();
       p.minR = 0.62 * pr;
     } else if (p.kind === 'statues') {
-      p.count = n < 6 ? 3 : n < 15 ? 4 : 5;
+      p.count = p.count || (n < 6 ? 3 : n < 15 ? 4 : 5);
       p.side = rng.sign();
       P.hasStatues = p.count;
     } else if (p.kind === 'throne') {
@@ -532,6 +561,31 @@ function build(n, daily, assist, opts) {
       }
     }
   }
+  // Powers used to be packed last and were cut from most mountains. Offer
+  // one deliberate left/right choice before the first gate, then a different
+  // pair after a mid-course gate on longer runs. Keep daily seeds untouched.
+  if (!daily && n >= 2) {
+    const pairs = [['magnet', 'shield'], ['giant', 'magnet'], ['shield', 'giant']];
+    if (n >= 8) pairs.push(['freeze', 'magnet']);
+    if (n >= 15) pairs.push(['rainbow', 'giant'], ['shield', 'rainbow']);
+    const offer = (p, index) => {
+      const pair = pairs[(n - 2 + index) % pairs.length];
+      const side = ((seed >>> 8) + index) & 1;
+      p.power = pair[side]; p.altPower = pair[1 - side];
+      p.xf = -0.5;
+    };
+    const add = (start, stage) => {
+      const p = { kind: 'pickup', start, at: start + 8, len: RES.pickup, stage, overlay: true };
+      items.push(p);
+      return p;
+    };
+    offer(items.find((p) => p.kind === 'pickup' && p.stage === 0) || add(100, 0), 0);
+    if (n >= 12) {
+      const stage = Math.floor(S / 2);
+      const start = P.gates[stage - 1].d + 18;
+      if (!items.some((p) => p.start < start + RES.pickup && p.start + p.len > start)) offer(add(start, stage), 1);
+    }
+  }
   items.push({ kind: 'finish', start: dF + 14, len: 4, at: length, stage: S - 1 });
   if (P.town) items.push({ kind: 'townrun', start: P.town.d0, len: P.town.d1 - P.town.d0, at: P.town.d0, stage: S - 1 });
   items.sort((x, y) => x.start - y.start || (x.kind === 'gate' ? 1 : 0) - (y.kind === 'gate' ? 1 : 0));
@@ -570,7 +624,7 @@ function makeStars(P, n, daily, boss, items) {
   if (P.mod && P.mod.id === 'blitz') kind = 'time';
   else if (P.mod && P.mod.id === 'bowling') kind = 'rolls';
   else if (P.mod && P.mod.id === 'treasure' && P.crates.gold > 0) kind = 'gold';
-  else if (!daily && n <= 12) kind = STAR3[n];
+  else if (!daily && STAR3[n]) kind = STAR3[n];
   else if (boss) kind = n % 10 === 5 ? 'nohit' : 'time';
   else {
     const pool = ['nobounce', 'time', 'chain', 'nohit'];

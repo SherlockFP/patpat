@@ -463,8 +463,14 @@ export class CigPlus {
       case 'pickup': {
         const hw = w.halfWidth(s.at);
         const x = s.xf * Math.max(1, hw - 3);
-        const sc = clamp(0.85 + this._expR() * 0.33, 1, 4.6);
-        this.pickups.push({ kind: s.power, x, d: s.at, s: sc, gy: w.groundY(x, s.at), alive: true, ph: R.range(0, TAU) });
+        const sc = clamp(0.85 + (s.overlay ? w.expectAt(s.at) : this._expR()) * 0.33, 1, 4.6);
+        const p = { kind: s.power, x, d: s.at, s: sc, gy: w.groundY(x, s.at), alive: true, ph: s.overlay ? s.at % TAU : R.range(0, TAU) };
+        this.pickups.push(p);
+        if (s.altPower) {
+          const other = { ...p, kind: s.altPower, x: -x, gy: w.groundY(-x, s.at) };
+          p.other = other; other.other = p;
+          this.pickups.push(other);
+        }
         break;
       }
       case 'army': this._addArmy(s.at); break;
@@ -814,6 +820,12 @@ export class CigPlus {
       const dy = b.y - py;
       const reach = b.r + p.s * 1.5;
       if (dx * dx + dd * dd + dy * dy * 0.5 < reach * reach) {
+        // A giant ball may overlap both options. Take the side the player
+        // steered toward, never both, even when bouncing back through the pair.
+        if (p.other) {
+          if (b.x * p.x < 0) continue;
+          p.other.alive = false;
+        }
         p.alive = false;
         this._activate(p.kind, b, p);
       }
@@ -1191,6 +1203,17 @@ export class CigPlus {
     // ball auras
     if (active) {
       const T = this.T, bx = b.x, by = b.y, bz = -b.d;
+      if (this.game?.pulseT > 0) {
+        const age = PULSE_TIME - this.game.pulseT;
+        const y = this._gy(bx, b.d) + 0.32 * b.r, reach = this.game.suctionR();
+        const pitch = Math.PI / 2 - Math.atan2(this._gy(bx, b.d - 2) - this._gy(bx, b.d + 2), 4);
+        for (let i = 0; i < 2; i++) {
+          const f = (age / 0.76 + i * 0.5) % 1;
+          const r = b.r + (reach - b.r) * (1 - (1 - f) ** 2);
+          Gl.emit(TP.ring, bx, y, bz, 0, r, r, r, pitch, 0, 0.1, 0.88, 1, (1 - f) * Math.min(1, this.game.pulseT * 4));
+        }
+        S.emit(TP.ringS, bx, by, bz, t * 5, b.r * 1.18, b.r * 1.18, b.r * 1.18, 1.35, 0, 0.15, 0.86, 1, 1);
+      }
       if (T.shield > 0) {
         const a = b.r * 1.3, bl = POWERS.shield.color;
         const cr = ((bl >> 16) & 255) / 255, cg = ((bl >> 8) & 255) / 255, cb = (bl & 255) / 255;
@@ -1413,7 +1436,7 @@ export class CigGame {
     this._clearLoot();
     let r0 = this.L ? this.L.r0 : CFG.startR;
     // GÜÇ upgrades (meta.upgradeValue): topSize = tiers added at the start (0..0.75, same unit as the Rush), topMelt = fraction of the melt removed, topMagnet = metres on an active magnet
-    const up = (a, c) => { const v = Number(this.ctx?.meta?.upgradeValue?.(a) || this.ctx?.meta?.upgradeValue?.(c)); return v > 0 && v < 1e3 ? v : 0; };
+    const up = (a, c) => { const v = Number(this.ctx?.meta?.upgradeValue?.(a) ?? this.ctx?.meta?.upgradeValue?.(c)); return v > 0 && v < 1e3 ? v : 0; };
     const us = Math.min(0.75, up('topSize', 'startSize'));
     if (us > 0) { const edge = CFG.tierEdges[Math.min(tierOf(r0), CFG.tierEdges.length - 1)]; if (edge > r0) r0 *= (edge / r0) ** (0.5 * us); }   // (half the tier: a full 0.75 tier would be x2.1 on a 0.55 m ball and skip the first gates)
     this._meltK = 1 - Math.min(0.5, up('topMelt', 'meltRes'));
@@ -1427,6 +1450,7 @@ export class CigGame {
       mom: 0, momT: 0, hitT: 0, hitPending: false, dn: 0, momMsg: false, hazFloor: 0, hazMsg: null, hazSeen: {}, chain: 0, chainT: 0, chainMul: 1, stripT: 0, stripNew: false, surgeT: 0, knockT: 0, knockV: 0, gateIdx: 0, townT: -1, townEnd: 0, lmkI: 0, tersDone: false, finalBroken: false, finalR: 0, bossFail: null, win: false, lastBounce: null, gateLog: [],
     });
     this._startR = r0; this._stepR = r0 * 1.22; this.camStepR = r0; this._ovfN = 0;
+    this.charge = 0; this.pulseT = 0; this.pulses = 0;
     b.reset(r0);
     b.y = w.groundY(0, 0) + b.r * 0.92;
     b.speed = CFG.startSpeed * (this.L ? this.L.speedK * 1.2 : 1);
@@ -1455,7 +1479,7 @@ export class CigGame {
   targetSpeed(r = this.ball.r, plan = false) {
     const M = this.plus.mods;
     const cap = CFG.maxSpeed * (1 + 0.25 * clamp(Math.log2(Math.max(1, r / 8)), 0, 3)); // huge balls may go a bit faster (it feels slow otherwise)
-    let v = Math.min(cap, CFG.baseSpeed + CFG.sizeSpeed * Math.sqrt(r)) * M.speedMul * (!plan && this.powerT > 0 ? CFG.powerSpeed : 1) * (!plan && this.feverT > 0 ? 1.1 : 1);
+    let v = Math.min(cap, CFG.baseSpeed + CFG.sizeSpeed * Math.sqrt(r)) * (plan ? 1 : M.speedMul) * (!plan && this.powerT > 0 ? CFG.powerSpeed : 1) * (!plan && this.feverT > 0 ? 1.1 : 1);
     if (this.L) {
       // every mountain is faster than the last (speedK), a tier-up gives a short speed wave, a speed strip a longer boost
       const G = this.G, K = CFG.lvl;
@@ -1480,6 +1504,11 @@ export class CigGame {
     else if (G.hitT <= 0 && !b.airborne) G.momT += dt * (G.stripT > 0 ? 2 : 1) * (0.6 + 0.4 * G.dn);
     G.momT = clamp(G.momT, 0, MOM_T);
     G.mom = G.momT / MOM_T;
+    // From the first chase, coasting with no input gradually loses the
+    // momentum bonus. Holding a direction or touching the slope counts.
+    if (this.L.chase && !this.L.ters && !G.finalBroken) {
+      G.mom *= 1 - 0.55 * clamp((this._afkAcc - 12) / 5, 0, 1);
+    }
     G.hazFloor = this.dieR() * 1.25;
     if (G.hazMsg) {
       const k = G.hazMsg; G.hazMsg = null;
@@ -1527,7 +1556,36 @@ export class CigGame {
   }
   suctionR() {
     const b = this.ball, M = this.plus.mods;
-    return (this.L ? 1 + 0.12 * this.G.mom : 1) * (b.r * CFG.suctionK + CFG.suctionC) * (M.magnet ? 2 : 1) * (M.eatMul > 1 ? 1.25 : 1) * (this.powerT > 0 ? CFG.powerSuction : 1) * (this.feverT > 0 ? 1.45 : 1) * (this.G.reGrabT > 0 ? 1.4 : 1);   // (after a hit the snow it dropped is easy to take back for 3 s)
+    const reach = (this.L ? 1 + 0.12 * this.G.mom : 1) * (b.r * CFG.suctionK + CFG.suctionC) * (M.magnet ? 2 : 1) * (M.eatMul > 1 ? 1.25 : 1) * (this.powerT > 0 ? CFG.powerSuction : 1) * (this.feverT > 0 ? 1.45 : 1) * (this.G.reGrabT > 0 ? 1.4 : 1);
+    const normal = reach + (M.magnet ? this._topMagnet : 0);
+    return this.pulseT > 0 ? Math.max(normal, b.r * 3.8 + 4) : normal;
+  }
+
+  // KAR DARBESİ. Save the charge for a dense patch, a hazard or the town.
+  // It doesn't relax gate sizes, award free growth or stack with itself.
+  chargePulse(points) {
+    if (this.pulseT > 0 || this.charge >= PULSE_COST || this.G.state !== 'play') return;
+    this.charge = Math.min(PULSE_COST, this.charge + points);
+    if (this.charge === PULSE_COST) {
+      this._h('sfx', 'milestone', 1);
+      this._h('haptic', 'light');
+      if (!this.pulses) this._msg(2, 'KAR DARBESİ HAZIR! ↑ Kaydır');
+    }
+  }
+  get chargeFrac() { return this.charge / PULSE_COST; }
+  firePulse() {
+    const G = this.G, b = this.ball;
+    if (G.state !== 'play' || G.paused || G.knockT > 0 || this.pulseT > 0 || this.charge < PULSE_COST) return false;
+    this.charge = 0; this.pulses++;
+    this.pulseT = PULSE_TIME;
+    G.hitIFr = Math.max(G.hitIFr, PULSE_TIME);
+    G.comboT = Math.max(G.comboT, PULSE_TIME);
+    b.punch(0.18); b.squash(0.15);
+    this._h('kick', 0.08, 4); this._h('haptic', 'heavy');
+    this._h('sfx', 'whoosh');
+    this._h('burst', b.x, b.y, b.d, 32, 0x5deaff, 10 + b.r, 0.18 + 0.06 * b.r, 5);
+    this._msg(4, 'KAR DARBESİ! Çek ve ez');
+    return true;
   }
 
   _h(name, a, b, c, d, e, f, g, h, i, j) {
@@ -1570,6 +1628,7 @@ export class CigGame {
   // ---- main per-frame entry (dt already includes time scale); steerM = meters the target moved this frame
   update(dt, steerM = 0) {
     const G = this.G, b = this.ball, w = this.world, M = this.plus.mods;
+    if (this.pulseT > 0) this.pulseT = Math.max(0, this.pulseT - dt);
     G.t += dt;
     if (G.crushT > 0) { G.crushT -= dt / Math.max(0.3, G.timeScale); if (G.crushT > 0.6) G.timeScale = Math.min(G.timeScale, 0.55); }
     G.bumpCd -= dt; G.recoverT -= dt; G.momentumT -= dt; G.hitIFr -= dt; G.reGrabT -= dt; if (G.hurt > 0) G.hurt = Math.max(0, G.hurt - 0.03 * dt);
@@ -1759,6 +1818,10 @@ export class CigGame {
       }
       if (b.airborne && above > 0) continue;
       const contact = b.r + p.r * CFG.contactK;
+      // The sweep reaches nearby buildings, but never skips the size puzzle
+      // on special props, enemies, bosses or a barrier.
+      if (this.pulseT > 0 && !p.statue && !p.throne && !p.domino && p.r <= b.r * CFG.smashRatio * 1.35
+        && dist <= contact + b.r * 0.8) { this._smash(p, true); continue; }
       if (dist > contact) continue;
       if (M.ghost) continue;
       // small / medium: smash straight through (partial growth); power or rocket: smash anything; too big: glance off sideways
@@ -1799,6 +1862,7 @@ export class CigGame {
     if (!chunk && /snowman/i.test(q.type)) this._crew(); // a long chain is worth up to double
     if (G.combo > this.stats.maxCombo) this.stats.maxCombo = G.combo;
     this.stats.eats++;
+    if (!chunk) this.chargePulse(1);
     this._comboUi(G.combo);
     const nowT = G.t;
     if (!this.L && !chunk && q.r > b.r * 0.3 && nowT - (this._kgT || 0) > 0.4) { this._kgT = nowT; this._h('text', '+' + Math.max(1, Math.round(q.mass * M.tonMul * 1000)) + ' kg', q, ''); }   // endless: the weight you just gained pops at the bite
@@ -2401,6 +2465,7 @@ export class CigGame {
   _nearMiss() {
     const G = this.G, b = this.ball;
     this.stats.near++;
+    this.chargePulse(10);
     G.combo += 3; G.comboT = Math.max(G.comboT, 1.4); this._comboUi(G.combo);
     G.bonusTons += Math.max(4, this.snowTons() * 0.06) * this._cm();
     if (this.L) this._chainHit(2);
@@ -2915,7 +2980,7 @@ export class CigGame {
 
   // AFK clock in GAME time (so balance sims feel it too): real input resets it; the debug bot counts as playing unless it is idle
   _afk(dt) {
-    const active = performance.now() - lastInputAt < 300 || (this.auto && this.bot.mode !== 'idle');
+    const active = this.auto ? this.bot.mode !== 'idle' : this.ctx?.input?.down || this.ctx?.input?.keyAxis?.() || performance.now() - lastInputAt < 300;
     this._afkAcc = active ? 0 : this._afkAcc + dt;
   }
 
@@ -3255,6 +3320,14 @@ export class CigGame {
     I.waveGap = this.wave.on && !(this.L && this.L.ters) ? b.d - this.wave.d : 999;
     I.waveMax = this.L && this.L.chase ? this.L.chase.gap0 * this.L.chase.clamp : 150;
     I.townPct = this.G.townPct || 0;   // destroyed share of the finale town, 0..100 (mountains; 0 elsewhere)
+    I.choice = null;
+    if (this.L && !G.finalBroken && G.state === 'play') {
+      for (const p of this.plus.pickups) {
+        if (!p.other || p.x >= 0 || !p.alive || !p.other.alive) continue;
+        const ahead = p.d - b.d;
+        if (ahead > 0 && ahead <= Math.max(42, b.speed * 1.65)) { I.choice = p; break; }
+      }
+    }
     if (this.L) this._fillLv(I);
     this._h('hud', I);
   }
@@ -3465,6 +3538,7 @@ export class CigGame {
 }
 
 const STUCK_MAX = 8;
+const PULSE_COST = 55, PULSE_TIME = 1.8;
 const OVF_N = 60;   // bites at the size cap per overflow rampage (50-70)
 const TOWN_GROW = 0.15;   // share of the growth a ball still gets in the finale town (cigplus _grow)
 function stuckTypes(b) { let n = 0; for (const k in b.stuck) n++; return n; }

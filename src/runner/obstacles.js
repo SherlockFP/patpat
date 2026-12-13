@@ -367,6 +367,8 @@ export class Obstacles {
     this.rng = makeRng((this.seed ^ 0xa5a5a5a5) >>> 0);
     this.next = { power: 260, gem: 520, box: 340, letter: 300, scarf: 140, chain: 420, yeti: 330, plow: 1000, tunnel: 900, slide: 380, dl: LETTER_FIRST, mbox: MBOX_FIRST, pen: 0 };   // distance accumulators for rare pickups
     this.tutorial = !!opts.tutorial;
+    this.opening = this.tutorial ? LESSON : OPENINGS[(track.seed >>> 0) % OPENINGS.length];
+    this.nextAurora = 320;
     this.endless = opts.endless ?? !track.level;
     this.scarves = opts.scarves ?? false;       // season hunt: scarf tokens (endless runs only)
     this.boxes = !!opts.boxes;                  // surprise boxes / letters on the track (off: the endless run credits rewards silently)
@@ -1587,6 +1589,22 @@ const SINGLE_VERB = { single: 1, low: 1, duck: 1, rest: 1 };            // round
 // first 20 s: something every ~2.5 s (was every ~3.5 s from the 5 s mark): a block at 3.5 s, a critter, a hurdle and a second one a hop later (bunny hop), a pad jump over a flake arc (~11 s), a parade to stomp, a BOOST strip (the first speed-rush, ~16 s), a duck bar
 const TEACH = [{ s: 34, pat: 'single' }, { s: 96, pat: 'critter' }, { s: 132, pat: 'low' }, { s: 146, pat: 'low' }, { s: 172, pat: 'pad' }, { s: 220, pat: 'parade' }, { s: 262, pat: 'boost' }, { s: 306, pat: 'duck' }];
 const TEACH_END = 320;
+
+// Keep the first lesson forgiving and give each gesture its own clear approach.
+// The coach reads these same distances, including the side of the flake trail.
+const LESSON = [
+  { s: 45, pat: 'single' }, { s: 94, pat: 'low' }, { s: 146, pat: 'duck' },
+  { s: 188, pat: 'pad' }, { s: 232, pat: 'parade' }, { s: 274, pat: 'boost' },
+];
+// Authored opening lines. A new run can lead with a slalom, a jump, a duck
+// or a critter parade. Keep the landings clear and a straight exit at 320 m.
+const OPENINGS = [
+  [{ s: 43, pat: 'single' }, { s: 82, pat: 'single' }, { s: 119, pat: 'duck' }, { s: 156, pat: 'pad' }, { s: 210, pat: 'low' }, { s: 249, pat: 'boost' }, { s: 299, pat: 'single' }],
+  TEACH,
+  [{ s: 49, pat: 'low' }, { s: 84, pat: 'boost' }, { s: 139, pat: 'single' }, { s: 178, pat: 'duck' }, { s: 215, pat: 'pad' }, { s: 268, pat: 'parade' }],
+  [{ s: 52, pat: 'duck' }, { s: 95, pat: 'low' }, { s: 131, pat: 'pad' }, { s: 190, pat: 'parade' }, { s: 248, pat: 'boost' }, { s: 301, pat: 'low' }],
+  [{ s: 45, pat: 'parade' }, { s: 110, pat: 'single' }, { s: 151, pat: 'boost' }, { s: 204, pat: 'low' }, { s: 234, pat: 'duck' }, { s: 267, pat: 'pad' }],
+];
 // patterns that can never leave a free lane out of reach when the previous row is < 0.5 s behind (see _rows: tightRow)
 const TIGHT_OK = ['single', 'low', 'duck', 'slide', 'swing', 'ice', 'conveyor', 'rail', 'rest', 'laser', 'critter', 'icegate'];
 // a row that asks for a jump / duck (a jump needs ~0.6 s of air + landing: no jump or duck row may follow within that time)
@@ -2168,8 +2186,8 @@ Object.assign(Obstacles.prototype, {
   _teachRows(plan, piece) {
     const T = this.track;
     if (T.level || piece.noObs || (T.features && T.features.teach === false)) return;
-    while (this._teach < TEACH.length && TEACH[this._teach].s < piece.s1) {
-      const t = TEACH[this._teach++];
+    while (this._teach < this.opening.length && this.opening[this._teach].s < piece.s1) {
+      const t = this.opening[this._teach++];
       if (t.s < piece.s0) continue;
       const rng = plan.rng, s = t.s, tut = !!this.tutorial;
       let ext = 1.5, free = FULL, jump = false, route = 1, pat = t.pat;
@@ -2179,6 +2197,10 @@ Object.assign(Obstacles.prototype, {
         const type = tut ? 'crate' : this._pickStatic(plan, (x) => x === 'crate' || x === 'snowman' || x === 'stone' || x === 'sign');
         this._scaled(plan, type, s, lane);
         free = FULL & ~bit(lane); ext = DEFS[type].ext; route = lane === (NL >> 1) ? (rng.chance(0.5) ? 0 : NL - 1) : NL >> 1;
+        if (tut) {
+          this.lessonSide = route === 0 ? -1 : 1;
+          for (let x = s + 5; x <= s + 21; x += 4) this._pickup('snow', x, LANES[route], 0.38);
+        }
         for (let x = s - 28; x < s - 2; x += 2) this._pickup('flake', x, LANES[route], 1.35);   // the reward line leads into the free lane (inside the first 25 m)
       } else if (pat === 'low') {
         this._static(plan, rng.chance(0.65) ? 'fallenLog' : 'fence', s, 0, { uMin: LANES[0] - 1.2, uMax: LANES[NL - 1] + 1.2 });
@@ -2439,7 +2461,11 @@ Object.assign(Obstacles.prototype, {
     try { return this._spawn(piece, difficulty, biomeIndex, biomeId); } finally { useLanes(nPrev); }
   },
   _spawn(piece, difficulty, biomeIndex, biomeId) {
-    const T = this.track, rng = makeRng((Math.imul(piece.id + 1, 2654435761) ^ this.seed ^ (T.seed | 0)) >>> 0);
+    // Runner passes seed ^ salt here. XORing it with the track seed again
+    // cancelled the entire run seed, repeating every opening obstacle.
+    // Keep authored campaign layouts stable for existing star targets.
+    const T = this.track, salt = T.level ? this.seed ^ (T.seed | 0) : this.seed;
+    const rng = makeRng((Math.imul(piece.id + 1, 2654435761) ^ salt) >>> 0);
     AIR_G = T.gravity ? T.gravity(piece.s0 + 10) : 28;
     const bid = biomeId || BIOME_IDS[((biomeIndex ?? piece.biome ?? 0) % BIOME_IDS.length + BIOME_IDS.length) % BIOME_IDS.length];
     const plan = { rng, piece, diff: clamp(difficulty ?? piece.diff ?? 0, 0, 1), d: 0, biome: biomeIndex ?? piece.biome, biomeId: bid, skin: FAMILY[bid] || 'snow',
@@ -2478,6 +2504,31 @@ Object.assign(Obstacles.prototype, {
             || prev.kind === 'gapRamp' || prev.kind === 'gapJump' || prev.kind === 'skiJump' || prev.kind === 'chasm' || prev.kind === 'zipline' || prev.kind === 'iceBridge');
           let rowStart = s0 + (calm ? Math.max(14, 1.1 * vdP) : after ? Math.max(6, 0.4 * vdP + 3) : 3), padFlight = 0;
           if (piece.secK === 'gol') rowStart = Math.max(rowStart, s0 + 64);      // DONMUŞ GÖL: the sheet's first 64 m stay row-free, room for its ice strip
+          // KUTUP AKIMI. Optional three-lane sweep on a clear piece. One
+          // lane per change, with more room at high speed. Reserve the exit
+          // too, so both sides are safe even if a player misses the line.
+          const spacing = Math.max(14, Math.ceil(vdP * 0.53));
+          if (this.endless && !this.tutorial && !T.level && s0 >= this.nextAurora && NL === 3
+            && !piece.secK && !plan.zone && !dense && !forced && !calm && !after
+            && !cd?.sig && !cd?.dash && !cd?.crowd && !cd?.board && piece.len >= 2 * spacing + 15) {
+            const dir = (this.seed ^ piece.id) & 1 ? 1 : -1;
+            const uAt = (s) => dir * LANES[2] * clamp((s - s0 - 8) / spacing - 1, -1, 1);
+            for (let i = 0; i < 3; i++) {
+              const s = s0 + 8 + i * spacing;
+              this._mk(plan, { kind: 'aurora', s, u: uAt(s), grp: piece.id, idx: i + 1, ext: 2 });
+              if (i < 2) for (let k = 1; k < 5; k++) {
+                const x = s + k * spacing / 5;
+                this._pickup('flake', x, uAt(x), 1.15);
+              }
+            }
+            this.nextAurora = s1 + 650;
+            plan.aurora = true;
+            this._clock = Math.max(this._clock, s1 + 6);
+            this._carry = null;
+            route = uAt;
+            trailed = true;
+            break;
+          }
           // spring pad / jump pad (+ coin arc): rows resume after the landing
           if (!early && !dense && kind === 'straight' && s0 >= TEACH_END && rng.chance(cd && cd.pads ? cd.pads : 0.14 + 0.1 * plan.diff)) {
             const vs = T.speedAt(s0 + 10), spring = F.spring !== false && rng.chance(0.65);
@@ -2608,7 +2659,7 @@ Object.assign(Obstacles.prototype, {
         this._pickup('letter', s, LANES[offRoute(s)], 1.9, { letter: this.yetiLetter, rad: 1.0 });
         this.next.yeti = s + rng.range(260, 420);
       }
-      if (s0 >= 1000 && normal && plan.lethalOk && s1 > this.next.plow && s1 - s0 > 40) {
+      if (s0 >= 1000 && normal && !plan.aurora && plan.lethalOk && s1 > this.next.plow && s1 - s0 > 40) {
         const s = freeS(mid), l = rng.int(0, NL - 1);
         this._mk(plan, { kind: 'oncoming', s, sP: s, u: LANES[l], lane: l, vt: 9, ride: false, L: 12, ext: 74, plow: true, glow: this._pal(s).glow });
         this.next.plow = s + rng.range(1100, 1700);
@@ -2844,6 +2895,25 @@ KIND.gate = {
       e.kind = 'gate'; e.value = ok ? this.gateChain : 0; e.s = ob.s; e.u = ob.u; e.h = 1.1;
       e.grp = ob.grp || 0; e.idx = ob.idx || 0; e.n = ob.n || 0; e.miss = !ok;
     }
+  },
+};
+
+// Low mint hoops share the instanced air-ring pool, with distinct collection
+// rules. No collision penalty, no collection from a magnet or clone.
+KIND.aurora = {
+  build(ob) {
+    ob.tough = 0; ob.done = false;
+    this._part(ob, 'ring', 0x103184, ob.u, 1.28, 0, 0, 1.34, 1.34, 0.6);
+    this._part(ob, 'ring', ob.idx === 3 ? 0xffc326 : 0x2cffbf, ob.u, 1.28, 0, 0, 1.17, 1.17, 0.7);
+    this._part(ob, 'chev', 0x68ffdc, ob.u, 0.08, 0, 0, 1.4, 1, 1.3, 0, 0, -1.6);
+  },
+  hit(ob, ball, events) {
+    if (ob.done || ball.s < ob.s) return;
+    ob.done = true;
+    const e = ev(events, 'pickup');
+    e.kind = 'aurora'; e.grp = ob.grp; e.value = ob.idx;
+    e.miss = Math.abs(ball.u - ob.u) > 1.12 || ball.h > 2.65;
+    if (!e.miss) for (const p of ob.parts) this._repart(p, ob.u, 1.28, 0, 0, 0.001, 0.001, 0.001);
   },
 };
 
@@ -3402,10 +3472,11 @@ Object.assign(Obstacles.prototype, {
     for (const d of this.deb) if (d.on) { d.on = false; this._release('box', d.idx); d.idx = -1; }
     this.pending.length = 0; this.platforms.length = 0; this.rowsLog.length = 0; this._lastRockS = undefined; this._lastOnc = undefined; this._sigS = undefined; this._vt = null; this.warnQ.length = 0; this.byId.clear();
     this.maxExt = 4.6; this.gateChain = 0; this.nextBoulder = 1e9; this._bArmed = false; this._gateS = -1;
+    this.nextAurora = 320;
     this.next = { power: 260, gem: 520, box: 340, letter: 300, chain: 420, yeti: 330, plow: 1000, tunnel: 900, slide: 380, pen: 0 };
     this._carry = null; this._clock = 0; this._nextCrit = this.track.level ? 130 : 160; this._teach = 0; this._breath = null; this._snowOwed = 0; this.tierBias = 0;
     if (this.critters) this.critters.reset();
-    this.rng = makeRng((this.seed ^ (this.track.seed | 0) ^ 0xa5a5a5a5) >>> 0);
+    this.rng = makeRng((this.seed ^ (this.track.level ? this.track.seed | 0 : 0) ^ 0xa5a5a5a5) >>> 0);
   },
 
   // ----- critters + runner-facing helpers -----

@@ -2175,9 +2175,9 @@ export class Environment {
   // request, dither-faded in / out (opaque, so no sort / overdraw issues); the procedural dome stays underneath and is the fallback. While a backdrop shows,
   // the fog + horizon colour lean toward its horizon tint so the terrain melts into the picture's mountains.
   _buildBackdrop() {
-    const ROWS = [-8, 0, 5, 10, 15, 20, 28, 38, 50, 90], SEG = 36, REP = 3, D2R = Math.PI / 180, pos = [], uv = [], idx = [];
+    const ROWS = [-90, -55, -34, -22, -15, -8, 0, 5, 10, 15, 20, 28, 38, 50, 90], SEG = 36, REP = 3, D2R = Math.PI / 180, pos = [], uv = [], idx = [];
     for (let j = 0; j < ROWS.length; j++) {
-      const e = ROWS[j] * D2R, ce = Math.cos(e), v = 1 - clamp(0.93 - ROWS[j] / 48, 0, 1);    // image row: elevation 0 = the mountains' feet, 48 deg per image height, the picture wraps REP times round the horizon (a phone sees ~36 deg of it)
+      const e = ROWS[j] * D2R, ce = Math.cos(e), v = clamp(0.39 + ROWS[j] / 56, 0, 1); // peaks near the downhill horizon, no exposed lower edge on steep banks
       for (let i = 0; i <= SEG; i++) { const a = (i / SEG) * Math.PI * 2; pos.push(Math.sin(a) * ce, Math.sin(e), Math.cos(a) * ce); uv.push((i * REP) / SEG, v); }
     }
     for (let j = 0; j < ROWS.length - 1; j++) for (let i = 0; i < SEG; i++) { const a = j * (SEG + 1) + i, b = a + SEG + 1; idx.push(a, a + 1, b, a + 1, b + 1, b); }

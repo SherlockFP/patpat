@@ -692,9 +692,9 @@ export class Scenery {
 
   // Sky photo backdrop (public/sky/<id>.jpg): ONE extra textured dome (+1 draw call while shown), lazy-loaded, dither-faded; the colour dome stays the fallback.
   buildBackdrop() {
-    const ROWS = [-8, 0, 5, 10, 15, 20, 28, 38, 50, 90], SEG = 36, REP = 3, D2R = Math.PI / 180, pos = [], uv = [], idx = [];
+    const ROWS = [-90, -55, -34, -22, -15, -8, 0, 5, 10, 15, 20, 28, 38, 50, 90], SEG = 36, REP = 3, D2R = Math.PI / 180, pos = [], uv = [], idx = [];
     for (let j = 0; j < ROWS.length; j++) {
-      const e = ROWS[j] * D2R, ce = Math.cos(e), v = 1 - clamp(0.93 - ROWS[j] / 48, 0, 1);
+      const e = ROWS[j] * D2R, ce = Math.cos(e), v = clamp(0.46 + ROWS[j] / 56, 0, 1);
       for (let i = 0; i <= SEG; i++) { const a = (i / SEG) * TAU; pos.push(Math.sin(a) * ce * 990, Math.sin(e) * 990, Math.cos(a) * ce * 990); uv.push((i * REP) / SEG, v); }
     }
     for (let j = 0; j < ROWS.length - 1; j++) for (let i = 0; i < SEG; i++) { const a = j * (SEG + 1) + i, b = a + SEG + 1; idx.push(a, a + 1, b, a + 1, b + 1, b); }

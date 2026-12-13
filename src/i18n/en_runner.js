@@ -1,5 +1,14 @@
 // English strings for YETI RUSH (src/runner/*.js)
 export const words = {
+  'KUTUP AKIMI': 'AURORA', '3 halka → Mıknatıs': '3 rings → Magnet',
+  'KUTUP AKIMI! +15 ❄ · 5 sn Mıknatıs': 'AURORA! +15 ❄ · 5s Magnet',
+  'Üç hareket öğren': 'Learn three moves', 'Altınları takip et': 'Follow the coins',
+  'SOLA KAYDIR': 'SWIPE LEFT', 'SAĞA KAYDIR': 'SWIPE RIGHT',
+  'KAR TOPLA': 'PICK UP SNOW', 'Mavi karla büyü': 'Blue snow makes you grow',
+  'ŞİMDİ ZIPLA': 'JUMP NOW', 'Yukarı kaydır': 'Swipe up', 'BARA HAZIRLAN': 'LOW BAR AHEAD',
+  'Altından geçeceksin': 'Get ready to duck', 'ŞİMDİ EĞİL': 'DUCK NOW', 'Aşağı kaydır': 'Swipe down',
+  'KUSURSUZ!': 'PERFECT!', 'DEVAM ET!': 'KEEP GOING!',
+  'Kutunun yanından geç': 'Go around the crate', 'Engele yaklaşınca zıpla': 'Jump closer to the log', 'Bara yaklaşınca eğil': 'Duck closer to the bar',
   // GİZLİ BÖLGE (secret zones, runner/secretzones.js)
   'GİZLİ BÖLGE': 'SECRET ZONE', 'GERÇEKÇİ': 'REALISTIC', 'ÇÖP ADAM': 'STICKMAN', 'TUHAF ORMAN': 'WEIRD FOREST', 'RETRO PİKSEL': 'RETRO PIXEL', 'BLOK DÜNYA': 'BLOCK WORLD', 'x2 KAR TANESİ': 'x2 SNOWFLAKES',
   // set-piece names (the set-piece name strip)

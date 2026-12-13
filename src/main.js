@@ -26,7 +26,8 @@ import { meta } from './meta.js';
 import { createMenus } from './menus.js';
 import { levelById, evalGoals, countStars } from './campaign.js';
 import { openShop, affordItem } from './shop.js';
-import { CigPlus, CigGame } from './cigplus.js';
+import { CigPlus, CigGame, POWERS } from './cigplus.js';
+import { setIcon } from './uiicons.js';
 import { t as tr } from './i18n.js';
 import { dagPlan, DAG_COUNT, evalStars, validatePlan, fmtD } from './cigplan.js';
 // (the save file decides how many mountains can be unlocked / recorded: never offer one it cannot store)
@@ -142,6 +143,11 @@ const input = new Input(canvas);
 let world = null;
 let fx = null;
 let runner = null;
+// Cash out an unanswered revive when the page is discarded. A bfcache entry
+// keeps its live controls and the run can still be continued on return.
+window.addEventListener('pagehide', (event) => {
+  if (!event.persisted && (runner?.state === 'over' || runner?.state === 'dying')) runner.closeOut();
+});
 let scenery = null;
 let plus = null;
 let game = null;
@@ -304,7 +310,7 @@ function buildWorld(seed, themeIdx, daily, plan = null) {
   fx.world = world;
   fx.reset();
   if (rainbowTrail) { rainbowTrail = false; applyTrail(save.selected('trail')); } // the run ended mid-rainbow: back to the chosen trail
-  game = new CigGame({ world, ball, plus, G, host: cigHost, level: plan });
+  game = new CigGame({ world, ball, plus, G, host: cigHost, level: plan, ctx: { meta, input } });
   game.auto = AUTO;
   game.bestTons = plan ? (save.cigLvBest(plan.n)?.tons || 0) : (save.cigEndlessBest?.().tons || 0);
 }
@@ -362,6 +368,7 @@ const cigHost = {
     if (ui.cigHud) ui.cigHud(info);
     else { ui.setTons(info.tons); ui.setProgress(info.frac); }
     if (G.lv && info.lv) {
+      showPowerChoice(info.choice);
       // (ui.cigHud labels the run "ÇIĞ SONSUZ" and hides the progress bar: put the mountain's own label and bar back)
       ui.el.hud.classList.add('cig-lvl');
       ui.setProgress(info.lv.prog);
@@ -699,7 +706,7 @@ function startCigEndless(opts = {}) {
   G.paused = false;
   G.state = 'play';
   G.fovKick = 0; camZoom = 0;
-  input.consumeDx();
+  input.clear();
   lastPlusPlan = -1;
   ui.showPause(false);
   ui.startRun(daily ? `GÜNÜN DAĞI #${G.dailyNo}` : 'ÇIĞ SONSUZ');
@@ -943,7 +950,7 @@ function startCigLevel(arg, opts = {}) {
   G.daily = daily;
   G.lv = plan;
   G.runNo++;
-  G.comboCoins = 0; G.cmTier = 0;
+  G.comboCoins = 0; G.cmTier = 0; G.lootGot = null;
   buildWorld(plan.seed, plan.n, daily, plan);
   if (plan.mod && plan.mod.night && !daily) { scene.fog.color.lerp(NIGHT_C, 0.5); if (scene.background && scene.background.isColor) scene.background.lerp(NIGHT_C, 0.5); }   // GECE: darker fog tint
   clearWaveVis();
@@ -951,7 +958,7 @@ function startCigLevel(arg, opts = {}) {
   G.paused = false;
   G.state = 'play';
   G.fovKick = 0; camZoom = 0; G.peakD = 0;
-  input.consumeDx();
+  input.clear();
   lastPlusPlan = -1;
   ui.showPause(false);
   ui.startRun(plan.label);
@@ -1006,18 +1013,17 @@ function finishCigLevel() {
     if (plan.coinK > 1 && !dailyRe) coins = Math.round(coins * plan.coinK);   // ALTIN / HAZİNE / ŞİMŞEK modifiers (the daily one too)
     const comboC = G.comboCoins | 0; G.comboCoins = 0;
     coins += comboC;
-    save.addCoins(coins);
     let lootChip = null;
     if (G.lootGot && !daily) {   // BOSS GANİMETİ: boss-themed unlock the first time, else ❄️ + 💎
       const LOOT = { yeti: ['trail', 'simsek'], robot: ['skin', 'robot'], golem: ['trail', 'fire'] }[G.lootGot];
       if (LOOT && !save.isOwned(LOOT[0], LOOT[1])) { save.own(LOOT[0], LOOT[1]); lootChip = '✨ Ganimet: yeni ' + (LOOT[0] === 'skin' ? 'top' : 'iz') + '!'; }
       else { crystals += 1; coins += 40; lootChip = '✨ Ganimet: +40 ❄️ +1 💎'; }
     }
-    save.addCoins(0);
+    save.addCoins(coins);
     if (crystals) save.addCrystals(crystals);
     save.recordRun(r.tons); notifSync(true);
     if (daily) save.recordDaily(G.dailySeed, { tons: r.tons, pct: 1, stars });
-    meta.track('cig_end', { level: n, stars, tons: r.tons, pct: 0.9, reached: true, daily, theme: scenery.theme.id, endless: false });
+    meta.track('cig_end', { level: n, stars, tons: r.tons, pct: plan.town ? st.townPct || 0 : 0.9, reached: true, daily, theme: scenery.theme.id, endless: false });
     meta.track('cig_progress', { tons: r.tons, dist: peakD });
     const hasNext = !daily && n < MAX_DAG;
     const townOk = townPct >= 0 && townPct >= Math.round(100 * plan.town.need);   // below the town goal: a neutral banner and the shortfall first (not "TOWN 0% DESTROYED")
@@ -1120,6 +1126,7 @@ function restartSame() {
 bind('btn-play', () => startEndless());            // OYNA / BAŞLA = YETİ RUSH
 bind('btn-daily', () => afterModels(() => startCigLevel({ daily: true })));
 bind('btn-pause', () => { audio.ui(); pause(true); });
+bind('cig-pulse', () => { if (G.mode === 'cig') game?.firePulse(); });
 bind('btn-resume', () => { audio.ui(); pause(false); });
 bind('btn-restart', restartSame);
 function syncPauseToggles() {
@@ -1240,12 +1247,42 @@ function cigFrame(dt) {
     if (G.crushT > 0 && ui.el.toastSoft?.firstChild) ui.el.toastSoft.querySelectorAll('.ts').forEach((e) => e.remove());   // the town-crush shot owns the screen: no leftover tip toast over it
     if (ui._cc2 && !ui._cc2.top) { ui._cc2.top = 1; ui._cc2.el.style.top = '30%'; }   // the ton counter rides in the upper third: the crush (street + buildings) owns the middle
     updateCamera(dt);
-    scenery.setBackdrop(G.lv || G.tier < 1 ? skyOfTheme(scenery.theme) : SKY_CYCLE[(G.tier - 1) % SKY_CYCLE.length]);
+    scenery.setBackdrop(G.lv || G.tier < 1 ? skyOfTheme(scenery.theme) || (G.lv?.n === 1 ? 'dawn' : null) : SKY_CYCLE[(G.tier - 1) % SKY_CYCLE.length]);
     scenery.update(gdt, camera, ball);
   }
   updateEnemyBars();
 }
 
+const pulseButton = document.getElementById('cig-pulse');
+const powerChoice = document.getElementById('cig-choice');
+let shownChoice = null;
+function showPowerChoice(pair) {
+  if (pair === shownChoice) return;
+  shownChoice = pair;
+  powerChoice.hidden = !pair;
+  if (!pair) return;
+  const fill = (el, power) => {
+    setIcon(el.querySelector('i'), power.icon);
+    el.querySelector('b').textContent = tr(power.name);
+    el.style.borderColor = '#' + power.color.toString(16).padStart(6, '0');
+  };
+  fill(powerChoice.firstElementChild, POWERS[pair.kind]);
+  fill(powerChoice.lastElementChild, POWERS[pair.other.kind]);
+}
+let pulseReadout = '';
+function updatePulseButton() {
+  const active = game.pulseT > 0;
+  const ready = !active && game.chargeFrac === 1;
+  const pct = Math.floor(game.chargeFrac * 100);
+  const label = active ? (Math.ceil(game.pulseT * 10) / 10).toFixed(1) + ' s' : ready ? tr('HAZIR') : pct + '%';
+  if (pulseReadout === label) return;
+  pulseReadout = label;
+  pulseButton.disabled = !ready;
+  pulseButton.classList.toggle('ready', ready);
+  pulseButton.classList.toggle('active', active);
+  pulseButton.style.setProperty('--charge', pct + '%');
+  pulseButton.lastElementChild.textContent = label;
+}
 function cigPlay(gdt) {
   const b = ball;
   const dx = input.consumeDx();
@@ -1256,7 +1293,9 @@ function cigPlay(gdt) {
   const sens = swipeM / Math.max(320, window.innerWidth);
   const flipK = Math.cos(plus.rollNow || 0) < 0 ? -1 : 1; // the TAKLA barrel roll must not mirror the steering
   const steerM = (dx * sens + input.keyAxis() * (14 + 3 * b.r + hw * 0.3) * gdt) * flipK;
+  if (input.consumeJump()) game.firePulse();
   game.update(gdt, steerM);
+  updatePulseButton();
   if (b.d > G.peakD) G.peakD = b.d;
   G.progT2 = (G.progT2 || 0) + gdt;
   if (G.progT2 > 10) { G.progT2 = 0; meta.track('cig_progress', { tons: game.totalTons(), dist: b.d }); }
@@ -1342,10 +1381,10 @@ function updateCamera(dt, snap = false) {
   camR = snap || camR === 0 ? rc : camR + (rc - camR) * (1 - Math.exp(-dt * 4));
   const z = (1 + camZoom) * (1 + 0.4 * clamp((camR - 1) / 8, 0, 1) + 0.045 * clamp(camR - 9, 0, 14)) * (G.mode === 'cig' && G.state === 'play' ? camGrowZ(camR, G.lv ? G.lv.r0 : CFG.startR) : 1);   // (+ the world shrinks as the ball grows)
   // steep enough that <= ~20-25% of the portrait screen is sky and the path stays visible over a big ball
-  const near = G.lv && G.lv.n <= 5 ? 0.8 : 0.9;   // closer chase cam: the ball (not the HUD) is the biggest thing on screen (~20% of the width)
+  const near = G.lv && G.lv.n <= 5 ? 0.72 : 0.82;
   const tight = 1 - 0.2 * clamp((2.2 - camR) / 1.4, 0, 1);   // a small ball (the opening seconds) gets a closer camera: it is not a speck in a white field
   let back = (6.8 + rc * 2.5) * z * near * tight;
-  let up = (8.5 + rc * 4.2) * z * near * tight;
+  let up = (6.4 + rc * 3.5) * z * near * tight;
   let ox = b.x * 0.88;
   if (plus && plus.bossFx && !plus.bossFx.dead) { back *= 1.1; up *= 1.28; }   // boss fight: higher camera keeps the ball and the traps readable
   const cr = G.crushT > 0 ? clamp(G.crushT / 0.5, 0, 1) : 0;   // town-crush shot: a low camera close behind the ball
@@ -1370,7 +1409,7 @@ function updateCamera(dt, snap = false) {
   world.camBack = camBack; world.camXlo = Math.min(camera.position.x, b.x); world.camXhi = Math.max(camera.position.x, b.x);
   const lead = menu || ending ? 0 : Math.min(3.5, ball.speed * 0.1);   // the smoothed camera trails a fast ball by speed/6 m: lead it, or the ball shrinks into the distance
   camPos.set(ox, b.y + up, -(b.d - back + lead));
-  camPos.y = Math.max(camPos.y, world.groundY(camPos.x, -camPos.z) + 3 + r);
+  camPos.y = Math.max(camPos.y, world.groundY(camPos.x, -camPos.z) + (menu ? 1.2 : 3) + r);
   const k = snap ? 1 : 1 - Math.exp(-dt * 7);
   camera.position.lerp(camPos, k);
   // look down the slope: the look-at point follows the slope's drop, so the pitch stays steep over the ball
@@ -1796,7 +1835,7 @@ async function boot() {
     // the logo cover hides the menu -> run swap (the run chunk may still be loading); it fades out as soon as the run has started. Audio unlocks on the first touch.
     const sp = document.createElement('div');
     sp.className = 'ftue-splash';
-    sp.innerHTML = '<div class="fs-logo">PATPAT</div><div class="fs-sub">YETİ</div>';
+    sp.innerHTML = '<div class="fs-logo">PATPAT</div><div class="fs-sub">YETİ RUSH</div>';
     document.body.appendChild(sp);
     const done = () => { sp.classList.add('out'); setTimeout(() => sp.remove(), 60); };   // (no fade: no ghost logo over the first frame)
     startEndless().then(done, done);

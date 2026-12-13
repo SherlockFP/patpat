@@ -5,10 +5,11 @@
 //     id: 1..100, act: 1..10, idx: 1..10, name: 'İlk Kar', biome: 'snow', seed: uint32,
 //     length: metres (400 at L1 -> 740 at L10 -> 2600 at L100, with an in-act ramp), hardness: 0.55..1.8, startTier: 0..4,
 //     features: ['waves', ...]            // every set-piece / mechanic allowed on this level (cumulative)
+//     course: { opener?, zone?, corner? } | null   // authored landmarks within the seeded course
 //     intro: { text, icon, feature } | null   // level that introduces something new -> show a tutorial card
 //     goals: [ {star:1, kind:'finish', text},
 //              {star:2, kind:'flakes', pct, text} | {star:2, kind:'flakesN', n, text},
-//              {star:3, kind:'noloss'|'nocrash'|'maxsize'|'yeti'|'perfects'|'powerups', ...params, text} ],
+//              {star:3, kind:'noloss'|'nocrash'|'maxsize'|'yeti'|'perfects'|'powerups'|'stomps', ...params, text} ],
 //     type: 'BİTİR'|'TOPLA'|'DOKUNULMAZ'|'KAÇIŞ'|'PATRON', goal: one-sentence goal of that type (see levelType / levelGoal)
 //     boss: bool                          // idx 5 and 10: Yeti boss level (UI may read lv.boss for a boss icon) (faster Yeti, throws boulders)
 //   }
@@ -48,8 +49,8 @@ const NAMES = [
 
 // Level id at which each set-piece / mechanic first appears (it stays unlocked afterwards).
 export const FEATURE_INTRO = {
-  critters: 3, junction: 11, waves: 4, skiJump: 6, duck: 8, boulder: 10, chasm: 12, iceBridge: 14, oncoming: 17, halfpipe: 19, slideWall: 24,
-  helix: 21, tube: 28, rail: 33, wind: 38, zipline: 44, fog: 51, loop: 58, corkscrew: 67,
+  critters: 3, junction: 11, waves: 4, skiJump: 6, duck: 8, boulder: 10, chasm: 12, iceBridge: 14, oncoming: 17, halfpipe: 19, slideWall: 61,
+  helix: 21, tube: 28, rail: 33, wind: 38, zipline: 44, fog: 51, loop: 58, corkscrew: 67, lasers: 85,
 };
 const FEATURE_ORDER = Object.keys(FEATURE_INTRO).sort((a, b) => FEATURE_INTRO[a] - FEATURE_INTRO[b]);
 
@@ -65,20 +66,46 @@ const INTROS = {
   8: { icon: '🙇', text: 'Aşağı kaydır: eğil! Alçak engellerin altından geç.', feature: 'duck' },
   10: { icon: '👹', text: "Yeti'nin İni! Yeti hızlı ve sana kaya fırlatıyor. Kayalardan kaç!", feature: 'boulder' },
   11: { icon: '↪️', text: 'Kavşak! Sarı oklar yönü gösterir: o yöne kaydır ve dön. Kaçırırsan bariyere çarparsın.', feature: 'junction' },
-  12: { icon: '🕳️', text: 'Uçurum! Zıpla ya da yana kaç.', feature: 'chasm' },
-  14: { icon: '🧊', text: 'Buz köprü! Dar ve kaygan, dikkatli ol.', feature: 'iceBridge' },
+  12: { icon: '🕳️', text: 'Rampaya hızla gir. Uçurumu geçene kadar aşağı kaydırma!', feature: 'chasm' },
+  14: { icon: '🧊', text: 'Köprü çöküyor! Çatlayan buzdan sağlam şeride geç.', feature: 'iceBridge' },
   15: { icon: '🛷', text: 'Kızak: çift dokun, bir çarpışmayı affeder.', feature: null },
   17: { icon: '🚗', text: 'Karşıdan gelenler var! Şerit değiştir.', feature: 'oncoming' },
   19: { icon: '🛹', text: 'Yarım boru! Duvarlarda kay, havaya fırla.', feature: 'halfpipe' },
   21: { icon: '🌪️', text: 'Sarmal! Dönerek aşağı kay, ritmi kaybetme.', feature: 'helix' },
-  24: { icon: '🧱', text: 'Kayan duvarlar! Boşluğu kolla.', feature: 'slideWall' },
   28: { icon: '🌀', text: 'Tünel! İçinde dönersin, dengeni koru.', feature: 'tube' },
   33: { icon: '🚃', text: 'Ray! Üstüne zıpla, kayarak ilerle.', feature: 'rail' },
   38: { icon: '💨', text: 'Rüzgâr seni yana iter. Direnme, kaydır!', feature: 'wind' },
   44: { icon: '🪢', text: 'Zip hattı! Tutun ve süzül.', feature: 'zipline' },
   51: { icon: '🌫️', text: 'Sis! Uzağı göremezsin, ritmi dinle.', feature: 'fog' },
   58: { icon: '🎢', text: 'Looping! Hızını koru, tepe taklak geç.', feature: 'loop' },
+  61: { icon: '🧱', text: 'Kayan duvarlar! Boşluğu kolla.', feature: 'slideWall' },
   67: { icon: '🔩', text: 'Burgu! Dönerek aşağı kay.', feature: 'corkscrew' },
+  85: { icon: '⚡', text: 'Lazer labirenti! Alçak ışının üstünden atla, yüksek ışının altından kay.', feature: 'lasers' },
+};
+
+// One deliberate opening landmark, or a mid-run change of pace. The rest of the
+// course stays seeded. No new hazards in a chapter before its teaching card.
+const section = (kind, from = 390, until = 680) => ({ kind, from, until });
+const COURSES = {
+  4: { opener: 'waves' }, 6: { opener: 'skiJump' },
+  11: { corner: 320 }, 12: { opener: 'chasm' }, 13: { opener: 'skiJump' },
+  14: { opener: 'iceBridge' }, 17: { seed: 729337068 }, 18: { zone: section('coinRain', 280, 490) }, 19: { opener: 'halfpipe' },
+  21: { opener: 'helix' }, 24: { opener: 'halfpipe' }, 27: { zone: section('movers') }, 28: { opener: 'tube' },
+  32: { opener: 'skiJump' }, 33: { seed: 1158726186 }, 34: { opener: 'chasm' }, 36: { opener: 'tube' }, 39: { opener: 'helix' },
+  42: { zone: section('coinRain') }, 44: { opener: 'zipline' }, 48: { zone: section('movers') },
+  51: { zone: section('storm') }, 52: { zone: section('coinRain') }, 55: { zone: section('narrow') },
+  58: { opener: 'loop' }, 59: { opener: 'zipline' },
+  61: { opener: 'iceBridge' }, 62: { opener: 'tube' }, 63: { opener: 'skiJump' }, 66: { opener: 'loop' },
+  67: { opener: 'corkscrew' }, 68: { opener: 'tube', zone: section('storm', 780, 1030) },
+  72: { zone: section('coinRain') }, 74: { opener: 'skiJump' }, 76: { opener: 'helix' },
+  77: { opener: 'iceBridge' }, 79: { opener: 'corkscrew' },
+  81: { opener: 'loop' }, 83: { zone: section('narrow') }, 85: { zone: section('lasers', 420, 810) },
+  86: { opener: 'corkscrew' }, 88: { zone: section('movers') }, 89: { zone: section('lasers', 870, 1250) },
+  91: { opener: 'chasm' }, 92: { zone: section('storm') }, 94: { opener: 'skiJump' },
+  95: { opener: 'iceBridge' }, 96: { opener: 'zipline' }, 97: { opener: 'corkscrew', zone: section('storm', 860, 1170) },
+  98: { opener: 'helix' }, 99: { zone: section('narrow', 850, 1260) }, 100: { opener: 'loop' },
+  101: { opener: 'halfpipe' }, 102: { opener: 'helix' }, 103: { opener: 'zipline' },
+  104: { opener: 'loop' }, 105: { opener: 'corkscrew' }, 106: { zone: section('lasers') },
 };
 
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -91,25 +118,31 @@ function seedFor(id) {
   return ((h ^ (h >>> 15)) >>> 0) || 1;
 }
 
-function star3Goal(id, idx, boss, act, length, startTier, t) {
-  if (boss) {
-    return act % 2 === 1
-      ? { star: 3, kind: 'yeti', gap: 12, text: "Yeti 12 m'den fazla yaklaşmasın" }
-      : { star: 3, kind: 'noloss', text: 'Hiç boyut kaybetme' };
-  }
-  const pool = ['noloss'];
-  if (id >= 2) pool.push('nocrash');
-  if (id >= 3) pool.push('yeti');
-  if (id >= 5) pool.push('perfects');
-  if (id >= 7) pool.push('powerups');
-  if (length >= 1400 || startTier >= 2) pool.push('maxsize');
-  const kind = id <= 3 ? 'noloss' : pool[(id * 3 + act) % pool.length];
+// Each row is an act. Pair a challenge with what the course actually offers,
+// e.g. rhythm stars only on routes with several independent pads. The two
+// boss fights in an act always test different skills.
+const CHALLENGES = [
+  ['noloss', 'nocrash', 'stomps', 'nocrash', 'yeti', 'noloss', 'powerups', 'yeti', 'perfects', 'noloss'],
+  ['nocrash', 'yeti', 'stomps', 'powerups', 'noloss', 'perfects', 'nocrash', 'stomps', 'powerups', 'yeti'],
+  ['stomps', 'noloss', 'yeti', 'powerups', 'yeti', 'nocrash', 'maxsize', 'stomps', 'powerups', 'noloss'],
+  ['maxsize', 'stomps', 'nocrash', 'powerups', 'noloss', 'yeti', 'powerups', 'stomps', 'nocrash', 'yeti'],
+  ['perfects', 'stomps', 'powerups', 'noloss', 'yeti', 'maxsize', 'yeti', 'powerups', 'stomps', 'noloss'],
+  ['yeti', 'perfects', 'stomps', 'powerups', 'noloss', 'nocrash', 'maxsize', 'perfects', 'stomps', 'yeti'],
+  ['nocrash', 'yeti', 'stomps', 'powerups', 'maxsize', 'perfects', 'maxsize', 'noloss', 'powerups', 'yeti'],
+  ['maxsize', 'perfects', 'stomps', 'yeti', 'noloss', 'perfects', 'powerups', 'stomps', 'nocrash', 'yeti'],
+  ['perfects', 'stomps', 'yeti', 'powerups', 'noloss', 'nocrash', 'maxsize', 'perfects', 'stomps', 'yeti'],
+  ['yeti', 'powerups', 'stomps', 'maxsize', 'noloss', 'nocrash', 'powerups', 'perfects', 'stomps', 'yeti'],
+];
+function star3Goal(kind, act) {
   switch (kind) {
     case 'nocrash': return { star: 3, kind, text: 'Hiç çarpmadan bitir' };
-    case 'maxsize': return { star: 3, kind, text: 'Maksimum boyutla bitir' };
-    case 'yeti': return { star: 3, kind, gap: 10, text: "Yeti 10 m'den fazla yaklaşmasın" };
-    case 'perfects': { const n = 3 + Math.round(t * 12); return { star: 3, kind, n, text: `${n} kez PERFECT yap` }; }
-    case 'powerups': { const n = 2 + Math.round(t * 4); return { star: 3, kind, n, text: `${n} güçlendirme topla` }; }
+    case 'maxsize': return { star: 3, kind, text: 'Maksimum boyuta ulaş' };
+    // The Yeti starts only 9 m away and can sprint even on a clean run.
+    // Make the actual player action the goal, independent of scripted sprints.
+    case 'yeti': return { star: 3, kind, text: "Yeti'den tökezlemeden kaç" };
+    case 'perfects': return { star: 3, kind, n: 1, text: 'Bir hız veya zıplama pedinde PERFECT yap' };
+    case 'powerups': { const n = act <= 2 ? 1 : act <= 6 ? 2 : 3; return { star: 3, kind, n, text: n === 1 ? 'Bir güçlendirme topla' : `${n} güçlendirme topla` }; }
+    case 'stomps': { const n = act <= 3 ? 1 : act <= 7 ? 2 : 3; return { star: 3, kind, n, text: `${n} yaratığın üstüne zıpla` }; }
     default: return { star: 3, kind: 'noloss', text: 'Hiç boyut kaybetme' };
   }
 }
@@ -149,16 +182,18 @@ function build() {
     const features = FEATURE_ORDER.filter((f) => FEATURE_INTRO[f] <= id);
     const intro = INTROS[id] ? { ...INTROS[id] } : null;
 
-    const pct = Math.max(40, Math.min(90, round5(40 + 45 * t + (idx % 3 === 0 ? 5 : 0))));
+    // Forks, coin rain and the outer halfpipe lanes offer mutually exclusive
+    // lines. Leave room to miss some flakes even on a clean, unboosted run.
+    const pct = round5(30 + 20 * t + (idx % 3 === 0 ? 5 : 0));
     const goal2 = idx % 4 === 0 && !boss
-      ? (() => { const n = Math.max(10, round5((length / 8) * (pct / 100))); return { star: 2, kind: 'flakesN', n, text: `${n} kar tanesi topla` }; })()
-      : { star: 2, kind: 'flakes', pct: pct / 100, text: `Kar tanelerinin %${pct}'ini topla` };
+      ? (() => { const n = Math.max(10, round5(length * (0.03 + 0.012 * t))); return { star: 2, kind: 'flakesN', n, text: `${n} kar tanesi topla` }; })()
+      : { star: 2, kind: 'flakes', pct: pct / 100, text: `Kar tanesi hedefi %${pct}` };
 
-    const goals = [{ star: 1, kind: 'finish', text: 'Bölümü bitir' }, goal2, star3Goal(id, idx, boss, act, length, startTier, t)];
+    const goals = [{ star: 1, kind: 'finish', text: 'Bölümü bitir' }, goal2, star3Goal(CHALLENGES[act - 1][idx - 1], act)];
     const type = levelType(boss, goals, id);
     out.push({
-      id, act, idx, name: NAMES[act - 1][idx - 1], biome: ACTS[act - 1].biome, seed: seedFor(id),
-      length, hardness, startTier, features, intro,
+      id, act, idx, name: NAMES[act - 1][idx - 1], biome: ACTS[act - 1].biome, seed: COURSES[id]?.seed ?? seedFor(id),
+      length, hardness, startTier, features, intro, course: COURSES[id] || null,
       goals, type, goal: levelGoal(type, goals),
       boss,
     });
@@ -172,14 +207,16 @@ export const LEVELS = build();
 export const BONUS_STARS = 15;
 export const BONUS_BASE = [20, 35, 50, 65, 80, 95];
 export const BONUS_COUNT = BONUS_BASE.length;
+const BONUS_CHALLENGES = ['powerups', 'stomps', 'maxsize', 'yeti', 'perfects', 'nocrash'];
 export const BONUS = BONUS_BASE.map((baseId, i) => {
   const b = LEVELS[baseId - 1];
   const id = CAMPAIGN_SIZE + 1 + i;
+  const goals = [{ ...b.goals[0] }, { ...b.goals[1] }, star3Goal(BONUS_CHALLENGES[i], b.act)];
+  const type = levelType(false, goals, id);
   return {
     ...b, id, bonus: true, bonusN: i + 1, after: baseId, name: `Gizli Rota ${i + 1}`, boss: false, seed: seedFor(id * 7 + 13),
     length: Math.round((b.length * 1.15) / 10) * 10, hardness: Math.round(Math.min(2.2, b.hardness * 1.3 + 0.1) * 100) / 100, startTier: 0,
-    intro: null, goals: b.goals.map((g) => ({ ...g })),
-    type: levelType(false, b.goals, id), goal: levelGoal(levelType(false, b.goals, id), b.goals),
+    course: COURSES[id], intro: null, goals, type, goal: levelGoal(type, goals),
   };
 });
 export const bonusReward = (n) => ({ coins: 150 + 100 * n, crystals: 1 + Math.floor(n / 2) });
@@ -190,12 +227,12 @@ export const levelById = (id) => {
 };
 export const actOf = (idOrLevel) => {
   const id = typeof idOrLevel === 'object' && idOrLevel ? idOrLevel.id : idOrLevel;
-  return ACTS[Math.ceil((Number(id) || 1) / LEVELS_PER_ACT) - 1] || ACTS[0];
+  return ACTS[(levelById(id)?.act || 1) - 1];
 };
 export const levelsOfAct = (act) => LEVELS.slice((act - 1) * LEVELS_PER_ACT, act * LEVELS_PER_ACT);
 
 // stats the runner fills at the end of a campaign level (all optional except what the level's goals need):
-//   { finished=true, flakes, flakesPct /*0..1 of the level's snowflakes*/, crashes, layersLost, maxTier, minYetiGap /*m*/, perfects, powerups, time }
+//   { finished=true, flakes, flakesPct /*0..1 of the level's snowflakes*/, crashes, layersLost, maxTier, stumbles, perfects, powerups, stomps, time }
 // Returns [bool, bool, bool]. A level that was not finished earns nothing.
 export function evalGoals(level, stats = {}) {
   const lv = typeof level === 'number' ? levelById(level) : level;
@@ -211,9 +248,10 @@ export function evalGoals(level, stats = {}) {
       case 'noloss': return num(s.layersLost, 0) === 0;
       case 'nocrash': return num(s.crashes, 0) === 0;
       case 'maxsize': return num(s.maxTier) >= 4;
-      case 'yeti': return num(s.minYetiGap, Infinity) >= g.gap;
+      case 'yeti': return num(s.stumbles) === 0;
       case 'perfects': return num(s.perfects) >= g.n;
       case 'powerups': return num(s.powerups) >= g.n;
+      case 'stomps': return num(s.stomps) >= g.n;
       default: return false;
     }
   });
@@ -236,9 +274,10 @@ export function starProgress(level, stats, out = [1, 1, 1]) {
       case 'maxsize': v = num(s.maxTier) >= 4; break;
       case 'perfects': v = num(s.perfects) >= g.n; break;
       case 'powerups': v = num(s.powerups) >= g.n; break;
+      case 'stomps': v = num(s.stomps) >= g.n; break;
       case 'noloss': v = num(s.layersLost, 0) === 0; break;
       case 'nocrash': v = num(s.crashes, 0) === 0; break;
-      case 'yeti': v = num(s.minYetiGap, Infinity) >= g.gap; break;
+      case 'yeti': v = num(s.stumbles) === 0; break;
       default: v = true;   // finish
     }
     const hold = g.kind === 'noloss' || g.kind === 'nocrash' || g.kind === 'yeti';   // kept by NOT failing: still possible until the end

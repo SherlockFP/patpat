@@ -11,6 +11,7 @@
 //
 // Scenario ids (ONLY=<ids>, comma separated; every id runs alone, nothing depends on another scenario):
 //   1  first-run EN (FTUE autostart into YETI RUSH)          2  first-run TR (s2_play_tr.png: Turkish HUD on purpose)
+//   39 Snow Pulse touch activation + early and late avalanche catches, Aurora pickup line
 //   3  returning player: settled main menu, s3_menu_early.png (150 ms after first appearance), every bottom-nav button by label
 //   4  Rush 60 s playtest (save with 3 previous runs, normal game): rush_00..11.png, rush_section.png, rush_ch2.png (1.1 s after CHAPTER 2 shows), rush_result.png, retry
 //   5  cig mountains 1/33/37 (8 s each, ?auto)               6  cig endless + daily            7  arena solo
@@ -609,6 +610,47 @@ async function resultLayouts(ctx) {
   await fitCheck(ctx, 'mountain result, 3 stars + chest + perfect + Rush unlock');
 }
 
+async function newAbilities(ctx) {
+  const sv = save3(); sv.cig.lv.cleared = 39;
+  await load('?debug&cig=12', seedOf(sv, { patpat_lang: 'tr' }));
+  await waitFor("window.cig && cig.G.state==='play'", 18000, 'mountain 12');
+  await ev('cig.game.auto=true;cig.game.bot.noise=0;cig.game.bot.latency=0.1;cig.sim(9)');
+  await ev('cig.game.wave.d=cig.ball.d+5;cig.sim(0.1)');
+  if (await ev("!cig.game.G.revived && cig.G.cause==='wave'")) ctx.pass('advanced mountains have no automatic rescue');
+  else ctx.fail('late catch did not end run');
+  await load('?debug&cig=1', seedOf(sv, { patpat_lang: 'tr' }));
+  await waitFor("window.cig && cig.G.state==='play'", 18000, 'mountain 1');
+  await ev('cig.game.auto=true;cig.game.bot.noise=0;cig.game.bot.latency=0.1;cig.sim(9)');
+  await waitFor("document.querySelector('#cig-pulse.ready') && cig.game.chargeFrac===1", 7500, 'earned charge');
+  await shot('pulse_ready', ctx);
+  const point = await ev("(()=>{const b=document.getElementById('cig-pulse').getBoundingClientRect();return [b.x+b.width/2,b.y+b.height/2]})()");
+  await tapXY(...point);
+  await waitFor("cig.game.pulses===1 && cig.game.pulseT>0", 2000, 'touch pulse');
+  await ev('cig.sim(0.3)');
+  await shot('pulse_on', ctx);
+  await ev('cig.sim(2)');
+  if (await ev("cig.game.pulseT===0 && cig.game.pulses===1")) ctx.pass('charged by playing, fired by touch and expired');
+  else ctx.fail('pulse did not expire');
+  await load('?debug&cig=2', seedOf(sv, { patpat_lang: 'tr' }));
+  await waitFor("window.cig && cig.G.state==='play'", 18000, 'mountain 2');
+  await ev(`(()=>{const slot=cig.game.L.items.find(p=>p.altPower);cig.game.auto=true;cig.sim(3);cig.warp(slot.at-36);cig.sim(0.18)})()`);
+  await waitFor("document.querySelector('#cig-choice:not([hidden])')", 2500, 'paired pickup signs');
+  await shot('cig_choice', ctx);
+  const choices = await ev("[...document.querySelectorAll('#cig-choice b')].map(e=>e.innerText)");
+  if (choices.length === 2 && choices[0] && choices[1] && choices[0]!==choices[1]) ctx.pass('two different choices: ' + choices.join(' / '));
+  else ctx.fail('power choice labels missing');
+  await load('?debug&endless&notut', seedOf(sv, { patpat_lang: 'tr' }));
+  await waitFor(dbgRush, 15000, 'Rush practice');
+  await ev('cig.runner.start(5)');
+  await ev(`(()=>{const r=cig.runner;r.track.ensure(480);const line=r.obstacles.obs.filter(o=>o.kind==='aurora').slice(0,3);
+    if(line.length!==3)throw Error('missing Aurora route');
+    r.pickDue=false;r.invulnT=999;r.countT=0;r.introK0=r.introK=0;r.b.s=line[0].s-31;r.b.vs=8;r.yetiHoldT=99;
+    r.lane=Math.sign(line[0].u);r.b.u=line[0].u;r.placeBall(true);})()`);
+  await sleep(600); await shot('aurora', ctx);
+  if (await ev("cig.runner.state==='play'")) ctx.pass('three-ring sweep generated and playable');
+  else ctx.fail('Aurora approach failed');
+}
+
 // ÇIĞ polish (needs ?debug hooks): the avalanche behind you (dust + gap pill), a size-ladder unlock, the town-crush shot, one frame per mountain theme band
 async function cigPolish(ctx) {
   const sv = save(); sv.cig.lv.cleared = 39;
@@ -692,7 +734,7 @@ async function cigObstacles(ctx) {
       await ev('__simF(0.1)'); await sleep(2400); await shot('obs_near' + sfx, ctx);
       if (near.n >= 1) ctx.pass(`${lang} near miss: ${JSON.stringify(near)}`); else ctx.fail(`${lang} near miss not seen: ${JSON.stringify(near)}`);
     }
-    await start(12, lang, 3400);
+    await start(3, lang, 3400);   // free rescue on mountains 3–5 only
     await ev('cig.game.bot.mode="greedy";cig.game.bot.noise=0;cig.game.bot.latency=0.1;__simF(9);cig.game.bot.mode="idle"');   // the avalanche starts after 6 s
     await ev('(()=>{const g=cig.game;g.wave.d=cig.ball.d+5})()'); await ev('__simF(0.1)');
     const rv = await ev('(()=>({rev:cig.game.G.revived,st:cig.G.state,gap:+(cig.ball.d-cig.game.wave.d).toFixed(0)}))()');
@@ -1452,7 +1494,9 @@ async function goals(ctx) {
   const pin = await ev(`((document.querySelector('#hud-goal .goal-lbl')||{}).textContent||'')+'|'+document.getElementById('hud-goal').className+'|'+(cig.runner._hud||{}).goalKind`);
   if (/^#\d+ .+ · \d+/.test(pin.replace(/\s+/g, ' ').trim())) ctx.pass(`rival pin on the goal strip: "${pin.replace(/\s+/g, ' ').trim()}"`); else ctx.fail('rival pin text: ' + JSON.stringify(pin));
   await ev(`(()=>{const r=cig.runner;r.score=r._rvSc[r._rvI]-6})()`);
-  await sleep(900); await shot('rush_goal_rival', ctx);
+  // The perk picker stops simulation time at 110 m, including the 350ms
+  // overtake debounce. Pick a perk if the opening route got there early.
+  await sleep(400); await noPick(); await sleep(500); await shot('rush_goal_rival', ctx);
   const tk = await ev(`(document.querySelector('.rk-tick.on')||{}).textContent||''`);
   if (/passed/i.test(tk)) ctx.pass(`overtake ticker: "${tk.replace(/\s+/g, ' ').trim()}"`); else ctx.fail('overtake ticker text: ' + JSON.stringify(tk));
   await ev(`(()=>{const r=cig.runner;document.getElementById('toast-soft').innerHTML='';r.b.s=130;r.score=3500;r._recT=0})()`);
@@ -1689,6 +1733,7 @@ async function main() {
   await scenario(1, 'first-run EN', 30000, (c) => firstRun(c, null));
   await scenario(2, 'first-run TR', 30000, (c) => firstRun(c, 'tr'));
   await scenario(3, 'returning player + bottom nav', 30000, returning);
+  await scenario(39, 'Snow Pulse, late chase and Aurora', 65000, newAbilities);
   await scenario(31, 'wardrobe v2: tabs, 3D preview, DENE, daily offer, text audit (shop_en_*, shop_tr_*)', 110000, wardrobe);
   await scenario(32, 'equipped cosmetics in play (cos_trail/hop/blast/yeti/stomp/death)', 70000, cosPlay);
   await scenario(4, 'rush 1-minute playtest', 115000, rushPlaytest);

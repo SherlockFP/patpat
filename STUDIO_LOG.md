@@ -1,5 +1,19 @@
 # PATPAT Stüdyo Günlüğü
 
+## 13 Aralık 2026 · İlk koşu, Çığ ve Macera
+
+İlk koşuda bir çarpışma büyüme payını sıfırladığı için bir sonraki erime adımı da boy kaybettiriyordu. Tek çarpışmanın iki kez cezalandırılmasını giderdik. Oyuncu artık şerit değiştirme, zıplama ve eğilmeyi üç ayrı engelde deniyor. Başarılı her hareket 5 kar tanesi kazandırıyor.
+
+Çığ'da ilk 12 kasabanın yolları virajlı. 39 dağda 62 kez iki güç arasında yön vererek seçim yapılabiliyor. Kar Darbesi, yutulan nesneler ve kıl payı geçişlerle doluyor. Etkinleştirildiğinde 1,8 saniye boyunca çekim ve ezme alanı genişliyor. Boy kapıları geçerliliğini koruyor.
+
+Macera'da 52 ana rota ile 6 gizli rotanın pist düzeni değişti. Toplama yıldızını gerçek pistteki kar taneleri belirliyor. Önceden bazı pistlerde hedef kadar nesne üretilmiyordu.
+
+### Doğrulama
+
+- `npm run check` fizik, kamera, ses, arayüz, görev, ekonomi ve mod testlerini çalıştırır. Macera kontrolleri 106 rotada üretilen nesneleri ve hedefleri karşılaştırır.
+- `node scripts/check-town.mjs` aynı beş dağı üçer tohumla iki farklı botta karşılaştırır. İlk üç kasabada yönlendirme yapan botla ortalama yıkım %100, %94 ve %87, hareketsiz botla %69, %73 ve %46 oldu. Altıncı dağda pasif botun bitirdiği iki koşudaki ortalama %79 ile %75 üst hedefinin üzerinde. On ikinci dağda pasif bot bitiremedi. Bu sayılar gerçek oyuncu puanı veya mağaza değerlendirmesi değildir.
+- Tarayıcı senaryosu 39, Kar Darbesi'nin gerçek dokunuşla çalışmasını, güç seçimini ve Kutup Akımı halkalarını sınar. Fiziksel telefonlarda performans, dokunma ve hoparlör kontrolü bekliyor.
+
 Gece boyunca otomatik geliştirme döngüsü. Her tur:
 1. değerlendir (puan + sorular),
 2. düzelt (alan başına en önemli 3 iş),

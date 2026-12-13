@@ -12,8 +12,9 @@ Telefonda linki açman yeterli. Tam ekran için tarayıcı menüsünden "Ana ekr
 | Mod | Ne? |
 |---|---|
 | 🗺️ **MACERA** | 10 act ve 100 bölüm. Her act ayrı bir dünyada geçer: Karlı Zirve, Çam Ormanı, Yeşil Tepe, Kapadokya, Kasaba, Çöl, Buz Mağarası, Şeker Diyarı, Neon Gece, Volkan. Her act'in sonunda Yeti boss'u var. Her bölümde 3 yıldızlık hedef bulunur. |
-| ∞ **YETİ KAÇIŞI** | Sonsuz iniş, Subway Surfers tarzında 3 şeritli. Topun boyutu canın: kar topladıkça büyürsün, çarptıkça küçülürsün, en küçükken çarparsan patlarsın. Kovalayan bir Yeti var, her 600 metrede yeni bir zorluk katmanı açılır. Akış kombosu, kıl payı bonusu ve rekor bayrağı da var. |
-| ⛰️ **ÇIĞ** | Katamari tarzı: dağdan yuvarlanıp her şeyi yutarsın, en sonda kasabayı yerle bir edersin. |
+| ∞ **YETİ RUSH** | Şerit değiştirerek Yeti'den kaç. Mavi kar topladıkça büyür, çarptıkça küçülürsün. Kıl payı geçişlerle çarpanı yükselt ve kendi rekorunu geç. |
+| ⛰️ **ÇIĞ** | 40 dağda büyü, kapıları kır ve kasabalara ulaş. İkinci dağdan itibaren sağa veya sola yönelerek iki güçten birini seçebilirsin. |
+| **KARTOPU ARENA** | Tek başına veya çevrim içi odada oyna. Küçük kartoplarını yutarak büyü ve liderliği ele geçir. |
 | 🏔️ **GÜNÜN DAĞI** | Herkese aynı dağ çıkar, sonucu emoji ile paylaşabilirsin. |
 
 ## Kontroller
@@ -21,7 +22,14 @@ Telefonda linki açman yeterli. Tam ekran için tarayıcı menüsünden "Ana ekr
 - **Yukarı kaydır:** zıpla.
 - **Aşağı kaydır:** eğil, havadayken yere çakıl.
 - **Çift dokun:** kızak kalkanı.
-- **ÇIĞ modu:** parmağını sürükleyerek yönlendir.
+- **ÇIĞ modu** — Parmağını sürükleyerek yönlendir. Kar Darbesi dolunca yukarı kaydır, düğmeye dokun veya boşluk tuşuna bas.
+
+## Pist ipuçları
+
+- **Yeti Rush** ilk inişte şerit değiştirme, zıplama ve eğilmeyi parkurda öğretir. Her başarılı hareket 5 kar tanesi kazandırır. Sonraki inişlerde beş farklı açılış düzeni vardır.
+- **Kutup Akımı** için yeşil halkalardan başlayıp altın halkayla biten üçlü sırayı takip et. Üçünü de geçersen 15 kar tanesi ve 5 saniye mıknatıs kazanırsın. Halkayı kaçırmak can götürmez.
+- **Çığ** modunda karşılıklı güçlerin yalnız birini alabilirsin. 55 nesne yutunca Kar Darbesi dolar. Engellerin yanından kıl payı geçmek 10 nesne değerindedir. Darbe 1,8 saniye boyunca çekim alanını genişletir, darbelerden korur ve yakındaki büyük nesneleri ezmeyi kolaylaştırır. Kapılar için gereken boyu yine tutturmalısın.
+- **Macera** yıldızları parkurdaki kar tanelerini sayar. Yeti'nin verdiği ödül parası toplama hedefine eklenmez.
 
 ## Özellikler
 - **Parkur:** spiral inişler, loop'lar, tirbuşonlar, kayak atlayışı (slow-mo), half-pipe, buz tüneli, raylar, halatlar ve çöken buz köprüleri.
@@ -35,6 +43,8 @@ Telefonda linki açman yeterli. Tam ekran için tarayıcı menüsünden "Ana ekr
 ```bash
 npm install
 npm run dev          # yerel sunucu (telefondan aynı Wi-Fi ile açılabilir)
+npm run check        # kamera, fizik, ses, arayüz, bölüm ve ekonomi kontrolleri
+npm run test:e2e     # Windows ve Chromium headless shell, gerekirse CHROME_PATH ayarla
 npm run build:pages  # docs/ klasörüne derler (GitHub Pages)
 ```
 Mobil (Capacitor 8, Android/iOS) kurulumu için [MOBILE.md](MOBILE.md) dosyasına bak. Tasarım belgeleri: [DESIGN.md](DESIGN.md), [RUNNER.md](RUNNER.md), [TRACK_FEATURES.md](TRACK_FEATURES.md).
@@ -43,3 +53,4 @@ Mobil (Capacitor 8, Android/iOS) kurulumu için [MOBILE.md](MOBILE.md) dosyasın
 - 3D modeller: [Kenney](https://kenney.nl) (CC0).
 - Ses efektleri: Kenney ve rubberduck (OpenGameArt) (CC0).
 - Müzik, kod ve prosedürel içerik: PATPAT.
+- Lilita One, Juan Montoreano. [SIL Open Font License 1.1](public/fonts/Lilita-One-OFL.txt).

@@ -43,16 +43,34 @@ export class Ball {
     this.badge = new THREE.Mesh(_badgeGeo[0], new THREE.MeshBasicMaterial({ color: BADGE_COL[0], transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide }));
     this.badge.visible = false; this.badge.frustumCulled = false; this.badge.renderOrder = 2;
     this.group.add(this.badge);
-    // classic skin only: two small ink eyes that follow the ball (not its spin) and turn to the camera (1 draw call). A scene child, not a group
-    // child (the group keeps exactly snowball + ring + riders); placed in onBeforeRender, so they also vanish whenever the ball is hidden.
-    this.eyes = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 10, 8), new THREE.MeshBasicMaterial({ color: 0x17345c }), 2);
-    const d = new THREE.Object3D();
-    for (let i = 0; i < 2; i++) { d.position.setFromSphericalCoords(1.0, 1.15, (i ? 1 : -1) * 0.36); d.lookAt(d.position.x * 2, d.position.y * 2, d.position.z * 2); d.scale.set(0.09, 0.14, 0.05); d.updateMatrix(); this.eyes.setMatrixAt(i, d.matrix); }
+    // Classic face. The features sit on the sphere and stay upright through
+    // the camera orbit and banked turns. One instanced draw, including glints.
+    this.eyes = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 12, 8), new THREE.MeshBasicMaterial(), 9);
+    const d = new THREE.Object3D(), color = new THREE.Color();
+    const feature = (i, x, y, depth, width, height, ink, roll = 0) => {
+      d.position.set(x, y, Math.sqrt(1 - x * x - y * y) + depth);
+      d.lookAt(x * 2, y * 2, d.position.z * 2);
+      d.rotateZ(roll);
+      d.scale.set(width, height, 0.035);
+      d.updateMatrix();
+      this.eyes.setMatrixAt(i, d.matrix);
+      this.eyes.setColorAt(i, color.setHex(ink));
+    };
+    const ink = 0x10264c;
+    for (let i = 0; i < 2; i++) {
+      const side = i ? 1 : -1;
+      feature(i, side * 0.32, 0.035, 0.016, 0.115, 0.156, ink);
+      feature(i + 2, side * 0.32 - 0.038, 0.095, 0.055, 0.036, 0.044, 0xffffff);
+      feature(i + 4, side * 0.475, -0.145, 0.012, 0.124, 0.061, 0xff859b);
+      feature(i + 6, side * 0.068, -0.139, 0.013, 0.069, 0.028, ink, side * 0.55);
+    }
+    feature(8, 0, -0.166, 0.014, 0.064, 0.028, ink);
     this.eyes.visible = false; this.eyes.frustumCulled = false;
     this.eyes.onBeforeRender = (r, s, cam) => {
       const e = this.eyes, g = this.group;
       e.position.copy(g.position);
-      e.rotation.y = Math.atan2(cam.position.x - g.position.x, cam.position.z - g.position.z);
+      e.up.set(0, 1, 0).applyQuaternion(cam.quaternion);
+      e.lookAt(cam.position);
       if (g.visible && g.parent) e.scale.copy(this.snow.scale).multiply(g.scale); else e.scale.setScalar(1e-6);
       e.updateMatrixWorld();
     };

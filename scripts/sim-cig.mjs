@@ -48,7 +48,7 @@ export function simMountain(n, opts = {}) {
     tier(name, i) { G.tier = i; },
     hud(info) { if (!firstHud && info.lv) firstHud = { gateI: info.lv.gateI, S: info.lv.S, need: info.lv.need, gatesInWorld: world.gates.length }; },
   }, { get: (t, k) => (k in t ? t[k] : () => {}) });
-  const game = new CigGame({ world, ball, plus, G, host, level: plan });
+  const game = new CigGame({ world, ball, plus, G, host, level: plan, ctx: opts.ctx });
   game.auto = true;
   const hitLog = [], obstHit = game._obstHit.bind(game);   // every hazard hit: [what, d, ball r, hurt before] (why a run crashed)
   game._obstHit = (f, what, ...a) => { hitLog.push([what, Math.round(ball.d), +ball.r.toFixed(2), +(G.hurt || 0).toFixed(2), +ball.x.toFixed(1), +ball.speed.toFixed(0)]); return obstHit(f, what, ...a); };
@@ -74,6 +74,7 @@ export function simMountain(n, opts = {}) {
     if (G.timeScale < 1) G.timeScale = Math.min(1, G.timeScale + dt * 0.5);
     G.hitStopCd -= dt;
     if (G.hitStop > 0) { G.hitStop -= dt; gdt *= 0.05; }
+    opts.onFrame?.(game, k);
     game.update(gdt, 0);
     if (ball.d > G.peakD) G.peakD = ball.d;
     plus.update(gdt, ball, G);

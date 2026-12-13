@@ -1,5 +1,7 @@
 # PATPAT: Mağaza Hazırlık Değerlendirmesi (App Store / Google Play)
 
+> **13 Aralık 2026 güncellemesi** — Aşağıdaki tarihli listeler geçmiş sürümlere aittir. Lilita One artık Türkçe karakterlerle birlikte oyunda paketleniyor. Menü için harici yazı tipi isteği kaldırıldı. Bu depoda `public/icon-192.png`, `public/icon-512.png`, `store/icon-512.png` ve `store/feature-graphic-1024x500.png` bulunuyor. Görselleri mağazada yayımlama, imzalı paket, gerçek cihaz testi ve gizlilik iletişim bilgileri ayrıca doğrulanmalı.
+
 Tarih: 19 Ekim 2026 · Kapsam: bu depo (Capacitor 8 + Vite 8 + Three.js 0.186), `fix/junction-wall-and-polish` dalı · Hazırlayan: kod ve yapılandırma incelemesi (cihazda test yapılmadı).
 
 ---

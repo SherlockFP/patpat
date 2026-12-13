@@ -7,10 +7,11 @@
 //    "lane swipe, then up" works inside one touch). After every action the gesture re-anchors.
 //  * endGesture(): the game says "this touch already did its job" (e.g. it was a junction turn): the rest of the touch is ignored.
 //  * swipe on release: a quick short flick (REL_PX in under REL_MS) that never reached the live thresholds above still fires
-//    once when the finger lifts, so no swipe is ever dropped just for being small.
+//    once when the finger lifts. Longer drags can commit on release even after a pause.
 const LANE_PX = 28;        // travel that fires a lane change
 const REL_PX = 16;         // a flick this long (> the 14 px tap slop) fires on release
 const REL_MS = 200;        // ... when the whole touch lasted less than this
+const TAP_PX = 14;         // leaving the tap area spends the tap, even if the finger returns
 const LANE_MORE_PX = 150;  // extra travel for a second lane in the same direction
 const LANE_BACK_PX = 24;   // reversing by this much fires the opposite lane
 const FLICK_PX = 36;       // vertical travel inside FLICK_MS that fires jump / duck
@@ -31,7 +32,7 @@ export class Input {
     this.laneQueued = 0;   // endless mode: discrete lane changes (Subway Surfers style)
     this.diveQueued = false;
     this.doubleTapQueued = false; // endless mode: activate the sled shield
-    this.lastTapT = 0;
+    this.lastTapT = -Infinity;
     // gesture state (runner)
     this.ax = 0; this.ay = 0;        // anchor: where the last action fired (or the touch-down point)
     this.hDir = 0;                   // direction of the last horizontal action in this touch (0 = none yet)
@@ -42,7 +43,9 @@ export class Input {
     this.ringN = 0; this.ringI = 0;
 
     el.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
       // A second finger (two-thumb players overlap by a few ms) takes over: the newest touch is the one that steers.
+      if (this.down) this.lastTapT = -Infinity;
       this.pointerId = e.pointerId;
       this.down = true;
       this.lastX = e.clientX;
@@ -50,10 +53,10 @@ export class Input {
       this.swipe.x = e.clientX; this.swipe.y = e.clientY; this.swipe.t = now;
       this.swallow = false;
       this.fired = false;
+      this.tapPossible = true;
+      this.vDir = 0;
       this.hDir = 0;
-      this.anchor(e.clientX, e.clientY);
-      this.ringN = 0; this.ringI = 0;
-      this.pushSample(now, e.clientX, e.clientY);
+      this.anchor(e.clientX, e.clientY, now);
       try { el.setPointerCapture(e.pointerId); } catch { /* ignore */ }
     });
     el.addEventListener('pointermove', (e) => {
@@ -61,6 +64,7 @@ export class Input {
       const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : null;
       const last = evs && evs.length ? evs[evs.length - 1] : e;
       const x = last.clientX, y = last.clientY;
+      if (Math.abs(x - this.swipe.x) >= TAP_PX || Math.abs(y - this.swipe.y) >= TAP_PX) this.tapPossible = false;
       this.dx += x - this.lastX;
       this.lastX = x;
       if (this.swallow) return;
@@ -74,17 +78,21 @@ export class Input {
       this.pointerId = null;
       this.down = false;
       this.swallow = false;
+      if (e.type !== 'pointerup') { this.lastTapT = -Infinity; return; }
+      this.dx += e.clientX - this.lastX;     // ÇIĞ: on fast drags the last movement may arrive only on lift
       const sw = this.swipe, now = performance.now();
-      // Swipe on release: a quick short flick that never reached the live thresholds still counts, once.
-      if (!spent && e.type === 'pointerup' && now - sw.t < REL_MS) {
-        const dx = e.clientX - sw.x, dy = e.clientY - sw.y, ax = Math.abs(dx), ay = Math.abs(dy);
-        if (ax >= REL_PX && ax > ay * 1.2) this.fireLane(Math.sign(dx), e.clientX, e.clientY);
-        else if (ay >= REL_PX && ay > ax * 1.2) this.fireVertical(dy < 0, e.clientX, e.clientY);
+      const dx = e.clientX - sw.x, dy = e.clientY - sw.y, ax = Math.abs(dx), ay = Math.abs(dy);
+      if (!spent) {
+        // Tiny flicks need a clear direction. At 24 px use the dominant axis, as for live lane changes.
+        const min = now - sw.t < REL_MS ? REL_PX : LANE_PX;
+        const bias = Math.max(ax, ay) >= 24 ? 1 : 1.2;
+        if (ax >= min && ax > ay * bias) this.fireLane(Math.sign(dx), e.clientX, e.clientY);
+        else if (ay >= min && ay > ax * bias) this.fireVertical(dy < 0, e.clientX, e.clientY);
       }
       // A tap = short press with little travel; two taps within 300 ms = double-tap.
-      if (now - sw.t < 220 && Math.abs(e.clientX - sw.x) < 14 && Math.abs(e.clientY - sw.y) < 14) {
-        if (now - this.lastTapT < 300) { this.doubleTapQueued = true; this.lastTapT = 0; } else this.lastTapT = now;
-      }
+      const tap = !spent && this.tapPossible && now - sw.t < 220 && ax < TAP_PX && ay < TAP_PX;
+      if (tap && now - this.lastTapT < 300) { this.doubleTapQueued = true; this.lastTapT = -Infinity; }
+      else this.lastTapT = tap ? now : -Infinity;
       for (const h of this.tapHandlers) h(e);
     };
     el.addEventListener('pointerup', up);
@@ -92,20 +100,24 @@ export class Input {
     el.addEventListener('lostpointercapture', up);
     el.addEventListener('contextmenu', (e) => e.preventDefault());
 
-    // iOS still pinch-zooms despite the viewport meta; kill gestures outright.
-    for (const t of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(t, (e) => e.preventDefault());
-    document.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
+    // Keep iOS pinch and rubber-banding off the game surface. Panels above it need native scrolling.
+    for (const t of ['gesturestart', 'gesturechange', 'gestureend', 'touchmove']) {
+      el.addEventListener(t, (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
+    }
 
     window.addEventListener('keydown', (e) => {
-      if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') this.keys.left = true;
-      if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') this.keys.right = true;
-      if ((e.key === ' ' || e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') && !e.repeat) this.jumpQueued = true;
-      if ((e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') && !e.repeat) this.diveQueued = true;
-      if (!e.repeat && (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A')) this.laneQueued = Math.max(-2, this.laneQueued - 1);
-      if (!e.repeat && (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D')) this.laneQueued = Math.min(2, this.laneQueued + 1);
+      if (e.repeat || e.altKey || e.ctrlKey || e.metaKey || e.target?.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName)) return;
+      if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
+        this.keys.left = true;
+        this.laneQueued = Math.max(-2, this.laneQueued - 1);
+      } else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') {
+        this.keys.right = true;
+        this.laneQueued = Math.min(2, this.laneQueued + 1);
+      } else if (e.key === ' ' || e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') this.jumpQueued = true;
+      else if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') this.diveQueued = true;
     });
     // Losing focus mid-press must not leave a key "held".
-    window.addEventListener('blur', () => { this.keys.left = this.keys.right = false; this.dx = 0; this.pointerId = null; this.down = false; this.swallow = false; });
+    window.addEventListener('blur', () => this.clear());
     window.addEventListener('keyup', (e) => {
       if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') this.keys.left = false;
       if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') this.keys.right = false;
@@ -114,7 +126,12 @@ export class Input {
 
   onRelease(fn) { this.tapHandlers.push(fn); }
 
-  anchor(x, y) { this.ax = x; this.ay = y; this.extX = x; }
+  anchor(x, y, now = performance.now()) {
+    this.ax = x; this.ay = y; this.extX = x;
+    // Include the anchor so a lane-to-jump flick works even if the browser sends only one more move.
+    this.ringN = 0; this.ringI = 0;
+    this.pushSample(now, x, y);
+  }
 
   pushSample(t, x, y) {
     const i = this.ringI, r = this.ring;
@@ -125,17 +142,21 @@ export class Input {
 
   fireLane(d, x, y) {
     this.laneQueued = Math.max(-2, Math.min(2, this.laneQueued + d));
+    this.vDir = 0;
     this.hDir = d;
     this.fired = true;
     this.anchor(x, y);
-    this.ringN = 0;                       // a new action starts a fresh flick window
   }
 
   fireVertical(up, x, y) {
-    if (up) this.jumpQueued = true; else this.diveQueued = true;
+    // A long swipe must not spend an air jump or drop bait as a second down swipe.
+    const dir = up ? -1 : 1;
+    if (dir !== this.vDir) {
+      if (up) this.jumpQueued = true; else this.diveQueued = true;
+      this.vDir = dir;
+    }
     this.fired = true;
     this.anchor(x, y);
-    this.ringN = 0;
   }
 
   // Classify the finger's travel: lanes by distance from the anchor, jump/duck by speed over the last 120 ms.
@@ -180,6 +201,8 @@ export class Input {
 
   /** Forget every queued action (start / revive / countdown). */
   clear() {
+    this.pointerId = null; this.down = false; this.swallow = false;
+    this.keys.left = this.keys.right = false; this.lastTapT = -Infinity;
     this.dx = 0; this.laneQueued = 0; this.jumpQueued = false; this.diveQueued = false; this.doubleTapQueued = false;
   }
 

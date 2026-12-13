@@ -293,10 +293,60 @@ function junction(f, { secBefore = 0 } = {}) {
   ui.runnerPerkPick = null;
   r.start(44, null, { retry: true }); ok('a retry counts in 0.2 s (the quick front shot), silent', Math.abs(r.countT - 0.2) < 1e-9 && r.countQuiet);
   const v = make({ seed: 45, runs: 0 }); v.ctx.save.runnerBestDist = () => 800; v.runner.start(46, null, {});
-  ok('a save with a record counts as a veteran', v.runner.depth >= 2);
+  ok('a new record does not skip the second guided run', v.runner.depth === 1);
+  localStorage.removeItem('patpat.rushRuns');
+  v.runner.start(46, null, {});
+  ok('legacy saves without a counter keep full depth', v.runner.depth >= 2 && +localStorage.getItem('patpat.rushRuns') >= 3);
   // one hint at a time: a tip never shows over the first-run hint
   const t1 = make({ seed: 47, runs: 0 }); t1.ctx.noTut = false; t1.ctx.save.runnerTutDone = () => false; t1.runner.start(47, null, {}); goLive(t1);
   ok('first-run hint is up, tips wait', t1.runner.hintOn === true && t1.runner.tip('x1', 'TEST', false) === false);
+  const lesson = t1.runner;
+  let lim = 2000, actions = 0;
+  while (lesson.lesson && lim-- > 0) {
+    const i = lesson.lesson.step, ds = lesson.obstacles.opening[i].s - lesson.b.s;
+    if (i === actions && i < 3 && ds < (i === 0 ? 18 : 6)) {
+      swipe(t1, i ? 0 : lesson.obstacles.lessonSide * 55, i === 1 ? -70 : i === 2 ? 70 : 0);
+      actions++;
+    }
+    step(t1, 1, false);
+  }
+  ok('swipes clear the three real obstacles', actions === 3 && lim > 0 && t1.log.ui.some(([method, key, , bits]) => method === 'runnerCoach' && key === 'clear' && bits === 7));
+}
+{
+  const h = make(), r = h.runner;
+  r.tier = 1; r.grow = 0.1; r.time = 10;
+  r.crash({ kind: 'static', u: 0, s: r.b.s });
+  r.invulnT = 0;
+  for (let i = 0; i < 180; i++) r.hungerTick(DT);
+  ok('last layer has a chance to recover after a crash', r.state === 'play' && r.tier === 0 && r.grow > 0);
+  h.ctx.save.coins = 75;
+  h.ctx.save.runsTotal = () => 0;
+  let records = 0;
+  h.ctx.save.recordRunner = () => ++records;
+  r.finishOver();
+  ok('first results pay out immediately even with enough flakes to revive', records === 1 && !r.coinRev && r.recorded);
+  r.closeOut();
+  ok('leaving first result cannot pay twice', records === 1);
+  const patterns = new Set();
+  for (let seed = 0; seed < 5; seed++) {
+    r.start(seed);
+    patterns.add(r.obstacles.opening.map(row => row.pat).join(','));
+  }
+  ok('five different opening routes', patterns.size === 5);
+  r.track.ensure(1600);
+  const rings = r.obstacles.obs.filter(o => o.kind === 'aurora').slice(0, 3);
+  ok('the first Aurora sweep exists and takes one lane per change', rings.length === 3 && rings[1].u === 0 && rings[0].u === -rings[2].u);
+  const old = r.coins;
+  for (const o of rings) {
+    const events = [];
+    r.obstacles.collide({ ...r.b, s: o.s, u: o.u, h: 0 }, events);
+    for (const e of events) if (e.kind === 'aurora') r.handle(e);
+  }
+  ok('three physical gates pay once with five seconds of magnet', r.auroraWins === 1 && r.coins === old + 15 && r.magnetT === 5);
+  for (const value of [1, 2, 3]) r.pickup({ kind: 'aurora', grp: -2, value, miss: value === 2 });
+  ok('missing a gate never pays the completion bonus', r.auroraWins === 1 && r.coins === old + 15);
+  r.start(90);
+  ok('Aurora resets between runs', !r.auroraWins && !r.auroraN);
 }
 
 // ---------- SCORE: numbers grow fast, skill clearly out-scores passive play ----------
@@ -487,7 +537,17 @@ function junction(f, { secBefore = 0 } = {}) {
   r.crashes = 1; step(h, 20);
   ok('a crash loses the no-crash pip, and the HUD hears about it', r.starPips[2] === 0 && h.log.ui.some((x) => x[0] === 'runnerStars' && x[1][2] === 0));
   r.coins = 1e6; step(h, 20);
-  ok('plenty of flakes light the star-2 pip', r.starPips[1] === 2);
+  ok('bonus currency cannot buy the flake star', r.starPips[1] === 1 && r.levelStats().flakes < r.coins);
+  r.track.ensure(lv.length + 1);
+  const need = Math.ceil(lv.goals[1].pct * r.levelSupply);
+  ok('the flake star uses the actual supply on the course', r.levelSupply > 0 && need > r.levelFlakes);
+  const available = r.obstacles.picks.filter((p) => p.kind === 'flake' && p.alive && p.s > r.b.s);
+  for (const p of available) {
+    if (r.levelFlakes >= need) break;
+    r.pickup({ kind: 'flake', value: p.value, s: p.s, u: p.u, h: p.h });
+  }
+  r.updateStars();
+  ok('collecting exactly the target lights the star-2 pip', r.levelStats().flakes === need && r.starPips[1] === 2);
   r.state = 'dying';
   const st = r.levelStats();
   ok('a failed level reports progress 0..1 and "az kaldı: %n"', st.progress >= 0 && st.progress <= 1 && /(az kaldı: %\d+|so close: \d+%)/.test(st.failText));

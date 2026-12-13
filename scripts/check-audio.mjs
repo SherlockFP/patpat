@@ -245,7 +245,7 @@ if (lim && lim.curve) {
   ok(mono && bounded && lin && odd, `limiter curve: monotonic ${mono}, bounded ${bounded}, linear below the knee ${lin}, odd ${odd}`);
 }
 
-// ---- 3. pickup streak: climbs, tops out, resets after a gap, is rate limited
+// ---- 3. pickup streak: climbs, answers in key, resets after a gap, is rate limited
 function firstFreqs(fn) { // primary tone frequencies of the voices a call created (osc nodes started at/after the call)
   const before = A.nodes.length;
   fn();
@@ -257,12 +257,14 @@ function streakRun(n, gap) {
   return out;
 }
 T(2);
-let run = streakRun(14, 0.12);
+const run = streakRun(26, 0.12);
 ok(run.every((f) => f > 200 && f < 5200), `streak pitches audible and bounded: ${run.map((f) => Math.round(f)).join(',')}`);
 let climb = true;
 for (let i = 1; i <= 9; i++) if (!(run[i] > run[i - 1])) climb = false;
 ok(climb, 'streak climbs rung by rung over the first 10 pickups');
-ok(run.slice(9).every((f) => near(f, run[9], 0.5)), 'streak holds the top rung after the ladder');
+const reply = run.slice(10, 18);
+ok(reply.every((f, i) => near(f, run[[7, 6, 5, 6, 4, 5, 7, 9][i]], 0.5)), 'long chains answer the climb in key without repeating the peak');
+ok(reply.every((f, i) => near(f, run[18 + i], 0.5)), 'the answer resolves back to the peak every eight pickups');
 T(1.2);
 const again = firstFreqs(() => audio.pickupStreak())[0];
 ok(near(again, run[0], 0.5), 'streak resets to the root after a pause');
@@ -270,6 +272,8 @@ T(0.12); audio.pickupStreak(); T(0.12);
 const explicit = firstFreqs(() => audio.pickupStreak(4))[0];
 const explicit2 = (T(0.12), firstFreqs(() => audio.pickupStreak(4))[0]);
 ok(near(explicit, explicit2, 0.5), 'explicit rung is honoured (same rung, same pitch)');
+T(0.12);
+ok(near(firstFreqs(() => audio.pickupStreak(99))[0], run[9], 0.5), 'explicit high rungs still clamp to the peak');
 T(1.5);
 let nodesBefore = A.nodes.length;
 for (let i = 0; i < 30; i++) audio.pickupStreak();
@@ -336,14 +340,36 @@ T(4);
 const nb = voiceCount(() => { audio.newBest(); }); T(0.5);
 const nb2 = voiceCount(() => { audio.newBest(); });
 ok(nb > 0 && nb2 === 0, 'newBest fires once per 3 s');
+T(4);
+const fullStar = voiceCount(() => audio.star(2));
+T(0.3);
+const quickStar = voiceCount(() => audio.star(2));
+T(0.8);
+ok(quickStar > 0 && quickStar < fullStar && voiceCount(() => audio.star(2)) === fullStar, 'repeated final stars keep their ping but space out the jingle');
+T(2);
+const smallAt = A.nodes.length;
+audio.milestone(2);
+const smallReward = A.nodes.slice(smallAt).filter((n) => n.kind === 'osc' || n.kind === 'buffer');
+ok(smallReward.length > 0 && smallReward.every((n) => n.stopAt < A.currentTime + 0.6), 'a small reward is a short phrase without an avalanche tail');
+ok(voiceCount(() => audio.milestone(4)) > 0, 'a star does not swallow a major reward in the same frame');
+T(0.55);
+ok(voiceCount(() => audio.milestone(2)) === 0 && voiceCount(() => audio.milestone(5)) === 0, 'a major reward has space to ring out');
 
 // ---- 6. mute: nothing is scheduled while muted, and everything returns after unmute
 T(4);
+audio.setRoll(0.9, 0.7);
+const tremolo = A.nodes.find((n) => n.kind === 'osc' && n.stopAt === Infinity && n.frequency.value === 3)?.out[0];
+ok(tremolo?.gain.events.at(-1)?.v > 0, 'rolling starts the tremolo');
+store.set('cig.music.muted', '0');
 audio.setMuted(true);
+music.setMuted(true); // main.js syncMusicMute combines the master and music switch
+ok(music.isMuted() && store.get('cig.music.muted') === '0', 'master mute leaves the saved music preference enabled');
+ok(tremolo?.gain.events.at(-1)?.v === 0, 'mute silences the tremolo as well as the roll output');
 let silent = voiceCount(() => { audio.pickupStreak(); audio.turnOk(true); audio.comboTier(3); audio.newBest(); audio.popBurst(); audio.roar(1); audio.yetiNear(1); audio.nearMiss(); audio.crash(1); });
 ok(silent === 0, `muted: no sound is scheduled (${silent})`);
 ok(near(A.nodes.filter((n) => n.kind === 'gain').find((g) => g.out.some((d) => d && d.kind === 'biquad')).gain.events.slice(-1)[0].v, 0, 1e-9), 'muted: master gain target is 0');
 audio.setMuted(false);
+music.setMuted(false);
 T(1);
 ok(voiceCount(() => audio.pickupStreak()) > 0, 'unmuted: sound is back');
 
@@ -522,6 +548,21 @@ ok(last2[0].k === 'tgt' && near(last2[0].v, 0.34 * 0.45, 1e-6) && last2[1].v ===
 M.advance(5);
 dip(0.3, 0.4);
 ok(near(bus.gain.events.slice(-2)[0].v, 0.34 * 0.7, 1e-6), 'after it expired a new dip applies normally');
+M.advance(0.1);
+music.start('snow', 100);
+ok(bus.gain.events.at(-1).v === 0.34 && bus.gain.events.at(-1).t === M.currentTime, 'restarting during a hit immediately releases the dip');
+
+// Follow the actual runner sequence. Count gain events on the path from the
+// music bus to the output: merely creating notes behind a closed gate is silent.
+const lp = bus.out[0], deathGate = lp.out[0].out[0];
+music.stinger('death'); music.duck(true); M.advance(1.5);
+ok(music.bus.held && deathGate.gain.events.at(-1).v < 0.001, 'death fades out the sequencer');
+music.stinger('record');
+ok(music.bus.held && deathGate.gain.events.at(-1).v === 1 && lp.frequency.events.at(-1).v > 6000, 'a record opens the result fanfare without restarting the backing track');
+music.start('snow', 100);
+music.stinger('death'); music.duck(true); M.advance(1.5);
+music.setMuted(true); music.duck(false); music.stinger('revive'); music.setMuted(false);
+ok(!music.bus.held && deathGate.gain.events.at(-1).v === 1, 'a muted revive leaves the music ready for a later unmute');
 music.stop();
 
 // ---- 11. samples (second pass only): dedupe and playback
@@ -553,6 +594,9 @@ if (WITH_SAMPLES) {
   audio.pickupStreak();
   ok(A2.nodes.length > b2, 'audio plays on the rebuilt context');
   music.start('snow', 120); M2.advance(0.5); music.stop();
+  A2.state = M2.state = 'closed'; // no intervening calls to ready() this time
+  fire('touchstart'); fire('touchend'); await flush();
+  ok(ctxs.length === nCtx + 4 && ctxs.slice(-2).every((c) => c.state === 'running'), 'first gesture recovers both contexts even without a prior playback attempt');
 }
 ok(lateStarts.length === 0, `nothing was ever scheduled into the past (${lateStarts.slice(0, 3).join(' | ')})`);
 ok(violations.length === 0, `no Web Audio violations after the full run (${violations.slice(0, 3).join(' | ')})`);

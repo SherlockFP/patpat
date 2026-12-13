@@ -125,7 +125,7 @@ const DEATH = {
   turnFall: { icon: '🕳️', title: 'DÜŞTÜN!', tip: 'Kavşağı geç kaçırdın. Okları erken takip et.' },
   melt: { icon: '💧', title: 'ERİDİN!', tip: 'Kar yığınlarını ve kar izlerini topla, boyunu koru.' },
   yeti: { icon: '👹', title: 'YETİ YAKALADI!', tip: 'Üst üste çarpma. Yeti ensende bekliyor.' },
-  explode: { icon: '💥', title: 'PATLADIN!', tip: 'Cam top tek çarpmaya dayanmaz.' },
+  explode: { icon: '💥', title: 'PATLADIN!', tip: 'Küçülünce mavi kar topla, yeniden büyü.' },
   fall: { icon: '🕳️', title: 'DÜŞTÜN!', tip: 'Boşlukları zıplayarak geç.' },
   smash: { icon: '💢', title: 'ÇARPTIN!', tip: 'Büyük engellerin yanından dolan.' },
   finish: { icon: '🏁', title: 'BİTİŞ!', tip: '' },
@@ -272,6 +272,7 @@ export class UI {
 
   // ---------- endless mode (YETİ RUSH) ----------
   runnerHud(on, biomeName) {
+    this.runnerCoach(null);
     hideBoot();
     this.el.menu.classList.add('hidden');
     this.el.result.classList.add('hidden');
@@ -518,6 +519,7 @@ export class UI {
     // up front: score, record gap, the Next bar and ONE chip (the ❄️ earned); metres, perk, combo, season sit behind Details
     const chip = (txt, cls = '') => `<span class="rx-c${cls}">${txt}</span>`;
     const chips = [chip(`🏔 ${fmtN(distance)} m`, rk.dist ? ' gold' : '')];
+    if (p?.auroraWins) chips.push(chip(`${tr('KUTUP AKIMI')} ×${p.auroraWins}`, ' cy'));
     this._coinsEarned = coins > 0;
     if (p && p.perk) chips.push(chip(`${p.perk.icon}`));
     if ((this._bestCombo || 0) >= 3) chips.push(chip(`🔥 x${this._bestCombo}`));
@@ -602,7 +604,7 @@ export class UI {
       det += `<div class="rx-goal rx-next"><div class="rg-h">SIRADAKİ HEDEF</div><div class="rg-goal">${uiSvgHtml(nq.icon || '📜')} ${nq.text} <b>${fmtN(Math.floor(nq.value || 0))}/${fmtN(nq.goal)}</b></div><div class="rg-b"><i class="gain" style="width:${Math.round(clamp01(nf) * 100)}%" data-to="${Math.round(clamp01(nf) * 100)}"></i></div></div>`;
     } else det += this.goalBlock(coins, true);
     if (mrep.html) det += mrep.html;
-    if (!rk.score && tipTxt) det += `<div class="rx-dim">${tipTxt}</div>`;
+    if (tipTxt && !rk.score) html = `<div class="rx-advice">${tr(tipTxt)}</div>` + html;
     if (det) html += `<div class="rx-qtoggle">▸ Detaylar</div><div class="rx-qlist hidden">${det}</div>`;
     // the mission line lives IN the stats card (one box, one progress fill) instead of a separate chip under the score
     const mChip = !pg && !!nq && !!rl.goal && rl.goal === p.nextGoalText && p.nextGoalKind === 'mission';
@@ -660,8 +662,7 @@ export class UI {
     let cr = p && Number.isFinite(p.crystals) ? p.crystals : null;
     try { if (cr === null) cr = save.crystals(); } catch { cr = 0; }
     const coinRv = (p && p.coinRevive) || 0;
-    let run1 = false; try { run1 = save.runsTotal() <= 1; } catch { run1 = false; }
-    const show = !(run1 && !cr) && (!!coinRv || (!!canRevive && cost > 0 ? cr >= cost : !!canRevive && cost === 0 && cr > 0));   // run 1 without 💎: no ❄ DEVAM either (one choice: TEKRAR)
+    const show = canRevive && (!!coinRv || (cost > 0 ? cr >= cost : cr > 0));
     this.reviveFn = show && typeof onRevive === 'function' ? onRevive : null;
     this.el.next.classList.toggle('hidden', !show);
     this.el.next.classList.toggle('revive', show);
@@ -1584,9 +1585,33 @@ export class UI {
     this._mutT = setTimeout(() => el.classList.add('hidden'), 5000);   // the weekly-mutator chip is a hello, not a permanent HUD item
   }
 
-  // first run: 1.4 s "YETİ'DEN KAÇ!" banner only (the old unlabelled Yeti bar is gone)
-  runnerYetiCue() {
-    this.banner("YETİ'DEN KAÇ!", 3, 1400);
+  runnerCoach(key, step = 0, passed = 0) {
+    if (!key) {
+      this._coachKey = null;
+      this._ecoach?.classList.add('hidden');
+      return;
+    }
+    if (key === this._coachKey) return;
+    this._coachKey = key;
+    const el = this._hudEl('coach', '<strong></strong><div><b></b><small></small></div><i><em></em><em></em><em></em></i>');
+    const [icon, label, detail] = {
+      yeti: ['!', "YETİ'DEN KAÇ!", 'Üç hareket öğren'],
+      left: ['←', 'SOLA KAYDIR', 'Altınları takip et'],
+      right: ['→', 'SAĞA KAYDIR', 'Altınları takip et'],
+      grow: ['❄', 'KAR TOPLA', 'Mavi karla büyü'],
+      jump: ['↑', 'ŞİMDİ ZIPLA', 'Yukarı kaydır'],
+      bar: ['↓', 'BARA HAZIRLAN', 'Altından geçeceksin'],
+      duck: ['↓', 'ŞİMDİ EĞİL', 'Aşağı kaydır'],
+      clear: ['✓', passed === 7 ? 'KUSURSUZ!' : 'HARİKA!', '+5 ❄'],
+      miss: ['↻', 'DEVAM ET!', ['Kutunun yanından geç', 'Engele yaklaşınca zıpla', 'Bara yaklaşınca eğil'][step]],
+    }[key];
+    el.className = 'coach ' + key;
+    el.firstChild.textContent = icon;
+    el.children[1].firstChild.textContent = tr(label);
+    el.children[1].lastChild.textContent = tr(detail);
+    Array.from(el.lastChild.children).forEach((pip, i) => {
+      pip.className = (passed & (1 << i)) ? 'done' : i === step && key !== 'miss' ? 'now' : '';
+    });
   }
 
   // set-piece name strip ("BUZ TÜNELİ"): its own element, so combo toasts / banners never swallow it
@@ -1788,6 +1813,8 @@ export class UI {
   }
 
   cigReset() {
+    const choice = document.getElementById('cig-choice');
+    if (choice) choice.hidden = true;
     this.cigWave?.(999);
     if (this._cl2) { this._cl2.t = -1; this._cl2.root.classList.remove('show'); }
     this.cigCrush?.(-1);

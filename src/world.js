@@ -149,7 +149,10 @@ export class World {
     this.trans = P.widths.map((w) => ({ d0: w.d0, d1: w.d1, from: w.from, to: w.to, tier: w.tier, scale: w.scale }));
     this.ballR = P.r0;
     this.lastGen.gr = P.r0;
-    this.items = P.items;               // read-only
+    // Floating power choices keep the food carpet beneath them. Reserving a
+    // ground segment here would also move every later seeded food cluster.
+    this.items = P.items.filter((it) => !it.overlay);
+    for (const it of P.items) if (it.overlay) this.specialQueue.push({ ...it });
     this.qi = 0;
     this.genDone = false;
     this.nextEventD = this.nextFeatureD = this.nextGateD = this.nextEnemyD = this.nextBossD = this.nextRivalD = Infinity;
@@ -1423,10 +1426,13 @@ export class World {
     const rows = clamp(Math.round(it.len / (2.6 * R)), 5, 11), pitch = (it.len - 12) / rows;
     const cars = this.food.filter((e) => e.kind === 'car'), small = cars.length ? cars : this.town;
     const tw = this.lib.clocktower, mid = rows >> 1;
+    // Broad S turns make the first towns steerable targets. Keep the existing
+    // spacing and leave a margin at the edge for the outside row of houses.
+    const bend = P.n <= 12 ? Math.min(2.8 * R, Math.max(0, hw - 1.5 - W * 0.78)) : 0;
     this.zones.push({ d0: d0 - 6, d1: d0 + it.len + 6, kind: 'town' });
     const put = (e, tr, x, d) => {
       const s = clamp(tr / e.r, 0.2, 24);
-      x = clamp(x, -hw + 1, hw - 1);
+      x = clamp(x + bend * Math.sin(3 * Math.PI * (d - d0) / it.len), -hw + 1, hw - 1);
       const p = this.place(e.type, x, d, hw, { s, rot: x > 0 ? -Math.PI / 2 : Math.PI / 2, tonK: 1.5, pad: 0.1 });
       if (!p) return;
       if (p.d > P.town.d1) { this.kill(p); return; }   // (a big outer house pushed past the course end by the overlap retries)
@@ -1448,6 +1454,7 @@ export class World {
     }
     const l = this.makeLabel('🏘️ ' + P.town.name, '#ffb347');
     if (l) {
+      this.townSign = l;
       const lw = clamp(R * 3, 14, 40);
       l.scale.set(lw, lw * 0.3, 1);
       l.position.set(0, this.groundY(0, d0) + 2.5 * R + lw * 0.3, -d0);
@@ -2380,6 +2387,8 @@ export class World {
   }
 
   render(ballD) {
+    // Drop the billboard on approach, before it sweeps across the player.
+    if (this.townSign) this.townSign.visible = -this.townSign.position.z - ballD > Math.max(12, this.ballR * 3);
     if (this.camBack === undefined) { this.camBack = 12; this.camXlo = -2; this.camXhi = 2; }
     const meshes = this.meshList;
     for (let i = 0; i < meshes.length; i++) { meshes[i].userData.prev = meshes[i].count; meshes[i].count = 0; meshes[i].userData.nd = 0; }

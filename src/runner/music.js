@@ -55,9 +55,6 @@ const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
 function loadMuted() {
   try { return globalThis.localStorage.getItem(LS_KEY) === '1'; } catch (e) { return false; }
 }
-function saveMuted(m) {
-  try { globalThis.localStorage.setItem(LS_KEY, m ? '1' : '0'); } catch (e) { /* ignore */ }
-}
 
 // ------------------------------------------------------------------- state
 
@@ -359,7 +356,6 @@ function ready() {
   const st = ctx.state;
   if (st === 'running') return true;
   if (st === 'closed') { // the OS killed the context: drop everything so the next gesture builds a fresh one
-    voices.length = 0;
     teardown(null);
     return false;
   }
@@ -1242,6 +1238,7 @@ let lastPerfT = -1;
 let lastPortalT = -1e9;
 
 function teardown(c) {
+  voices.length = 0;
   lastNoteT = lastPerfT = -1; lastPortalT = lastStingT = -1e9; dipAmt = dipEnd = 0; offOk = false; // their clocks belonged to the old context
   ctx = null;
   bus = lpF = swF = hpF = lim = stingG = duckG = muteG = comp = null;
@@ -1252,6 +1249,7 @@ function teardown(c) {
 
 /** Create the context once. Never throws: the beat clock must start even if audio cannot. */
 function ensureCtx() {
+  if (ctx?.state === 'closed') teardown(null);
   if (ctx) return true;
   let c = null;
   try {
@@ -1348,6 +1346,11 @@ function start(id, bpm) {
   openSweep();
   boostAmt = 0;
   dipEnd = 0; dipAmt = 0;
+  if (bus) {
+    // Cancel sidechain automation left by a crash or fanfare on a fast retry.
+    bus.gain.cancelScheduledValues(ctx.currentTime);
+    bus.gain.setTargetAtTime(BUS_LEVEL, ctx.currentTime, 0.02);
+  }
   restoreBus(0);
   const ps = perfSec();
   tStart = ps + START_LEAD;
@@ -1603,7 +1606,7 @@ function stDeath() {
 function stRevive() {
   held = false;
   if (!running && started && stopped && !paused) continueSeq(); // the runner stop()ped on death
-  if (!ready()) return;
+  if (!ready()) { restoreBus(0); return; } // unmuting later must not reveal a silent death bus
   const t = ctx.currentTime + 0.005;
   const v = voice(PR_SFX, t, 0.8, 0.8, 'sfx'); // tape rewind whirr
   if (v) {
@@ -1635,6 +1638,13 @@ function stingOk(gap) {
 /** New record: riser, a fast bell run up the style's chord, a held chord + crash. Works after stop() too. */
 function stRecord() {
   if (!ready() || !stingOk(2)) return;
+  if (held) {
+    // Results arrive after the tape stop. Open the fanfare's signal path,
+    // leaving the sequencer held until a retry or a new track starts.
+    duck(false);
+    openSweep();
+    restoreBus(0.1);
+  }
   const t0 = ctx.currentTime + 0.01;
   const cv = style.cv[0];
   dip(0.3, 1.8);
@@ -1716,8 +1726,9 @@ function duck(on) {
 }
 
 function setMuted(b) {
+  // main.js persists the music preference. This effective mute includes the
+  // master switch, which must not overwrite that separate choice on reload.
   muted = !!b;
-  saveMuted(muted);
   pubState();
   if (ctx && muteG) {
     const t = ctx.currentTime;
@@ -1753,7 +1764,7 @@ function resume() {
 try {
   if (typeof window !== 'undefined' && window.addEventListener) {
     const wake = () => { if (ctx && !paused && ctx.state !== 'running' && ctx.state !== 'closed') resumeCtx(false); };
-    const unlock = () => { if (!ctx) ensureCtx(); wake(); };
+    const unlock = () => { ensureCtx(); wake(); };
     for (const ev of ['pointerup', 'touchend', 'click', 'keydown']) window.addEventListener(ev, unlock, { capture: true, passive: true });
     document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });
   }
