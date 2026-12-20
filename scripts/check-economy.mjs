@@ -263,7 +263,7 @@ const { save } = await import('../src/save.js?model');
 const rng = makeRng(12345);
 meta._setRandom(rng.next);
 meta.init(save);
-const shop = KINDS.flatMap(({ k }) => catalog(k).filter((x) => x.price > 0 && !x.unlock).map(({ id, price }) => ({ k, id, price }))).sort((a, b) => a.price - b.price);
+const shop = KINDS.flatMap(({ k }) => catalog(k).filter((x) => x.price > 0 && (!x.unlock || x.unlock.stars)).map(({ id, price, unlock }) => ({ k, id, price, stars: unlock?.stars || 0 }))).sort((a, b) => a.price - b.price);
 let budget = 0, powerDay = 0, exhausted = 0, upgrades = 0;
 const purchases = [];
 function spend(day, income) {
@@ -272,16 +272,18 @@ function spend(day, income) {
   for (;;) {
     const next = ALL.map(({ id }) => ({ id, cost: meta.upgradeCost(id) })).filter((x) => x.cost).sort((a, b) => a.cost - b.cost)[0];
     if (!next) { powerDay ||= day; budget = 0; break; }
-    if (next.cost > budget || !meta.buyUpgrade(next.id)) break;
-    budget -= next.cost;
+    const price = save.shopPrice(next.cost);
+    if (price > budget || !meta.buyUpgrade(next.id)) break;
+    budget -= price;
     upgrades++;
   }
+  const stars = meta.campaign().totalStars;
   for (;;) {
-    const item = shop.find((x) => !save.isOwned(x.k, x.id));
+    const item = shop.find((x) => x.stars <= stars && !save.isOwned(x.k, x.id));
     const slot = meta.village().slots.filter((s) => s.open && s.cost).sort((a, b) => a.cost - b.cost)[0];
     const perm = Object.keys(save.perm()).map((id) => ({ id, cost: save.permCost(id) })).filter((x) => x.cost).sort((a, b) => a.cost - b.cost)[0];
     const cost = Math.min(item?.price ?? Infinity, slot?.cost ?? Infinity, perm?.cost ?? Infinity);
-    if (cost === Infinity && powerDay && meta.village().slots.every((s) => !s.cost)) exhausted ||= day;
+    if (cost === Infinity && powerDay && shop.every((x) => save.isOwned(x.k, x.id)) && meta.village().slots.every((s) => !s.cost)) exhausted ||= day;
     if (cost > save.coins - budget) break;
     if (cost === slot?.cost) meta.buyVillage(slot.id);
     else if (cost === perm?.cost) save.buyPerm(perm.id);
@@ -294,7 +296,7 @@ function session(day) {
   const start = save.coins;
   meta.refresh();
   meta.claimHoliday();
-  if (day === 1) save.addCoins(WELCOME.ftue + WELCOME.wheel);
+  if (day === 1) { save.grantCoupon(WELCOME.couponPct); save.addCoins(WELCOME.ftue + WELCOME.wheel); }
   else {
     const spin = rng.int(1, 100);
     if (spin <= 8) meta.addBoxes(1);
@@ -322,7 +324,9 @@ function session(day) {
   meta.track('run_start');
   save.addCoins(20);
   meta.track('endless_end', { ...RUN, campaign: true });
-  meta.completeLevel((day - 1) % 100 + 1, stars);
+  const campaign = meta.campaign();
+  const levelId = day <= 100 ? day : day <= 100 + campaign.bonusOpen ? day : (day - 1) % 100 + 1;
+  meta.completeLevel(levelId, stars);
   meta.awardSeasonRun({ mode: 'adventure', stars });
   for (const daily of [false, true]) {
     const level = (day - 1) % 40 + 1;
@@ -358,6 +362,7 @@ for (let day = 1; day <= 365 && (day <= 91 || !exhausted); day++) {
 }
 globalThis.Date = RealDate;
 for (const d of [1, 7, 30, 90]) ok('permanent purchase within two sessions from day ' + d, purchases[d - 1] + purchases[d] > 0);
+ok('permanent content outlasts day 90', exhausted > 90);
 ok('GÜÇ lasts at least 30 days', powerDay >= 30, 'max day ' + powerDay);
 console.log('content-exhaustion day (power, permanent upgrades, village and purchasable wardrobe): ' + (exhausted || '>365'));
 
