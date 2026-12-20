@@ -1094,7 +1094,8 @@ function finishCigLevel() {
     if (daily) save.recordDaily(G.dailySeed, { tons: r.tons, pct: 1, stars });
     meta.track('cig_end', { level: n, stars, tons: r.tons, pct: plan.town ? st.townPct || 0 : 0.9, reached: true, daily, theme: scenery.theme.id, endless: false });
     const seasonT = meta.awardSeasonRun({ mode: 'cig', stars });
-    const trophy = !daily && firstClear && n % 5 === 0 && meta.addTrophy(n / 5);   // a world's last town conquered: its KALE / KULE joins the YETİ KÖYÜ plaza
+    const trophy = !daily && firstClear && n % 5 === 0;   // a world's last town conquered: its KALE / KULE joins the YETİ KÖYÜ plaza
+    if (trophy) meta.addTrophy(n / 5);   // (meta's cig_end handler may have placed it already: addTrophy is idempotent)
     meta.track('cig_progress', { tons: r.tons, dist: peakD });
     const hasNext = !daily && n < MAX_DAG;
     const townOk = townPct >= 0 && townPct >= Math.round(100 * plan.town.need);   // below the town goal: a neutral banner and the shortfall first (not "TOWN 0% DESTROYED")
