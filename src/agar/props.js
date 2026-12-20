@@ -310,7 +310,7 @@ export class ArenaProps {
     B.mesh.geometry.dispose(); B.mesh.geometry = g;
   }
 
-  /** pack this frame's per type matrices into the batch texture (grows in power of two rows of 256 instances; only used rows are uploaded) */
+  /** pack this frame's per type matrices into the batch texture (grows in power of two rows of 256 instances; only the used rows are uploaded) */
   drawBatch(arrs, tw) {
     const B = this.batch;
     let off = 0, n = 0;
@@ -331,7 +331,7 @@ export class ArenaProps {
       B.df[n] = B.first[t]; B.dc[n] = B.cnt[t]; B.di[n] = k; po[n] = off; n++; off += k;
     }
     B.n = n; B.mesh.visible = n > 0;
-    if (n) B.tex.needsUpdate = true;
+    if (n) { for (let s = 0, F = off * 16; s < F; s += 4096) B.tex.addUpdateRange(s, Math.min(4096, F - s)); B.tex.needsUpdate = true; } // (one range per used 1024-texel row: three uploads ranges row by row)
   }
 
   /** upload every prop model once at arena start: no upload hitch when a new type first scrolls into view, and a flat GL buffer count per visit */
