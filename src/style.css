@@ -296,7 +296,7 @@ html, body {
   animation: speedStream 0.2s linear infinite paused;
 }
 #speedlines.on { display: block; animation-play-state: running; }   /* (ui.speedLines: off = no layer at all, not an invisible animating one) */
-@keyframes speedStream { from { transform: scale(1); opacity: 1; } to { transform: scale(1.14); opacity: 0.6; } }
+@keyframes speedStream { from { transform: scale(1); } to { transform: scale(1.14); } }   /* (no opacity keyframe: it would override the inline 0.25 cap from ui.speedLines) */
 #flash { position: absolute; inset: 0; pointer-events: none; opacity: 0; }
 #flash.hit { animation: hitFlash 0.45s ease-out; background: radial-gradient(ellipse at center, rgba(255,60,40,0) 42%, rgba(255,40,30,0.42) 100%); }
 /* no full-screen white flash: 'white' is kept as a soft edge glow alias */
@@ -1668,6 +1668,6 @@ body:has(.ag-card) #toast-soft { visibility: hidden; }   /* arena result card: n
 #hud.cig-lvl .cmb .ch.k em::before { -webkit-text-stroke-width: 5px; }
 #hud.cig-lvl .cmb.tierup::after { display: none; }
 #hud.cig-lvl .cmb .ch.k u { font-size: 11px; }
-body:has(#pause:not(.hidden)) #toast-soft, body:has(#pause:not(.hidden)) #banner { visibility: hidden; }   /* nothing talks over the pause card */
+body:has(#pause:not(.hidden)) #toast-soft, body:has(#pause:not(.hidden)) #banner, body:has(#pause:not(.hidden)) .rk-tick { visibility: hidden; }   /* nothing talks over the pause card */
 #result.rr #btn-card.btn.big { min-height: 44px; }   /* the share chip: a full 44 px tap target */
 .hud-coins .hc-n { margin-left: 0.25em; }

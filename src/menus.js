@@ -1104,6 +1104,7 @@ const CSS = `
 .fm-rail > * { pointer-events: auto; }
 .fm-rails .fm-globe, .fm-rails .fm-post { position: relative; left: auto; right: auto; top: auto; bottom: auto; }
 .fm-rails .fm-globe { width: 50px; height: 50px; font-size: 25px; margin-bottom: 6px; }
+.fm-rails .fm-globe .glt { left: 0; transform: none; }   /* (the left rail sits at x 8: a centred label wider than the 50 px globe ran off-screen) */
 .fm-rails .fm-post { width: 46px; height: 38px; margin: 2px 0 4px; }
 .fm-rc { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; width: 62px; padding: 0; border: 0; background: none; cursor: pointer; touch-action: manipulation; }
 .fm-rc .ri { position: relative; width: 46px; height: 46px; display: grid; place-items: center; border-radius: 50%; border: 3px solid var(--ink); font-size: 22px; line-height: 1; text-shadow: none;
