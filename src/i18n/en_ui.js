@@ -353,7 +353,7 @@ export const patterns = [
   [/^Tüm altın kasaları kır \((\d+)\)$/, 'Smash all gold crates ($1)'],
   [/^HEYKEL SERİSİ: (\d+) heykelin hepsini yık$/, 'STATUE STREAK: topple all $1 statues'],
   [/^🎨 (.+)$/, (m, a) => '🎨 ' + w(a)],
-  [/^(.+) izi$/, (m, a) => w(a) + ' trail'],
+  [/^(🎯 )?(.+) izi$/u, (m, e, a) => (e || '') + w(a) + ' trail'],   // (the wardrobe goal strip prefixes a 🎯)
   [/^🏆 (.+): (.+) ([\d.,]+)\/([\d.,]+)$/, '🏆 $1: $2 $3/$4'],
   [/^⭐ VİTRİN -%15 · ⏳ (.+)$/, '⭐ SHOWCASE -15% · ⏳ $1'],
   [/^SIRADAKİ HEDEF: (.+)$/, 'NEXT GOAL: $1'],
