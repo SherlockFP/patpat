@@ -381,7 +381,7 @@ export class CigPlus {
     this.TPL = buildTemplates();
     const solidMat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide }));
     this.solid = new DynMesh(14000, 3, solidMat);
-    this.glow = new DynMesh(9000, 4, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+    this.glow = new DynMesh(9000, 4, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, fog: false }));
     this.group = new THREE.Group();
     this.group.add(this.solid.mesh, this.glow.mesh);
     scene.add(this.group);
@@ -2901,7 +2901,7 @@ export class CigGame {
     const geo = new THREE.IcosahedronGeometry(1, 1);
     const core = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0xfff0a0 }));
     const halo = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0x9fe8ff, transparent: true, opacity: 0.4, depthWrite: false }));
-    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.8, 1, 12, 1, true), new THREE.MeshBasicMaterial({ color: 0xfff2a0, transparent: true, opacity: 0.45, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.8, 1, 12, 1, true), new THREE.MeshBasicMaterial({ color: 0xfff2a0, transparent: true, opacity: 0.45, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, blending: THREE.AdditiveBlending }));
     const grp = new THREE.Group(); grp.add(core); halo.scale.setScalar(1.9); grp.add(halo);
     beam.scale.set(1, 60, 1); beam.position.y = 30; grp.add(beam);
     grp.frustumCulled = false; beam.frustumCulled = false;

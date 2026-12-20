@@ -894,7 +894,7 @@ export class Scenery {
       g.setAttribute('color', this.auroraCol);
       g.setIndex(idx);
       const m = new THREE.MeshBasicMaterial({
-        vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false, blending: THREE.AdditiveBlending,
+        vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, fog: false, blending: THREE.AdditiveBlending,
       });
       this.aurora = new THREE.Mesh(g, m);
       this.aurora.frustumCulled = false;
@@ -2023,7 +2023,7 @@ export class Scenery {
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(c4, 4));
     const m = new THREE.MeshBasicMaterial({
-      vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false,
+      vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, blending: THREE.AdditiveBlending, fog: false,
     });
     this.beam = new THREE.Mesh(g, m);
     this.beam.frustumCulled = false;
