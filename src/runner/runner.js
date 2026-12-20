@@ -17,7 +17,7 @@ import { patchMaterial } from '../shaders.js';
 import { nfBall, ncOn, nearFade, nearCut } from './nearfade.js';
 import { ppView, ppOcc } from './ppview.js';
 import { cloneYeti, GLB } from '../glb.js';
-import { isScoreRecord, gustAt, scoreMult, nextGoal, chainBonus, dangerBonus, checkpointReward, goalFor, meltRate, TURN_BUF, turnBuffered, turnGrade, turnReward, comboLevel, flowStateSecs, multStep, yetiFit, yetiSide, recordEqDist, pickMission, missionFrac, missionsLeft, nextMult, missionResultText, postcardLine, deathGoalKind, ChapterPlan, chapterBiome, chapterReward, chapterLine, capUpgradeMult, upStartSize, upMeltMul, upMagnet, charStep } from './goals.js';
+import { isScoreRecord, gustAt, scoreMult, nextGoal, chainBonus, dangerBonus, checkpointReward, goalFor, meltRate, TURN_BUF, turnBuffered, turnGrade, turnReward, comboLevel, flowStateSecs, multStep, yetiFit, yetiSide, recordEqDist, pickMission, missionFrac, missionsLeft, nextMult, missionResultText, postcardLine, deathGoalKind, ChapterPlan, chapterStartS, startChapterPrice, startChapterLabel, chapterBiome, chapterReward, chapterLine, capUpgradeMult, upStartSize, upMeltMul, upMagnet, charStep } from './goals.js';
 import { starProgress } from '../campaign.js';
 import { REC_POP, pbBeats, PB_NAME, PB_ICON, recPops, recMetres, beatHz, RECORD_NEAR } from './ladder.js';
 import { rivalScores, rivalName, nextAbove, weekDay, weekKey, weekInfo } from './rivals.js';
@@ -264,7 +264,12 @@ export class Runner {
     this.mutYMax = this.mut?.yetiMax || RCFG.yetiMax;
     Biomes.setBiomeOverride?.(level ? level.biome : null);
     // RUSH BÖLÜMLERİ (goals.js CHAPTERS): a pure plan of (seed, best distance); the track and the obstacles read it through track.chapterAt. A daily uses best 0 so everyone gets the same chapters.
-    const chp = this.chapters = !level && !this.tut ? opts.chapterPlan || new ChapterPlan(seed, dly ? 0 : (save.runnerBestDist?.() ?? 0), speedAt) : null;       // (opts.chapterPlan: a hand-made plan for tests)
+    // TOUR REMIX: after 3 runs chapters 3+ shuffle by seed (the daily and sims pass runs 0: same tour for everyone). BÖLÜM N'DEN BAŞLA (opts.startChapter, paid in startChapterOptions):
+    // the plan opens at chapter N and the pace runs sOff metres ahead (the speed that chapter would have in a full run).
+    const best = dly ? 0 : (save.runnerBestDist?.() ?? 0), runs = dly || this.ctx.noMut ? 0 : (save.rushRuns?.() ?? 0), sc = !level && !this.tut && !dly && opts.startChapter > 1 && !opts.retry && save.spend?.(startChapterPrice(opts.startChapter | 0)) ? opts.startChapter | 0 : 1;      // (paid here, once: no coins = a normal run)
+    this.sOff = sc > 1 ? chapterStartS(seed, best, runs, sc, speedAt) : 0; this.startCh = sc;
+    const spd = this.sOff ? (s) => speedAt(s + this.sOff) : speedAt; this.spd = spd;
+    const chp = this.chapters = !level && !this.tut ? opts.chapterPlan || new ChapterPlan(seed, best, spd, runs, sc) : null;       // (opts.chapterPlan: a hand-made plan for tests)
     Biomes.setBiomeMap?.(chp ? (s) => { const bm = chapterBiome(chp, s); return bm ? BIO_IX[bm] : -1; } : null);      // every chapter pins its biome (the bonus keeps the one before): portals only at chapter borders
     this.track = new Track(scene, {
       seed,
@@ -274,7 +279,7 @@ export class Runner {
       speedAt,
       bpmAt,
       biomeIndexAt: (s) => biomeAt(s, _bi).index,
-      vGen: (s) => 1.1 * speedAt(s),
+      vGen: (s) => 1.1 * spd(s),
       juncWinAt,
       junctionOk: (s) => Biomes.junctionOkAt?.(s) ?? true,
       tutorial: this.tut,
@@ -282,7 +287,7 @@ export class Runner {
     this.rhythm?.dispose();
     if (typeof document !== 'undefined') document.getElementById('hud')?.classList.remove('goal-intro');
     this.rhythm = new RhythmLane(this);
-    this.obstacles = new Obstacles(scene, this.track, { seed: seed ^ 0x9e3779b9, jumpPadV: RCFG.jumpPadV, vGen: (s) => 1.1 * speedAt(s), tutorial: this.tut, endless: !level, scarves: !level && !this.tut });
+    this.obstacles = new Obstacles(scene, this.track, { seed: seed ^ 0x9e3779b9, jumpPadV: RCFG.jumpPadV, vGen: (s) => 1.1 * spd(s), tutorial: this.tut, endless: !level, scarves: !level && !this.tut });
     // SÜRÜ SEFERİ: penguin chicks only in chapter runs (not the tutorial / Macera levels, which have no chapters, nor the daily: its seed stays comparable). Set before the first ensure() lays pieces.
     this.penOn = !!(chp && !dly);
     { let nr = 0; try { nr = this.ctx.meta?.stats?.().runs || 0; } catch (e) { nr = 0; } this.obstacles.setPens(this.penOn, nr < 3); }
@@ -357,7 +362,7 @@ export class Runner {
     this.lastSafe = { s: RUN_START, u: 0 };
     this.safeT = 0;
     this.timeScale = 1;
-    this.slowUntil = -1;
+    this.slowUntil = -1; this._lmP = null; this.lmK = 0;
     this.slowScale = 1;
     this.warpT = 0;
     // ---- Sonic layer (Rush only): bunny-hop chain, momentum -> BLAST, dive bounce, hold jump, Yeti lunge, opening shot ----
@@ -909,7 +914,7 @@ export class Runner {
     this.duckT -= dt;
 
     // ---- speed: downhill pace + size bonus; rocket overrides ----
-    const top0 = speedAt(b.s) * this.mutSpd * (1 + this.tier * RCFG.sizeSpeed) * (this.rocketT > 0 ? (this.boardOn ? 1.05 : 1.35) : 1) * (this.riskT > 0 ? 1.45 : 1) * (this.cardRiskT > 0 ? 1.04 : 1) * (this.slideT > 0 ? (this.abil === 'buzejder' ? 1.4 + 0.05 * this.cs : 1.2) : 1) * (this.rhythm ? this.rhythm.speedK : 1) * this.chapSpd;
+    const top0 = (this.spd || speedAt)(b.s) * this.mutSpd * (1 + this.tier * RCFG.sizeSpeed) * (this.rocketT > 0 ? (this.boardOn ? 1.05 : 1.35) : 1) * (this.riskT > 0 ? 1.45 : 1) * (this.cardRiskT > 0 ? 1.04 : 1) * (this.slideT > 0 ? (this.abil === 'buzejder' ? 1.4 + 0.05 * this.cs : 1.2) : 1) * (this.rhythm ? this.rhythm.speedK : 1) * this.chapSpd;
     // momentum (+15% at a full meter), BLAST (+30%) and the hop chain only ADD to the pace; the Yeti logic keeps reading the plain pace (top0), so a surge never reads as a stumble
     const top = this.level ? top0 : (top0 * (this.blastT > 0 ? 1.3 : 1 + 0.15 * this.mom) + this.hopV + (this.dashT > 0 ? 0.18 * top0 : 0) + (this.driftT > 0 ? this.driftK * top0 : 0));
     this.topV = top;
@@ -934,7 +939,7 @@ export class Runner {
     }
     if (this.cannonN > 0) this.cannonTick(dt);
     this.furyTick(dt);
-    this.flowStateTick(dt);
+    this.flowStateTick(dt / Math.max(0.2, this.timeScale));      // (FLOW STATE counts real seconds: a jump slow-mo does not stretch it)
     if (this.rampT > 0) { this.rampT -= dt; if (Math.random() < dt * 30) this.burst(1, 0xffd060, 2); if (this.rampT <= 0) this.float('YIKIM BİTTİ', ''); }
     if (this.ghostT > 0) { this.ghostT -= dt; if (this.ghostT <= 0) { this.setGhost(false); this.float('HAYALET BİTTİ', ''); } }
     if (this.riskT > 0) { this.riskT -= dt; if (this.riskT <= 0) this.float('RİSK BİTTİ', ''); }
@@ -2612,6 +2617,16 @@ export class Runner {
     this._hud.chapter = 0; this._hud.chapterId = ''; this._hud.bestChapter = this.bestChapter;
   }
 
+  /** BÖLÜM N'DEN BAŞLA for the menu: { n, price, ok, label } or null (n = best chapter - 2, offered from chapter 3; price grows with n). start(seed, null, { startChapter: n }) charges it. */
+  static startChapterOptions(save) {
+    let best = 0; try { best = save?.runnerBestChapter?.() | 0; } catch (e) { best = 0; }
+    const n = Math.max(1, best - 2);
+    if (n < 3) return null;
+    const price = startChapterPrice(n);
+    return { n, price, ok: (save?.coins | 0) >= price, label: startChapterLabel(n, getLang() === 'en') };
+  }
+  startChapterOptions(save = this.ctx.save) { return Runner.startChapterOptions(save); }
+
   readBestChapter() {
     let n = 0;
     try { n = this.ctx.save.runnerBestChapter?.() ?? 0; } catch (e) { n = 0; }
@@ -3625,7 +3640,12 @@ export class Runner {
         if (this.slowUntil < e.s1) {
           this.slowUntil = e.s1;
           this.slowScale = e.scale || 0.4;
-          this.float('ZAMAN RAMPASI!', 'big');
+          const c = e.lm && this.chap;
+          this._lmP = e.lm ? this.track.pieceAt(e.s0) : null;
+          if (c && !c.bonus) {      // CHAPTER-END LANDMARK (first runs too: a name, no jargon): the postcard card names the hero ahead (the card sits in the sky band, clear of the ball and the road)
+            const d = c.def;
+            this.ctx.ui.runnerCard?.(chapterLine(c.n, d.parts ? d.parts.map(t).join(' × ') : d.name, d.parts ? (x) => x : t, getLang() === 'en'), t(Biomes.heroName(e.lm)), 'lm', 2600, t('BÖLÜM SONU'));      // (the plain navy card: the gold ceremony one is too big for a view moment)
+          } else this.float('ZAMAN RAMPASI!', 'big');
         }
         break;
       case 'zip':
@@ -5388,6 +5408,14 @@ export class Runner {
       _look.copy(this.ctx.ball.group.position);
       if (this.cause === 'yeti' && this.yeti?.group?.visible) _look.lerp(_yp, 0.3 * clamp(this.deadT / 0.6, 0, 1));
     }
+    // CHAPTER-END LANDMARK: during its slow-mo flight the view turns half way to the hero (biomes.js _heroTick sets p._heroAt), so the ball and the postcard share the frame
+    const lmP = this._lmP, lmOn = !!(lmP && lmP._heroAt && playing && b.s < lmP.gapS1 + 20);
+    this.lmK = (this.lmK || 0) + ((lmOn ? 1 : 0) - (this.lmK || 0)) * Math.min(1, cdt * (lmOn ? 2.2 : 1.4));
+    if (this.lmK > 0.001 && lmP && lmP._heroAt && !dying) {
+      _ax.copy(_look).sub(_v); const ll = _ax.length();
+      _tp.copy(lmP._heroAt).sub(_v).normalize();
+      if (ll > 1e-3) { _ax.multiplyScalar(1 / ll).addScaledVector(_tp, this.lmK).normalize(); _look.copy(_v).addScaledVector(_ax, ll); }
+    } else if (!lmOn) this._lmP = null;
     if (!dying && lk < 0.5 && this.chaseK < 0.5) {
       // The look direction never swings more than 25 deg off the track's forward direction at the ball (limits pitch and yaw).
       tr.frame(b.s, _f2);

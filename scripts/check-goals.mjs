@@ -194,4 +194,26 @@ const mkSave = (init = {}) => {
   } finally { Date.now = realNow; }
 }
 
+// ---- Rush TOUR REMIX + BÖLÜM N'DEN BAŞLA (goals.js ChapterPlan) ----
+{
+  const { ChapterPlan, TOUR, CHAPTER_BY_ID, tourRemix, chapterStartS, startChapterPrice } = await import('../src/runner/goals.js');
+  const seq = (seed, runs, best = 6000) => { const p = new ChapterPlan(seed, best, () => 20, runs), o = []; for (let s = 0; o.length < 7;) { const c = p.at(s); if (!c.bonus) o.push(c.id); s = c.s1 + 0.5; } return o; };
+  const before = 'yamac,orman,sakura,tunel,volkan,ray,cig';
+  ok('runs <= 3: the fixed tour (' + before + ')', [1, 2, 3].every((sd) => [0, 3].every((r) => seq(sd, r).join() === before)));
+  const v = [1, 2, 3].map((sd) => seq(sd, 4).slice(2).join());
+  ok('runs > 3, best 6000: seeds 1-3 give 3 different chapter 3-7 orders (' + v.join(' | ') + ')', new Set(v).size === 3 && v.every((x) => x !== before.split(',').slice(2).join()));
+  ok('runs > 3: chapters 1-2 stay Yamaç, Orman; same seed = same order', [1, 2, 3, 9].every((sd) => seq(sd, 9).slice(0, 2).join() === 'yamac,orman' && seq(sd, 9).join() === seq(sd, 9).join()));
+  let allOk = true, adj = 0;
+  for (let sd = 1; sd <= 60; sd++) for (const best of [0, 1500, 6000]) {
+    const o = tourRemix(sd, best);
+    if (o.length !== TOUR.length || new Set(o).size !== TOUR.length) allOk = false;
+    o.forEach((id, i) => { if (i >= 2 && CHAPTER_BY_ID[id].unlock > best && o.slice(i).some((x) => CHAPTER_BY_ID[x].unlock <= best)) allOk = false; if (i && CHAPTER_BY_ID[id].biome === CHAPTER_BY_ID[o[i - 1]].biome) adj++; });
+  }
+  ok('remix: every tour type once, unlocked ones first (best distance), locked ones after', allOk);
+  ok('remix: (almost) never the same biome twice in a row (' + adj + ' in 180 orders: only where the locked tail keeps tour order)', adj <= 12);
+  const p5 = new ChapterPlan(3, 6000, () => 20, 5, 5), c0 = p5.at(0);
+  ok('start chapter 5: the plan opens at chapter 5 from s = 0 with its type; it starts later in a full run', c0.n === 5 && c0.s0 === 0 && c0.id === seq(3, 5)[4] && chapterStartS(3, 6000, 5, 5) > 1000);
+  ok('start chapter price grows with n', startChapterPrice(3) > 0 && startChapterPrice(6) > startChapterPrice(3));
+}
+
 console.log(`check-goals: OK (${n} checks)`);
