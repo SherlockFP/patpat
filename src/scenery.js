@@ -652,6 +652,10 @@ export class Scenery {
     };
 
     this.applyAtmosphere();
+    if (W) {   // KASABA look for world.placeFinaleTown: the town floor takes this sky's snow hue x the prop tint; dusk / night skies light the windows
+      const th = this.theme, sc = new THREE.Color(th.snow || 0xffffff), pt = th.pt || [1, 1, 1], m = Math.max(sc.r, sc.g, sc.b) || 1;
+      W.townLook = { night: /^(night|nightcity|neon|space|sunset|volcano)$/.test(th.id), tint: [sc.r / m * pt[0], sc.g / m * pt[1], sc.b / m * pt[2]] };
+    }
     this.buildLights();
     this.buildSky();
     this.buildSnow();

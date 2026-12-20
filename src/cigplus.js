@@ -23,11 +23,13 @@ import { MOVE_ARMY, MOVE_NONE, clamp } from './world.js';
 import { setIcon } from './uiicons.js';
 import { RAMP_AIR_K, ROLL_EVERY, fmtD } from './cigplan.js';
 import { CigObs, obsItem, obsLen, OBS_AT } from './cigobs.js';
+import { sfx } from './sfx.js';
 
 const TAU = Math.PI * 2;
 const MOM_T = 7;   // seconds of clean rolling for full momentum (+35% top speed)
 const sm01 = (t) => { t = t < 0 ? 0 : t > 1 ? 1 : t; return t * t * (3 - 2 * t); };
 const lerp = (a, b, t) => a + (b - a) * t;
+const ROOF = [0xc8463c, 0x3f6fb5, 0x8a4b2f, 0x4f7a3a, 0x6b5a8e];   // town debris: a roof chunk next to the walls
 
 export const POWERS = {
   magnet: { name: 'MIKNATIS', icon: '🧲', color: 0xff4455, dur: 8 },
@@ -1907,19 +1909,40 @@ export class CigGame {
   _townHit(p) {
     const G = this.G, L = this.L, b = this.ball, tv = this.world.townVol;
     if (!L || !L.town || !tv) return;
-    G.townGot += p.r * p.r;
+    G.townGot += p.tw ?? p.r * p.r;   // (p.tw: the prop's share of world.townVol, filler and ladder layers 50/50)
     G.crushTons += p.mass * this.plus.mods.tonMul * this._cm();
     if (!G.crushDone) { G.crushDone = 1; G.crushT = 2.6; }   // the town-crush shot: slow-mo, a low camera, a big ton counter (main.js)
-    if (G.t - (this._debT || 0) > 0.12 && p.r > 0.25 * b.r) { this._debT = G.t; this._h('debris', p.x, p.y, p.d, 4 + Math.round(8 * Math.min(1, p.r / b.r))); }
-    if (p.r > 0.4 * b.r) { this._h('burst', p.x, p.y + p.h * 0.4, p.d, 18, this.world.colorOf(p.type), 8 + p.r, 0.3 + p.r * 0.1, 7); this._h('dust', p.x, p.y, p.d, p.r * 1.5); }   // a building goes: a debris burst at its base
+    const rel = Math.min(1, p.r / b.r), lm = p.kule || p.kale;
+    if (G.t - (this._debT || 0) > 0.08 && p.r > 0.15 * b.r) {   // bricks and a roof, in the building's own colours (not grey rock)
+      this._debT = G.t;
+      this._h('burst', p.x, p.y + p.h * 0.4, p.d, 6 + Math.round(12 * rel), this.world.colorOf(p.type), 5 + p.r * 2, 0.15 + p.r * 0.12, 5 + p.h * 0.3);
+      this._h('burst', p.x, p.y + p.h * 0.8, p.d, 3 + Math.round(5 * rel), ROOF[(p.type.charCodeAt(p.type.length - 1) + (p.id | 0)) % ROOF.length], 4 + p.r * 1.5, 0.2 + p.r * 0.14, 6 + p.h * 0.4);
+    }
+    if (G.t - (this._crashT || -1) > 0.08) { this._crashT = G.t; sfx.crash(rel); }   // one crash per building (pitch: its size against the ball; 80 ms apart)
+    if (lm) { this._h('dust', p.x, p.y, p.d, p.r * 1.6); this._h('hitStop', 0.06); this._h('kick', 0.5, 10); this._h('shake', 0.35); }   // the KULE / KALE: a dust ring and a beat of weight
     const pct = this.stats.townPct = Math.min(1, G.townGot / tv);
     G.townPct = 100 * pct;   // 0..100, the town gauge (only changes when a town prop is swallowed / smashed, so it is always current)
-    if (p.r > 0.8 * b.r) { this._h('hitStop', 0.06); this._h('kick', 0.5, 10); } else if (p.r > 0.4 * b.r) this._h('hitStop', 0.03);   // (the tower / big houses: a beat of weight)
     if (!G.town70 && pct >= L.town.need) {
       G.town70 = 1;
       this._msg(2, '⭐ KASABANIN %' + Math.round(100 * L.town.need) + ' YIKILDI!');
       this._h('sfx', 'milestone', 3); this._h('flash', 'gold'); this._h('haptic', 'success');
       this._h('debris', b.x, b.y, b.d, 14); this._h('dust', b.x, b.y, b.d, 4 + b.r); this._h('shake', 0.5); this._h('photoFlash');
+    }
+  }
+
+  // DOMİNO: a smashed corner building knocks over the 2-3 nearest houses of its block (world.topple with a delay); each counts as smashed
+  _townDomino(p) {
+    const w = this.world, b = this.ball, st = w.statics, R = p.r * 2.2;
+    let k = 0;
+    for (let i = 0; i < st.length && k < 3; i++) {
+      const q = st[i];
+      if (q.d < p.d - R) continue;
+      if (q.d > p.d + R) break;
+      if (!q.alive || !q.twn || q.lad || Math.hypot(q.x - p.x, q.d - p.d) > R || q.r > b.r * CFG.smashRatio) continue;
+      k++;
+      w.topple(q, 0.12 * k, 1, 0.8, b.vx + (q.x - p.x), b.speed);
+      this.G.destroyed++;
+      this._townHit(q);
     }
   }
 
@@ -1960,7 +1983,7 @@ export class CigGame {
   // Shatter something on the way. Gives a little growth (grow = true); never stops the ball.
   _smash(p, grow = false) {
     const w = this.world, b = this.ball, G = this.G;
-    if (p.twn && p.r > 0.4 * b.r) w.topple(p, 0, Math.sign(p.x - b.x) || 1); else w.kill(p);   // a town building tilts over and sinks (world.falls) instead of vanishing
+    if (p.twn && (p.kind === 'building' || p.lad)) { w.topple(p, 0, 1, 0.8, b.vx, b.speed); if (p.lad) this._townDomino(p); } else w.kill(p);   // a town building falls the way the ball goes and sinks (world.falls); a corner one takes its block with it
     G.destroyed++;
     if (p.twn) this._townHit(p);
     this.stats.smashes++;
@@ -2089,7 +2112,7 @@ export class CigGame {
     G.bumpCd = 0.35;
     const ratio = p.r / Math.max(0.2, b.r);
     b.speed *= 0.95;
-    if (p.twn && !p.tooBig) { p.tooBig = 1; this._msg(2, (p.kale ? '🏰' : p.type === 'clocktower' ? '🕰️' : '🏠') + ' ÇOK BÜYÜK · ⚪ ' + fmtD(2 * p.r / CFG.smashRatio) + ' m GEREK'); }   // (town: the size that smashes it)
+    if (p.twn && !p.tooBig) { p.tooBig = 1; this._msg(2, (p.kale ? '🏰' : p.kule ? '🕰️' : '🏠') + ' ÇOK BÜYÜK · ⚪ ' + fmtD(2 * p.r / CFG.smashRatio) + ' m GEREK'); }   // (town: the size that smashes it)
     if (!p.hurt) { p.hurt = true; this._obstHit(lerp(0.1, 0.2, clamp((ratio - 1.4) / 2.5, 0, 1)), 'prop'); }   // (a prop that is too big for you is a real hit, once: the red tint on it was the warning)
     this.stats.bumps++;
     this._h('sfx', 'bump', clamp(p.r / (8 + b.r), 0.2, 0.6));

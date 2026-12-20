@@ -21,7 +21,7 @@
 //   world.zoneFree(d0, d1, kinds), world.specialQueue (golden snowballs for cigplus), world.dispose()
 import * as THREE from 'three';
 import { CFG, MASS, fallbackMass, tierOf, foodRelAt, expectedRAt, LADDER } from './config.js';
-import { planAt, planSlope, crateRadius, RAMP_AIR_K } from './cigplan.js';
+import { planAt, planSlope, crateRadius, RAMP_AIR_K, TOWN_THEMES } from './cigplan.js';
 import { makeRng } from './rng.js';
 import { t, getLang } from './i18n.js';
 import { patchMaterial } from './shaders.js';
@@ -34,7 +34,6 @@ const _q = new THREE.Quaternion();
 const _p = new THREE.Vector3();
 const _s = new THREE.Vector3();
 const _up = new THREE.Vector3(0, 1, 0);
-const _zax = new THREE.Vector3(0, 0, 1);
 const _q2 = new THREE.Quaternion();
 const _c = new THREE.Color();
 
@@ -342,6 +341,7 @@ export class World {
     const byR = (a, b) => a.r - b.r;
     food.sort(byR); obst.sort(byR); town.sort(byR); walkers.sort(byR); decorAll.sort(byR); trees.sort(byR);
     houses.sort(byR); this.landmarks = ['snowman', 'fence', 'kiosk', 'boulder', 'bench', 'sled'].filter((n) => lib[n] && lib[n].geometry).map((n) => ({ type: n, r: lib[n].radius }));
+    this.townHouses = houses.filter((e) => /^(k_house_|house|shop|barn)/.test(e.type));   // KASABA fallback list (cigplan TOWN_THEMES names the per-world mix)
     this.houses = houses; this.food = food; this.obst = obst; this.town = town; this.walkers = walkers; this.decorPool = decorAll;
     // late-game themed models: tier 6 city, tier 7 mountain, tier 8 planet (cumulative)
     const TH = [['skyscraper', 'stadium', 'radio_tower', 'ferris_wheel'], ['castle', 'ship', 'airplane', 'wind_turbine'], ['rocket_pad', 'rock_big', 'hotel']];
@@ -400,7 +400,7 @@ export class World {
   add(type, x, d, opts = {}) {
     const def = this.lib[type];
     if (!def) return null;
-    const s = clamp(opts.s ?? 0.9 + this.rng.next() * 0.25, 0.2, 24);
+    const s = clamp(opts.s ?? 0.9 + this.rng.next() * 0.25, opts.sMin ?? 0.2, 24);   // (sMin: the town scales r~8 Kenney houses down to filler)
     const p = {
       type, def, x, d,
       y: 0,
@@ -696,7 +696,7 @@ export class World {
       case 'ramp': return this.placeRamp(d, gr, T, hw);
       case 'patch': return this.placePatch(d, gr, T, hw);
       case 'town': return this.placeTown(d, gr, T, hw);
-      case 'townrun': return this.placeFinaleTown(it);
+      case 'townrun': this.townIt = it; this.zones.push({ d0: it.start - 6, d1: it.start + it.len + 6, kind: 'town' }); return it.len;   // built lazily, from the ball that arrives (update)
       case 'golden': return this.placeGolden(d, gr, T, hw);
       case 'rival': return this.placeRival(d, gr, T, hw, 1.1);
       case 'arena': return this.placeArena(it, gr, T, hw);
@@ -1144,52 +1144,164 @@ export class World {
     return len;
   }
 
-  // KASABA (PLAN_V3 5): the last stretch of a mountain. Fewer, larger houses in 2 rows per side of an open street (they fill the low crush camera),
-  // cars in the street, the clock tower on the centre line half way. Sized from the plan, never from the live ball: a fair retry.
-  // BÜYÜK GEL, ÇOK YIK: a size ladder from the plan's end ball Rb (P.town.Rb). Each building's radius = the ball radius that smashes it x smashRatio:
-  // inner houses need 0.5-0.75 Rb, outer ones 0.9-1.15 Rb, the clock tower (KULE) 1.35 Rb, DAĞ 3+ a KALE (a gold-tinted bigger tower near the end) 1.7 Rb. Bigger than you: it glances you off.
-  // Every prop gets p.twn = 1 and its footprint (r^2: the tower counts about 2.5 houses, not 4) goes on this.townVol; CigGame counts what you swallow or smash against it (the KASABA % number).
-  placeFinaleTown(it) {
-    const P = this.lvl, R = P.town.Rb || P.town.R, Rg = this.rng, d0 = it.start, SR = CFG.smashRatio;
-    const hw = this.halfWidth(d0 + it.len * 0.5), W = Math.min(hw - 1.5, 3 * R);
-    const rows = clamp(Math.round(it.len / (2.6 * R)), 5, 11), pitch = (it.len - 12) / rows;
-    const cars = this.food.filter((e) => e.kind === 'car'), small = cars.length ? cars : this.town;
-    const tw = this.lib.clocktower, mid = rows >> 1;
-    // Broad S turns make the first towns steerable targets. Keep the existing
-    // spacing and leave a margin at the edge for the outside row of houses.
-    const bend = P.n <= 12 ? Math.min(2.8 * R, Math.max(0, hw - 1.5 - W * 0.78)) : 0;
-    this.zones.push({ d0: d0 - 6, d1: d0 + it.len + 6, kind: 'town' });
-    const put = (e, tr, x, d) => {
-      const s = clamp(tr / e.r, 0.2, 24);
-      x = clamp(x + bend * Math.sin(3 * Math.PI * (d - d0) / it.len), -hw + 1, hw - 1);
-      const p = this.place(e.type, x, d, hw, { s, rot: x > 0 ? -Math.PI / 2 : Math.PI / 2, tonK: 1.5, pad: 0.1 });
-      if (!p) return;
-      if (p.d > P.town.d1) { this.kill(p); return; }   // (a big outer house pushed past the course end by the overlap retries)
-      p.twn = 1;
-      this.townVol += p.r * p.r;
+  // KASABA: a town on a street grid in (x, d). Main street on x = 0 (1.2 ball diameters wide), a cross street every 3-4 house rows, blocks of houses facing
+  // the street, a plaza with the KULE in the middle, the KALE closing the far end. Built lazily (update: just before the final gate) and sized from the
+  // ball that arrives, Ra = clamp(ball.r, rEnd, 2 rEnd): the filler layer (120-200 houses, cars, curb dressing at 0.2-0.45 Ra) is the crunch under the ball.
+  // BÜYÜK GEL, ÇOK YIK: the ladder layer (EV / OTEL corners, KULE 1.35 Rb, DAĞ 3+ KALE 1.7 Rb; radius = the ball that smashes it x smashRatio) stays on the
+  // PLAN ball Rb, so the HUD ladder is a goal you can bring. Each prop gets p.twn = 1 and a share p.tw of this.townVol: filler and ladder weigh 50/50.
+  placeFinaleTown(it, Ra) {
+    const P = this.lvl, T = P.town, Rb = T.Rb || T.R, SR = CFG.smashRatio, th = T.theme || TOWN_THEMES[0];
+    const U = Ra || Rb, d0 = it.start, d1 = Math.min(it.start + it.len, T.d1);
+    const r0 = this.rng, Rg = this.rng = makeRng((this.seed ^ 0x70a4c3) >>> 0);   // own stream: the town is built late, the rest of the slope must not depend on when
+    const lib = this.lib, has = (n) => lib[n] && lib[n].geometry;
+    const avail = (a, k) => { const o = a.filter(has); for (let i = o.length - 1; i > 0; i--) { const j = Rg.int(0, i); [o[i], o[j]] = [o[j], o[i]]; } return k ? o.slice(0, k) : o; };
+    // a subset of types per town: every type is one draw call
+    let houses = avail(th.houses, 7); if (houses.length < 3) houses = avail(this.townHouses.map((e) => e.type), 7);
+    const cars = avail(th.cars, 3), dress = avail(th.dress, 3), plaza = avail(th.plaza), walk = avail(['person', 'penguin', 'skier'], 2);
+    let hw = 1e9; for (let d = d0; d <= d1; d += 8) hw = Math.min(hw, this.halfWidth(d));
+    const sh = 1.2 * U, col = clamp((hw - 1 - sh - 0.2 * U) / 3.3, 0.3 * U, 0.8 * U), x0 = sh + 0.2 * U + 0.5 * col;   // main street half width, house column pitch (3+ columns a side when the slope allows), first column
+    const nc = clamp(Math.floor((hw - 1 - x0 - 0.5 * col) / col) + 1, 1, 4), Wt = Math.min(hw - 0.3, x0 + (nc - 0.3) * col);
+    this.zones.push({ d0: d0 - 6, d1: d1 + 6, kind: 'town' });
+    const tw = [], night = this.townLook && this.townLook.night;
+    const put = (type, tr, x, d, rot, lad) => {
+      const def = lib[type];
+      if (!def) return null;
+      const p = this.add(type, clamp(x, -hw + 0.5, hw - 0.5), d, { s: clamp(tr / def.radius, 0.08, 24), sMin: 0.08, rot, tonK: 1.5 });
+      if (!p) return null;
+      p.twn = 1; p.lad = lad ? 1 : 0;
+      if (!lad && night && p.kind === 'building') p.tint = [this.pt0 * 1.3, this.pt1 * 1.1, this.pt2 * 0.78];   // dusk / night: warm lit windows
+      tw.push(p);
       return p;
     };
-    if (P.n >= 3 && tw) { const k = put({ type: 'clocktower', r: tw.radius }, 1.7 * SR * R, 0, P.town.d1 - 20); if (k) { k.tint = [1.45, 1.2, 0.6]; k.kale = 1; } }   // KALE first: the houses make room for it
-    for (let i = 0; i < rows; i++) {
-      const dd = d0 + 6 + i * pitch;
-      for (const side of [-1, 1]) {
-        for (let c = i === mid && tw ? 1 : 0; c < 2; c++) {   // inner / outer row, staggered half a pitch (the tower's row keeps a plaza: no inner houses)
-          const tr = (c ? Rg.range(0.9, 1.15) : Rg.range(0.5, 0.75)) * SR * R, e = this.pick(this.houses, tr, 0.5, 1.8);
-          if (e) put(e, tr, side * W * (c ? 0.78 : 0.36), dd + c * pitch * 0.5 + Rg.range(-1, 1));
-        }
+    const face = (x) => (x > 0 ? -Math.PI / 2 : Math.PI / 2);
+    // ---- ladder: KALE at the far end, KULE in the plaza, EV / OTEL on street corners
+    let dB = d1 - 4;
+    if (P.n >= 3) { const kr = 1.7 * SR * Rb, k = put(has(th.kale) ? th.kale : 'clocktower', kr, 0, Math.max(d0 + it.len * 0.7, d1 - Math.max(20, kr * 0.6)), 0, 1); if (k) { k.kale = 1; dB = k.d - k.r * 0.75; } }
+    const dA = d0 + 0.8 * U, L = Math.max(20, dB - dA), kuleT = has(th.kule) ? th.kule : 'clocktower';
+    // the plan for a number of rows: blocks of 3-4 house rows, then a cross street row; the block round the middle is the plaza with the KULE
+    const plan = (rows) => {
+      const pitch = L / rows, trMax = 0.46 * Math.min(pitch, col), out = [], lad = [], mid = rows >> 1, plazaD = dA + (mid + 0.5) * pitch;
+      const kind = new Array(rows).fill('h'), crossD = [];
+      for (let i = Rg.int(3, 4); i < rows - 2; i += Rg.int(3, 4) + 1) kind[i] = 'x';
+      for (let i = mid - 1; i <= mid + 1; i++) if (i > 0 && i < rows - 1) kind[i] = 'p';
+      for (let i = 0; i < rows; i++) if (kind[i] === 'x') crossD.push(dA + (i + 0.5) * pitch);
+      const free = (x, d, r) => { for (const q of lad) if (Math.hypot(q[2] - x, q[3] - d) < q[1] * 0.8 + r * 0.7) return false; return true; };
+      lad.push([kuleT, 1.35 * SR * Rb, 0, plazaD, 0, 'kule']);
+      for (let j = 0; j < crossD.length && lad.length < 15; j++) for (const side of [-1, 1]) {   // corner buildings at the crossings, EV and OTEL alternating
+        if ((j + (side > 0 ? 1 : 0)) % 2 && crossD.length > 7) continue;   // (a long town: one corner per crossing)
+        const otel = (j + (side > 0 ? 1 : 0)) % 4 >= 2, tr = (otel ? Rg.range(0.9, 1.15) : Rg.range(0.5, 0.75)) * SR * Rb;
+        lad.push([otel && has(th.otel) ? th.otel : houses[Rg.int(0, houses.length - 1)], tr, side * Math.min(hw - tr * 0.8, sh + 0.2 * U + tr * 0.75), crossD[j] + 0.5 * pitch + tr * 0.8, face(side), 'lad']);
       }
-      if (i === mid && tw) put({ type: 'clocktower', r: tw.radius }, 1.35 * SR * R, 0, dd + pitch * 0.25);
-      else { const tr = Rg.range(0.18, 0.38) * R, e = this.pick(small, tr, 0.5, 1.8); if (e) put(e, tr, Rg.range(-0.12, 0.12) * W, dd + pitch * 0.25); }
-    }
-    const l = this.makeLabel('🏘️ ' + P.town.name, '#ffb347');
+      // filler: houses in the blocks, never the same type next to a neighbour; parked cars on the curb, dressing on the sidewalk
+      const last = [];
+      let nf = 0;
+      for (let i = 0; i < rows; i++) {
+        if (kind[i] === 'x') continue;
+        const d = dA + (i + 0.5) * pitch;
+        for (const side of [-1, 1]) for (let c = kind[i] === 'p' ? 1 : 0; c < nc; c++) {
+          const tr = Math.min(trMax, Rg.range(0.24, 0.42) * U), x = side * (x0 + c * col) + Rg.range(-0.08, 0.08) * U;
+          if (!free(x, d, tr)) continue;
+          const k = (side + 1) * 4 + c;
+          let e = houses[Rg.int(0, houses.length - 1)];
+          if (houses.length > 1 && (e === last[k] || e === last[k - 1])) e = houses[(houses.indexOf(e) + 1) % houses.length];
+          if (houses.length > 2 && (e === last[k] || e === last[k - 1])) e = houses[(houses.indexOf(e) + 1) % houses.length];
+          last[k] = e; nf++;
+          out.push([e, tr, x, d + Rg.range(-0.08, 0.08) * pitch, face(side) + (c % 2 ? Math.PI : 0)]);
+        }
+        const side = i % 2 ? 1 : -1;
+        if (cars.length && kind[i] !== 'p' && Rg.chance(0.6)) out.push([cars[Rg.int(0, cars.length - 1)], Rg.range(0.2, 0.28) * U, side * (sh - 0.3 * U), d, Rg.chance(0.5) ? 0 : Math.PI]);
+        if (dress.length) for (const sd of [-1, 1]) { const x = sd * (sh + 0.12 * U); if (free(x, d, 0.2 * U)) out.push([dress[(i + (sd > 0 ? 1 : 0)) % dress.length], Rg.range(0.12, 0.2) * U, x, d + 0.3 * pitch, face(sd)]); }
+      }
+      // the plaza: a ring of snowmen / benches round the KULE
+      const rr = lad[0][1] * 0.85 + 0.7 * U;
+      for (let k = 0; k < 6 && plaza.length; k++) { const a = k / 6 * Math.PI * 2 + 0.4; out.push([plaza[k % plaza.length], Rg.range(0.18, 0.3) * U, Math.cos(a) * Math.min(rr, sh + 0.8 * U), plazaD + Math.sin(a) * rr, a]); }
+      return { out: lad.concat(out), nf, pitch, crossD, plazaD };
+    };
+    // rows: about a house per 0.95 ball radii, then 130-190 filler houses whatever the ball (the big corner buildings eat cells: re-plan once)
+    let rows = Math.max(6, Math.round(L / (0.95 * U))), pl = plan(rows);
+    if (pl.nf < 130 || pl.nf > 190) { rows = Math.max(6, Math.min(Math.round(L / (0.6 * col)), Math.round(rows * clamp(160 / Math.max(1, pl.nf), 0.3, 4)))); pl = plan(rows); }
+    const { pitch, crossD, plazaD } = pl;
+    let ku = null;
+    for (const q of pl.out) { const p = put(q[0], q[1], q[2], q[3], q[4], q[5]); if (p && q[5] === 'kule') { p.kule = 1; ku = p; } }
+    // townVol: filler and ladder layers weigh 50/50 (a ball that only rolls the street must not reach TOWN_NEED on the crunch alone)
+    let vf = 0, vl = 0;
+    for (const p of tw) if (p.lad) vl += p.r * p.r; else vf += p.r * p.r;
+    for (const p of tw) { p.tw = p.r * p.r / (p.lad ? vl : vf) * (vl && vf ? 0.5 : 1); this.townVol += p.tw; }
+    // life: people / penguins wander the street and run from the ball (updateMovers: p.flee)
+    const nw = walk.length ? clamp(Math.round(L / (2.5 * U)), 15, 30) : 0;
+    for (let k = 0; k < nw; k++) { const e = walk[k % walk.length], p = this.add(e, Rg.range(-sh, sh) * 0.9, dA + Rg.range(0, L), { s: clamp(Rg.range(0.1, 0.16) * U / lib[e].radius, 0.08, 20), sMin: 0.08, move: MOVE_WANDER }); if (p) p.flee = 1; }
+    this.buildTownGround(d0, d1, sh, Wt, crossD, pitch, plazaD, ku ? ku.r + 0.9 * U : 0, th);
+    this.town = { d0, d1, sh, Wt, U, theme: th.id, n: tw.length };
+    this.rng = r0;
+    const l = this.makeLabel('🏘️ ' + T.name, '#ffb347');
     if (l) {
       this.townSign = l;
-      const lw = clamp(R * 3, 14, 40);
+      const lw = clamp(U * 3, 14, 40);
       l.scale.set(lw, lw * 0.3, 1);
-      l.position.set(0, this.groundY(0, d0) + 2.5 * R + lw * 0.3, -d0);
+      l.position.set(0, this.groundY(0, d0) + 2.5 * U + lw * 0.3, -d0);
       this.group.add(l);
     }
     return it.len;
+  }
+
+  // The town floor: ONE packed-snow decal under the whole town rectangle and ONE road mesh (main street, cross streets, plaza, light curb lines).
+  // Both follow the terrain (groundY on a grid), vertex coloured, polygon offset over the slope: 2 draw calls.
+  buildTownGround(d0, d1, sh, Wt, crossD, pitch, plazaD, plazaR, th) {
+    const pos = [], col = [], c = new THREE.Color(), lt = this.townLook && this.townLook.tint;
+    const quad = (xa, xb, da, db, hex, lift, k) => {
+      c.setHex(hex); if (lt) { c.r *= lt[0]; c.g *= lt[1]; c.b *= lt[2]; }
+      const nx = Math.max(1, Math.ceil((xb - xa) / 6)), nd = Math.max(1, Math.ceil((db - da) / 6));
+      for (let i = 0; i < nx; i++) for (let j = 0; j < nd; j++) {
+        const x1 = xa + (xb - xa) * i / nx, x2 = xa + (xb - xa) * (i + 1) / nx, e1 = da + (db - da) * j / nd, e2 = da + (db - da) * (j + 1) / nd;
+        for (const [x, d] of [[x1, e1], [x2, e1], [x2, e2], [x1, e1], [x2, e2], [x1, e2]]) {
+          pos.push(x, this.groundY(x, d) + lift, -d);
+          const v = 1 + k * (((x * 7.3 + d * 3.1) % 1 + 1) % 1 - 0.5);   // a little grain
+          col.push(c.r * v, c.g * v, c.b * v);
+        }
+      }
+    };
+    const mk = (off) => {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos.splice(0), 3));
+      g.setAttribute('color', new THREE.Float32BufferAttribute(col.splice(0), 3));
+      g.computeVertexNormals();
+      const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: off, polygonOffsetUnits: off * 4 }));
+      m.frustumCulled = false; m.renderOrder = -1;
+      this.group.add(m);
+      return m;
+    };
+    quad(-Wt, Wt, d0 - 2, d1 + 2, th.ground, 0.03, 0.1);
+    this.townGround = mk(-1);
+    const cw = Math.max(0.12, sh * 0.08), cr = pitch * 0.5;
+    quad(-sh, sh, d0 - 2, d1, th.road, 0.06, 0.06);
+    for (const s of [-1, 1]) quad(s > 0 ? sh : -sh - cw, s > 0 ? sh + cw : -sh, d0 - 2, d1, 0xeef2f8, 0.07, 0);
+    for (const d of crossD) quad(-Wt, Wt, d - cr * 0.8, d + cr * 0.8, th.road, 0.05, 0.06);
+    if (plazaR) quad(-Math.min(Wt, plazaR), Math.min(Wt, plazaR), plazaD - plazaR, plazaD + plazaR, th.road, 0.055, 0.12);
+    this.townRoad = mk(-2);
+  }
+
+  // PATRON köyü: 8-10 small houses round the boss arena (DAĞ 5, 10, ...): a boss mountain still ends with something to smash. Not part of any town %.
+  placeBossVillage() {
+    const P = this.lvl, V = P.village, Rg = makeRng((this.seed ^ 0x5b0a7) >>> 0), lib = this.lib;
+    const houses = V.theme.houses.filter((n) => lib[n] && lib[n].geometry).slice(0, 6);
+    if (!houses.length) return;
+    const n = Rg.int(8, 10);
+    for (let k = 0; k < n; k++) {
+      const d = P.dF - 110 + k * 13 + Rg.range(-3, 3), hw = this.halfWidth(d), side = k % 2 ? 1 : -1, e = houses[k % houses.length];
+      const tr = Rg.range(0.3, 0.45) * P.rEnd;
+      this.add(e, side * Math.max(hw * 0.35, hw - tr * 1.4 - 1), d, { s: clamp(tr / lib[e].radius, 0.08, 24), sMin: 0.08, rot: side > 0 ? -Math.PI / 2 : Math.PI / 2, tonK: 1.5 });
+    }
+    const l = this.makeLabel('🏚️ ' + V.name, '#ff8a5a');
+    if (l) { const lw = clamp(P.rEnd * 2.5, 10, 30); l.scale.set(lw, lw * 0.3, 1); l.position.set(0, this.groundY(0, P.dF - 115) + 2 * P.rEnd + lw * 0.3, -(P.dF - 115)); this.group.add(l); this.villageSign = l; }
+  }
+
+  // the finale town, sized from the ball that comes to the final gate (clamp: a tiny ball still gets a town, a capped one not a city of specks)
+  buildTown(r) {
+    const it = this.townIt, P = this.lvl;
+    if (!it) return;
+    this.townIt = null;
+    this.zones = this.zones.filter((z) => !(z.kind === 'town' && z.d0 === it.start - 6));
+    this.placeFinaleTown(it, clamp(r, P.rEnd, 2 * P.rEnd));
   }
 
   placeGolden(d, gr, T, hw) {
@@ -1486,11 +1598,13 @@ export class World {
   }
 
   // Topple one pine of a domino row: it leaves the static list and falls as a visual proxy after `delay` seconds.
-  topple(p, delay, dir) {
+  // dir: +-1 tips it across the slope; vx, vd (the ball's velocity) tip it that way instead
+  topple(p, delay, dir, dur = 0.55, vx = 0, vd = 0) {
     if (!p.alive) return;
     p.alive = false;
+    const v = Math.hypot(vx, vd), ax = v ? -vd / v : 0, az = v ? -vx / v : -dir;   // axis = up x fall direction (world: x, z = -d)
     this.falls.push({ type: p.type, def: p.def, kind: p.kind, x: p.x, y: p.y, d: p.d, rot: p.rot, s: p.s, r: p.r, h: p.h,
-      t: 0, delay, dur: 0.55, dir, fired: false, p, tint: null });
+      t: 0, delay, dur, dir, ax, az, fired: false, p, tint: null });
   }
 
   updateFalls(dt) {
@@ -1583,6 +1697,7 @@ export class World {
       }
     }
     this.zones.push({ d0: P.dF - 175, d1: P.dF + 20, kind: 'boss' });
+    if (P.village) this.placeBossVillage();
     return 100;
   }
 
@@ -1972,6 +2087,7 @@ export class World {
     this.ballD = ballD;
     if (ball) { this.ballR = ball.r; this.ballX = ball.x; }
     this.growWidth(ballD);
+    if (this.townIt && ball && ballD > this.lvl.dF - Math.max(40, 4 * ball.r)) this.buildTown(ball.r);
     this.stream(ballD, ahead, behind);
     this.updateMovers(dt);
     this.pruneEnemies(ballD);
@@ -2005,6 +2121,10 @@ export class World {
         p.x = clamp(p.ox + Math.sin(t * 0.9 + p.phase) * 4, -hw + 1, hw - 1);
         p.rot = Math.PI + Math.cos(t * 0.9 + p.phase) * 0.5;
       } else if (p.move === MOVE_WANDER) {
+        if (p.flee) {   // town folk run from the ball: sideways, out of its lane
+          const dx = p.ox - this.ballX, dd = p.od - this.ballD, R = Math.max(1, this.ballR);
+          if (dd > -R && dd < 7 * R && Math.abs(dx) < 3 * R) { const hw = this.halfWidth(p.od) - 1; p.ox = clamp(p.ox + (dx < 0 ? -1 : 1) * 1.6 * R * dt, -hw, hw); p.od += 0.6 * R * dt; }
+        }
         const ph = t * 0.5 + p.phase;
         p.x = p.ox + Math.sin(ph) * 2.5;
         p.d = p.od + Math.sin(ph * 0.7) * 2;
@@ -2025,7 +2145,7 @@ export class World {
   pull(p, ball, dur) {
     if (this.pulls.length >= CFG.maxPulls) return false;
     const q = this.pullPool.pop() || { def: null };
-    q.type = p.type; q.def = p.def; q.kind = p.kind; q.tier = p.tier; q.mass = p.mass; q.tonK = p.tonK || 1; q.twn = p.twn | 0;
+    q.type = p.type; q.def = p.def; q.kind = p.kind; q.tier = p.tier; q.mass = p.mass; q.tonK = p.tonK || 1; q.twn = p.twn | 0; q.tw = p.tw || 0;
     q.s0 = p.s; q.s = p.s; q.r = p.r; q.h = p.h;
     q.x = p.x; q.y = p.y + p.h * 0.3; q.d = p.d; q.rot = p.rot;
     q.sx = p.x; q.sy = q.y; q.sd = p.d;
@@ -2192,7 +2312,7 @@ export class World {
       const sink = p.t > p.delay + p.dur + 2.5 ? (p.t - p.delay - p.dur - 2.5) * 0.8 : 0;
       _p.set(p.x, p.y - sink, -p.d);
       _q.setFromAxisAngle(_up, p.rot);
-      _q2.setFromAxisAngle(_zax, -p.dir * ang);
+      _q2.setFromAxisAngle(_fax.set(p.ax, 0, p.az), ang);
       _q.premultiply(_q2);
       _s.setScalar(p.s);
       _m.compose(_p, _q, _s);
@@ -2340,6 +2460,7 @@ export class World {
 }
 
 const _c2 = new THREE.Color();
+const _fax = new THREE.Vector3();
 const _qx = new THREE.Quaternion();
 const _rx = new THREE.Vector3(1, 0, 0);
 

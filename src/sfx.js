@@ -141,6 +141,8 @@ function steal(i) {
   } catch (e) { /* not started / already stopped */ }
 }
 
+const CO = { volume: 1, rate: 1, detune: 0, when: 0, prio: 0, dur: 0 };   // crash(): reused options
+let crashT = -1;
 const num = (x, d) => (typeof x === 'number' && x === x && x !== Infinity && x !== -Infinity ? x : d);
 
 function play(name, o) {
@@ -248,6 +250,21 @@ export const sfx = {
    */
   play(name, o) {
     try { return play(name, o); } catch (e) { return null; }
+  },
+  /**
+   * KASABA: one crash per smashed building. k = building / ball radius (0..1): small = high and short, big = low and full.
+   * Rate-limited to 80 ms, layered from the pooled crash / break samples (same voice slots, never allocates a voice past the cap).
+   */
+  crash(k) {
+    if (!ctx || !dest) return null;
+    const t = ctx.currentTime;
+    if (t - crashT < 0.08) return null;
+    crashT = t;
+    k = Math.min(1, Math.max(0, num(k, 0.5)));
+    CO.volume = 0.35 + 0.5 * k; CO.rate = (1.5 - 0.65 * k) * (0.94 + Math.random() * 0.12); CO.dur = 0.25 + 0.6 * k; CO.prio = k;
+    const a = play(k > 0.5 ? 'crash_wood' : 'break', CO);
+    if (k > 0.6 && bank.crash_rock) { CO.volume *= 0.6; CO.rate *= 0.8; play('crash_rock', CO); }
+    return a;
   },
   /** Live sample voices (diagnostics). */
   active() { return active; },

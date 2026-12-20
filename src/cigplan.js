@@ -35,6 +35,20 @@ export const NAMES = [
 export const ROLL_EVERY = 1.2;   // BOWLİNG: seconds between two rolling balls (cigplus.js _rollers)
 // KASABA: every non-boss mountain ends with a town run of TOWN_SECS seconds at the nominal pace (length x TOWN_SECS / tNom); the pars include it
 export const TOWN_SECS = 8;
+// KASABA themes, one per world ((n-1)/5): the house mix, the OTEL / KULE / KALE models, curb dressing, parked cars and the ground / road tint.
+// Lists name procedural props and Kenney models (k_*); world.js keeps the ones the library has (node checks have no Kenney).
+const KH = ['k_house_a', 'k_house_b', 'k_house_c', 'k_house_d', 'k_house_e', 'k_house_f', 'k_house_g', 'k_house_h', 'k_house_i', 'k_house_j', 'k_house_k', 'k_house_l'];
+const CARS = ['k_sedan', 'k_taxi', 'k_police', 'k_van', 'k_suv', 'k_delivery', 'car', 'car_blue'];
+export const TOWN_THEMES = [
+  { id: 'alpine', name: 'Dağ Köyü', houses: KH.concat(['house', 'house_tall', 'shop', 'barn', 'cabin']), otel: 'hotel', kule: 'clocktower', kale: 'castle', plaza: ['snowman', 'k_snowman_hat', 'bench'], dress: ['k_fence', 'k_planter', 'k_tree_small', 'k_lantern'], cars: CARS.concat(['k_tractor', 'k_pickup']), ground: 0xc4ccd8, road: 0x7d8aa0 },
+  { id: 'ski', name: 'Kayak Merkezi', houses: ['cabin', 'house_tall', 'k_house_a', 'k_house_c', 'k_house_f', 'k_house_h', 'k_house_j', 'k_tent'], otel: 'hotel', kule: 'clocktower', kale: 'gondola_station', plaza: ['snowman', 'k_snowman_hat', 'sled'], dress: ['k_fence', 'k_lantern', 'k_tree_small', 'snowmobile'], cars: ['snowmobile', 'k_suv', 'k_van', 'bus', 'k_pickup'], ground: 0xd2d8e6, road: 0x8a93aa },
+  { id: 'harbour', name: 'Buz Limanı', houses: ['shop', 'house', 'barn', 'kiosk', 'k_house_b', 'k_house_d', 'k_house_g', 'k_house_k'], otel: 'apartment', kule: 'water_tower', kale: 'ship', plaza: ['k_canoe', 'bench', 'snowman'], dress: ['k_barrel', 'k_crate', 'k_lantern', 'k_fence'], cars: ['truck', 'k_delivery', 'k_van', 'k_garbage_truck', 'k_pickup'], ground: 0xb8cadc, road: 0x6f8296 },
+  { id: 'castle', name: 'Kale Kasabası', houses: KH.concat(['house', 'house_tall', 'barn']), otel: 'hotel', kule: 'clocktower', kale: 'castle', plaza: ['k_flag', 'snowman', 'bench'], dress: ['k_fence', 'k_flag', 'k_lantern', 'k_planter'], cars: ['k_tractor', 'k_pickup', 'k_van', 'car'], ground: 0xc9c2c4, road: 0x857c80 },
+  { id: 'downtown', name: 'Şehir Merkezi', houses: ['apartment', 'shop', 'house_tall', 'k_house_c', 'k_house_e', 'k_house_i', 'k_house_l'], otel: 'skyscraper', kule: 'radio_tower', kale: 'stadium', plaza: ['ferris_wheel', 'bench', 'k_lantern'], dress: ['k_lantern', 'traffic_cone', 'k_planter', 'bench'], cars: CARS.concat(['bus', 'k_ambulance', 'k_firetruck']), ground: 0xa9adbb, road: 0x4f5668 },
+  { id: 'colony', name: 'Uzay Kolonisi', houses: ['kiosk', 'cabin', 'water_tower', 'k_tent', 'k_tent_small', 'apartment'], otel: 'apartment', kule: 'radio_tower', kale: 'rocket_pad', plaza: ['wind_turbine', 'k_lantern', 'snowman'], dress: ['k_lantern', 'k_hex_block', 'k_hex_block_low', 'traffic_cone'], cars: ['snowmobile', 'k_ambulance', 'k_van', 'car_blue'], ground: 0xb3a9c8, road: 0x6a5f86 },
+];
+const THEME_OF_WORLD = [0, 1, 2, 3, 4, 4, 5, 5];   // worlds 5-6 (DAĞ 26-35, neon) stay downtown, 7-8 (space) the colony
+export const townTheme = (n) => TOWN_THEMES[THEME_OF_WORLD[Math.min(7, Math.floor((n - 1) / 5))]];
 const tNomOf = (n) => Math.min(90, Math.round(45 + 1.5 * (n - 1)));
 export const blitzPar = (n) => Math.round(1.55 * (22 + 0.4 * Math.min(n, 38)) * (1 + TOWN_SECS / tNomOf(n)));
 export const TOWN_NEED = 0.7;   // star 2: destroy this share of the town (mass swallowed or smashed / mass placed)
@@ -200,7 +214,7 @@ function build(n, daily, assist, opts) {
   const rollN = 4 + (n >= 20 ? 1 : 0) + (n >= 30 ? 1 : 0), rollLen = Math.min(320, Math.max(150, Math.round(0.7 * rollN * ROLL_EVERY * (28 + 3.2 * n))));
   const ters = !daily && !boss && n >= 7 && n % 7 === 0;   // TERS ÇIĞ: the avalanche runs ahead, you chase it
   const tNom = Math.min(90, Math.round(45 + 1.5 * (n - 1)) + (boss ? 8 : 0));
-  const townSecs = boss ? 0 : n >= 3 && !blitz ? 14 : TOWN_SECS;   // (boss mountains end with the PATRON, not a town; DAĞ 3+ get a longer town, the lead on the avalanche decides how much of it you get: cigplus G.townT)
+  const townSecs = boss ? 0 : n >= 3 && !blitz ? 14 : n <= 2 ? 11 : TOWN_SECS;   // (boss mountains end with the PATRON, not a town; DAĞ 3+ get a longer town, the lead on the avalanche decides how much of it you get: cigplus G.townT)
   const par = blitz ? blitzPar(n) : Math.round(L.parK * (tNom + Math.min(townSecs, 10)));   // (the town clock ends the run early: par counts at most 10 s of it)
   const speedK = L.speedK0 + L.speedKStep * (n - 1);
   // (DAG 31+: slower size growth; the world's props / tiers were only ever tuned up to DAG 30's ~33 m radius)
@@ -244,6 +258,8 @@ function build(n, daily, assist, opts) {
   // KASABA (PLAN_V3 5): after the final gate the course runs through the mountain's town; R = the size that broke the gate (TERS: the plan ball, its gate is only 0.3 of that), min = the final gate's size, every building is at most 1.3 R (smashable even by a ball that cracked the gate)
   if (townLen) P.town = { d0: dF + 24, d1: length - 8, R: ters ? Math.max(fg.minR, 0.72 * rEnd) : fg.minR, min: fg.minR, need: TOWN_NEED, name: daily ? 'Günün Kasabası' : NAMES[n - 1] + ' Kasabası' };
   // BÜYÜK GEL, ÇOK YIK: the town is a size ladder sized from the plan's end ball Rb (world.placeFinaleTown); each landmark is the ball radius that smashes it (building radius = need x smashRatio)
+  if (P.town) P.town.theme = townTheme(n);
+  if (P.boss) P.village = { theme: townTheme(n), name: 'PATRON köyü' };   // 8-10 houses round the arena: every mountain ends with something to smash (world.placeBossVillage)
   if (P.town) { const Rb = P.town.Rb = rEnd * (n <= 2 ? 0.85 : 1); P.town.lmk = [{ icon: '🏠', name: 'EV', r: 0.75 * Rb }, { icon: '🏨', name: 'OTEL', r: 1.15 * Rb }, { icon: '🕰️', name: 'KULE', r: 1.35 * Rb }].concat(n >= 3 ? [{ icon: '🏰', name: 'KALE', r: 1.7 * Rb }] : []); }
   // PATRON: a fixed size (radius) from the plan. Ball >= it at contact: swallow it; smaller: crash. It is also the finish barrier's
   // requirement (the boss IS the barrier), so the HUD chip shows it. Fair: a bit under a normal final gate at that distance.
