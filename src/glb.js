@@ -10,12 +10,13 @@ const STATIC = ['critter_arcticfox', 'critter_bunny', 'critter_clownbot', 'critt
   'train_car_yellow', 'train_car_orange', 'train_car_ice', 'train_ride', 'train_ride_ice', 'prop_fence', 'prop_log_fallen', 'critter_skier', 'prop_snowchunk'];
 let _clone = null;
 
-export async function loadGlbs(base = './models/') {
+/** names: a subset to load first (a new player's first run: the yeti + coin); a later full call skips what is already in */
+export async function loadGlbs(base = './models/', names = ['yeti'].concat(STATIC)) {
   try {
     const [{ GLTFLoader }, su] = await Promise.all([import('three/examples/jsm/loaders/GLTFLoader.js'), import('three/examples/jsm/utils/SkeletonUtils.js')]);
     _clone = su.clone;
     const loader = new GLTFLoader();
-    await Promise.all(['yeti'].concat(STATIC).map(async (name) => {
+    await Promise.all(names.filter((n) => !GLB[n]).map(async (name) => {
       try {
         const r = await fetch(`${base}${name}.glb`);
         if (!r.ok) throw new Error('HTTP ' + r.status);

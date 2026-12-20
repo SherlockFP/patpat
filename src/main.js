@@ -151,7 +151,8 @@ let modelsDone = false;
 // 1.3 MB of models do not share the slow link with the chunk the first run is waiting for (the run starts on procedural props if they are late).
 const DIRECT = params.has('play') || params.has('cig') || params.has('endless') || DEBUG;
 const FTUE_FIRST = (() => { try { return !DIRECT && localStorage.getItem('patpat.ftue') === null && !(save.runsTotal() > 0); } catch { return false; } })();
-const modelsP = (FTUE_FIRST ? loadEndless().catch(() => {}) : Promise.resolve()).then(() => Promise.all([loadModels().then((m) => { Object.assign(lib, m); }, (e) => console.warn(e)), loadGlbs()])).then(() => { modelsDone = true; });
+const firstP = FTUE_FIRST ? loadEndless().catch(() => {}).then(() => loadGlbs('./models/', ['yeti', 'prop_coin'])) : null;   // (the chaser and the coins are the first run's face: 0.2 MB)
+const modelsP = (firstP || Promise.resolve()).then(() => Promise.all([loadModels().then((m) => { Object.assign(lib, m); }, (e) => console.warn(e)), loadGlbs()])).then(() => { modelsDone = true; });
 // (the wait takes a start token: a mode tapped meanwhile wins over this one)
 const afterModels = (fn) => { if (modelsDone) return fn(); const my = ++startGen; return modelsP.then(() => { if (my === startGen) fn(); }); };
 const propMat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
@@ -538,7 +539,7 @@ async function startEndless(level = null, opts = {}) {
   try {
     // the first run of a session does not wait for the whole model set (27 s on slow 4G for a new player): the runner has procedural
     // fallbacks and builds its props per run, so the next run picks the models up
-    await Promise.all([loadEndless(), runner ? modelsP : Promise.race([modelsP, new Promise((r) => setTimeout(r, 1500))])]);
+    await Promise.all([loadEndless(), runner ? modelsP : Promise.race([firstP || modelsP, new Promise((r) => setTimeout(r, firstP ? 4000 : 1500))])]);
   } catch (e) {
     console.error(e);
     if (my === startGen) ui.toast('Sonsuz mod yüklenemedi');
@@ -1900,15 +1901,15 @@ async function boot() {
       else { localStorage.setItem('patpat.ftueGate', 'on'); ftueNew = !direct; }
     }
   } catch { /* ignore */ }
+  toMenu();      // (models that land later are used by the next world build: no second lobby rebuild under the player's finger)
+  updateCamera(0, true);
   if (ftueNew) {
-    // a new player goes straight into the run under the cover (no lobby is built for it: it is the next screen's job); the cover lifts as
-    // soon as the run has started, or on the menu if the run chunk failed. Audio unlocks on the first touch.
+    // a new player goes menu -> run under the cover (the run chunk may still be loading); it lifts as soon as the run has started. Audio unlocks on the first touch.
     sp.insertAdjacentHTML('beforeend', '<div class="fs-sub">YETİ RUSH</div>');
-    const done = () => { if (G.mode !== 'runner') toMenu(); lift(); };
-    startEndless().then(done, done);
+    setFrozen(true);   // (the lobby under the cover is never seen: no frames for it while the run loads)
+    const go = () => { setFrozen(false); lift(); };
+    startEndless().then(go, go);
   } else {
-    toMenu();      // (models that land later are used by the next world build: no second lobby rebuild under the player's finger)
-    updateCamera(0, true);
     // link the menu's shaders in parallel (KHR_parallel_shader_compile) behind the cover instead of ~33 synchronous links on its first frame
     const p0 = renderer.info.programs?.length ?? 0;
     try {

@@ -429,8 +429,18 @@ function smp(name, volume, rate, prio, when, dur) {
 const has = (name) => sfx.has(name);
 
 /** Start decoding the sample bank once, in the background. Nothing ever waits on it. */
+let sampleWaitCtx = null;
 function startSamples() {
   if (samplesStarted || !ctx || !bus) return;
+  // a context that cannot play yet (no gesture: a new player's first run loads under autoplay lock) waits: its 0.4 MB of samples would
+  // compete with the run's own downloads on a slow link, and the synth covers until they land anyway
+  if (ctx.state === 'suspended' && ctx.addEventListener) {
+    if (sampleWaitCtx !== ctx) {
+      const c = sampleWaitCtx = ctx;
+      c.addEventListener('statechange', function go() { if (c.state !== 'running') return; c.removeEventListener('statechange', go); if (c === ctx) startSamples(); });
+    }
+    return;
+  }
   samplesStarted = true;
   try {
     const p = sfx.load(ctx, bus);
