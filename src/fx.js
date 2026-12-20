@@ -285,6 +285,12 @@ export class Fx {
     let dens = 0, lo = n, hi = -1;
     const pe = ppView.on && this.camera ? this.camera.matrixWorldInverse.elements : null;
     const drag = Math.exp(-2.2 * dt);
+    // ÇIĞ has no ppView: the same line-of-sight thinning from the camera and the ball (town dust in front of the white ball made it a see-through ghost)
+    let lv = null;
+    if (!pe && bp && this.camera) {
+      const e = this.camera.matrixWorldInverse.elements, z = -(e[2] * bp.x + e[6] * bp.y + e[10] * bp.z + e[14]);
+      if (z > 0.5) { lv = this._lv || (this._lv = { e: null, x: 0, y: 0, z: 0, r: 0 }); lv.e = e; lv.z = z; lv.r = br * 1.05 / z; lv.x = (e[0] * bp.x + e[4] * bp.y + e[8] * bp.z + e[12]) / z; lv.y = (e[1] * bp.x + e[5] * bp.y + e[9] * bp.z + e[13]) / z; }
+    }
     for (let i = 0; i < n; i++) {
       if (this.mLife[i] <= 0) { if (this.mAlpha[i] !== 0) { this.mAlpha[i] = 0; this.mSizeAttr[i] = 0; if (i < lo) lo = i; hi = i; } continue; }
       if (i < lo) lo = i; hi = i;
@@ -306,6 +312,13 @@ export class Fx {
         if (dp > 0.5 && dp < ppView.d - 0.4) {
           const f = 1 / (dp * ppView.th), nx = (pe[0] * X + pe[4] * Y + pe[8] * Z + pe[12]) * f / ppView.asp - ppView.x, ny = (pe[1] * X + pe[5] * Y + pe[9] * Z + pe[13]) * f - ppView.y;
           al *= Math.max(this.mKeep[i] ? 0.1 : 0.05, Math.min(1, ((Math.hypot(nx * ppView.asp, ny) - this.mSizeAttr[i] * 0.45 / dp) / ppView.ry - 0.9) / 0.8));   // (the puff's own radius counts: a big puff beside a small ball still covers it)
+        }
+      }
+      else if (lv && al > 0.02) {
+        const e = lv.e, X = this.mPos[o], Y = this.mPos[o + 1], Z = this.mPos[o + 2], dp = -(e[2] * X + e[6] * Y + e[10] * Z + e[14]);
+        if (dp > 0.5 && dp < lv.z) {
+          const nx = (e[0] * X + e[4] * Y + e[8] * Z + e[12]) / dp - lv.x, ny = (e[1] * X + e[5] * Y + e[9] * Z + e[13]) / dp - lv.y;
+          al *= Math.max(this.mKeep[i] ? 0.1 : 0.05, Math.min(1, ((Math.sqrt(nx * nx + ny * ny) - this.mSizeAttr[i] * 0.5 / dp) / lv.r - 0.9) / 0.8));
         }
       }
       this.mAlpha[i] = al;
