@@ -1160,8 +1160,8 @@ export class World {
     let houses = avail(th.houses, 7); if (houses.length < 3) houses = avail(this.townHouses.map((e) => e.type), 7);
     const cars = avail(th.cars, 3), dress = avail(th.dress, 3), plaza = avail(th.plaza), walk = avail(['person', 'penguin', 'skier'], 2);
     let hw = 1e9; for (let d = d0; d <= d1; d += 8) hw = Math.min(hw, this.halfWidth(d));
-    const sh = 1.2 * U, col = clamp((hw - 1 - sh - 0.2 * U) / 3.3, 0.3 * U, 0.8 * U), x0 = sh + 0.2 * U + 0.5 * col;   // main street half width, house column pitch (3+ columns a side when the slope allows), first column
-    const nc = clamp(Math.floor((hw - 1 - x0 - 0.5 * col) / col) + 1, 1, 4), Wt = Math.min(hw - 0.3, x0 + (nc - 0.3) * col);
+    const sh = 1.2 * U, col = clamp((hw - 1 - sh - 0.2 * U) / 3.3, 0.35 * U, 1.0 * U), x0 = sh + 0.2 * U + 0.5 * col;   // main street half width, house column pitch (3+ columns a side when the slope allows), first column
+    const nc = clamp(Math.floor((hw - 1 - x0 - 0.5 * col) / col) + 1, 1, P.n <= 2 ? 3 : 4), Wt = Math.min(hw - 0.3, x0 + (nc - 0.3) * col);
     this.zones.push({ d0: d0 - 6, d1: d1 + 6, kind: 'town' });
     const tw = [], night = this.townLook && this.townLook.night;
     const put = (type, tr, x, d, rot, lad) => {
@@ -1200,7 +1200,7 @@ export class World {
         if (kind[i] === 'x') continue;
         const d = dA + (i + 0.5) * pitch;
         for (const side of [-1, 1]) for (let c = kind[i] === 'p' ? 1 : 0; c < nc; c++) {
-          const tr = Math.min(trMax, Rg.range(0.24, 0.42) * U), x = side * (x0 + c * col) + Rg.range(-0.08, 0.08) * U;
+          const tr = Math.min(trMax, Rg.range(0.3, 0.45) * U), x = side * (x0 + c * col) + Rg.range(-0.08, 0.08) * U;
           if (!free(x, d, tr)) continue;
           const k = (side + 1) * 4 + c;
           let e = houses[Rg.int(0, houses.length - 1)];
@@ -1218,21 +1218,22 @@ export class World {
       for (let k = 0; k < 6 && plaza.length; k++) { const a = k / 6 * Math.PI * 2 + 0.4; out.push([plaza[k % plaza.length], Rg.range(0.18, 0.3) * U, Math.cos(a) * Math.min(rr, sh + 0.8 * U), plazaD + Math.sin(a) * rr, a]); }
       return { out: lad.concat(out), nf, pitch, crossD, plazaD };
     };
-    // rows: about a house per 0.95 ball radii, then 130-190 filler houses whatever the ball (the big corner buildings eat cells: re-plan once)
+    // rows: about a house per 0.95 ball radii, then 140-200 filler houses whatever the ball (the big corner buildings eat cells: re-plan once)
     let rows = Math.max(6, Math.round(L / (0.95 * U))), pl = plan(rows);
-    if (pl.nf < 130 || pl.nf > 190) { rows = Math.max(6, Math.min(Math.round(L / (0.6 * col)), Math.round(rows * clamp(160 / Math.max(1, pl.nf), 0.3, 4)))); pl = plan(rows); }
+    if (pl.nf < 140 || pl.nf > 200) { rows = Math.max(6, Math.min(Math.round(L / (0.6 * col)), Math.round(rows * clamp(180 / Math.max(1, pl.nf), 0.3, 4)))); pl = plan(rows); }
     const { pitch, crossD, plazaD } = pl;
     let ku = null;
     for (const q of pl.out) { const p = put(q[0], q[1], q[2], q[3], q[4], q[5]); if (p && q[5] === 'kule') { p.kule = 1; ku = p; } }
-    // townVol: filler and ladder layers weigh 50/50 (a ball that only rolls the street must not reach TOWN_NEED on the crunch alone)
+    // townVol: the ladder layer weighs LAD_W, the filler the rest (a ball that only rolls the street must not reach TOWN_NEED on the crunch alone)
     let vf = 0, vl = 0;
+    const lw = P.n <= 2 ? 0.5 : LAD_W;   // (DAĞ 1-2: no KALE, a first town should be won by rolling it)
     for (const p of tw) if (p.lad) vl += p.r * p.r; else vf += p.r * p.r;
-    for (const p of tw) { p.tw = p.r * p.r / (p.lad ? vl : vf) * (vl && vf ? (p.lad ? LAD_W : 1 - LAD_W) : 1); this.townVol += p.tw; }
+    for (const p of tw) { p.tw = p.r * p.r / (p.lad ? vl : vf) * (vl && vf ? (p.lad ? lw : 1 - lw) : 1); this.townVol += p.tw; }
     // life: people / penguins wander the street and run from the ball (updateMovers: p.flee)
     const nw = walk.length ? clamp(Math.round(L / (2.5 * U)), 15, 30) : 0;
     for (let k = 0; k < nw; k++) { const e = walk[k % walk.length], p = this.add(e, Rg.range(-sh, sh) * 0.9, dA + Rg.range(0, L), { s: clamp(Rg.range(0.1, 0.16) * U / lib[e].radius, 0.08, 20), sMin: 0.08, move: MOVE_WANDER }); if (p) p.flee = 1; }
-    this.buildTownGround(d0, d1, sh, Wt, crossD, pitch, plazaD, ku ? ku.r + 0.9 * U : 0, th);
     this.town = { d0, d1, sh, Wt, U, theme: th.id, n: tw.length };
+    this.buildTownGround(d0, d1, sh, Wt, crossD, pitch, plazaD, ku ? ku.r + 0.9 * U : 0, th);
     this.rng = r0;
     const l = this.makeLabel('🏘️ ' + T.name, '#ffb347');
     if (l) {
@@ -1249,13 +1250,18 @@ export class World {
   // Both follow the terrain (groundY on a grid), vertex coloured, polygon offset over the slope: 2 draw calls.
   buildTownGround(d0, d1, sh, Wt, crossD, pitch, plazaD, plazaR, th) {
     const pos = [], col = [], c = new THREE.Color(), lt = this.townLook && this.townLook.tint;
-    const quad = (xa, xb, da, db, hex, lift, k) => {
+    const U = this.town ? this.town.U : 1;
+    const quad = (xa, xb, da, db, hex, lift, k) => {   // vertices on the terrain grid lines (rows every ROW, the track's NCI columns), heights from terrY: no slope poking through
       c.setHex(hex); if (lt) { c.r *= lt[0]; c.g *= lt[1]; c.b *= lt[2]; }
-      const nx = Math.max(1, Math.ceil((xb - xa) / 6)), nd = Math.max(1, Math.ceil((db - da) / 6));
-      for (let i = 0; i < nx; i++) for (let j = 0; j < nd; j++) {
-        const x1 = xa + (xb - xa) * i / nx, x2 = xa + (xb - xa) * (i + 1) / nx, e1 = da + (db - da) * j / nd, e2 = da + (db - da) * (j + 1) / nd;
-        for (const [x, d] of [[x1, e1], [x2, e1], [x2, e2], [x1, e1], [x2, e2], [x1, e2]]) {
-          pos.push(x, this.groundY(x, d) + lift, -d);
+      lift += 0.004 * U;
+      const hm = this.halfWidth((da + db) / 2), xs = [xa], ds = [da];
+      for (let i = 1; i < NCI; i++) { const x = -hm + 2 * hm * i / NCI; if (x > xa + 0.05 && x < xb - 0.05) xs.push(x); }
+      for (let d = (Math.floor(da / ROW) + 1) * ROW; d < db - 0.05; d += ROW) ds.push(d);
+      xs.push(xb); ds.push(db);
+      for (let i = 0; i < xs.length - 1; i++) for (let j = 0; j < ds.length - 1; j++) {
+        const x1 = xs[i], x2 = xs[i + 1], e1 = ds[j], e2 = ds[j + 1];
+        for (const [x, d] of [[x1, e1], [x2, e1], [x1, e2], [x2, e1], [x2, e2], [x1, e2]]) {
+          pos.push(x, this.terrY(x, d) + lift, -d);
           const v = 1 + k * (((x * 7.3 + d * 3.1) % 1 + 1) % 1 - 0.5);   // a little grain
           col.push(c.r * v, c.g * v, c.b * v);
         }
@@ -1279,6 +1285,15 @@ export class World {
     for (const d of crossD) quad(-Wt, Wt, d - cr * 0.8, d + cr * 0.8, th.road, 0.05, 0.06);
     if (plazaR) quad(-Math.min(Wt, plazaR), Math.min(Wt, plazaR), plazaD - plazaR, plazaD + plazaR, th.road, 0.055, 0.12);
     this.townRoad = mk(-2);
+  }
+
+  // The height of the drawn terrain mesh (fillChunk: rows every ROW, NCI cells across the track, triangles a-b-c / b-d-c) at a point on the track.
+  terrY(x, d) {
+    const j = Math.floor(d / ROW), dA = j * ROW, dB = dA + ROW, u = (d - dA) / ROW, hA = this.halfWidth(dA), hB = this.halfWidth(dB);
+    const f = clamp((x + hA) / (2 * hA) * NCI, 0, NCI - 1e-6), i = Math.floor(f), v = f - i;
+    const ya = this.groundY(-hA + 2 * hA * i / NCI, dA), yb = this.groundY(-hA + 2 * hA * (i + 1) / NCI, dA);
+    const yc = this.groundY(-hB + 2 * hB * i / NCI, dB), yd = this.groundY(-hB + 2 * hB * (i + 1) / NCI, dB);
+    return u + v <= 1 ? ya + v * (yb - ya) + u * (yc - ya) : yd + (1 - v) * (yc - yd) + (1 - u) * (yb - yd);
   }
 
   // PATRON köyü: 8-10 small houses round the boss arena (DAĞ 5, 10, ...): a boss mountain still ends with something to smash. Not part of any town %.

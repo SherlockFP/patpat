@@ -2176,7 +2176,7 @@ export class CigGame {
       this._tierCheck();
       return;
     }
-    if (p.r > b.r * 1.05 && (e.rcd || 0) <= 0) {
+    if (p.r > b.r * 1.05 && (e.rcd || 0) <= 0 && !G.finalBroken) {   // (past the final gate the town is yours: a rival only shoves you)
       e.rcd = 1.2;
       if (this._obstHit(0.26, 'rival')) this._text('RAKİP SENİ TIRAŞLADI!', b, 'bad', true);
       this._h('burst', b.x, b.y, b.d, 12, 0xeaf3ff, 8, 0.3, 5);
