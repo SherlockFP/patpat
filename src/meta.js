@@ -405,6 +405,8 @@ function fresh() {
   for (const k of SET_KEYS) sets[k] = [];
   return {
     v: 1, born: 0, xp: 0, cr: 0, boxes: 0, sleds: 0,
+    village: { levels: [0, 0, 0, 0, 0, 0, 0, 0], trophies: {}, last: '' },
+    mastery: { kabus: {}, acts: {} },
     st, sets, a: {}, eggs: {}, hol: {}, sp: {}, po: { day: '', open: 0 },
     d: { last: '', streak: 0, pos: 0, total: 0 },
     u: { magnet: 0, x2: 0, jump: 0, rocket: 0, topSize: 0, topMelt: 0, topMagnet: 0, flakes: 0, xp: 0, chest: 0 },
@@ -512,6 +514,14 @@ function sanitize(p) {
     let hi = 0;
     for (const k in C.stars) if (+k <= CAMPAIGN_SIZE) hi = Math.max(hi, +k);
     C.unlocked = Math.max(1, Math.min(CAMPAIGN_SIZE, Math.max(Math.floor(nz(p.c.unlocked)), hi + 1)));
+  }
+  const V = s.village, v = p.village;
+  if (Array.isArray(v?.levels)) V.levels = V.levels.map((_, i) => Math.min(5, Math.floor(nz(v.levels[i]))));
+  if (/^\d{4}-\d{2}-\d{2}$/.test(v?.last)) V.last = v.last;
+  for (let i = 1; i <= 40; i++) {
+    if (p.mastery?.kabus?.[i]) s.mastery.kabus[i] = 1;
+    if (i <= 10 && (p.mastery?.acts?.[i] || s.c.perfect[i - 1])) s.mastery.acts[i] = 1;
+    if (i <= 8 && (v?.trophies?.[i] || s.shT[i * 5] || wallet().cigCleared?.() >= i * 5)) V.trophies[i] = 1;
   }
   if (p.mode === 'camp' || p.mode === 'endless' || p.mode === 'cig' || p.mode === 'daily') s.mode = p.mode;
   if (Array.isArray(p.recent)) s.recent = p.recent.filter((x) => x === 'e' || x === 'c').slice(-6);
@@ -625,10 +635,10 @@ function giveShards(id, n) {
   pushNotice({ kind: 'shard', id, n: Math.floor(n), level: charLv(S.sh[id]), up: charLv(S.sh[id]) > before });
   return charLv(S.sh[id]);
 }
-const shardPick = () => { // prefer a character the player owns; else any
-  const own = Object.keys(ABILITIES).filter((id) => wallet().isOwned('skin', id));
+const shardPick = (seed) => { // prefer a character the player owns; else any
+  const own = Object.keys(ABILITIES).filter((id) => wallet().isOwned('skin', id) && charLv(S.sh[id]) < 5);
   const pool = own.length ? own : CHARS;
-  return pool[Math.floor(rand() * pool.length)];
+  return pool[seed == null ? Math.floor(rand() * pool.length) : seed % pool.length];
 };
 // Level-up reward for reaching level L: the five gated systems open at UNLOCK_LV (the reward screen introduces them), other levels alternate
 // a character shard and ❄️; every 5th level adds a 💎.
@@ -636,9 +646,9 @@ export function levelReward(L) {
   const r = {};
   const un = Object.keys(UNLOCK_LV).find((k) => UNLOCK_LV[k] === L);
   if (un) { r.unlock = un; r.coins = 50; }
-  else if (L % 2 === 1) r.shard = { id: CHARS[L % CHARS.length], n: L > 20 ? 2 : 1 };
+  else if (L % 2 === 1) r.shard = { id: shardPick(L), n: L > 20 ? 2 : 1 };
   else r.coins = Math.min(400, 40 + L * 8);
-  if (L % 5 === 0) r.crystals = 1;
+  if (L % 5 === 0) { r.crystals = 1; r.milestone = milestone(L); }
   return r;
 }
 // Run XP goes through the XP multiplier (GÜÇ > KAZANÇ); every run end also rolls the flake bonus and the chest chance (RT.bonus, shown by the result screen).
@@ -966,7 +976,7 @@ function onCigEnd(d) {
   runEnd(20 + nz(d.stars) * 30 + nz(d.pct) * 40 + Math.sqrt(tons) * 0.8, d, false);
   // town conquest: the first conquest of each town pays one KARAKTER shard
   const tl = Math.max(1, Math.floor(num(d.level, 1)));
-  if (reached && !d.daily && d.endless !== true && !S.shT[tl]) { S.shT[tl] = 1; giveShards(CHARS[(tl - 1) % CHARS.length], 1); }
+  if (reached && !d.daily && d.endless !== true && !S.shT[tl]) { S.shT[tl] = 1; giveShards(shardPick(tl), 1); if (tl % 5 === 0) addTrophy(tl / 5); }
 }
 
 // ---- SEZON AVI: season tokens + 15-tier reward track (own localStorage key; a season lasts 28 days from its first launch) ----
@@ -1174,7 +1184,70 @@ const POST_LINES = [
 
 // =================================================================================================== public API
 
+export const deprecated = Object.freeze({ globe: true, post: true, freeMissionSwap: true });
+const WARDROBE = ['hop', 'stomp', 'blast', 'yeti', 'death', 'emote'];
+function milestone(L) {
+  const i = Math.floor((L - 5) / 15);
+  if (L % 15 === 5) return { type: 'arena', id: i + 1, name: 'Arena Haritası ' + (i + 1) };
+  if (L % 15 === 10) return { type: 'village', id: i + 1, name: 'Köy Arsası ' + (i + 2) };
+  return { type: 'wardrobe', id: WARDROBE[i % WARDROBE.length], name: ['Halka', 'Ezme', 'Aura', 'Yeti', 'Ölüm', 'Kutlama'][i % WARDROBE.length] };
+}
+export function levelRoad() {
+  const current = levelFor(S.xp);
+  return Array.from({ length: 100 }, (_, i) => {
+    const level = i + 1, reward = i ? levelReward(level) : {};
+    return { level, xp: xpAt(level), reward, milestone: reward.milestone, unlocked: level <= current, claimed: level <= S.lp };
+  });
+}
+
+const buildingCosts = [150, 400, 900, 1800, 3500];
+export function village(ms) {
+  const V = S.village;
+  const slots = V.levels.map((level, id) => {
+    const unlock = id ? 10 + (id - 1) * 15 : 1;
+    return { id, level, unlock, open: levelFor(S.xp) >= unlock, cost: buildingCosts[level] ?? null };
+  });
+  const coins = V.levels.reduce((sum, l) => sum + l * 4, 20) + Object.keys(V.trophies).length * 5;
+  return { slots, trophies: { ...V.trophies }, coins, last: V.last, available: V.last < dateKey(ms) };
+}
+export function buyVillage(slot) {
+  const s = village().slots[slot];
+  if (!s?.open || !s.cost || !wallet().spend(s.cost)) return false;
+  S.village.levels[slot]++;
+  persistNow();
+  return true;
+}
+export function collectVillage(ms) {
+  const v = village(ms);
+  if (!v.available) return null;
+  S.village.last = dateKey(ms);
+  const out = grant({ coins: v.coins });
+  persistNow();
+  return out;
+}
+function recordWin(map, id, max) {
+  if (!Number.isInteger(id) || id < 1 || id > max || map[id]) return false;
+  map[id] = 1;
+  persistNow();
+  return true;
+}
+export const addTrophy = (world) => recordWin(S.village.trophies, world, 8);
+export const addKabusCrown = (mountain) => recordWin(S.mastery.kabus, mountain, 40);
+export const addActCrown = (act) => recordWin(S.mastery.acts, act, 10);
+export const mastery = () => ({ kabus: { ...S.mastery.kabus }, acts: { ...S.mastery.acts } });
+
+export function todayCard() {
+  const login = meta.daily(), v = village(), seed = dailySeed(new Date(now()));
+  return [
+    { type: 'login', ...login, done: login.claimedToday },
+    ...meta.dailyTasks().tasks.map((task) => ({ type: 'task', ...task })),
+    { type: 'challenge', seed, done: wallet().dailyFor?.(seed)?.pct >= 1 },
+    { type: 'village', coins: v.coins, done: !v.available },
+  ];
+}
+
 export const meta = {
+  deprecated, levelRoad, village, buyVillage, collectVillage, addTrophy, mastery, addKabusCrown, addActCrown, todayCard,
   awardSeasonRun,
   // ---- lifecycle ----
   today() { return dateKey(); }, // local day with the clock-change guard (wheel / any once-a-day reward)
@@ -1250,6 +1323,7 @@ export const meta = {
     const out = grant({ coins: rw.coins, crystals: rw.crystals });
     if (rw.shard) { giveShards(rw.shard.id, rw.shard.n); out.shard = rw.shard; }
     if (rw.unlock) out.unlock = rw.unlock;
+    if (rw.milestone) out.milestone = rw.milestone;
     out.level = L;
     persistNow();
     return out;
@@ -1688,7 +1762,7 @@ export const meta = {
     if (!lv.bonus && !C.perfect[lv.act - 1]) {
       let all = true;
       for (let i = 1; i <= LEVELS_PER_ACT; i++) if ((C.stars[(lv.act - 1) * LEVELS_PER_ACT + i] || 0) < 3) { all = false; break; }
-      if (all) { C.perfect[lv.act - 1] = 1; perfect = true; parts.push(grant({ crystals: 2, boxes: 1 })); }
+      if (all) { S.mastery.acts[lv.act] = 1; C.perfect[lv.act - 1] = 1; perfect = true; parts.push(grant({ crystals: 2, boxes: 1 })); }
     }
     const out = {};
     for (const p of parts) {
