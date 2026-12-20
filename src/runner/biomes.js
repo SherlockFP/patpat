@@ -2128,6 +2128,7 @@ export class Environment {
     this._bext = { k: -1, x: 0, z: 0, tx: 0, tz: -1 };
     this._vtmp = [0, 0, 0];
     this._vtmp2 = [0, 0, 0];
+    this._gk = new Float64Array(10).fill(NaN); this._gkF = 0;      // ground rebuild key (cell, biomes, portal planes, frontier) + frames since the last rebuild
     this._warm = [];
     this._libGeo('pine'); // build the prop library up-front: one hitch at run start instead of during the first frame
     this._glowT = this._type('pillar'); // owns the glow (MeshBasicMaterial + instance colour) program
@@ -3343,7 +3344,9 @@ export class Environment {
       this._blendT = 1;
     } else this._blendT = 0;
     this._lookDirty = true;
-    this._warm = (BIOME_TYPES[BIOMES[(bi + 1) % n].id] || []).filter((nm) => this._T[nm] === undefined);
+    let nb = bi + 1;
+    if (MAP && OVR < 0) for (let x = (this._lastS || 0) + 100; x < (this._lastS || 0) + 1500; x += 50) { const q = biomeIdx(x); if (q !== bi) { nb = q; break; } }      // a chapter run: the next chapter's biome
+    this._warm = (BIOME_TYPES[BIOMES[nb % n].id] || []).filter((nm) => this._T[nm] === undefined);
     // sun sprite flavour
     const kind = this.biome.disc.kind;
     if (kind !== this._discKind) {
@@ -3539,13 +3542,12 @@ export class Environment {
   // ground
   // ------------------------------------------------------------------------------------------
   /**
-   * Portal plane at the start of biome k: a world point + horizontal tangent. Exact values are cached; a boundary that is
+   * Portal plane at the biome border sB: a world point + horizontal tangent. Exact values are cached; a boundary that is
    * still beyond the generated path is extrapolated along the tangent at the frontier (only ever seen through fog).
    */
-  _boundary(k, s) {
-    const sB = k * BIOME_LENGTH;
+  _boundary(sB, s) {      // (sB: the border's path distance; k caches it)
     const arr = this._bnd;
-    for (let i = 0; i < 3; i++) if (arr[i].k === k) return arr[i];
+    for (let i = 0; i < 3; i++) if (arr[i].k === sB) return arr[i];
     if (sB < s - 50) return null; // behind what the track can still answer
     const exact = sB <= this._frontier;
     let b = this._bext;
@@ -3562,7 +3564,7 @@ export class Environment {
     b.x = f.pos.x + tx * (sB - sc);
     b.z = f.pos.z + tz * (sB - sc);
     b.tx = tx; b.tz = tz;
-    b.k = exact ? k : -1;
+    b.k = exact ? sB : -1;
     return b;
   }
 
@@ -3578,6 +3580,16 @@ export class Environment {
     out[2] = (c0.b + (c1.b - c0.b) * t1 + (c2.b - lerp(c0.b, c1.b, t1)) * t2) * sh;
   }
 
+  /** Biome borders around s with a chapter map (MAP): [start of this biome's run, its end] within +-400 m (NaN = none in range). */
+  _mapEdges(s, bi, out) {
+    let a = s, b = s;
+    while (a > s - 400 && a > 0 && biomeIdx(a - 20) === bi) a -= 20;
+    if (a > s - 400 && a > 0) { let lo = a - 20, hi = a; for (let i = 0; i < 6; i++) { const m = (lo + hi) / 2; if (biomeIdx(m) === bi) hi = m; else lo = m; } out[0] = hi; } else out[0] = NaN;
+    while (b < s + 400 && biomeIdx(b + 20) === bi) b += 20;
+    if (b < s + 400) { let lo = b, hi = b + 20; for (let i = 0; i < 6; i++) { const m = (lo + hi) / 2; if (biomeIdx(m) === bi) lo = m; else hi = m; } out[1] = hi; } else out[1] = NaN;
+    return out;
+  }
+
   _updateGround(cp, s, bi) {
     const W = GN + 1, half = GN / 2;
     const sx = Math.round(cp.x / CELL) * CELL, sz = Math.round(cp.z / CELL) * CELL;
@@ -3585,11 +3597,23 @@ export class Environment {
     this.grid.position.set(sx, GRID_LIFT, sz);
     const n = BIOMES.length;
     const ov = OVR >= 0;
-    const b0 = !ov && bi >= 1 ? this._boundary(bi, s) : null;
-    const b1 = ov ? null : this._boundary(bi + 1, s);
-    const gMay = this._gridOK && (BIOMES[bi % n].grid || (!ov && (BIOMES[(bi + 1) % n].grid || (bi >= 1 && BIOMES[(bi - 1) % n].grid))));
+    // neighbour biomes and their portal planes: the 350 m cycle (bi -1 / +1) or, in a chapter run, the real borders of this chapter's biome
+    let pb = bi - 1, nb = bi + 1, b0 = null, b1 = null;
+    if (!ov && MAP) {
+      const E = this._mapEdges(s, bi, this._vtmp2);
+      if (E[0] === E[0]) { pb = biomeIdx(E[0] - 1); b0 = this._boundary(E[0], s); } else pb = bi;
+      if (E[1] === E[1]) { nb = biomeIdx(E[1] + 1); b1 = this._boundary(E[1], s); } else nb = bi;
+    } else if (!ov) { b0 = bi >= 1 ? this._boundary(bi * BIOME_LENGTH, s) : null; b1 = this._boundary((bi + 1) * BIOME_LENGTH, s); }
+    if (pb < 0) pb = bi;
+    const gMay = this._gridOK && (BIOMES[bi % n].grid || (!ov && (BIOMES[nb % n].grid || BIOMES[pb % n].grid)));
+    // the grid only changes with its 20 m cell, the biomes, the portal planes or the generated path (frontier): skip the 1369-vertex rebuild otherwise,
+    // and when only a plane / the frontier moved (a portal blend) rebuild at most every 4th frame
+    const K = this._gk, f = this._frontier, p0 = b0 ? b0.k * 1e6 + b0.x : -1, p1 = b1 ? b1.k * 1e6 + b1.x : -1;
+    this._gkF++;
+    if (K[0] === sx && K[1] === sz && K[2] === bi && K[3] === pb && K[4] === nb && K[7] === +gMay && (K[5] === p0 && K[6] === p1 && K[8] === f || this._gkF < 4)) return;
+    K[0] = sx; K[1] = sz; K[2] = bi; K[3] = pb; K[4] = nb; K[5] = p0; K[6] = p1; K[7] = +gMay; K[8] = f; this._gkF = 0;
     let anyG = false;
-    const gcur = BIOMES[bi % n].grid, gprev = !ov && bi >= 1 ? BIOMES[(bi - 1) % n].grid : 0, gnext = ov ? 0 : BIOMES[(bi + 1) % n].grid;
+    const gcur = BIOMES[bi % n].grid, gprev = b0 ? BIOMES[pb % n].grid : 0, gnext = b1 ? BIOMES[nb % n].grid : 0;
     const pos = this._gpos, col = this._gcol, gcol = this._gridcol;
     const A = this._vtmp, B = this._vtmp2;
     const cy = this._cyan, mg = this._magenta;
@@ -3615,8 +3639,8 @@ export class Environment {
         const wPrev = (1 - w0) * (1 - w1), wNext = w1, wCur = 1 - wPrev - wNext;
         let r = 0, g = 0, b = 0;
         if (wCur > 0.002) { this._groundCol(bi, wx, wz, A); r += A[0] * wCur; g += A[1] * wCur; b += A[2] * wCur; }
-        if (wPrev > 0.002) { this._groundCol(bi - 1, wx, wz, B); r += B[0] * wPrev; g += B[1] * wPrev; b += B[2] * wPrev; }
-        if (wNext > 0.002) { this._groundCol(bi + 1, wx, wz, B); r += B[0] * wNext; g += B[1] * wNext; b += B[2] * wNext; }
+        if (wPrev > 0.002) { this._groundCol(pb, wx, wz, B); r += B[0] * wPrev; g += B[1] * wPrev; b += B[2] * wPrev; }
+        if (wNext > 0.002) { this._groundCol(nb, wx, wz, B); r += B[0] * wNext; g += B[1] * wNext; b += B[2] * wNext; }
         col[k * 3] = r; col[k * 3 + 1] = g; col[k * 3 + 2] = b;
         if (gMay) {
           const nw = wCur * gcur + wPrev * gprev + wNext * gnext;
@@ -3824,6 +3848,7 @@ export class Environment {
     this._ovDirty = false;
     this._iBase = Infinity;
     for (const b of this._bnd) b.k = -1;
+    this._gk.fill(NaN);
     this._pInit = false;
   }
 
