@@ -58,6 +58,8 @@ const PUP_TYPES = [
   { id: 'big', emoji: '🍄', name: 'DEV', col: 0xb06bff, t: 0 },
   { id: 'gld', emoji: '❄️', name: 'ALTIN KAR TANESİ', col: 0xffc400, t: 0 },
 ];
+const MS = [100, 250, 500, 1000];
+const RAIN_PAL = [0xff4f86, 0xffc400, 0x2fd67a, 0x3fa8ff, 0xb070ff];
 const FOOD_PAL = [0xff5c8a, 0x3fb0ff, 0xffd02e, 0x3fe08a, 0xa86cff, 0xff8a3d, 0x22d6e0, 0xff4fd0];
 const VOWELS = 'aeıioöuü';
 const BAD = new Set(['amk', 'aq', 'mk', 'orospu', 'piç', 'pic', 'siktir', 'sik', 'sikik', 'yarrak', 'yarak', 'göt', 'oç', 'ananı', 'anani', 'amına', 'amina', 'amcık', 'amcik', 'sikerim', 'bok']);
@@ -100,6 +102,20 @@ function canvasTex(w, h, draw, repeat) {
   return t;
 }
 
+function sm(k) { return k * k * (3 - 2 * k); }
+function nearPeer(peer, orr, keep, x, z) { return peer !== null && Math.hypot(x - peer.x, z - peer.z) < peer.r + orr + keep; }
+
+function uploadSpan(attr, first, end) {
+  if (end <= first) return;
+  attr.clearUpdateRanges();
+  attr.addUpdateRange(first * attr.itemSize, (end - first) * attr.itemSize);
+  attr.needsUpdate = true;
+}
+
+function hudText(el, txt) {
+  if (el._txt !== txt) { el._txt = txt; el.textContent = txt; }
+}
+
 function wm(a, p, x, y, z, s) {
   a[p] = s; a[p + 1] = 0; a[p + 2] = 0; a[p + 3] = 0;
   a[p + 4] = 0; a[p + 5] = s; a[p + 6] = 0; a[p + 7] = 0;
@@ -137,6 +153,8 @@ export class AgarMode {
     this.app = document.getElementById('app') || document.body;
     this.dom = this.renderer.domElement;
     this.sz = new THREE.Vector2();
+    this._pv3 = new THREE.Vector3();
+    this._ghostCam = { cx: 0, cz: 0, mass: 24, ext: 0 };
     this.tmpC = new THREE.Color();
     this.state = 'title'; // title | lobby | play | dead
     this.mp = null; // null | 'host' | 'client'
@@ -270,6 +288,7 @@ export class AgarMode {
         cm.setMatrixAt(i, mt.compose(pv, q, sv)); cm.setColorAt(i, cc.setHSL(0.52 + pr() * 0.15, 0.7, 0.62 + pr() * 0.15));
         cones.push([pv.x, pv.z, h, w, q.clone()]);
       }
+      this._m4 = mt; this._pv = pv; this._sv = sv;
       cm.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.coneMesh = cm; this.cones = cones;
       cm.frustumCulled = false; sc.add(cm);
     }
@@ -1456,8 +1475,7 @@ export class AgarMode {
     r.t -= dt;
     if (r.st === 1) { if (r.t <= 0) { r.st = 2; r.t = 8; r.acc = 0; this.toast('PELETLER YAĞIYOR!'); } return; }
     r.acc += dt * 45;
-    const hex = [0xff4f86, 0xffc400, 0x2fd67a, 0x3fa8ff, 0xb070ff];
-    while (r.acc >= 1) { r.acc--; const a = Math.random() * 6.2832, d = Math.sqrt(Math.random()) * 65; this.spawnPellet(r.x + Math.cos(a) * d, r.z + Math.sin(a) * d, 6, hex[(Math.random() * 5) | 0]); }
+    while (r.acc >= 1) { r.acc--; const a = Math.random() * 6.2832, d = Math.sqrt(Math.random()) * 65; this.spawnPellet(r.x + Math.cos(a) * d, r.z + Math.sin(a) * d, 6, RAIN_PAL[(Math.random() * 5) | 0]); }
     if (r.t <= 0) { r.st = 0; r.next = this.match ? RAIN_GAP[0] + Math.random() * (RAIN_GAP[1] - RAIN_GAP[0]) : 150 + Math.random() * 60; }
   }
   // ------------------------------------------------------------------ snow storm
@@ -1497,7 +1515,6 @@ export class AgarMode {
       if (z.next <= 0 && this.state === 'play' && this.dirOk()) this.zoneBegin();
       return;
     }
-    const sm = (k) => k * k * (3 - 2 * k);
     if (z.st === 1) { z.t -= dt; z.r = R; if (z.t <= 0) { z.st = 2; z.t = 0; } return; }
     z.t += dt;
     if (this.match && z.t > 47) z.t = 47; // solo match: the ring holds until the final whistle
@@ -1640,21 +1657,22 @@ export class AgarMode {
     if (ca.o === this.me || cb.o === this.me) this.toast('GÜREŞ! Rakibe doğru it, HIZLAN ile patlat');
     return true;
   }
+  duelPush(o, sg, k, dt) {
+    const D = this.duel;
+    if (o.bot && !o.human && o.id !== this.me) { o.dx = sg * D.nx; o.dz = sg * D.nz; o.mag = 0.55 + 0.35 * Math.sin(this.time * 2.3 + o.id * 1.7); if (o.boostCd <= 0 && o.mass > 40 && Math.random() < dt * 0.7) this.boost(o); }
+    const dd = o.dx * sg * D.nx + o.dz * sg * D.nz;
+    let p = 0.5 + 0.9 * Math.max(0, dd) * (o.mag || 0);
+    if (o.boostT > D.bt[k] + 0.05) p += 3.5; // boost burst
+    D.bt[k] = o.boostT;
+    return p;
+  }
   duelTick(dt) {
     const D = this.duel;
     if (!D.on) { if (D.cd > 0) D.cd -= dt; return; }
     const ca = this.cells[D.ia], cb = this.cells[D.ib], oa = this.owners[D.a], ob = this.owners[D.b];
     if (!ca.on || !cb.on || ca.o !== D.a || cb.o !== D.b || !oa.alive || !ob.alive || this.state !== 'play') { D.on = false; D.cd = 15; return; }
     D.t -= dt;
-    const push = (o, sg, k) => {
-      if (o.bot && !o.human && o.id !== this.me) { o.dx = sg * D.nx; o.dz = sg * D.nz; o.mag = 0.55 + 0.35 * Math.sin(this.time * 2.3 + o.id * 1.7); if (o.boostCd <= 0 && o.mass > 40 && Math.random() < dt * 0.7) this.boost(o); }
-      const dd = o.dx * sg * D.nx + o.dz * sg * D.nz;
-      let p = 0.5 + 0.9 * Math.max(0, dd) * (o.mag || 0);
-      if (o.boostT > D.bt[k] + 0.05) p += 3.5; // boost burst
-      D.bt[k] = o.boostT;
-      return p;
-    };
-    const pa = push(oa, 1, 0), pb = push(ob, -1, 1);
+    const pa = this.duelPush(oa, 1, 0, dt), pb = this.duelPush(ob, -1, 1, dt);
     D.s = clampN(D.s + (pa - pb) * dt * 0.33, -1, 1);
     const half = (ca.r + cb.r) * 0.45, sh = D.s * (D.r - half - Math.max(ca.r, cb.r)) * 0.95;
     ca.x = D.cx + D.nx * (-half + sh); ca.z = D.cz + D.nz * (-half + sh);
@@ -1707,12 +1725,21 @@ export class AgarMode {
     if (po) this.pushFeed('Sen ➜ ' + po.name + accSuffix(po.name) + ' yuttun!', true);
   }
 
-  /** big centre-top call-out ('YUTTUN: Mert' + chain line); one reused element, the CSS animation restarts on every call */
+  /** big centre-top call-out ('YUTTUN: Mert' + chain line); one reused element and animation */
   callOut(text, sub) {
     let el = this.hud.call;
     if (!el) { el = this.hud.call = document.createElement('div'); el.className = 'ag-call'; el.innerHTML = '<b></b><small></small>'; this.hud.root.appendChild(el); }
-    el.firstChild.textContent = text; el.lastChild.textContent = sub || '';
-    el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
+    hudText(el.firstChild, text); hudText(el.lastChild, sub || '');
+    // Replay agCall without flushing layout between class changes.
+    if (el._anim) { el._anim.currentTime = 0; el._anim.play(); }
+    else if (el.animate) el._anim = el.animate([
+      { opacity: 0, transform: 'scale(0.6)', easing: 'ease-out' },
+      { offset: 0.1, opacity: 1, transform: 'scale(1.2)', easing: 'ease-out' },
+      { offset: 0.22, transform: 'scale(1)', easing: 'ease-out' },
+      { offset: 0.78, opacity: 1, easing: 'ease-out' },
+      { opacity: 0, transform: 'translateY(-16px)' }
+    ], 1600);
+    else el.classList.add('on');
     this.callUntil = this.time + 1.6; this.hud.root.classList.add('ag-calling'); // one centre message at a time: ring banner + goal pill + own name step aside
   }
 
@@ -1779,7 +1806,6 @@ export class AgarMode {
       } else if (!this.owners[c.o].bot && d < 260 && (!peer || d < peerD)) { peer = c; peerD = d; } // a human we can neither eat nor fear: do not hover around him (seen far off, so a goal by him is dropped before the bot gets there)
     }
     let tx = 0, tz = 0, mode = 0, pk = -1, hunt = false;
-    const by = (x, z) => peer !== null && Math.hypot(x - peer.x, z - peer.z) < peer.r + orr + keep; // a goal by the near-equal human: pick the next one instead
     if (thr) { if (!o.hadThr) { o.hadThr = true; o.reactT = this.time + (pe === 2 ? 0.15 : 0.35) + Math.random() * 0.4; } if (this.time < o.reactT) thr = null; } else o.hadThr = false; // late reaction: the threat is noticed 0.35-0.75 s after it shows up
     if (thr) {
       mode = 1;
@@ -1811,13 +1837,13 @@ export class AgarMode {
     } else if (lurk) {
       mode = 2; const ld = Math.hypot(lurk.x - cx, lurk.z - cz) + 0.01, st = lurk.r * 2.2 + orr * 1.6 + 14;
       tx = lurk.x + (-(lurk.z - cz) / ld) * st; tz = lurk.z + ((lurk.x - cx) / ld) * st; // circle the big one at a safe distance, wait for a split
-    } else if (this.king && this.king.alive && this.king !== o && o.id % 4 === 1 && om > this.king.mass * 0.5 && Math.hypot(this.king.lx - cx, this.king.lz - cz) < 240 && !by(this.king.lx, this.king.lz)) {
+    } else if (this.king && this.king.alive && this.king !== o && o.id % 4 === 1 && om > this.king.mass * 0.5 && Math.hypot(this.king.lx - cx, this.king.lz - cz) < 240 && !nearPeer(peer, orr, keep, this.king.lx, this.king.lz)) {
       mode = 2; tx = this.king.lx; tz = this.king.lz;
-    } else if (this.rain.st > 0 && o.id % 2 === 0 && Math.hypot(this.rain.x - cx, this.rain.z - cz) < 650 && !by(this.rain.x, this.rain.z)) {
+    } else if (this.rain.st > 0 && o.id % 2 === 0 && Math.hypot(this.rain.x - cx, this.rain.z - cz) < 650 && !nearPeer(peer, orr, keep, this.rain.x, this.rain.z)) {
       mode = 3; tx = this.rain.x; tz = this.rain.z; // the PELET YAĞMURU beacon gathers the crowd
-    } else if (o.id % 3 !== 1 && (pk = this.pickupNear(cx, cz, 70 + orr * 2)) >= 0 && !by(this.px[pk], this.pz[pk])) {
+    } else if (o.id % 3 !== 1 && (pk = this.pickupNear(cx, cz, 70 + orr * 2)) >= 0 && !nearPeer(peer, orr, keep, this.px[pk], this.pz[pk])) {
       mode = 3; tx = this.px[pk]; tz = this.pz[pk]; // contest power-ups with the player
-    } else if (om > 50 && o.id % 3 === 0 && this.fortGoal(o) && !by(this.tmpF.x, this.tmpF.z)) {
+    } else if (om > 50 && o.id % 3 === 0 && this.fortGoal(o) && !nearPeer(peer, orr, keep, this.tmpF.x, this.tmpF.z)) {
       mode = 3; tx = this.tmpF.x; tz = this.tmpF.z;
     } else {
       // food
@@ -1827,20 +1853,20 @@ export class AgarMode {
       const gz0 = clampN(((cz - rad + R) / GS) | 0, 0, GN - 1), gz1 = clampN(((cz + rad + R) / GS) | 0, 0, GN - 1);
       for (let gx = gx0; gx <= gx1; gx++) for (let gz = gz0; gz <= gz1; gz++) {
         for (let i = this.ghead[gx * GN + gz]; i !== -1; i = this.fnext[i]) {
-          if (by(this.fx[i], this.fz[i])) continue;
+          if (nearPeer(peer, orr, keep, this.fx[i], this.fz[i])) continue;
           const d = Math.hypot(this.fx[i] - cx, this.fz[i] - cz) / (this.fv[i] >= 5 ? 3 : this.fv[i] >= 2 ? 1.5 : 1);
           if (d < bd) { bd = d; best = i; }
         }
       }
       const pt = this.props.tmpT;
-      if (this.props.bestFor(cx, cz, om, orr, pt) && !by(pt.x, pt.z) && (best < 0 || pt.g * (bd + 12) > PERS_PROP[pe] * (pt.d + 12))) { tx = pt.x; tz = pt.z; if (pe === 3 && Math.random() < 0.06) this.emote(o, '🍕'); } else if (best >= 0) { tx = this.fx[best]; tz = this.fz[best]; if (pe === 2 && Math.random() < 0.02) this.emote(o, '🍕'); } else {
+      if (this.props.bestFor(cx, cz, om, orr, pt) && !nearPeer(peer, orr, keep, pt.x, pt.z) && (best < 0 || pt.g * (bd + 12) > PERS_PROP[pe] * (pt.d + 12))) { tx = pt.x; tz = pt.z; if (pe === 3 && Math.random() < 0.06) this.emote(o, '🍕'); } else if (best >= 0) { tx = this.fx[best]; tz = this.fz[best]; if (pe === 2 && Math.random() < 0.02) this.emote(o, '🍕'); } else {
         o.wanderT -= 0.2;
         if (o.wanderT <= 0 || Math.hypot(o.tx - cx, o.tz - cz) < 8) { const p = this.tmpP || (this.tmpP = { x: 0, z: 0 }); this.randPos(p, 20); o.tx = p.x; o.tz = p.z; o.wanderT = 8; }
         tx = o.tx; tz = o.tz;
       }
     }
     // what is left by the near-equal human (a wander point, a lurk spot): go the other way, the bot used to graze around him at bump range
-    if (mode !== 1 && !hunt && by(tx, tz)) { tx = cx + cx - peer.x; tz = cz + cz - peer.z; }
+    if (mode !== 1 && !hunt && nearPeer(peer, orr, keep, tx, tz)) { tx = cx + cx - peer.x; tz = cz + cz - peer.z; }
     let dx = tx - cx, dz = tz - cz;
     const dl = Math.hypot(dx, dz) + 0.001;
     dx /= dl; dz /= dl;
@@ -2150,7 +2176,7 @@ export class AgarMode {
         }
       }
     }
-    g.lab.textContent = 'GÖLGE: ' + Math.max(0, Math.ceil(g.t)) + ' sn · +' + Math.round(g.bonus) + ' kütle';
+    hudText(g.lab, 'GÖLGE: ' + Math.max(0, Math.ceil(g.t)) + ' sn · +' + Math.round(g.bonus) + ' kütle');
     const K = g.kl;
     if (K && K.alive && K.cellN > 0) {
       const kdist = Math.hypot(K.lx - g.x, K.lz - g.z);
@@ -2158,7 +2184,7 @@ export class AgarMode {
       if (!g.rev && g.armed && kdist < K.maxR + 4) { g.rev = true; g.bonus += 10; g.rv.textContent = 'İNTİKAM ALINDI! +10 kütle'; g.rv.style.color = '#7dff9a'; this.snd('pellet'); }
       let tx = K.lx, tz = K.lz, bm = -1;
       for (let i = 0; i < CAP; i++) { const c = this.cells[i]; if (c.on && c.o === K.id && c.m > bm) { bm = c.m; tx = c.x; tz = c.z; } }
-      const cam = this._camera, w = this._pv3 || (this._pv3 = new THREE.Vector3()), W = this.sz.x || 1, H = this.sz.y || 1;
+      const cam = this._camera, w = this._pv3, W = this.sz.x || 1, H = this.sz.y || 1;
       w.set(tx, 0, tz).project(cam);
       let dx = w.x, dy = w.y; if (w.z > 1) { dx = -dx; dy = -dy; }
       const k = Math.max(Math.abs(dx) / 0.9, Math.abs(dy) / 0.8, 1e-4), kk = Math.min(1, 1 / k * 1.0);
@@ -2167,7 +2193,7 @@ export class AgarMode {
       g.kar.style.opacity = on ? '1' : '0';
     } else g.kar.style.opacity = '0';
     if (g.t <= 0) { this.ghostEnd(true); return; }
-    const cam = this._camera, v = this._pv3 || (this._pv3 = new THREE.Vector3());
+    const cam = this._camera, v = this._pv3;
     v.set(g.x, 0.5, g.z).project(cam);
     g.el.style.transform = 'translate(' + ((v.x * 0.5 + 0.5) * this.sz.x - 17) + 'px,' + ((-v.y * 0.5 + 0.5) * this.sz.y - 17) + 'px)';
   }
@@ -2599,7 +2625,7 @@ export class AgarMode {
   /** short rising text at a world position (DOM, auto-removed) */
   floatTxt(t, x, z, col) {
     try {
-      const v = this._pv3 || (this._pv3 = new THREE.Vector3()); v.set(x, 0.5, z).project(this._camera);
+      const v = this._pv3; v.set(x, 0.5, z).project(this._camera);
       if (v.z > 1) return;
       const el = document.createElement('div');
       el.textContent = t;
@@ -2901,7 +2927,7 @@ export class AgarMode {
     this.uTime.value = this.time;
     // follow target
     let fo = me;
-    if (!me.alive && this.ghost) fo = { cx: this.ghost.x, cz: this.ghost.z, mass: 24, ext: 0 };
+    if (!me.alive && this.ghost) { fo = this._ghostCam; fo.cx = this.ghost.x; fo.cz = this.ghost.z; }
     else if (!me.alive) { fo = null; let bm = -1; for (let i = 0; i < NOWN; i++) if (owners[i].alive && owners[i].mass > bm) { bm = owners[i].mass; fo = owners[i]; } }
     // camera: zooms out smoothly with size, stays inside the arena
     this.renderer.getSize(this.sz);
@@ -2931,7 +2957,7 @@ export class AgarMode {
     const fs = 1 + Math.floor(H / 70) * 0.45;
     this.fs = fs;
     const fa = this.foodMesh.instanceMatrix.array, fcc = this.foodMesh.instanceColor.array;
-    let fn = 0;
+    let fn = 0, m0 = FT, m1 = 0, c0 = FT, c1 = 0;
     const fmx = me.lx, fmz = me.lz, fr2 = me.alive ? Math.pow(me.maxR * 1.5 + 6, 2) : 0;
     for (let gx = gx0; gx <= gx1; gx++) {
       for (let gz = gz0; gz <= gz1; gz++) {
@@ -2940,13 +2966,26 @@ export class AgarMode {
           if (v <= 0 || this.fej[i] || (this.fmask && (i & this.fmask) !== 0 && v < 2)) continue;
           let sz = this.foodSize(v);
           if (fr2 > 0) { const ddx = this.fx[i] - fmx, ddz = this.fz[i] - fmz, d2 = ddx * ddx + ddz * ddz; if (d2 < fr2) sz *= 0.4 + 0.6 * d2 / fr2; } // calmer ground right around the player
-          wm(fa, fn * 16, this.fx[i], sz, this.fz[i], sz);
-          fcc[fn * 3] = this.fcr[i]; fcc[fn * 3 + 1] = this.fcg[i]; fcc[fn * 3 + 2] = this.fcb[i];
+          // Compare packed slots at GPU precision: nearby pellets resize without recolouring.
+          const m = fn * 16, c = fn * 3;
+          sz = Math.fround(sz);
+          if (fa[m] !== sz || fa[m + 12] !== this.fx[i] || fa[m + 14] !== this.fz[i]) {
+            wm(fa, m, this.fx[i], sz, this.fz[i], sz);
+            if (!m1) m0 = fn;
+            m1 = fn + 1;
+          }
+          if (fcc[c] !== this.fcr[i] || fcc[c + 1] !== this.fcg[i] || fcc[c + 2] !== this.fcb[i]) {
+            fcc[c] = this.fcr[i]; fcc[c + 1] = this.fcg[i]; fcc[c + 2] = this.fcb[i];
+            if (!c1) c0 = fn;
+            c1 = fn + 1;
+          }
           fn++;
         }
       }
     }
     this.foodMesh.count = fn;
+    uploadSpan(this.foodMesh.instanceMatrix, m0, m1);
+    uploadSpan(this.foodMesh.instanceColor, c0, c1);
     { // ejected snowballs: coloured spheres with a short trail while flying
       const ea = this.ejMesh.instanceMatrix.array, ec = this.ejMesh.instanceColor.array, L = this.ejList;
       let en = 0;
@@ -2966,7 +3005,6 @@ export class AgarMode {
       }
       this.ejMesh.count = en; this.ejMesh.instanceMatrix.needsUpdate = true; this.ejMesh.instanceColor.needsUpdate = true;
     }
-    this.foodMesh.instanceMatrix.needsUpdate = true; this.foodMesh.instanceColor.needsUpdate = true;
     // snowballs: roll in the movement direction, squash on boost, belt/cap carry the player colour; grooves behind them
     const sa = this.shadowMesh.instanceMatrix.array;
     for (let k = 0; k < this.skinList.length; k++) this.skinList[k].n = 0;
@@ -3104,7 +3142,7 @@ export class AgarMode {
       const cs = this.cones, cmesh = this.coneMesh;
       if (cs) {
         let cdirty = false;
-        const cap = camH * 0.16, m4 = this._m4 || (this._m4 = new THREE.Matrix4()), pv = this._pv || (this._pv = new THREE.Vector3()), sv = this._sv || (this._sv = new THREE.Vector3());
+        const cap = camH * 0.16, m4 = this._m4, pv = this._pv, sv = this._sv;
         for (let k = 0; k < cs.length; k++) {
           const c = cs[k]; let h = Math.min(c[2], cap);
           if (Math.abs(c[0] - camX) < c[3] + 5 + camH * 0.1 && c[1] - c[3] < camZ + h * 0.8 + camH * 0.08 && c[1] + c[3] > camZ - 4 - camH * 0.04) h *= 0.18;
@@ -3128,10 +3166,10 @@ export class AgarMode {
   discover(me, king, camH) {
     const hud = this.hud, cam = this._camera, W = this.sz.x || 1, H = this.sz.y || 1;
     if (!cam) return;
-    let L = this._lbls; if (!L) { L = this._lbls = []; try { this._seen = JSON.parse(localStorage.getItem('patpat.agar.seen') || '{}') || {}; } catch (e) { this._seen = {}; } this._pv3 = new THREE.Vector3(); this._dT = 0; }
+    let L = this._lbls; if (!L) { L = this._lbls = []; try { this._seen = JSON.parse(localStorage.getItem('patpat.agar.seen') || '{}') || {}; } catch (e) { this._seen = {}; } this._dT = 0; }
     const v = this._pv3, play = this.state === 'play';
     let ar = this._kArrow;
-    if (!ar) { ar = this._kArrow = document.createElement('div'); ar.style.cssText = 'position:absolute;left:0;top:0;font-size:26px;color:#ffd23a;text-shadow:0 2px 0 #3a2a00,0 0 8px #ffb400;pointer-events:none;opacity:0;font-weight:900;z-index:3'; hud.root.appendChild(ar); }
+    if (!ar) { ar = this._kArrow = document.createElement('div'); ar.textContent = '➤'; ar.style.cssText = 'position:absolute;left:0;top:0;font-size:26px;color:#ffd23a;text-shadow:0 2px 0 #3a2a00,0 0 8px #ffb400;pointer-events:none;opacity:0;font-weight:900;z-index:3'; hud.root.appendChild(ar); }
     let showAr = false;
     if (play && king && king.alive && king.id !== this.me) {
       v.set(king.lx, 0, king.lz).project(cam);
@@ -3139,7 +3177,7 @@ export class AgarMode {
       if (off) {
         let dx = v.x, dy = v.y; if (v.z > 1) { dx = -dx; dy = -dy; }
         const k = Math.max(Math.abs(dx) / 0.9, Math.abs(dy) / 0.8, 1e-4), px = (dx / k * 0.5 + 0.5) * W, py = (-dy / k * 0.5 + 0.5) * H;
-        ar.style.transform = 'translate(' + (px - 16) + 'px,' + (py - 16) + 'px) rotate(' + Math.atan2(-dy, dx) * 57.3 + 'deg)'; ar.textContent = '➤'; showAr = true;
+        ar.style.transform = 'translate(' + (px - 16) + 'px,' + (py - 16) + 'px) rotate(' + Math.atan2(-dy, dx) * 57.3 + 'deg)'; showAr = true;
       }
     }
     ar.style.opacity = showAr ? '1' : '0';
@@ -3181,16 +3219,22 @@ export class AgarMode {
       l.el.style.opacity = vis ? '1' : '0'; if (vis) l.el.style.transform = 'translate(' + ((v.x * 0.5 + 0.5) * W) + 'px,' + ((-v.y * 0.5 + 0.5) * H) + 'px) translate(-50%,-100%)'; }
     if (!play || this.time < this._dT) return;
     this._dT = this.time + 0.3;
-    const seen = this._seen, inV = (x, y, z) => { v.set(x, y, z).project(cam); return v.z < 1 && Math.abs(v.x) < 0.8 && Math.abs(v.y) < 0.8; };
-    const add = (key, txt, x, y, z) => {
-      seen[key] = 1; try { localStorage.setItem('patpat.agar.seen', JSON.stringify(seen)); } catch (e) { /* ignore */ }
-      const el = document.createElement('div'); el.className = 'ag-hint'; // left-edge side stack (style.css .ag-side), never clipped at the screen edge
-      el.textContent = txt; hud.side.appendChild(el); L.push({ el, x, y, z, until: this.time + 3, s: 1 });
-    };
-    if (!seen.king && king && king.alive && king.id !== this.me && inV(king.lx, 0, king.lz)) add('king', 'KRAL ♛', king.lx, king.maxR * 2 + camH * 0.12, king.lz);
-    if (!seen.bur) for (let b = 0; b < NBUR; b++) if (inV(BUR[b].x, 0, BUR[b].z)) { add('bur', 'YUVA: saklan!', BUR[b].x, BUR_R * 1.2, BUR[b].z); break; }
-    if (!seen.fort) for (const f of this.forts) if (inV(f.x, 0, f.z)) { add('fort', 'KALE: ele geçir', f.x, 14, f.z); break; }
-    if (!seen.crys) for (let q = 0; q < NVIR; q++) if (this.von[q] && inV(this.vx[q], 0, this.vz[q])) { add('crys', 'KRİSTAL: büyükleri patlatır', this.vx[q], 5, this.vz[q]); break; }
+    const seen = this._seen;
+    if (!seen.king && king && king.alive && king.id !== this.me && this.hintVisible(king.lx, 0, king.lz)) this.addHint('king', 'KRAL ♛', king.lx, king.maxR * 2 + camH * 0.12, king.lz);
+    if (!seen.bur) for (let b = 0; b < NBUR; b++) if (this.hintVisible(BUR[b].x, 0, BUR[b].z)) { this.addHint('bur', 'YUVA: saklan!', BUR[b].x, BUR_R * 1.2, BUR[b].z); break; }
+    if (!seen.fort) for (const f of this.forts) if (this.hintVisible(f.x, 0, f.z)) { this.addHint('fort', 'KALE: ele geçir', f.x, 14, f.z); break; }
+    if (!seen.crys) for (let q = 0; q < NVIR; q++) if (this.von[q] && this.hintVisible(this.vx[q], 0, this.vz[q])) { this.addHint('crys', 'KRİSTAL: büyükleri patlatır', this.vx[q], 5, this.vz[q]); break; }
+  }
+
+  hintVisible(x, y, z) {
+    const v = this._pv3.set(x, y, z).project(this._camera);
+    return v.z < 1 && Math.abs(v.x) < 0.8 && Math.abs(v.y) < 0.8;
+  }
+
+  addHint(key, txt, x, y, z) {
+    this._seen[key] = 1; try { localStorage.setItem('patpat.agar.seen', JSON.stringify(this._seen)); } catch (e) { /* ignore */ }
+    const el = document.createElement('div'); el.className = 'ag-hint';
+    el.textContent = txt; this.hud.side.appendChild(el); this._lbls.push({ el, x, y, z, until: this.time + 3, s: 1 });
   }
 
   tierBanner(t) {
@@ -3218,7 +3262,7 @@ export class AgarMode {
         this.toast('TOPARLAN! 🛡️', 2000);
       }
       this._pm = me.mass;
-      { const MS = [100, 250, 500, 1000]; while (this.msIdx < MS.length && me.mass >= MS[this.msIdx]) { this.toast('KÜTLE ' + MS[this.msIdx] + '! 🔥', 2000); this.pulseT = 0; this.camKick = Math.max(this.camKick, 0.28); this.audio?.milestone?.(Math.min(6, 2 + this.msIdx)); this.msIdx++; } }
+      while (this.msIdx < MS.length && me.mass >= MS[this.msIdx]) { this.toast('KÜTLE ' + MS[this.msIdx] + '! 🔥', 2000); this.pulseT = 0; this.camKick = Math.max(this.camKick, 0.28); this.audio?.milestone?.(Math.min(6, 2 + this.msIdx)); this.msIdx++; }
       const ct = tierOfM(me.mass);
       if (ct > this.cigTier) { this.cigTier = ct; this.tierBanner(ct); }
       const ti = titleOf(me.mass);
@@ -3331,7 +3375,7 @@ export class AgarMode {
     const oa = this.owners[D.a], ob = this.owners[D.b];
     h.duelRing.position.x = D.cx; h.duelRing.position.z = D.cz; h.duelRing.scale.setScalar(D.r);
     h.duelBar.style.width = ((D.s + 1) * 50).toFixed(0) + '%';
-    h.duelN[0].textContent = oa.name; h.duelN[1].textContent = ob.name;
+    hudText(h.duelN[0], oa.name); hudText(h.duelN[1], ob.name);
   }
 
   updateHud(dt) {
@@ -3389,22 +3433,22 @@ export class AgarMode {
       const cut = this.lbMini ? 2 : 5;
       for (let i = 0; i < 5; i++) {
         const r = h.rows[i], o = i < cut ? this.lb[i] : null;
-        if (o) { r.style.display = 'flex'; r.classList.toggle('me', o === me); r.children[0].textContent = (i + 1) + '. ' + (o.id === this.rival ? '⚔ ' : '') + o.name; r.children[1].textContent = fmtM(o.mass); } else r.style.display = 'none';
+        if (o) { r.style.display = 'flex'; r.classList.toggle('me', o === me); hudText(r.children[0], (i + 1) + '. ' + (o.id === this.rival ? '⚔ ' : '') + o.name); hudText(r.children[1], fmtM(o.mass)); } else r.style.display = 'none';
       }
       const yr = h.rows[5];
-      if (myRank >= cut) { yr.style.display = 'flex'; yr.classList.add('me'); yr.children[0].textContent = (myRank + 1) + '. ' + me.name; yr.children[1].textContent = fmtM(me.mass); } else yr.style.display = 'none';
+      if (myRank >= cut) { yr.style.display = 'flex'; yr.classList.add('me'); hudText(yr.children[0], (myRank + 1) + '. ' + me.name); hudText(yr.children[1], fmtM(me.mass)); } else yr.style.display = 'none';
       if (myRank >= 0 && this.state === 'play') {
         if (myRank < this.prevRank && this.prevRank < 99) { const row = myRank < cut ? h.rows[myRank] : yr; if (row.animate) row.animate([{ background: 'rgba(255,224,102,0.9)' }, { background: 'rgba(255,224,102,0)' }], { duration: 900 }); }
         this.prevRank = myRank;
       } else this.prevRank = 99;
       if (this.state === 'play' && this.lb[0]) { this.sumT += 0.25; if (this.sumT >= 300) { this.sumT = 0; this.toast('En büyük: ' + this.lb[0].name + ' · Sen: ' + (myRank >= 0 ? '#' + (myRank + 1) : '-')); } }
       { const pr = me.alive && me.prot && me.shield > 0;
-        h.rank.textContent = pr ? 'KORUMA' : myRank >= 0 ? '#' + (myRank + 1) + '/' + n : '-';
+        hudText(h.rank, pr ? 'KORUMA' : myRank >= 0 ? '#' + (myRank + 1) + '/' + n : '-');
         let g = '0%'; // progress bar toward the next rank
         if (me.alive && this.state === 'play') { if (myRank > 0) g = clampN(me.mass / Math.max(1, this.lb[myRank - 1].mass) * 100, 0, 100).toFixed(0) + '%'; else if (myRank === 0) g = '100%'; }
         if (h.rgBar.style.width !== g) h.rgBar.style.width = g; }
-      h.oi.textContent = this.mp ? '🟢' : '🤖'; // solo: bots, not people online
-      h.online.textContent = String(this.mp === 'client' && this.presentN ? this.presentN : this.presentCount());
+      hudText(h.oi, this.mp ? '🟢' : '🤖'); // solo: bots, not people online
+      hudText(h.online, String(this.mp === 'client' && this.presentN ? this.presentN : this.presentCount()));
       if (myRank >= 0 && this.state === 'play' && myRank + 1 < me.bestRank) me.bestRank = myRank + 1;
       if (myRank >= 0 && this.state === 'play' && me.alive) {
         const rk = myRank + 1, rb = this.rankBest === undefined ? 99 : this.rankBest;
@@ -3415,32 +3459,38 @@ export class AgarMode {
     }
     if (this.hudT <= 0) {
       this.hudT = 0.1;
-      { const mv = me.alive ? me.mass : 0; if (mv > (this._lm || 0) + 0.9) { h.mass.style.transition = 'none'; h.mass.style.transform = 'scale(1.25)'; h.mass.style.color = '#ffe066'; void h.mass.offsetWidth; h.mass.style.transition = 'transform .35s,color .5s'; h.mass.style.transform = ''; h.mass.style.color = ''; } this._lm = mv; }
-      h.mass.textContent = me.alive ? fmtM(me.mass) : '0';
-      h.tt.textContent = t(TITLES[titleOf(me.alive ? me.mass : 0)][1]) + ' · ' + t(TIER_NAMES[tierOfM(me.alive ? me.mass : 0)]); // each part separately: the joined string has no dictionary entry
+      const mv = me.alive ? me.mass : 0;
+      if (mv > (this._lm || 0) + 0.9) {
+        if (h.pulse) { h.pulse.currentTime = 0; h.pulse.play(); }
+        else if (h.mass.animate) h.pulse = h.mass.animate([
+          { transform: 'scale(1.25)', color: '#ffe066', easing: 'ease' }, { offset: 0.7, transform: 'none' }, {}
+        ], 500);
+      }
+      this._lm = mv;
+      hudText(h.mass, fmtM(mv));
+      hudText(h.tt, t(TITLES[titleOf(mv)][1]) + ' · ' + t(TIER_NAMES[tierOfM(mv)])); // each part separately: the joined string has no dictionary entry
       const ch = h.chat;
       ch.btn.style.display = this.mp ? '' : 'none';
       h.root.classList.toggle('ag-solo', !this.mp);
       if (!this.mp) ch.panel.classList.remove('on');
       if (this.chatDirty) {
         const L = this.chatLog;
-        for (let i = 0; i < 6; i++) { const e = ch.els[i], m = L[L.length - 6 + i]; if (m) { e.children[0].textContent = m.n + ': '; e.children[0].style.color = '#' + ('000000' + m.c.toString(16)).slice(-6); e.children[1].textContent = m.x; } else { e.children[0].textContent = ''; e.children[1].textContent = ''; } }
+        for (let i = 0; i < 6; i++) { const e = ch.els[i], m = L[L.length - 6 + i]; if (m) { hudText(e.children[0], m.n + ': '); e.children[0].style.color = '#' + ('000000' + m.c.toString(16)).slice(-6); hudText(e.children[1], m.x); } else { hudText(e.children[0], ''); hudText(e.children[1], ''); } }
         this.chatDirty = false;
       }
       for (let i = 0; i < 6; i++) { const m = this.chatLog[this.chatLog.length - 6 + i]; ch.els[i].style.opacity = m && this.time - me.t0 >= 10 ? clampN((m.until - this.time) / 1.5, 0, 1).toFixed(2) : '0'; }
-      if (this.mp && this.net) { const hn = this.mp === 'host' ? this.net.clients.size + 1 : this.humans; h.room.style.display = ''; h.room.textContent = (this.net.pub === false ? '🔒 ' : this.net.pub ? '🌐 ' : '🏠 ') + 'Oda ' + this.net.code + ' · ' + hn + '/' + MAX_HUMANS + ' oyuncu'; } else { h.room.style.display = ''; h.room.textContent = (this.match && !this.matchDone && this.state !== 'title' ? '⏱ ' + fmtT(Math.ceil(Math.max(0, this.match.t))) + ' · ' : '') + (me.prot && me.shield > 0 ? '🛡 ' + fmtT(Math.ceil(me.shield)) : this.match ? '🤖' : t('🤖 Botlarla')); }   // timer + shield in ONE pill (short: '⏱ 3:57 · 🤖')
+      if (this.mp && this.net) { const hn = this.mp === 'host' ? this.net.clients.size + 1 : this.humans; h.room.style.display = ''; hudText(h.room, (this.net.pub === false ? '🔒 ' : this.net.pub ? '🌐 ' : '🏠 ') + 'Oda ' + this.net.code + ' · ' + hn + '/' + MAX_HUMANS + ' oyuncu'); } else { h.room.style.display = ''; hudText(h.room, (this.match && !this.matchDone && this.state !== 'title' ? '⏱ ' + fmtT(Math.ceil(Math.max(0, this.match.t))) + ' · ' : '') + (me.prot && me.shield > 0 ? '🛡 ' + fmtT(Math.ceil(me.shield)) : this.match ? '🤖' : t('🤖 Botlarla'))); }   // timer + shield in ONE pill (short: '⏱ 3:57 · 🤖')
       { const b = this.bty, s = b && !this.mp && this.state !== 'title' ? (b.done ? '✔ ' : '🎯 ') + t(BTY[b.k][0]) + (b.done ? '' : ' ' + Math.floor(b.v) + '/' + BTY[b.k][1]) : ''; if (h.bty._t !== s) { h.bty._t = s; h.bty.textContent = s; h.bty.style.display = s ? '' : 'none'; } }
       const xp = this.xp + me.xpRun, lv = lvlOf(xp), lo = 60 * (lv - 1) * (lv - 1), hi = 60 * lv * lv;
-      h.lv.textContent = 'Sv ' + lv;
+      hudText(h.lv, 'Sv ' + lv);
       h.bar.style.width = clampN(((xp - lo) / (hi - lo)) * 100, 0, 100).toFixed(0) + '%';
       if (lv > this.lastLevel && this.state === 'play') { this.toast('SEVİYE ' + lv + '!'); this.audio?.milestone?.(Math.min(6, lv)); }
       this.lastLevel = lv;
       // chips
       let ci = 0;
-      const eff = [[me.magnet, PUP_TYPES[0]], [me.shield, PUP_TYPES[1]], [me.speed, PUP_TYPES[2]]];
       for (let i = 0; i < 3; i++) {
-        const [t, d] = eff[i];
-        if (t > 0 && !(i === 1 && me.prot)) { const c = h.chips[ci++]; c.style.display = 'block'; if (i === 1 && me.prot) { const q = Math.ceil(t); c.textContent = '🛡 KORUMA ' + Math.floor(q / 60) + ':' + ('0' + (q % 60)).slice(-2); c.style.fontSize = '11px'; } else { c.textContent = d.emoji + ' ' + Math.ceil(t) + 's'; c.style.fontSize = ''; } }
+        const t = i === 0 ? me.magnet : i === 1 ? me.shield : me.speed, d = PUP_TYPES[i];
+        if (t > 0 && !(i === 1 && me.prot)) { const c = h.chips[ci++]; c.style.display = 'block'; hudText(c, d.emoji + ' ' + Math.ceil(t) + 's'); c.style.fontSize = ''; }
       }
       for (; ci < 3; ci++) h.chips[ci].style.display = 'none';
       const cd = me.boostCd > 0 ? me.boostCd / (me.boostCdMax || 2.4) : 0;
