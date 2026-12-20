@@ -579,8 +579,8 @@ export const SECS = {
   rampa: { name: 'RAMPA ZİNCİRİ', bio: null, seq: ['gapRamp', 'straight'], def: { pads: 0.9 }, no: (d) => d.set === 'skiJump' || d.board || d.chase },      // ramp jump, pad straight, ramp jump ... flake arcs in the air
   firtina: { name: 'KAR FIRTINASI', bio: COLD, seq: null, ring: 1, def: { fog: 0.9, wind: 0.9, lights: 1 }, no: (d) => d.fog || d.wind || d.duel || d.chase },      // fog + side gusts, edge lights show the kerbs
   ucurum: { name: 'UÇURUM GEÇİDİ', bio: OPEN, seq: ['zipline', 'straight', 'chasm', 'straight'], def: { dens: 0.5 }, no: (d) => d.board || d.chase || d.duel || d.set },      // a rope across one gap, then a kicker over the next in slow motion
-  merdiven: { name: 'KAR MERDİVENİ', bio: [...COLD, 'forest'], seq: ['stairs', 'narrow', 'straight'], def: { dens: 0.7 }, no: (d) => d.board || d.chase || d.slide },      // snow-block steps, then a narrow bridge
-  bosluk: { name: 'BOŞLUK ATLAMA', bio: OPEN, seq: ['gapJump', 'straight'], def: { dens: 0.6 }, no: (d) => d.board || d.chase || d.gap },      // a chain of gaps to jump
+  merdiven: { name: 'KAR MERDİVENİ', bio: [...COLD, 'forest'], seq: ['stairs', 'narrow', 'straight'], def: { dens: 0.7 }, no: (d) => d.board || d.chase || d.slide || d.duel },      // snow-block steps, then a narrow bridge
+  bosluk: { name: 'BOŞLUK ATLAMA', bio: OPEN, seq: ['gapJump', 'straight'], def: { dens: 0.6 }, no: (d) => d.board || d.chase || d.gap || d.duel },      // a chain of gaps to jump
   zaman: { name: 'ZAMAN RAMPASI', bio: OPEN, seq: ['skiJump', 'straight'], def: { pads: 0.5 }, no: (d) => d.board || d.chase || d.set },      // the long kicker, slow motion over the vista
 };
 const SEC_K = Object.keys(SECS), h1 = (a, b) => { const x = Math.sin(a * 127.1 + b * 311.7 + 3.3) * 43758.5453; return x - Math.floor(x); };
