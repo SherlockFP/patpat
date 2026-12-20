@@ -252,7 +252,7 @@ export function dagPlan(n, opts = {}) {
   n = clamp(Math.round(Number.isFinite(n) ? n : 1), 1, DAG_COUNT);
   const daily = !!opts.daily;
   const assist = opts.assist ? 1 : 0;
-  const key = `${n}|${daily ? opts.seed >>> 0 : ''}|${assist}`;
+  const key = `${n}|${daily ? opts.seed >>> 0 : ''}|${assist}|${opts.kabus && !daily ? 'k' : ''}`;
   let P = cache.get(key);
   if (!P) {
     P = build(n, daily, assist, opts);
@@ -262,16 +262,25 @@ export function dagPlan(n, opts = {}) {
   return P;
 }
 
+// KABUS (after town 40): the same 40 mountains replayed with a seeded mutator (a modifier twist, double coins), tighter gates and chase,
+// a higher town share for star 2 and a 4th star, the crown (P.crown, evalCrown: 3 stars and not a single hit), saved by meta.addKabusCrown
+export const KABUS_TOWN_NEED = 0.85;
+const KABUS_MODS = ['wind', 'fog', 'rush', 'night', 'polar', 'gale'];
+export const kabusPlan = (n) => dagPlan(n, { kabus: true });
+export const evalCrown = (P, st) => !!(P.crown && evalStars(P, st).every(Boolean) && (st.hits | 0) === 0);
+
 function build(n, daily, assist, opts) {
   const L = CFG.lvl;
-  const seed = daily ? (opts.seed >>> 0) || 1 : (Math.imul(n, 2654435761) ^ 0x9e3779b9) >>> 0;
+  const kabus = !daily && !!opts.kabus;
+  const seed = daily ? (opts.seed >>> 0) || 1 : ((Math.imul(n, 2654435761) ^ (kabus ? 0x6b4b5553 : 0x9e3779b9)) >>> 0);
   const rng = makeRng(seed);
   const boss = !daily && n % 5 === 0;
   const bossArena = boss && L.bossArena;
   const bossId = boss ? BOSS_IDS[n] || 'yeti' : null;
   const bigBoss = boss && n % 10 === 0;   // PATRON SEVİYESİ: every 10th mountain is a grand boss (bigger reward)
   const sp = SPECIALS[daily ? DAILY_SPECIAL[(seed >>> 0) % DAILY_SPECIAL.length] : SPECIAL_AT[n]] || null;
-  const mod0 = sp && !boss ? sp : daily ? null : MODS[Math.floor((n - 1) / 5)] || null;
+  const kmod = kabus ? MODS.find((m) => m.id === KABUS_MODS[seed % KABUS_MODS.length]) : null;
+  const mod0 = sp && !boss ? sp : daily ? null : kmod || MODS[Math.floor((n - 1) / 5)] || null;
   const treasure = !!mod0 && mod0.id === 'treasure', blitz = !!mod0 && mod0.id === 'blitz', bowling = !!mod0 && mod0.id === 'bowling';
   const mod = mod0 && boss && mod0.twist && mod0.id !== 'rush' ? null : mod0;   // (boss mountains stay a clean size duel)
   const S = 2 + Math.floor(n / 7);
@@ -290,13 +299,13 @@ function build(n, daily, assist, opts) {
   const townLen = townSecs ? round10(townSecs * base / tNom) : 0;
   const length = base + townLen;
   const dF = base - L.finalPad;
-  const gateK = (n === 1 ? 0.72 : n < 6 ? 0.78 + 0.0028 * (n - 2) : Math.min(1.2, 1.0 + 0.006 * (n - 6))) - (assist ? 0.04 : 0);
+  const gateK = (n === 1 ? 0.72 : n < 6 ? 0.78 + 0.0028 * (n - 2) : Math.min(1.2, 1.0 + 0.006 * (n - 6))) - (assist ? 0.04 : 0) + (kabus ? 0.05 : 0);
   const star2K = 1 + 0.005 * (n - 1);
   const hw0 = hwFor(r0);
 
   const P = {
-    n, id: 'dag' + n, label: daily ? 'GÜNÜN DAĞI' : 'DAĞ ' + n, name: daily ? 'Günün Dağı' : NAMES[n - 1], seed, daily,
-    ters, boss, bossId, bigBoss, mod, coinK: mod && mod.coinK ? mod.coinK : 1, bossHits: boss ? 6 + Math.floor(n / 5) : 0,
+    n, id: (kabus ? 'kabus' : 'dag') + n, label: daily ? 'GÜNÜN DAĞI' : (kabus ? 'KABUS ' : 'DAĞ ') + n, name: daily ? 'Günün Dağı' : NAMES[n - 1], seed, daily, kabus,
+    ters, boss, bossId, bigBoss, mod, coinK: (mod && mod.coinK ? mod.coinK : 1) * (kabus ? 2 : 1), bossHits: boss ? 6 + Math.floor(n / 5) : 0,
     speedK, tNom, par, r0, rEnd, rCap, tierStart: tierOf(r0), tierCap: tierOf(rEnd), hw0, length, dF, S,
     gateK, star2K, r2: star2K * rEnd, feedMul: n <= 2 ? 1.3 : 1, meltMul: n <= 2 ? 0.7 : n <= 5 ? 0.85 : 1, assist,
     gates: [], finale: null, town: null, townLen, items: [], widths: [], terrain: [], chase: null, twist: null, mech: [], intro: null,
@@ -321,7 +330,7 @@ function build(n, daily, assist, opts) {
   const fg = P.gates[S - 1];
   P.finale = { kind: bossArena ? 'boss' : (n % 2 ? 'wall' : 'gate'), d: dF, minR: fg.minR };
   // KASABA (PLAN_V3 5): after the final gate the course runs through the mountain's town; R = the size that broke the gate (TERS: the plan ball, its gate is only 0.3 of that), min = the final gate's size, every building is at most 1.3 R (smashable even by a ball that cracked the gate)
-  if (townLen) P.town = { d0: dF + 24, d1: length - 8, R: ters ? Math.max(fg.minR, 0.72 * rEnd) : fg.minR, min: fg.minR, need: TOWN_NEED, name: daily ? 'Günün Kasabası' : NAMES[n - 1] + ' Kasabası' };
+  if (townLen) P.town = { d0: dF + 24, d1: length - 8, R: ters ? Math.max(fg.minR, 0.72 * rEnd) : fg.minR, min: fg.minR, need: kabus ? KABUS_TOWN_NEED : TOWN_NEED, name: daily ? 'Günün Kasabası' : NAMES[n - 1] + ' Kasabası' };
   // BÜYÜK GEL, ÇOK YIK: the town is a size ladder sized from the plan's end ball Rb (world.placeFinaleTown); each landmark is the ball radius that smashes it (building radius = need x smashRatio)
   if (P.town) P.town.theme = townTheme(n);
   if (P.boss) P.village = { theme: townTheme(n), name: 'PATRON köyü' };   // 8-10 houses round the arena: every mountain ends with something to smash (world.placeBossVillage)
@@ -338,6 +347,7 @@ function build(n, daily, assist, opts) {
     let k = Math.min(0.78, 0.42 + 0.012 * (n - 3)), gap0 = Math.max(70, 120 - 1.5 * (n - 3));
     if (n >= 26) { k += 0.04; gap0 -= 10; }   // (was +0.08 / -15 before the hazards: a stumble now eats ground too)
     if (assist) gap0 += 20;
+    if (kabus) { k = Math.min(0.9, k + 0.04); gap0 -= 10; }
     if (blitz) { k = Math.min(0.9, k + 0.1); gap0 = Math.max(60, gap0 - 15); }
     const gapEnd = blitz ? 0 : n >= 26 ? 52 : n >= 10 ? 60 : 70;   // pressure gap: the wall closes in to ~gapEnd m by the town and stays in view (not in blitz: its k is already 0.9, the extra pull made the bot lose dag37)
     // pace (not blitz): the wall runs at pace x the PLAN ball's speed (cigplus _chase); a real ball rolls 1.1-1.45x faster (idle .. greedy, sim), so a ball that only rolls loses ~50 m of its lead by the town, a hungry one keeps it
@@ -346,7 +356,7 @@ function build(n, daily, assist, opts) {
   // modifier twist: not on boss mountains (they stay a clean size duel) except the existing late-game rush
   P.twist = mod && mod.twist && !boss ? mod.twist : n >= 26 ? 'rush' : null;
   for (const m in MECH_AT) if (MECH_AT[m] <= n) P.mech.push(m);
-  if (!daily) P.intro = INTRO[n] || null;
+  if (!daily && !kabus) P.intro = INTRO[n] || null;
 
   // ---- track width: every stage the slope widens to what the plan's ball needs, finished 30 m before the gate
   {
@@ -684,6 +694,7 @@ function build(n, daily, assist, opts) {
 
   // ---- stars
   P.stars = makeStars(P, n, daily, boss, items);
+  if (kabus) P.crown = { star: 4, kind: 'crown', text: 'KABUS TACI: 3 yıldız, hiç vurulmadan' };
   Object.freeze(P);
   return P;
 }

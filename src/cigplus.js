@@ -21,7 +21,7 @@ let lastInputAt = performance.now();
 if (typeof window !== 'undefined') for (const ev of ['pointerdown', 'pointermove', 'pointerup', 'touchstart', 'touchmove', 'keydown']) window.addEventListener(ev, () => { lastInputAt = performance.now(); }, { passive: true, capture: true });
 import { MOVE_ARMY, MOVE_NONE, clamp } from './world.js';
 import { setIcon } from './uiicons.js';
-import { RAMP_AIR_K, ROLL_EVERY, fmtD, cigEndlessStartR, ENDLESS_BAND, ENDLESS_BANDS } from './cigplan.js';
+import { RAMP_AIR_K, ROLL_EVERY, fmtD, cigEndlessStartR, ENDLESS_BAND, ENDLESS_BANDS, evalCrown } from './cigplan.js';
 import { save } from './save.js';
 import { CigObs, obsItem, obsLen, OBS_AT } from './cigobs.js';
 import { sfx } from './sfx.js';
@@ -1698,7 +1698,7 @@ export class CigGame {
     if (this.L) { this._levelEvents(); return; }
     const b = this.ball, ev = this.world.events;
     const bi = Math.floor((b.d + this.world.dOff) / ENDLESS_BAND);   // ÇIĞ SONSUZ journey: a new sky band every ENDLESS_BAND m (scenery follows the same count)
-    if (bi > (this._bandI | 0)) { this._bandI = bi; this.stats.band = Math.max(this.stats.band | 0, bi); this._msg(3, '🏔️ BÖLGE ' + (bi + 1) + ': ' + ENDLESS_BANDS[(bi - 1) % ENDLESS_BANDS.length].name); this._h('haptic', 'success'); }
+    if (bi > (this._bandI | 0)) { this._bandI = bi; this.stats.band = Math.max(this.stats.band | 0, bi); this._msg(3, '🏔️ BÖLGE ' + (bi + 1) + ' · ' + ENDLESS_BANDS[(bi - 1) % ENDLESS_BANDS.length].name); this._h('haptic', 'success'); }
     for (let i = 0; i < ev.length; i++) {
       const e = ev[i];
       if (e.seen) continue;
@@ -2994,6 +2994,7 @@ export class CigGame {
     G.win = true;
     G.finalR = Math.max(G.finalR || 0, b.r);   // size at the finish line (star 2)
     this.stats.time = G.t;
+    if (this.L && this.L.kabus && evalCrown(this.L, { ...this.stats, finished: true, finalR: G.finalR })) { G.crown = true; this.ctx?.meta?.addKabusCrown?.(this.L.n); this._msg(3, '👑 KABUS TACI!'); }   // the 4th star, saved through meta's mastery state
     this.end('win');
     G.timeScale = 0.6;
     this._h('hitStop', 0.08);
