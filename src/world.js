@@ -1420,7 +1420,7 @@ export class World {
     const gd = o.gd ?? d + 70;
     // a pace check: you should be about as big as the slope expects there
     // (sized to the current tier: the ball keeps growing on the way there, so a fed ball usually breaks it)
-    const minR = o.minR != null ? o.minR : Math.max(gr * (0.9 + 0.05 * T), Math.min(gr * (1.25 + 0.1 * T), expectedRAt(gd) * 0.85), CFG.startR + 0.1);
+    const minR = o.minR != null ? o.minR : Math.max(gr * (0.9 + 0.05 * T), Math.min(gr * (1.25 + 0.1 * T), this.expectAt(gd) * 0.85), CFG.startR + 0.1);
     const g = this.buildGate(gd, minR, Math.max(hw, this.halfWidth(gd)), o);
     if (o.final) this.finalGate = g;
     this.events.push({ kind: 'gate', d0: gd - 60, d1: gd + 5, name: 'KAPI', seen: false, gate: g });
