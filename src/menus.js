@@ -2782,7 +2782,7 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
       const capR = Math.max(1, Math.min(newbie ? 2 : 3, Math.floor((H + 9) / 72)));
       const capL = 0; // three side icons at most: Kar Küresi (+ Yeti Postası when mail waits) + the hottest BUGÜN chips; the rest lives in BUGÜN / Dolap
       for (const n of [...r.railR.children]) n.remove();
-      for (const n of [...r.railL.querySelectorAll(".fm-rc")]) n.remove();
+      for (const n of [...r.railL.querySelectorAll(".fm-rc:not(.fm-vil)")]) n.remove();
       const mk = (c) => {
         const b = button(`fm-rc${c.red ? " red" : c.hot ? " hot" : ""}`, "", () => { sfx("click"); c.fn(); }, c.aria || c.lb);
         const ri = el("span", "ri");
