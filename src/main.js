@@ -1873,8 +1873,8 @@ if (DEBUG) {
     },
     agar: () => startAgar(),
     get agarMode() { return agar; },
-    get ticks() { return ticks; },
-    get renders() { return renders; },      // frames actually drawn (0 while an opaque panel is up)      // rAF ticks that did work (the 60 / 30 fps caps)
+    get ticks() { return ticks; },      // rAF ticks that did work (the 60 / 30 fps caps)
+    get renders() { return renders; },  // frames actually drawn (0 while an opaque panel is up)
     get programs() { return renderer.info.programs?.length ?? 0; },
     gpu: GPU, setFrozen,
     get runner() { return runner; },
