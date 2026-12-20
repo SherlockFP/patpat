@@ -623,7 +623,7 @@ export class Scenery {
     this.scene = scene;
     this.world = world;
     this.lib = lib || {};
-    this.theme = theme || THEMES[0];
+    this.theme = (world && world.lvl && world.lvl.sig && THEME_BY_ID[world.lvl.sig.sky]) || theme || THEMES[0];   // (a mountain signature may bring its own sky: Beyaz Orman is white, Gökdelen Vadisi a night city)
     this.group = new THREE.Group();
     this.group.name = 'scenery';
     scene.add(this.group);

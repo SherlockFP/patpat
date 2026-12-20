@@ -854,12 +854,13 @@ export class World {
   // (Beyaz Orman: a pine forest, Kayalık Duvar: boulders, Gökdelen Vadisi: a street of shops and cars under skyscrapers)
   sigDress(d, seg, gr, hw) {
     const R = this.rng, list = this.lookList();
+    const look = this.lvl.sig.look, nb = look === 'forest' ? 3 : look === 'city' || look === 'rocks' ? 2 : 1;
     for (let i = 0; i < 3; i++) this.food1(R.range(0.3, 0.7), gr, R.sign() * R.range(0.3, 0.8) * hw, d + R.range(0, seg), hw, { list, sLo: 0.4, sHi: 3, spacing: 0.1 });
-    for (const side of [-1, 1]) {
-      const q = R.range(1.3, 2.6), e = this.pick(list, q * gr, 0.5, 3);
+    for (let i = 0; i < 2 * nb; i++) {
+      const side = i % 2 ? 1 : -1, q = R.range(1.3, 2.6), e = this.pick(list, q * gr, 0.5, 3);
       if (!e) continue;
       const s = clamp(q * gr / e.r, 0.3, 22), r = e.r * s;
-      if (r > hw * 0.4) continue;
+      if (r > hw * 0.6) continue;
       this.add(e.type, side * (hw + r * R.range(0.1, 0.6)), d + R.range(0, seg), { s, decor: true });   // (on the bank: a wall to look at, never a hit)
     }
   }
