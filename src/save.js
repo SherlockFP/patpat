@@ -1,3 +1,4 @@
+import { queueBackup } from './backup.js';
 import { platform } from './platform.js';
 import { streakStep, dayNum } from './runner/ladder.js';
 
@@ -87,7 +88,8 @@ try {
       }
     }
     if (!Number.isFinite(data.crystals) || data.crystals < 0) data.crystals = 0;
-    if (data.perm && typeof data.perm !== 'object') data.perm = {};
+    if (!data.perm || typeof data.perm !== 'object' || Array.isArray(data.perm)) data.perm = {};
+    for (const [k, v] of Object.entries(data.perm)) data.perm[k] = Number.isFinite(v) ? Math.max(0, Math.min(5, Math.floor(v))) : 0;
     // ŞANS ÇARKI coupon / wheel flags (older saves simply have none: the wheel shows once, no coupon yet)
     if (data.coupon && (typeof data.coupon !== 'object' || !Number.isFinite(data.coupon.pct))) data.coupon = { pct: 50, used: true };
     if (data.wheel && typeof data.wheel !== 'object') data.wheel = {};
@@ -114,7 +116,7 @@ function askReview() {
 }
 
 function persist() {
-  try { localStorage.setItem(KEY, JSON.stringify(data)); } catch { /* ignore */ }
+  try { localStorage.setItem(KEY, JSON.stringify(data)); queueBackup(); } catch { /* ignore */ }
 }
 
 export const save = {

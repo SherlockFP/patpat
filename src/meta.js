@@ -10,6 +10,7 @@
 // corrupted blob falls back to a fresh state. Importing this module never touches `document` / `localStorage`.
 // Rewards that touch the shop economy (❄️, skins, trails) go through the `save` object handed to init().
 import { getLang } from './i18n.js';
+import { bindBackup, queueBackup } from './backup.js';
 import { tierOf } from './runner/ladder.js';
 import { HUNT_LEN, HUNT_STREAK, huntWord } from './runner/hunt.js';
 import { SKINS, TRAILS, ABILITIES } from './skins.js';
@@ -527,7 +528,7 @@ function lsGet() {
   try { return globalThis.localStorage ? globalThis.localStorage.getItem(KEY) : null; } catch { return null; }
 }
 function lsSet(str) {
-  try { if (globalThis.localStorage) globalThis.localStorage.setItem(KEY, str); } catch { /* private mode / quota: play without saving */ }
+  try { if (globalThis.localStorage) globalThis.localStorage.setItem(KEY, str); queueBackup(); } catch { /* private mode / quota: play without saving */ }
 }
 function persistNow() {
   dirty = false;
@@ -987,7 +988,7 @@ function seasonLoad() {
   SS = isObj(o) ? o : null;
   return SS;
 }
-function seasonSave() { try { globalThis.localStorage.setItem(SEASON_KEY, JSON.stringify(SS)); } catch { /* ignore */ } }
+function seasonSave() { try { globalThis.localStorage.setItem(SEASON_KEY, JSON.stringify(SS)); queueBackup(); } catch { /* ignore */ } }
 function seasonCur() {
   const t = Date.now();
   let o = seasonLoad();
@@ -1151,6 +1152,8 @@ export const meta = {
   today() { return dateKey(); }, // local day with the clock-change guard (wheel / any once-a-day reward)
   init(save) {
     sv = save || null;
+    SS = DT = hw = null;
+    bindBackup(() => meta.flush(), () => { clearTimeout(timer); timer = null; dirty = false; });
     let parsed = null;
     try { const raw = lsGet(); parsed = raw ? JSON.parse(raw) : null; } catch { parsed = null; try { const raw = lsGet(); if (raw && globalThis.localStorage) globalThis.localStorage.setItem(KEY + '.corrupt', raw); } catch { /* keep a copy of the unreadable blob, never lose it silently */ } }
     S = sanitize(parsed);
@@ -1712,7 +1715,7 @@ const DT_TPL = [
 ];
 let DT = null;
 const dtLs = (k) => { try { const v = globalThis.localStorage && globalThis.localStorage.getItem(k); return v ? parseFloat(v) || 0 : 0; } catch { return 0; } };
-function dtSave() { try { if (globalThis.localStorage) globalThis.localStorage.setItem(DT_KEY, JSON.stringify(DT)); } catch { /* ignore */ } }
+function dtSave() { try { if (globalThis.localStorage) globalThis.localStorage.setItem(DT_KEY, JSON.stringify(DT)); queueBackup(); } catch { /* ignore */ } }
 function dtRoll() {
   const key = dateKey();
   if (!DT) {
