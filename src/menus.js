@@ -589,6 +589,10 @@ const CSS = `
 .fm-node:active { box-shadow: 0 1px 0 var(--nsh), 0 3px 4px rgba(10, 30, 60, 0.3); }
 .fm-node.done { --nc1: #ffe27a; --nc2: #ffae00; --nsh: #b36f00; color: var(--ink); text-shadow: none; }
 .fm-node.cur { --nc1: #a6ec6a; --nc2: #35c46a; --nsh: #1e8a49; animation: fmNode 1s ease-in-out infinite alternate; }
+.fm-node.cur::after, .fm-cgn.cur:not(.fm-new)::after { content: ''; position: absolute; inset: -6px; border-radius: 50%; border: 4px solid #fff; pointer-events: none; animation: fmNext 1.3s ease-out infinite; }   /* the next level calls for the tap */
+.fm-lcard > .fm-btn.big:last-child { position: sticky; bottom: 0; z-index: 1; }   /* the 45vh sheet scrolls, its PLAY button never does */
+@keyframes fmNext { from { transform: scale(0.9); opacity: 0.95; } to { transform: scale(1.55); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .fm-node.cur::after, .fm-cgn.cur:not(.fm-new)::after { animation: none; opacity: 0.6; } }
 .fm-node.lk { --nc1: #b8c3d4; --nc2: #8392aa; --nsh: #55647e; filter: saturate(0.6); }
 .fm-node.lk .n { opacity: 0.85; font-size: 19px; }
 .fm-node.far { opacity: 0.55; filter: saturate(0.3); }
@@ -624,7 +628,10 @@ const CSS = `
 .fm-main[data-att="reward"] .fm-globe .fm-bdg, .fm-main[data-att="first"] .fm-globe .fm-bdg { display: none; }
 .fm-main[data-att="reward"] .fm-globe.ready, .fm-main[data-att="first"] .fm-globe.ready { animation: none; }
 .fm-main:not([data-att="reward"]) .fm-dl .fm-bdg, .fm-main:not([data-att="reward"]) .fm-rwc { display: none; }
-.fm-diarybtn { position: absolute; right: 52px; top: 8px; z-index: 5; display: inline-flex; align-items: center; gap: 4px; height: 30px; padding: 0 12px 0 9px; border-radius: 15px; border: 2.5px solid var(--ink); background: linear-gradient(180deg, #fff3d6, #ffd98a); color: var(--ink); box-shadow: 0 3px 0 var(--ink2); font: inherit; font-size: 12.5px; font-weight: 800; cursor: pointer; width: auto; }
+.fm-titles:has(.fm-diarybtn) { display: flex; flex-wrap: wrap; align-items: center; column-gap: 10px; }
+.fm-titles:has(.fm-diarybtn) .fm-title { flex: 1 0 100%; }
+.fm-diarybtn, .fm-diarybtn * { -webkit-text-stroke: 0; text-shadow: none; }
+.fm-diarybtn { position: relative; margin-top: 6px; z-index: 5; display: inline-flex; align-items: center; gap: 4px; height: 30px; padding: 0 12px 0 9px; border-radius: 15px; border: 2.5px solid var(--ink); background: linear-gradient(180deg, #fff3d6, #ffd98a); color: var(--ink); box-shadow: 0 3px 0 var(--ink2); font: inherit; font-size: 12.5px; font-weight: 800; cursor: pointer; width: auto; }
 .fm-diarybtn:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--ink2); }
 .fm-book.lk .art.sil { font-size: 56px; filter: blur(5px) grayscale(1) brightness(0.35); opacity: 0.6; }
 .fm-book.lk .pt { opacity: 0.9; }
@@ -686,7 +693,7 @@ const CSS = `
 
 /* level card (bottom sheet inside the map) */
 .fm-lcard {
-  position: absolute; left: 0; right: 0; bottom: 0; z-index: 5; max-width: 520px; margin: 0 auto; padding: 16px 16px calc(var(--sab, env(safe-area-inset-bottom, 0px)) + 16px);
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 5; max-height: 45vh; overflow-y: auto; overscroll-behavior: contain; max-width: 520px; margin: 0 auto; padding: 16px 16px calc(var(--sab, env(safe-area-inset-bottom, 0px)) + 16px);
   border-radius: 28px 28px 0 0; border: 3px solid var(--ink); border-bottom: 0; background: linear-gradient(180deg, #ffffff, #dcecff); color: var(--ink); text-shadow: none;
   box-shadow: 0 -8px 24px rgba(10, 30, 60, 0.35); animation: fmSheetIn 0.28s cubic-bezier(.2, 1.1, .4, 1);
 }
@@ -2954,7 +2961,7 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
     const dbtn = button('fm-diarybtn', '', () => openDiary(), 'Yeti Günlüğü');
     add(dbtn, el('span', '', '📖'), el('span', '', 'GÜNLÜK'));
     add(body, shd, bhd, nav, vp);
-    try { const hd = p.el.querySelector('.fm-head'); hd.style.position = 'relative'; hd.appendChild(dbtn); } catch { body.insertBefore(dbtn, body.firstChild); }
+    try { p.el.querySelector('.fm-titles').appendChild(dbtn); } catch { body.insertBefore(dbtn, body.firstChild); }   // (normal flow: beside the star count, under the title)
 
     function updStorm() {
       const sm = stormOf();
@@ -3442,11 +3449,10 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
     return bd;
   };
 
-  // MACERA: one tap = the map on the current act with the next level's card open (its button starts the level)
+  // MACERA: one tap = the map on the current act, the next level pulsing (its sheet opens on tap)
   function goMacera() {
     try { meta.setMode('camp'); } catch { /* ignore */ }
-    const c = campInfo(), p = openMap(c.current), lv = levelById(c.current);
-    if (p && lv && lv.id <= c.unlocked) setTimeout(() => { if (p.el && p.el.isConnected) openLevelCard(p, lv); }, 60);
+    openMap(campInfo().current);   // (the map stays visible: the next node pulses, a tap opens its sheet)
   }
 
   function startCig() {
