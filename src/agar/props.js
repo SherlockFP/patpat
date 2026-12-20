@@ -269,7 +269,69 @@ export class ArenaProps {
       this.setupType(t);
       any = true;
     }
+    if (any) this.buildBatch();
     return any;
+  }
+
+  /** every prop type in one WebGL call (WEBGL_multi_draw instanced): the types share one concatenated geometry, each frame's matrices are packed
+   *  type by type into a float texture and gl_DrawID picks the block (was one draw per visible type, ~35). Without the extension: per type meshes */
+  buildBatch() {
+    const r = this.g.renderer, gl = r && r.getContext && r.getContext();
+    if (typeof WebGL2RenderingContext === 'undefined' || !(gl instanceof WebGL2RenderingContext)) return; // (headless sims: no three objects, no random uuids)
+    const ext = r.extensions.get('WEBGL_multi_draw');
+    if (!ext || !ext.multiDrawArraysInstancedWEBGL) return;
+    let B = this.batch;
+    if (!B) {
+      const mat = this.mat.clone(); mat.extensions = { multiDraw: true };
+      const U = { propMats: { value: null }, propOff: { value: new Int32Array(Math.ceil(NT / 4) * 4) } };
+      mat.onBeforeCompile = (sh) => {
+        Object.assign(sh.uniforms, U);
+        sh.vertexShader = '#define USE_INSTANCING\nuniform highp sampler2D propMats;\nuniform ivec4 propOff[' + Math.ceil(NT / 4) + '];\nmat4 instanceMatrix;\n' + sh.vertexShader.replace('void main() {', `void main() {
+  { int j = (propOff[gl_DrawID >> 2][gl_DrawID & 3] + gl_InstanceID) * 4, w = textureSize(propMats, 0).x; ivec2 q = ivec2(j % w, j / w);
+    instanceMatrix = mat4(texelFetch(propMats, q, 0), texelFetch(propMats, q + ivec2(1, 0), 0), texelFetch(propMats, q + ivec2(2, 0), 0), texelFetch(propMats, q + ivec2(3, 0), 0)); }`);
+      };
+      mat.customProgramCacheKey = () => 'arenaPropBatch';
+      const mesh = new THREE.Mesh(new THREE.BufferGeometry(), mat);
+      mesh.frustumCulled = false; mesh.visible = false;
+      B = this.batch = { ext, gl, mat, U, mesh, first: new Int32Array(NT), cnt: new Int32Array(NT), df: new Int32Array(NT), dc: new Int32Array(NT), di: new Int32Array(NT), n: 0, rows: 0, data: null };
+      mesh.onAfterRender = () => { if (B.n) B.ext.multiDrawArraysInstancedWEBGL(B.gl.TRIANGLES, B.df, 0, B.dc, 0, B.di, 0, B.n); }; // (three's own draw is an empty range; program + VAO are still bound)
+      this.scene.add(mesh);
+    }
+    // concatenate the loaded types (non-indexed position / normal / colour)
+    let V = 0;
+    for (let t = 0; t < NT; t++) { const d = this.tdef[t]; B.first[t] = V; B.cnt[t] = d ? d.geometry.attributes.position.count : 0; V += B.cnt[t]; }
+    const g = new THREE.BufferGeometry();
+    for (const k of ['position', 'normal', 'color']) {
+      const a = new Float32Array(V * 3);
+      for (let t = 0; t < NT; t++) { const d = this.tdef[t]; if (d) a.set(d.geometry.attributes[k].array.subarray(0, B.cnt[t] * 3), B.first[t] * 3); }
+      g.setAttribute(k, new THREE.BufferAttribute(a, 3));
+    }
+    g.setDrawRange(0, 0);
+    B.mesh.geometry.dispose(); B.mesh.geometry = g;
+  }
+
+  /** pack this frame's per type matrices into the batch texture (grows in power of two rows of 256 instances; only used rows are uploaded) */
+  drawBatch(arrs, tw) {
+    const B = this.batch;
+    let off = 0, n = 0;
+    for (let t = 0; t < NT; t++) if (tw[t] > 0 && B.cnt[t] > 0) off += tw[t];
+    const rows = Math.max(1, Math.ceil(off / 256));
+    if (rows > B.rows) {
+      let r = B.rows || 4; while (r < rows) r *= 2;
+      if (B.tex) B.tex.dispose();
+      B.rows = r; B.data = new Float32Array(1024 * r * 4);
+      B.tex = new THREE.DataTexture(B.data, 1024, r, THREE.RGBAFormat, THREE.FloatType); B.mat.propMats = B.tex; B.U.propMats.value = B.tex; // (material prop: AgarMode.dispose frees it)
+    }
+    const po = B.U.propOff.value, D = B.data;
+    off = 0;
+    for (let t = 0; t < NT; t++) {
+      const k = tw[t];
+      if (k <= 0 || B.cnt[t] <= 0) continue;
+      D.set(arrs[t].subarray(0, k * 16), off * 16);
+      B.df[n] = B.first[t]; B.dc[n] = B.cnt[t]; B.di[n] = k; po[n] = off; n++; off += k;
+    }
+    B.n = n; B.mesh.visible = n > 0;
+    if (n) B.tex.needsUpdate = true;
   }
 
   /** upload every prop model once at arena start: no upload hitch when a new type first scrolls into view, and a flat GL buffer count per visit */
@@ -805,12 +867,14 @@ export class ArenaProps {
         tw[t]++;
       }
     }
+    const B = this.batch;
+    if (B) this.drawBatch(arrs, tw);
     for (let t = 0; t < NT; t++) {
       const mesh = this.tmesh[t];
       if (!mesh) continue;
       const k = tw[t];
-      mesh.count = k; mesh.visible = k > 0;
-      if (k > 0 || this.tprev[t] > 0) {
+      mesh.count = k; mesh.visible = k > 0 && !B;
+      if (!B && (k > 0 || this.tprev[t] > 0)) {
         const attr = mesh.instanceMatrix;
         attr.clearUpdateRanges(); attr.addUpdateRange(0, Math.max(1, k) * 16); attr.needsUpdate = true;
       }

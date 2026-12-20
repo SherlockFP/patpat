@@ -114,6 +114,7 @@ async function glGate() {
   const srv = spawn('npx', ['vite', 'preview', '--port', String(PORT), '--strictPort'], { cwd: ROOT, stdio: 'ignore', detached: true });
   const INIT = `(()=>{const G=window.__gl={calls:0,frames:[],res:{buf:0,tex:0}};const P=WebGL2RenderingContext.prototype;
 for(const n of ['drawArrays','drawElements','drawArraysInstanced','drawElementsInstanced']){const o=P[n];P[n]=function(...a){G.calls++;return o.apply(this,a)}}
+const ge=P.getExtension;P.getExtension=function(n){const x=ge.call(this,n);if(x&&n==='WEBGL_multi_draw'&&!x.__c){x.__c=1;for(const k of ['multiDrawArraysWEBGL','multiDrawArraysInstancedWEBGL','multiDrawElementsWEBGL','multiDrawElementsInstancedWEBGL']){const o=x[k];if(o)x[k]=function(...a){G.calls++;return o.apply(this,a)}}}return x};
 const cnt=(c,d,k)=>{const oc=P[c],od=P[d];P[c]=function(...a){G.res[k]++;return oc.apply(this,a)};P[d]=function(...a){if(a[0])G.res[k]--;return od.apply(this,a)}};
 cnt('createBuffer','deleteBuffer','buf');cnt('createTexture','deleteTexture','tex');
 const raf=window.requestAnimationFrame.bind(window);const tick=()=>{if(G.calls){G.frames.push(G.calls);if(G.frames.length>4000)G.frames.splice(0,2000)}G.calls=0;raf(tick)};raf(tick);
