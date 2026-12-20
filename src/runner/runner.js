@@ -815,7 +815,7 @@ export class Runner {
       this._warmW = performance.now();
       const nc = this.chapters?.at(this.b.s + 400);      // the next chapter's sky backdrop: loaded and uploaded before its portal
       if (nc && !nc.bonus) this.env?.preloadBackdrop?.(nc.def.look ? nc.def.look.sky : CH_SKY[nc.id]);
-      const R = this.ctx.fx.renderer; if (R) try { R.compile(this.ctx.scene, this.ctx.camera); this.env?.warmBackdrop?.(R, this.ctx.camera, this.ctx.scene); } catch (e) { /* a failed warm-up never stops the run */ }
+      const R = this.ctx.fx.renderer; if (R) try { if (R.compileAsync) R.compileAsync(this.ctx.scene, this.ctx.camera).catch(() => {}); else R.compile(this.ctx.scene, this.ctx.camera); this.env?.warmBackdrop?.(R, this.ctx.camera, this.ctx.scene); } catch (e) { /* a failed warm-up never stops the run */ }      // (compileAsync: KHR_parallel_shader_compile links off the frame)
     }
     this.track.trim(this.b.s - 70);
     this.obstacles.trim(this.b.s - 70);
@@ -5624,7 +5624,7 @@ function makeYeti(scene, lib, save) {
   scene.add(group);
   // ~3.3 m tall: big next to the ball, but it must not wall off the chase camera.
   const scale = gl ? RCFG.yetiH / 3.34 : def ? RCFG.yetiH / Math.max(0.5, def.height) : RCFG.yetiH / 3.2;
-  return { group, mesh, mat, mixer, runA, roarA, scale, t: 0, u: 0, spr: 0, roar: 0, heat: -1, fit: 1, dispose: () => { mat.dispose(); acc?.dispose(); mixer?.stopAllAction(); if (eyes) { em.dispose(); eg.dispose(); eyes.dispose(); } if (!gl && !def) geo.dispose(); } };
+  return { group, mesh, mat, mixer, runA, roarA, scale, t: 0, u: 0, spr: 0, roar: 0, heat: -1, fit: 1, dispose: () => { mat.dispose(); acc?.dispose(); mixer?.stopAllAction(); if (gl) mesh.traverse((o) => o.isSkinnedMesh && o.skeleton.dispose());      /* (the clone's bone texture: one 8x8 float texture leaked per run) */ if (eyes) { em.dispose(); eg.dispose(); eyes.dispose(); } if (!gl && !def) geo.dispose(); } };
 }
 
 function makeAvalanche(scene) {

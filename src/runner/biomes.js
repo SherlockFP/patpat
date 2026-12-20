@@ -2232,7 +2232,7 @@ export class Environment {
       rec.warm = true;
       const m = this.bdMat, was = m.map;
       renderer.initTexture?.(rec.tex);
-      if (!was) { m.map = rec.tex; m.needsUpdate = true; renderer.compile(this.bd, camera, scene); m.map = was; m.needsUpdate = true; }
+      if (!was) { m.map = rec.tex; m.needsUpdate = true; if (renderer.compileAsync) renderer.compileAsync(this.bd, camera, scene).catch(() => {}); else renderer.compile(this.bd, camera, scene); m.map = was; m.needsUpdate = true; }
       return;      // one per call: one upload per frame at most
     }
   }
@@ -3322,7 +3322,7 @@ export class Environment {
     const first = Math.max(lo, Math.ceil((s - 55) / CH));
     let next = ck.length ? ck[ck.length - 1].id + 1 : first;
     let made = 0;
-    const max = this._inited ? 2 : 64;
+    const max = this._inited ? (hi - next > 2 ? 2 : 1) : 64;      // time-sliced: one 50 m chunk a frame (it takes ~1 s of running to need the next), two only when behind
     while (next <= hi && made < max) {
       this._genChunk(next);
       next++; made++;
@@ -3502,6 +3502,7 @@ export class Environment {
     }
     const t = this.time;
     const camt = this.nCur[16];
+    this._cf = (this._cf + 1) | 0;
     let nv = 0; // clouds in view are packed to the front (see _setCull)
     for (let i = 0; i < N; i++) {
       cl.x[i] += cl.vx[i] * dt;
@@ -3510,7 +3511,7 @@ export class Environment {
       const along = dx * fx + dz * fz;
       const lat = -dx * fz + dz * fx;
       let respawn = cl.dead[i] || along < -90 || along > AHEAD + 40 || lat > 360 || lat < -360;
-      if (!respawn) { // wind must never carry a puff into the corridor
+      if (!respawn && ((i + this._cf) & 3) === 0) { // wind must never carry a puff into the corridor (each puff re-checked every 4th frame: it drifts < 1 m/s)
         this._nearest(cl.x[i], cl.z[i], cl.hi[i]);
         cl.hi[i] = this._nI;
         const half = this._cloudH * cl.r[i] * cl.sq[i] + 1.3, lim = cl.r[i] * this._cloudHr + CLOUD_CLEAR;
@@ -3583,7 +3584,7 @@ export class Environment {
 
   /** Biome borders around s with a chapter map (MAP): [start of this biome's run, its end] within +-400 m (NaN = none in range). */
   _mapEdges(s, bi, out) {
-    let a = s, b = s;
+    let a = Math.floor(s / 20) * 20, b = a;      // (a fixed 20 m lattice: the same border comes out bit-identical every frame, so the ground cache holds)
     while (a > s - 400 && a > 0 && biomeIdx(a - 20) === bi) a -= 20;
     if (a > s - 400 && a > 0) { let lo = a - 20, hi = a; for (let i = 0; i < 6; i++) { const m = (lo + hi) / 2; if (biomeIdx(m) === bi) hi = m; else lo = m; } out[0] = hi; } else out[0] = NaN;
     while (b < s + 400 && biomeIdx(b + 20) === bi) b += 20;
