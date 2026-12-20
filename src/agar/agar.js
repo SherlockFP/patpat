@@ -1298,6 +1298,66 @@ export class AgarMode {
       }
     }
   }
+  /** one ball against the pellets under it (small method: hot every frame, it reaches optimised code quickly; the interpreter boxed every double) */
+  simEat(c, o, dt) {
+    const pull = o.magnet > 0 ? 14 : 0, reach = c.r + pull;
+    const gx0 = clampN(((c.x - reach + R) / GS) | 0, 0, GN - 1), gx1 = clampN(((c.x + reach + R) / GS) | 0, 0, GN - 1);
+    const gz0 = clampN(((c.z - reach + R) / GS) | 0, 0, GN - 1), gz1 = clampN(((c.z + reach + R) / GS) | 0, 0, GN - 1);
+    const r2 = c.r * c.r, p2 = reach * reach;
+    for (let gx = gx0; gx <= gx1; gx++) {
+      for (let gz = gz0; gz <= gz1; gz++) {
+        let i = this.ghead[gx * GN + gz];
+        while (i !== -1) {
+          const nx = this.fnext[i];
+          const dx = this.fx[i] - c.x, dz = this.fz[i] - c.z, d2 = dx * dx + dz * dz;
+          if (d2 < r2) {
+            this.eatPellet(c, o, i);
+          } else if (pull && d2 < p2) {
+            const dd = Math.sqrt(d2), st = Math.min(dd - c.r * 0.5, 30 * dt);
+            if (st > 0) this.foodMove(i, this.fx[i] - (dx / dd) * st, this.fz[i] - (dz / dd) * st);
+          }
+          i = nx;
+        }
+      }
+    }
+  }
+  eatPellet(c, o, i) {
+    const v = this.fv[i];
+    let pv = o.bot ? v * (this.time - this.sessT < 150 ? 0.5 : this.time - this.sessT < 240 ? 0.75 : 1) : v;
+    if (o.bot && c.m > this.botCap * capK(o.id)) pv *= 0.1;
+    for (let q = 0; q < this.forts.length; q++) { const f = this.forts[q]; if (!(f.pa > 0.5 && f.pc === c.o)) continue; const px = this.fx[i] - f.x, pz = this.fz[i] - f.z; if (px * px + pz * pz < PAINT_R * PAINT_R) { pv *= 1.2; break; } }
+    if (!o.bot && c.o === this.me) { const ag = this.time - o.t0; if (ag < 45) pv *= 1 + 1.6 * (1 - ag / 45); if (this.under) pv *= 1.35; } // early-game reward: pellets feed up to 2.6x for the first 45 s
+    c.m = Math.min(MAXM, c.m + pv); o.xpRun += v;
+    if (c.o === this.me) { this.snd('pellet'); if (!this.firstEat && this.state === 'play') { this.firstEat = true; this.toast('İLK YEMEK! 🎉'); this.audio?.milestone?.(1); } }
+    if (i < FOOD) { const p = this.tmpP || (this.tmpP = { x: 0, z: 0 }); this.foodPos(p); this.foodPlace(i, p.x, p.z, this.baseVal(i)); } else this.foodPlace(i, 0, 0, 0);
+  }
+  /** ice spikes (obstacle or shatter) and power-ups for one ball (own small method, see simEat) */
+  simHazards(c, o) {
+    if (c.m < VIR_MIN && !o.boss) {
+      // an ice spike this ball is too small to shatter is a solid obstacle: push out + knock back
+      for (let v = 0; v < NVIR; v++) {
+        if (!this.von[v]) continue;
+        const dx = c.x - this.vx[v], dz = c.z - this.vz[v], lim = c.r + VIRR * 0.95, d2 = dx * dx + dz * dz;
+        if (d2 >= lim * lim) continue;
+        const d = Math.sqrt(d2) + 1e-4;
+        this.bounceOff(c, o, dx / d, dz / d, lim - d, 0);
+      }
+    }
+    if (c.m >= VIR_MIN && o.shield <= 0 && !o.boss) {
+      for (let v = 0; v < NVIR; v++) {
+        if (!this.von[v]) continue;
+        const dx = this.vx[v] - c.x, dz = this.vz[v] - c.z, lim = c.r - 0.9;
+        if (dx * dx + dz * dz < lim * lim) { this.popCell(c, v); break; }
+      }
+    }
+    if (!o.bot) {
+      for (let p = 0; p < NPUP; p++) {
+        if (!this.pon[p]) continue;
+        const dx = this.px[p] - c.x, dz = this.pz[p] - c.z, lim = c.r + 1.4;
+        if (dx * dx + dz * dz < lim * lim) { this.pon[p] = 0; this.pt[p] = 18; this.applyPickup(o, this.ptype[p]); }
+      }
+    }
+  }
   /** food, crystals, power-ups, props */
   simFood(n, dt) {
     const owners = this.owners, cells = this.cells;
@@ -1306,58 +1366,9 @@ export class AgarMode {
       const c = cells[this.act[a]];
       if (!c.on) continue;
       const o = owners[c.o];
-      const pull = o.magnet > 0 ? 14 : 0, reach = c.r + pull;
-      const gx0 = clampN(((c.x - reach + R) / GS) | 0, 0, GN - 1), gx1 = clampN(((c.x + reach + R) / GS) | 0, 0, GN - 1);
-      const gz0 = clampN(((c.z - reach + R) / GS) | 0, 0, GN - 1), gz1 = clampN(((c.z + reach + R) / GS) | 0, 0, GN - 1);
-      const r2 = c.r * c.r, p2 = reach * reach;
-      for (let gx = gx0; gx <= gx1; gx++) {
-        for (let gz = gz0; gz <= gz1; gz++) {
-          let i = this.ghead[gx * GN + gz];
-          while (i !== -1) {
-            const nx = this.fnext[i];
-            const dx = this.fx[i] - c.x, dz = this.fz[i] - c.z, d2 = dx * dx + dz * dz;
-            if (d2 < r2) {
-              const v = this.fv[i];
-              let pv = o.bot ? v * (this.time - this.sessT < 150 ? 0.5 : this.time - this.sessT < 240 ? 0.75 : 1) : v;
-              if (o.bot && c.m > this.botCap * capK(o.id)) pv *= 0.1;
-              for (let q = 0; q < this.forts.length; q++) { const f = this.forts[q]; if (!(f.pa > 0.5 && f.pc === c.o)) continue; const px = this.fx[i] - f.x, pz = this.fz[i] - f.z; if (px * px + pz * pz < PAINT_R * PAINT_R) { pv *= 1.2; break; } }
-              if (!o.bot && c.o === this.me) { const ag = this.time - o.t0; if (ag < 45) pv *= 1 + 1.6 * (1 - ag / 45); if (this.under) pv *= 1.35; } // early-game reward: pellets feed up to 2.6x for the first 45 s
-              c.m = Math.min(MAXM, c.m + pv); o.xpRun += v;
-              if (c.o === this.me) { this.snd('pellet'); if (!this.firstEat && this.state === 'play') { this.firstEat = true; this.toast('İLK YEMEK! 🎉'); this.audio?.milestone?.(1); } }
-              if (i < FOOD) { const p = this.tmpP || (this.tmpP = { x: 0, z: 0 }); this.foodPos(p); this.foodPlace(i, p.x, p.z, this.baseVal(i)); } else this.foodPlace(i, 0, 0, 0);
-            } else if (pull && d2 < p2) {
-              const dd = Math.sqrt(d2), st = Math.min(dd - c.r * 0.5, 30 * dt);
-              if (st > 0) this.foodMove(i, this.fx[i] - (dx / dd) * st, this.fz[i] - (dz / dd) * st);
-            }
-            i = nx;
-          }
-        }
-      }
+      this.simEat(c, o, dt);
       this.props.interact(c, this.act[a], o, dt);
-      if (c.m < VIR_MIN && !o.boss) {
-        // an ice spike this ball is too small to shatter is a solid obstacle: push out + knock back
-        for (let v = 0; v < NVIR; v++) {
-          if (!this.von[v]) continue;
-          const dx = c.x - this.vx[v], dz = c.z - this.vz[v], lim = c.r + VIRR * 0.95, d2 = dx * dx + dz * dz;
-          if (d2 >= lim * lim) continue;
-          const d = Math.sqrt(d2) + 1e-4;
-          this.bounceOff(c, o, dx / d, dz / d, lim - d, 0);
-        }
-      }
-      if (c.m >= VIR_MIN && o.shield <= 0 && !o.boss) {
-        for (let v = 0; v < NVIR; v++) {
-          if (!this.von[v]) continue;
-          const dx = this.vx[v] - c.x, dz = this.vz[v] - c.z, lim = c.r - 0.9;
-          if (dx * dx + dz * dz < lim * lim) { this.popCell(c, v); break; }
-        }
-      }
-      if (!o.bot) {
-        for (let p = 0; p < NPUP; p++) {
-          if (!this.pon[p]) continue;
-          const dx = this.px[p] - c.x, dz = this.pz[p] - c.z, lim = c.r + 1.4;
-          if (dx * dx + dz * dz < lim * lim) { this.pon[p] = 0; this.pt[p] = 18; this.applyPickup(o, this.ptype[p]); }
-        }
-      }
+      this.simHazards(c, o);
     }
   }
 
