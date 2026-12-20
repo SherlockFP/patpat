@@ -88,7 +88,7 @@ const LOOKS = {
   city: ['shop', 'house_tall', 'apartment', 'hotel', 'clocktower', 'k_sedan', 'k_taxi', 'k_van', 'bus', 'k_truck', 'kiosk', 'skyscraper', 'radio_tower', 'stadium'],
   ice: ['k_rock_snow', 'snowman', 'k_snowman', 'iceberg', 'boulder', 'gondola_station'],
   gold: ['gift', 'k_present_a', 'k_present_b', 'kiosk', 'hotel', 'castle'],
-  army: ['snowman', 'k_snowman_hat', 'yeti', 'castle', 'radio_tower'],
+  army: ['robot', 'snowman', 'yeti', 'castle', 'radio_tower', 'rocket_pad'],   // Robot Ordusu / ÇIĞIN EFENDİSİ: ice robots in the lanes, forts and launch towers on the banks
 };
 const STRUCT = new Set(['lift_pylon', 'water_tower', 'gondola_station', 'hotel', 'clocktower', 'apartment']);
 
@@ -874,10 +874,10 @@ export class World {
   // (Beyaz Orman: a pine forest, Kayalık Duvar: boulders, Gökdelen Vadisi: a street of shops and cars under skyscrapers)
   sigDress(d, seg, gr, hw) {
     const R = this.rng, list = this.lookList();
-    const look = this.lvl.sig.look, nb = look === 'forest' ? 3 : look === 'city' || look === 'rocks' ? 2 : 1;
+    const look = this.lvl.sig.look, nb = look === 'forest' ? 3 : look === 'city' || look === 'rocks' || look === 'army' ? 2 : 1;
     for (let i = 0; i < 3; i++) this.food1(R.range(0.3, 0.7), gr, R.sign() * R.range(0.3, 0.8) * hw, d + R.range(0, seg), hw, { list, sLo: 0.4, sHi: 3, spacing: 0.1 });
     for (let i = 0; i < 2 * nb; i++) {
-      const side = i % 2 ? 1 : -1, q = R.range(1.3, 2.6), e = this.pick(list, q * gr, 0.5, 3);
+      const giant = look === 'army' && i < 2, side = i % 2 ? 1 : -1, q = R.range(1.3, 2.6) * (giant ? 1.4 : 1), e = giant ? list.find((o) => o.type === 'robot') || this.pick(list, q * gr, 0.5, 3) : this.pick(list, q * gr, 0.5, 3);   // (army: a giant ice robot guards each bank, read mid-run)
       if (!e) continue;
       const s = clamp(q * gr / e.r, 0.3, 22), r = e.r * s;
       if (r > hw * 0.6) continue;

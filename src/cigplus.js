@@ -582,11 +582,12 @@ export class CigPlus {
 
   _addArmy(d) {
     const w = this.world, R = this.rng;
-    const baseDef = this.lib.snowman || this.lib.k_snowman;
+    const bot = w.lvl && w.lvl.sig && w.lvl.sig.look === 'army' && this.lib.robot;   // Robot Ordusu / ÇIĞIN EFENDİSİ: a bigger army of ice robots
+    const baseDef = bot || this.lib.snowman || this.lib.k_snowman;
     if (!baseDef) return;
     const hw = w.halfWidth(d);
     const cx = R.range(-1, 1) * hw * 0.45;
-    const n = R.int(5, 9);
+    const n = bot ? R.int(9, 13) : R.int(5, 9);
     const boss = R.int(0, n - 1);
     const a = { d, cx, n, hw, members: [], woke: false, boss };
     const expR = this._expR();

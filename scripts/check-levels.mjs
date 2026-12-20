@@ -391,11 +391,12 @@ assert.ok(ROLL_EVERY >= 1, 'a ball every second at most');
     const m = rs.flatMap((r) => r.gateLog.map((g) => g.m)); margins.push(...m);
     const tp = median(rs.filter((r) => r.win).map((r) => r.t / r.par));
     dRows.push(`dag${n} win ${rs.filter((r) => r.win).length}/${rs.length} margin ${median(m).toFixed(2)} t/par ${tp.toFixed(2)}`);
+    assert.ok(median(m) <= 1.45, `dag${n}: median gate margin ${median(m).toFixed(2)} (want <= 1.45: a late gate the bot clears far over is no gate)`);
     if (P.stars[2].kind === 'time') assert.ok(tp >= 0.6 && tp <= 0.9, `dag${n}: the bot needs ${tp.toFixed(2)} of the par (want 0.6-0.9)`);
   }
   const wr = winRate(dRuns), mm = median(margins);
   assert.ok(wr >= 0.8, `DAĞ 20+: the bot won only ${(100 * wr).toFixed(0)} % (want 85-95 %): ${dRows.join(', ')}`);
-  assert.ok(mm >= 1.15 && mm <= 1.45, `DAĞ 20+: median gate margin ${mm.toFixed(2)} (want 1.15-1.45): ${dRows.join(', ')}`);
+  assert.ok(mm >= 1.15 && mm <= 1.4, `DAĞ 20+: median gate margin ${mm.toFixed(2)} (want 1.15-1.4): ${dRows.join(', ')}`);
   // KABUS: 40 harder replays, each a valid plan with the crown
   for (let n = 1; n <= DAG_COUNT; n++) {
     const P = kabusPlan(n), B = dagPlan(n);

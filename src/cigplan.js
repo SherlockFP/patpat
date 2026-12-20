@@ -301,7 +301,8 @@ function build(n, daily, assist, opts) {
   const townLen = townSecs ? round10(townSecs * base / tNom) : 0;
   const length = base + townLen;
   const dF = base - L.finalPad;
-  const gateK = (n === 1 ? 0.72 : n < 6 ? 0.78 + 0.0028 * (n - 2) : Math.min(1.2, 1.0 + 0.006 * (n - 6))) - (assist ? 0.04 : 0) + (kabus ? 0.05 : 0);
+  // (DAĞ 36+: +0.02 a mountain past the 1.2 cap, the bot cleared DAĞ 38 / 40 gates at 1.44-1.51x; KABUS already has its +0.05)
+  const gateK = (n === 1 ? 0.72 : n < 6 ? 0.78 + 0.0028 * (n - 2) : Math.min(1.2, 1.0 + 0.006 * (n - 6)) + (kabus ? 0 : 0.02 * Math.max(0, n - 35))) - (assist ? 0.04 : 0) + (kabus ? 0.05 : 0);
   const star2K = 1 + 0.005 * (n - 1);
   const hw0 = hwFor(r0);
 
