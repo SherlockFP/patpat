@@ -1263,10 +1263,12 @@ export class World {
       for (let i = 1; i < NCI; i++) { const x = -hm + 2 * hm * i / NCI; if (x > xa + 0.05 && x < xb - 0.05) xs.push(x); }
       for (let d = (Math.floor(da / ROW) + 1) * ROW; d < db - 0.05; d += ROW) ds.push(d);
       xs.push(xb); ds.push(db);
-      for (let i = 0; i < xs.length - 1; i++) for (let j = 0; j < ds.length - 1; j++) {
-        const x1 = xs[i], x2 = xs[i + 1], e1 = ds[j], e2 = ds[j + 1];
-        for (const [x, d] of [[x1, e1], [x2, e1], [x1, e2], [x2, e1], [x2, e2], [x1, e2]]) {
-          pos.push(x, this.terrY(x, d) + lift, -d);
+      const nd = ds.length, H = new Float32Array(xs.length * nd);   // terrY once per grid node, not once per triangle corner (the build runs mid-run, just before the final gate)
+      for (let i = 0; i < xs.length; i++) for (let j = 0; j < nd; j++) H[i * nd + j] = this.terrY(xs[i], ds[j]);
+      for (let i = 0; i < xs.length - 1; i++) for (let j = 0; j < nd - 1; j++) {
+        for (const [a, b] of [[i, j], [i + 1, j], [i, j + 1], [i + 1, j], [i + 1, j + 1], [i, j + 1]]) {
+          const x = xs[a], d = ds[b];
+          pos.push(x, H[a * nd + b] + lift, -d);
           const v = 1 + k * (((x * 7.3 + d * 3.1) % 1 + 1) % 1 - 0.5);   // a little grain
           col.push(c.r * v, c.g * v, c.b * v);
         }

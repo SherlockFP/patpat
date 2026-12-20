@@ -255,11 +255,13 @@ assert.ok(t(INTRO[1].text) !== INTRO[1].text, 'intro 1 (the town goal) has no En
 }
 
 // ---- ŞİMŞEK par times: the bot (noise 0.5, latency 0.3 = a decent human) must finish every one with >= 15 % to spare, official mountains and daily ones
-const blitzRows = [];
+// (5 runs a mountain: >= 4/5 each failed ~half of the SIM_SEEDs at a true ~85-90 % win rate (30-run samples). Each mountain >= 2/5, pooled >= 75 %)
+const blitzRows = [], blitzWins = [], BLITZ_MIN = 0.4;
 const simBlitz = (n, daily, tag) => {
   const rs = runs(n, { noise: 0.5, latency: 0.3, daily }, 5), wr = winRate(rs), t = median(rs.filter((r) => r.win).map((r) => r.t)), par = rs[0].par;
   blitzRows.push(`${tag} ${t}/${par} win ${(100 * wr).toFixed(0)}%`);
-  assert.ok(wr >= WIN_MIN, `${tag}: the bot won only ${(100 * wr).toFixed(0)} % of ${rs.length} runs (${rs.map((r) => r.end).join(', ')})`);
+  blitzWins.push(...rs.map((r) => r.win));
+  assert.ok(wr >= BLITZ_MIN, `${tag}: the bot won only ${(100 * wr).toFixed(0)} % of ${rs.length} runs (${rs.map((r) => r.end).join(', ')})`);
   assert.ok(t <= 0.85 * par, `${tag}: par ${par}s is too tight, the bot needs a median ${t}s (limit ${(0.85 * par).toFixed(1)}s)`);
 };
 for (const n of [19, 23, 29, 37]) { assert.equal(dagPlan(n).par, blitzPar(n), `dag${n}: blitz par`); simBlitz(n, null, 'dag' + n); }
@@ -269,6 +271,7 @@ for (let s = 0, k = 0; s < 400 && k < 4; s++) {
   if (!D.mod || D.mod.id !== 'blitz') continue;
   k++; assert.equal(D.par, blitzPar(n), `daily n${n}: blitz par`); simBlitz(n, { seed, dailyNo: s + 1 }, `daily${s}/n${n}`);
 }
+assert.ok(winRate(blitzWins.map((win) => ({ win }))) >= WIN_MIN + 0.05, `ŞİMŞEK: the bot won only ${blitzWins.filter(Boolean).length} of ${blitzWins.length} runs over all the par mountains: ${blitzRows.join(', ')}`);
 
 // ---- BOWLİNG: the real game, the perfect bot: it finishes, balls do roll, it can swallow the star's count and never gets shaved much
 const bowlRows = [];
