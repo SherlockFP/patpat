@@ -33,6 +33,7 @@
 import * as THREE from 'three';
 import { makeRng } from './rng.js';
 import { t } from './i18n.js';
+import { ENDLESS_BAND, ENDLESS_BANDS } from './cigplan.js';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -623,7 +624,7 @@ export class Scenery {
     this.scene = scene;
     this.world = world;
     this.lib = lib || {};
-    this.theme = theme || THEMES[0];
+    this.theme = (world && world.lvl && world.lvl.sig && THEME_BY_ID[world.lvl.sig.sky]) || theme || THEMES[0];   // (a mountain signature may bring its own sky: Beyaz Orman is white, Gökdelen Vadisi a night city)
     this.group = new THREE.Group();
     this.group.name = 'scenery';
     scene.add(this.group);
@@ -2185,6 +2186,7 @@ export class Scenery {
     this.t += dt;
     const t = this.t;
     this.sky.position.copy(camera.position);
+    if (this.world && this.world.endless) this.updateBand(dt, ball);
     this.updateBackdrop(dt);
     if (this.stars) {
       const col = this.starColor.array, base = this.starBase, ph = this.starPh;
@@ -2211,6 +2213,27 @@ export class Scenery {
     this.updateChairs(t, ball);
     this.updateBirds(t, ball);
     this.updateEggs(dt, camera, ball);
+  }
+
+  // ÇIĞ SONSUZ journey: every ENDLESS_BAND m the sky turns into the next band theme (photo backdrop, fog, lights, prop tint fade over ~2.5 s).
+  // Overrides the page's per-tier backdrop pick (main.js calls setBackdrop before update).
+  updateBand(dt, ball) {
+    const W = this.world, bi = Math.floor((ball.d + (W.dOff || 0)) / ENDLESS_BAND);
+    const th = bi > 0 ? THEME_BY_ID[ENDLESS_BANDS[(bi - 1) % ENDLESS_BANDS.length].id] || this.theme : this.theme;
+    this.setBackdrop(skyOfTheme(th));
+    if (th !== this._bandTh) {
+      const f = this.scene.fog;
+      this._bandTh = th; this._bandK = this._bandTh0 ? 0 : 1;   // (the first band is the run's own theme: nothing to fade)
+      this._bandTh0 = 1;
+      this._bf = { fog: f ? f.color.clone() : null, hs: this.hemi.color.clone(), hg: this.hemi.groundColor.clone(), hi: this.hemi.intensity, sc: this.sun.color.clone(), si: this.sun.intensity, pt: [W.pt0, W.pt1, W.pt2] };
+    }
+    if (this._bandK >= 1) return;
+    this._bandK = Math.min(1, this._bandK + dt / 2.5);
+    const k = this._bandK, F = this._bf, f = this.scene.fog, pt = th.pt || [1, 1, 1];
+    if (f && F.fog) { f.color.copy(F.fog).lerp(_c1.set(th.fog), k); if (this.scene.background && this.scene.background.isColor) this.scene.background.copy(f.color); }
+    this.hemi.color.copy(F.hs).lerp(_c1.set(th.hemiSky), k); this.hemi.groundColor.copy(F.hg).lerp(_c1.set(th.hemiGround), k); this.hemi.intensity = F.hi + (th.hemiIntensity - F.hi) * k;
+    this.sun.color.copy(F.sc).lerp(_c1.set(th.sunColor), k); this.sun.intensity = F.si + (th.sunIntensity - F.si) * k;
+    W.pt0 = F.pt[0] + (pt[0] - F.pt[0]) * k; W.pt1 = F.pt[1] + (pt[1] - F.pt[1]) * k; W.pt2 = F.pt[2] + (pt[2] - F.pt[2]) * k;
   }
 
   // ---------------------------------------------------------------- stats / cleanup

@@ -20,7 +20,7 @@ export const DAG_COUNT = 40;
 // the first mountain that uses each mechanic (also drives the one-time intro card)
 export const MECH_AT = {
   crate: 2, chase: 3, strip: 4, boss: 5, iceWall: 5, chain: 6, crateWall: 6, rival: 7, cannon: 8, gold: 9,
-  strong: 11, bridge: 12, ice: 16, wind: 13, fog: 22, rush: 26, treasure: 17, bowling: 18, blitz: 19,
+  strong: 11, bridge: 12, ice: 31, wind: 13, fog: 22, rush: 26, treasure: 17, bowling: 18, blitz: 19,
 };
 
 export const NAMES = [
@@ -51,14 +51,16 @@ const THEME_OF_WORLD = [0, 1, 2, 3, 4, 4, 5, 5];   // worlds 5-6 (DAĞ 26-35, ne
 export const townTheme = (n) => TOWN_THEMES[THEME_OF_WORLD[Math.min(7, Math.floor((n - 1) / 5))]];
 const tNomOf = (n) => Math.min(90, Math.round(45 + 1.5 * (n - 1)));
 export const blitzPar = (n) => Math.round(1.55 * (22 + 0.4 * Math.min(n, 38)) * (1 + TOWN_SECS / tNomOf(n)));
-export const TOWN_NEED = 0.7;   // star 2: destroy this share of the town (mass swallowed or smashed / mass placed)
+export const TOWN_NEED = 0.7;
+// the town's size ladder in plan balls Rb (the ball radius that smashes each rung): KALE stays just under the size cap (CFG.lvl.capK)
+export const TOWN_LAD = { ev: 0.75, otel: 1.1, kule: 1.3, kale: 1.45 };   // star 2: destroy this share of the town (mass swallowed or smashed / mass placed)
 const BOSS_K = 0.94;   // PATRON size vs the final-gate pace requirement (+0.02 per chapter of 10 mountains)
 // one light modifier per 5 mountains (twist = an existing cigplus/main twist; night = darker fog; coinK = coin reward multiplier)
 export const MODS = [
   { id: 'gold', name: 'Altın', icon: '🪙', coinK: 1.5 },
-  { id: 'night', name: 'Gece', icon: '🌙', night: true },
-  { id: 'wind', name: 'Rüzgârlı', icon: '💨', twist: 'wind' },
-  { id: 'ice', name: 'Buzlu', icon: '⛸️', twist: 'ice' },
+  { id: 'sun', name: 'Güneşli', icon: '☀️', coinK: 1.25 },   // (6-10, the dawn village band)
+  { id: 'wind', name: 'Rüzgârlı', icon: '💨', twist: 'wind' },   // (11-15, the canyon)
+  { id: 'night', name: 'Gece', icon: '🌙', night: true },   // (16-20, the night city band: the dark mod sits in the dark sky; ice comes with KUTUP GECESİ, 31-35)
   { id: 'fog', name: 'Sisli', icon: '🌫️', twist: 'fog' },
   { id: 'rush', name: 'Hızlı Çığ', icon: '🌨️', twist: 'rush' },
   { id: 'polar', name: 'Kutup Gecesi', icon: '🌌', twist: 'ice', night: true },
@@ -89,14 +91,14 @@ export const INTRO = {
   8: { icon: '🎯', text: 'Top atarı: beyaz topları yut, kırmızılardan kaç.', mech: 'cannon' },
   9: { icon: '🌟', text: 'Altın kasa riskli yerlerde saklanır. Üçüncü yıldız için hepsini kır.', mech: 'gold' },
   11: { icon: '🔩', text: 'Demir kasa: yeterince büyük değilsen geri seker.', mech: 'strong' },
-  12: { icon: '🧊', text: 'Buz köprüsü kestirmedir ama çok büyüksen çöker. Boyuna güven.', mech: 'bridge' },
-  16: { icon: '⛸️', text: 'Buzlu yol: top kayar, erken dön.', mech: 'ice' },
+  12: { terrain: 'plateau', icon: '🧊', text: 'Buz köprüsü kestirmedir ama çok büyüksen çöker. Boyuna güven.', mech: 'bridge' },
   13: { icon: '💨', text: 'Rüzgâr seni yana iter.', mech: 'wind' },
   17: { icon: '💰', text: 'HAZİNE DAĞI: her yer kasa! Altın kasaları kır, kar ve altın kazan.', mech: 'treasure' },
   18: { icon: '🎳', text: 'BOWLİNG DAĞI: yokuştan toplar yuvarlanıyor! Beyazları yut, kırmızılardan kaç.', mech: 'bowling' },
   19: { icon: '⚡', text: 'ŞİMŞEK ÇIĞ: çığ çok hızlı, süre yıldızı sıkı. Durma, kapıları hemen kır!', mech: 'blitz' },
-  22: { icon: '🌫️', text: 'Sis var: kapı etiketlerine bak.', mech: 'fog' },
+  22: { terrain: 'canyon', icon: '🌫️', text: 'Sis var: kapı etiketlerine bak.', mech: 'fog' },
   26: { icon: '🌨️', text: 'Çığ bu sefer daha hızlı.', mech: 'rush' },
+  31: { terrain: 'bowl', icon: '⛸️', text: 'Buzlu yol: top kayar, erken dön.', mech: 'ice' },
 };
 
 // third-star kind for the hand-made mountains
@@ -112,7 +114,7 @@ const LANDMARKS = {
   3: { stage: 1, kind: 'throne' }, 4: { stage: 0, kind: 'secret' },
   8: { stage: 0, kind: 'cannon' }, 12: { stage: 2, kind: 'bridge' },
   14: { stage: 2, kind: 'statues', count: 2, len: 90 },
-  16: { stage: 1, kind: 'secret' }, 21: { stage: 2, kind: 'statues', count: 3, len: 158 },
+  16: { terrain: 'drop', stage: 1, kind: 'secret' }, 21: { stage: 2, kind: 'statues', count: 3, len: 158 },
   22: { stage: 1, kind: 'secret' }, 26: { stage: 3, kind: 'statues', count: 3, len: 192 },
   31: { stage: 1, kind: 'secret' }, 34: { stage: 2, kind: 'throne' },
   39: { stage: 6, kind: 'statues', count: 3, len: 256 },
@@ -147,14 +149,61 @@ const POOL = [
   ['iceWall', 2, 5, 9, 9], ['rival', 2, 7, 1, 1], ['cannon', 3, 8, 99, 99], ['bridge', 2, 12, 1, 1],
 ];
 
+// SIGNATURES (generated mountains 11-40): every mountain delivers what its name promises. poolW overrides the POOL weights (0 = never),
+// crate = the stage openers it cycles, obs = the hazard kinds it may roll (the kind a mountain introduces always stays), featured = a part
+// every stage gets, keep = pool kinds the packer never drops, terrain = its signature landform (terrain list), sky = a scenery theme id instead of the band's, look = the world's dressing (world.js: forest / rocks / city / ice / gold / army), towns = mid towns allowed.
+// At most MAX_KINDS content kinds per mountain (openers + pool) plus the featured one, so each one reads as one idea.
+export const MAX_KINDS = 5;
+export const SIG = {
+  11: { crate: ['crateWall'], poolW: { golden: 3, army: 2, ramp: 1 }, obs: ['rock', 'wall', 'logs'], look: 'gold' },   // Demir Kasalar: iron crate walls
+  12: { crate: ['iceWall', 'crateLine'], poolW: { patch: 2, ramp: 2 }, obs: ['lake', 'crev', 'rock'], look: 'ice' },   // Buz Köprüsü
+  13: { crate: ['crateLine'], poolW: { town: 8, army: 2, mush: 1 }, towns: 2, obs: ['fence', 'wall', 'icicle'], look: 'city' },   // Kasaba Baskını: two mid towns
+  14: { crate: ['crateLine', 'crateWall'], poolW: { ramp: 3, mush: 2 }, obs: ['rock', 'logs', 'groomer'] },   // Çığ Fırtınası
+  15: { crate: ['iceWall'], poolW: { army: 3, cannon: 2 }, obs: ['icicle', 'crev'], look: 'ice' },   // Buz Golemi
+  16: { crate: ['crateLine'], poolW: { patch: 3, ramp: 3 }, obs: ['lake', 'groomer', 'rock'], look: 'ice' },   // Kaygan Yamaç
+  17: { crate: ['crateLine', 'crateWall'], poolW: { golden: 4, mush: 1 }, obs: ['rock', 'icicle'], look: 'gold' },   // Kristal Vadi (HAZİNE)
+  18: { crate: ['crateLine'], poolW: { ramp: 3, mush: 2 }, obs: ['fence', 'icicle', 'groomer'] },   // Rüzgârlı Zirve (BOWLİNG)
+  19: { crate: ['iceWall', 'crateWall'], poolW: { army: 2, ramp: 1 }, obs: ['wall', 'fence'] },   // Dev Kapılar (ŞİMŞEK)
+  20: { crate: ['crateWall'], poolW: { army: 4, cannon: 2 }, obs: ['rock', 'logs'], look: 'army' },   // Yeti Kralı
+  21: { sky: 'crystal', terrain: 'bowl', crate: ['crateLine'], poolW: { mush: 3, patch: 1 }, featured: 'domino', obs: ['logs', 'icicle', 'rock'], look: 'forest' },   // Beyaz Orman: pine dominoes in a dense forest
+  22: { crate: ['crateLine', 'iceWall'], poolW: { patch: 3, ramp: 1 }, obs: ['crev', 'fence', 'lake'] },   // Sisli Geçit
+  23: { crate: ['crateLine'], poolW: { town: 6, army: 2 }, obs: ['fence', 'wall'], look: 'city' },   // Şehir Eteği (ŞİMŞEK)
+  24: { crate: ['crateLine', 'crateWall'], poolW: { golden: 3, ramp: 2 }, obs: ['rock', 'groomer', 'lake'], look: 'gold' },   // Çığ Yolu (HAZİNE)
+  25: { crate: ['crateWall'], poolW: { cannon: 4, golden: 1 }, featured: 'army', keep: ['cannon'], obs: ['wall', 'rock'], look: 'army' },   // Robot Ordusu: an army every stage, cannons
+  26: { crate: ['crateLine'], poolW: { rival: 4, ramp: 2, mush: 1 }, obs: ['groomer', 'fence', 'crev'] },   // İkiz Çığ
+  27: { sky: 'canyon', terrain: 'canyon', crate: ['iceWall'], poolW: { ramp: 2, patch: 1 }, obs: ['rock', 'wall', 'crev'], look: 'rocks' },   // Kayalık Duvar: rock, wall and crevasse only
+  28: { sky: 'nightcity', crate: ['crateLine', 'crateWall'], poolW: { town: 6, army: 1 }, towns: 2, obs: ['fence', 'wall', 'groomer'], look: 'city' },   // Gökdelen Vadisi: a city carpet under skyscrapers
+  29: { terrain: 'drop', crate: ['crateLine'], poolW: { ramp: 4, mush: 1 }, obs: ['rock', 'icicle', 'crev'], look: 'rocks' },   // Dağ Devi (ŞİMŞEK)
+  30: { crate: ['iceWall', 'crateWall'], poolW: { cannon: 3, army: 2 }, obs: ['icicle', 'lake'], look: 'ice' },   // Kış Kralı
+  31: { crate: ['iceWall'], poolW: { bridge: 3, patch: 2 }, obs: ['lake', 'crev', 'icicle'], look: 'ice' },   // Buzul Kapısı
+  32: { crate: ['crateLine'], poolW: { ramp: 3, mush: 2 }, obs: ['fence', 'logs', 'groomer'] },   // Fırtına Gözü (BOWLİNG)
+  33: { sky: 'sunset', crate: ['crateLine', 'crateWall'], poolW: { golden: 5, mush: 1 }, obs: ['logs', 'fence'], look: 'gold' },   // Altın Vadi (HAZİNE)
+  34: { terrain: 'plateau', crate: ['iceWall', 'crateLine'], poolW: { golden: 2, patch: 2 }, obs: ['icicle', 'crev', 'lake'], look: 'ice' },   // Kristal Zirve
+  35: { crate: ['crateWall'], poolW: { army: 4, cannon: 3 }, obs: ['logs', 'rock', 'icicle'], look: 'army' },   // Zirve Bekçisi
+  36: { crate: ['crateLine'], poolW: { patch: 3, ramp: 2 }, obs: ['lake', 'fence'], look: 'ice' },   // Kutup Işığı (BOWLİNG)
+  37: { terrain: 'canyon', crate: ['crateLine'], poolW: { ramp: 4, army: 1 }, obs: ['groomer', 'fence', 'wall'] },   // Şimşek Geçidi (ŞİMŞEK)
+  38: { crate: ['crateWall', 'crateLine'], poolW: { golden: 5, ramp: 1 }, obs: ['rock', 'logs'], look: 'gold' },   // Hazine Dağı (HAZİNE)
+  39: { crate: ['crateLine', 'crateWall', 'iceWall'], poolW: { army: 2, ramp: 2 }, obs: ['rock', 'wall', 'crev', 'groomer'], look: 'city' },   // Son Eşik
+  40: { crate: ['crateWall', 'iceWall'], poolW: { army: 4, cannon: 3 }, obs: ['wall', 'rock', 'icicle'], look: 'army' },   // ÇIĞIN EFENDİSİ
+};
+
 const round10 = (v) => Math.round(v / 10) * 10;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 // radius of a plain crate on a mountain whose plan radius is pr (capped: crates stay crates, the ball sweeps them anyway)
-export const crateRadius = (pr) => clamp(0.55 * pr, 0.3, 3.4);
+export const crateRadius = (pr) => clamp(0.55 * pr, 0.3, Math.max(3.4, 0.5 * pr));   // (capped near 3.4 m until the plan ball passes ~8 m: then a crate grows with it, so late crates are not specks)
 export function fmtD(d) {
   if (d >= 10) return String(Math.round(d));
   const r = (Math.round(d * 10) / 10).toFixed(1).replace(/\.0$/, '');
   return getLang() === 'en' ? r : r.replace('.', ',');   // (decimal comma in Turkish, point in English)
+}
+
+// ÇIĞ SONSUZ as a journey: every ENDLESS_BAND m of rolling (counted from the start the player earned) is the next sky band, with a milestone gate + chest
+export const ENDLESS_BAND = 1000;
+export const ENDLESS_BANDS = [{ id: 'dawn', name: 'Şafak Köyü' }, { id: 'canyon', name: 'Kanyon' }, { id: 'nightcity', name: 'Gece Şehri' }, { id: 'volcano', name: 'Yanardağ Külü' }, { id: 'sakura', name: 'Sakura' }, { id: 'neon', name: 'Neon' }, { id: 'space', name: 'Uzay' }];
+// the endless start radius a player has earned: half the r0 of the highest band (5 mountains) they cleared, so a cleared player skips the penguin phase
+export function cigEndlessStartR(save) {
+  const c = (save && typeof save.cigCleared === 'function' ? save.cigCleared() : 0) | 0;
+  return c < 1 ? CFG.startR : Math.max(CFG.startR, 0.5 * dagPlan(5 * Math.floor((Math.min(c, DAG_COUNT) - 1) / 5) + 1).r0);
 }
 
 // ------------------------------------------------------------------------------------------------ plan helpers
@@ -180,6 +229,22 @@ export function planHw(P, d) {
   return hw;
 }
 
+// TERRAIN (no uphill but a bowl's way out, <= 0.25 over the grade): the plan's landforms as a height offset on the slope (world.baseY). drop: the ground falls h over [d0, d1] (steep at the lip, the
+// ball flies off it: cigplus), plateau: a near-flat shelf (rises h against the grade), bowl: a dip of h and back, canyon: walls close in (P.widths)
+export function terrainAt(P, d) {
+  const T = P.terrain;
+  let y = 0;
+  for (let i = 0; i < T.length; i++) {
+    const t = T[i];
+    if (d <= t.d0) break;
+    const u = d >= t.d1 ? 1 : (d - t.d0) / (t.d1 - t.d0);
+    if (t.type === 'drop') y -= t.h * (1 - (1 - u) * (1 - u));
+    else if (t.type === 'plateau') y += t.h * u * u * (3 - 2 * u);
+    else if (t.type === 'bowl') { const s = Math.sin(Math.PI * u); y -= t.h * s * s; }
+  }
+  return y;
+}
+
 // ------------------------------------------------------------------------------------------------ the generator
 const cache = new Map();
 
@@ -187,7 +252,7 @@ export function dagPlan(n, opts = {}) {
   n = clamp(Math.round(Number.isFinite(n) ? n : 1), 1, DAG_COUNT);
   const daily = !!opts.daily;
   const assist = opts.assist ? 1 : 0;
-  const key = `${n}|${daily ? opts.seed >>> 0 : ''}|${assist}`;
+  const key = `${n}|${daily ? opts.seed >>> 0 : ''}|${assist}|${opts.kabus && !daily ? 'k' : ''}`;
   let P = cache.get(key);
   if (!P) {
     P = build(n, daily, assist, opts);
@@ -197,16 +262,25 @@ export function dagPlan(n, opts = {}) {
   return P;
 }
 
+// KABUS (after town 40): the same 40 mountains replayed with a seeded mutator (a modifier twist, double coins), tighter gates and chase,
+// a higher town share for star 2 and a 4th star, the crown (P.crown, evalCrown: 3 stars and not a single hit), saved by meta.addKabusCrown
+export const KABUS_TOWN_NEED = 0.85;
+const KABUS_MODS = ['wind', 'fog', 'rush', 'night', 'polar', 'gale'];
+export const kabusPlan = (n) => dagPlan(n, { kabus: true });
+export const evalCrown = (P, st) => !!(P.crown && evalStars(P, st).every(Boolean) && (st.hits | 0) === 0);
+
 function build(n, daily, assist, opts) {
   const L = CFG.lvl;
-  const seed = daily ? (opts.seed >>> 0) || 1 : (Math.imul(n, 2654435761) ^ 0x9e3779b9) >>> 0;
+  const kabus = !daily && !!opts.kabus;
+  const seed = daily ? (opts.seed >>> 0) || 1 : ((Math.imul(n, 2654435761) ^ (kabus ? 0x6b4b5553 : 0x9e3779b9)) >>> 0);
   const rng = makeRng(seed);
   const boss = !daily && n % 5 === 0;
   const bossArena = boss && L.bossArena;
   const bossId = boss ? BOSS_IDS[n] || 'yeti' : null;
   const bigBoss = boss && n % 10 === 0;   // PATRON SEVİYESİ: every 10th mountain is a grand boss (bigger reward)
   const sp = SPECIALS[daily ? DAILY_SPECIAL[(seed >>> 0) % DAILY_SPECIAL.length] : SPECIAL_AT[n]] || null;
-  const mod0 = sp && !boss ? sp : daily ? null : MODS[Math.floor((n - 1) / 5)] || null;
+  const kmod = kabus ? MODS.find((m) => m.id === KABUS_MODS[seed % KABUS_MODS.length]) : null;
+  const mod0 = sp && !boss ? sp : daily ? null : kmod || MODS[Math.floor((n - 1) / 5)] || null;
   const treasure = !!mod0 && mod0.id === 'treasure', blitz = !!mod0 && mod0.id === 'blitz', bowling = !!mod0 && mod0.id === 'bowling';
   const mod = mod0 && boss && mod0.twist && mod0.id !== 'rush' ? null : mod0;   // (boss mountains stay a clean size duel)
   const S = 2 + Math.floor(n / 7);
@@ -215,26 +289,27 @@ function build(n, daily, assist, opts) {
   const ters = !daily && !boss && n >= 7 && n % 7 === 0;   // TERS ÇIĞ: the avalanche runs ahead, you chase it
   const tNom = Math.min(90, Math.round(45 + 1.5 * (n - 1)) + (boss ? 8 : 0));
   const townSecs = boss ? 0 : n >= 3 && !blitz ? 14 : n <= 2 ? 11 : TOWN_SECS;   // (boss mountains end with the PATRON, not a town; DAĞ 3+ get a longer town, the lead on the avalanche decides how much of it you get: cigplus G.townT)
-  const par = blitz ? blitzPar(n) : Math.round(L.parK * (tNom + Math.min(townSecs, 10)));   // (the town clock ends the run early: par counts at most 10 s of it)
+  // par = ~1.3 x the bot's finish time (noise 0.5 / latency 0.3 wins in about 28 + 0.55 n s, flat ~45 s from DAĞ 31 up): the bot lands at 0.7-0.87 of par
+  const par = blitz ? blitzPar(n) : Math.round(1.3 * Math.min(45, 28 + 0.55 * n) * (kabus ? 0.92 : 1));
   const speedK = L.speedK0 + L.speedKStep * (n - 1);
   // (DAG 31+: slower size growth; the world's props / tiers were only ever tuned up to DAG 30's ~33 m radius)
   const rEnd = 1.8 * Math.pow(1.105, Math.min(n, 30) - 1) * (1 + 0.035 * Math.max(0, n - 30));
   const r0 = n <= 4 ? CFG.startR : Math.max(CFG.startR, rEnd / 3.2);
-  const rCap = L.capK * rEnd;
+  const rCap = (n <= 5 ? L.capKEarly : L.capK) * rEnd;   // (DAĞ 1-5 teach: growing feels free)
   const base = round10(L.lenK * tNom * speedK * (18 + 6 * Math.sqrt(Math.sqrt(r0 * rEnd))));
   const townLen = townSecs ? round10(townSecs * base / tNom) : 0;
   const length = base + townLen;
   const dF = base - L.finalPad;
-  const gateK = (n === 1 ? 0.72 : n < 6 ? 0.78 + 0.0028 * (n - 2) : Math.min(1.1, 0.9 + 0.004 * (n - 6))) - (assist ? 0.04 : 0);
+  const gateK = (n === 1 ? 0.72 : n < 6 ? 0.78 + 0.0028 * (n - 2) : Math.min(1.2, 1.0 + 0.006 * (n - 6))) - (assist ? 0.04 : 0) + (kabus ? 0.05 : 0);
   const star2K = 1 + 0.005 * (n - 1);
   const hw0 = hwFor(r0);
 
   const P = {
-    n, id: 'dag' + n, label: daily ? 'GÜNÜN DAĞI' : 'DAĞ ' + n, name: daily ? 'Günün Dağı' : NAMES[n - 1], seed, daily,
-    ters, boss, bossId, bigBoss, mod, coinK: mod && mod.coinK ? mod.coinK : 1, bossHits: boss ? 6 + Math.floor(n / 5) : 0,
+    n, id: (kabus ? 'kabus' : 'dag') + n, label: daily ? 'GÜNÜN DAĞI' : (kabus ? 'KABUS ' : 'DAĞ ') + n, name: daily ? 'Günün Dağı' : NAMES[n - 1], seed, daily, kabus,
+    ters, boss, bossId, bigBoss, mod, coinK: (mod && mod.coinK ? mod.coinK : 1) * (kabus ? 2 : 1), bossHits: boss ? 6 + Math.floor(n / 5) : 0,
     speedK, tNom, par, r0, rEnd, rCap, tierStart: tierOf(r0), tierCap: tierOf(rEnd), hw0, length, dF, S,
     gateK, star2K, r2: star2K * rEnd, feedMul: n <= 2 ? 1.3 : 1, meltMul: n <= 2 ? 0.7 : n <= 5 ? 0.85 : 1, assist,
-    gates: [], finale: null, town: null, townLen, items: [], widths: [], chase: null, twist: null, mech: [], intro: null,
+    gates: [], finale: null, town: null, townLen, items: [], widths: [], terrain: [], chase: null, twist: null, mech: [], intro: null,
     crates: { total: 0, gold: 0, target3: 0 }, stars: [],
   };
   if (daily && opts.dailyNo) P.label = 'GÜNÜN DAĞI #' + opts.dailyNo;
@@ -256,11 +331,11 @@ function build(n, daily, assist, opts) {
   const fg = P.gates[S - 1];
   P.finale = { kind: bossArena ? 'boss' : (n % 2 ? 'wall' : 'gate'), d: dF, minR: fg.minR };
   // KASABA (PLAN_V3 5): after the final gate the course runs through the mountain's town; R = the size that broke the gate (TERS: the plan ball, its gate is only 0.3 of that), min = the final gate's size, every building is at most 1.3 R (smashable even by a ball that cracked the gate)
-  if (townLen) P.town = { d0: dF + 24, d1: length - 8, R: ters ? Math.max(fg.minR, 0.72 * rEnd) : fg.minR, min: fg.minR, need: TOWN_NEED, name: daily ? 'Günün Kasabası' : NAMES[n - 1] + ' Kasabası' };
+  if (townLen) P.town = { d0: dF + 24, d1: length - 8, R: ters ? Math.max(fg.minR, 0.72 * rEnd) : fg.minR, min: fg.minR, need: kabus ? KABUS_TOWN_NEED : TOWN_NEED, name: daily ? 'Günün Kasabası' : NAMES[n - 1] + ' Kasabası' };
   // BÜYÜK GEL, ÇOK YIK: the town is a size ladder sized from the plan's end ball Rb (world.placeFinaleTown); each landmark is the ball radius that smashes it (building radius = need x smashRatio)
   if (P.town) P.town.theme = townTheme(n);
   if (P.boss) P.village = { theme: townTheme(n), name: 'PATRON köyü' };   // 8-10 houses round the arena: every mountain ends with something to smash (world.placeBossVillage)
-  if (P.town) { const Rb = P.town.Rb = rEnd * (n <= 2 ? 0.85 : 1); P.town.lmk = [{ icon: '🏠', name: 'EV', r: 0.75 * Rb }, { icon: '🏨', name: 'OTEL', r: 1.15 * Rb }, { icon: '🕰️', name: 'KULE', r: 1.35 * Rb }].concat(n >= 3 ? [{ icon: '🏰', name: 'KALE', r: 1.7 * Rb }] : []); }
+  if (P.town) { const Rb = P.town.Rb = rEnd * (n <= 2 ? 0.85 : 1); P.town.lmk = [{ icon: '🏠', name: 'EV', r: TOWN_LAD.ev * Rb }, { icon: '🏨', name: 'OTEL', r: TOWN_LAD.otel * Rb }, { icon: '🕰️', name: 'KULE', r: TOWN_LAD.kule * Rb }].concat(n >= 3 ? [{ icon: '🏰', name: 'KALE', r: TOWN_LAD.kale * Rb }] : []); }
   // PATRON: a fixed size (radius) from the plan. Ball >= it at contact: swallow it; smaller: crash. It is also the finish barrier's
   // requirement (the boss IS the barrier), so the HUD chip shows it. Fair: a bit under a normal final gate at that distance.
   P.bossNeedR = boss ? Math.round((BOSS_K + 0.02 * Math.floor((n - 1) / 10)) * fg.minR * 20) / 20 : 0;
@@ -270,18 +345,19 @@ function build(n, daily, assist, opts) {
   // ---- pace: chase, twist, mechanics, intro
   if (ters) P.chase = { ters: true, t0: 3, gap0: 55, k: 0.82, clamp: 1 };
   else if (n >= 3) {
-    let k = Math.min(0.78, 0.42 + 0.012 * (n - 3)), gap0 = Math.max(70, 120 - 1.5 * (n - 3));
+    let k = Math.min(0.78, 0.42 + 0.012 * (n - 3)), gap0 = Math.max(70, 120 - 1.5 * (n - 3)) + (n <= 5 ? 15 : 0);   // (DAĞ 3-5: a ball that only rolls still reaches its town ~55 m ahead)
     if (n >= 26) { k += 0.04; gap0 -= 10; }   // (was +0.08 / -15 before the hazards: a stumble now eats ground too)
     if (assist) gap0 += 20;
+    if (kabus) { k = Math.min(0.9, k + 0.04); gap0 -= 10; }
     if (blitz) { k = Math.min(0.9, k + 0.1); gap0 = Math.max(60, gap0 - 15); }
     const gapEnd = blitz ? 0 : n >= 26 ? 52 : n >= 10 ? 60 : 70;   // pressure gap: the wall closes in to ~gapEnd m by the town and stays in view (not in blitz: its k is already 0.9, the extra pull made the bot lose dag37)
     // pace (not blitz): the wall runs at pace x the PLAN ball's speed (cigplus _chase); a real ball rolls 1.1-1.45x faster (idle .. greedy, sim), so a ball that only rolls loses ~50 m of its lead by the town, a hungry one keeps it
-    P.chase = { t0: 6, gap0, gapEnd, k, clamp: 1.35, pace: n <= 15 ? Math.min(1.45, 1.15 + 0.025 * n) : 1.15 };   // (DAĞ 16+: a smaller gap0, more hazards and no free second chance already press; 1.45 there lost the perfect bot one late hit)
+    P.chase = { t0: 6, gap0, gapEnd, k, clamp: 1.35, pace: n <= 5 ? 1.15 + 0.025 * n : n <= 15 ? Math.min(1.4, 1.1 + 0.02 * n) : 1.15 };   // (DAĞ 16+: a smaller gap0, more hazards and no free second chance already press; 1.45 there lost the perfect bot one late hit)
   }
   // modifier twist: not on boss mountains (they stay a clean size duel) except the existing late-game rush
   P.twist = mod && mod.twist && !boss ? mod.twist : n >= 26 ? 'rush' : null;
   for (const m in MECH_AT) if (MECH_AT[m] <= n) P.mech.push(m);
-  if (!daily) P.intro = INTRO[n] || null;
+  if (!daily && !kabus) P.intro = INTRO[n] || null;
 
   // ---- track width: every stage the slope widens to what the plan's ball needs, finished 30 m before the gate
   {
@@ -300,6 +376,7 @@ function build(n, daily, assist, opts) {
     }
     P.tierEnd = tier;
   }
+  makeTerrain(P, n, seed, daily, boss);
 
   // ---- stage content
   const power = makePowerBag(n, rng);
@@ -311,13 +388,16 @@ function build(n, daily, assist, opts) {
   }
   const items = [];
   const hand = !daily ? HAND[n] : null;
+  const sig = P.sig = !daily ? SIG[n] || null : null, kindsUsed = new Set();   // (MAX_KINDS: openers + pool kinds of this mountain)
+  let townsPlaced = 0;
   const landmark = !daily && LANDMARKS[n];
   let rivalPlaced = false, townPlaced = false, bridgePlaced = landmark?.kind === 'bridge';
   let lastKind = '';
   let crateCycle = (n + 1) % 3;
   // ÇIĞ ENGELLERİ (cigobs.js): obsCount(n) hazards share the stages by length and are packed like any other part (so they always fit); own random
   // stream. DAĞ 2-3 teach with one or two; the DAĞ where a kind first appears starts with it; the same kind never follows itself.
-  const orng = makeRng((seed ^ 0x0b57ac1e) >>> 0), obsAvail = Object.keys(OBS_AT).filter((k) => OBS_AT[k] <= n), obsFresh = obsAvail.find((k) => OBS_AT[k] === n);
+  const orng = makeRng((seed ^ 0x0b57ac1e) >>> 0), obsAll = Object.keys(OBS_AT).filter((k) => OBS_AT[k] <= n), obsFresh = obsAll.find((k) => OBS_AT[k] === n);
+  const obsAvail = sig && sig.obs ? obsAll.filter((k) => sig.obs.includes(k) || k === obsFresh) : obsAll;   // (a signature keeps the hazards on theme)
   const obsStage = regions.map(() => 0);
   {
     const cnt = obsCount(n), live = regions.map((r, i) => (bossArena && i === S - 1 ? 0 : Math.max(0, r[1] - r[0]))), tot = live.reduce((a, v) => a + v, 0) || 1;
@@ -356,32 +436,38 @@ function build(n, daily, assist, opts) {
       const k = n < 7 ? 2 : n < 20 ? 3 : 4;
       if (n >= 2) {
         let kind = 'crateLine';
-        if (n >= 6) { kind = ['crateLine', 'crateWall', 'iceWall'][crateCycle % 3]; crateCycle++; }
+        if (sig && sig.crate) { kind = sig.crate[crateCycle % sig.crate.length]; crateCycle++; }
+        else if (n >= 6) { kind = ['crateLine', 'crateWall', 'iceWall'][crateCycle % 3]; crateCycle++; }
+        kindsUsed.add(kind);
         parts.push({ kind, len: RES[kind], gold: 0 });
         lastKind = kind;
-        if (treasure) { const k2 = kind === 'crateWall' ? 'crateLine' : 'crateWall'; parts.push({ kind: k2, len: RES[k2], gold: 0 }); lastKind = k2; }
+        if (treasure) { const k2 = kind === 'crateWall' ? 'crateLine' : 'crateWall'; parts.push({ kind: k2, len: RES[k2], gold: 0 }); lastKind = k2; kindsUsed.add(k2); }
       }
       const used = {};
+      const wOf = (e) => (sig && sig.poolW ? sig.poolW[e[0]] || 0 : e[1]);   // (a signature names its pool: anything it leaves out is never rolled)
       while (parts.length < k) {
-        const ok = POOL.filter((e) => e[2] <= n && e[0] !== lastKind && (used[e[0]] || 0) < e[3]
+        let ok = POOL.filter((e) => e[2] <= n && wOf(e) > 0 && e[0] !== lastKind && (used[e[0]] || 0) < e[3]
           && !(e[0] === 'rival' && rivalPlaced) && !(e[0] === 'town' && townPlaced) && !(e[0] === 'bridge' && (bridgePlaced || i % 2 === 1))
           && !(e[0] === 'cannon' && (used.cannon || 0) >= (n >= 16 ? 2 : 1)));
+        if (kindsUsed.size >= MAX_KINDS) ok = ok.filter((e) => kindsUsed.has(e[0]));
         if (!ok.length) break;
         let tot = 0;
-        for (const e of ok) tot += e[1];
+        for (const e of ok) tot += wOf(e);
         let roll = rng.next() * tot, pick = ok[ok.length - 1];
-        for (const e of ok) { roll -= e[1]; if (roll <= 0) { pick = e; break; } }
+        for (const e of ok) { roll -= wOf(e); if (roll <= 0) { pick = e; break; } }
         const kind = pick[0];
         used[kind] = (used[kind] || 0) + 1;
         lastKind = kind;
+        kindsUsed.add(kind);
         if (kind === 'rival') rivalPlaced = true;
-        if (kind === 'town') townPlaced = true;
+        if (kind === 'town' && ++townsPlaced >= ((sig && sig.towns) || 1)) townPlaced = true;
         if (kind === 'bridge') bridgePlaced = true;
-        parts.push({ kind, len: RES[kind], gold: 0 });
+        parts.push({ kind, len: RES[kind], gold: 0, featured: !!(sig && sig.keep && sig.keep.includes(kind)) || undefined });
       }
     }
-    // DOMİNO ÇAM: one pine row per mountain from DAĞ 2
-    if (!arenaStage && n >= 2 && i === Math.min(2, S - 1)) parts.unshift({ kind: 'domino', len: RES.domino });
+    // DOMİNO ÇAM: one pine row per mountain from DAĞ 2 (a signature's featured part: one every stage, never dropped by the packer)
+    if (!arenaStage && n >= 2 && i === Math.min(2, S - 1) && !(sig && sig.featured === 'domino')) parts.unshift({ kind: 'domino', len: RES.domino });
+    if (!arenaStage && sig && sig.featured) parts.unshift({ kind: sig.featured, len: RES[sig.featured], featured: true });
     if (!arenaStage && !daily && n >= 3 && landmark?.kind !== 'statues' && i === Math.min(1, S - 1)) parts.unshift({ kind: 'statues', len: RES.statues });
     // KARDAN ADAM TAHTI: a toppled-snowman tower in a side area (from DAĞ 3, never boss / TERS mountains)
     if (!arenaStage && !daily && !boss && !ters && n >= 3 && landmark?.kind !== 'throne' && i === Math.min(2, S - 1)) parts.unshift({ kind: 'throne', len: RES.throne });
@@ -609,8 +695,46 @@ function build(n, daily, assist, opts) {
 
   // ---- stars
   P.stars = makeStars(P, n, daily, boss, items);
+  if (kabus) P.crown = { star: 4, kind: 'crown', text: 'KABUS TACI: 3 yıldız, hiç vurulmadan' };
   Object.freeze(P);
   return P;
+}
+
+// landforms (DAĞ 5+): a drop before some gates (airtime into the hit), and 1-2 of plateau / bowl / canyon inside the stages, the signature's first.
+// Own random stream, so the rest of the plan does not move. A canyon narrows the slope to 0.7 for 80-150 m (two P.widths transitions).
+function makeTerrain(P, n, seed, daily, boss) {
+  if (n < 5) return;   // (DAĞ 1-4 teach on the plain chute: a shelf there costs a beginner the lead on the avalanche)
+  const R = makeRng((seed ^ 0x7e44a1) >>> 0), T = [], sig = !daily && SIG[n], L = CFG.lvl;
+  const free = (a, b) => !T.some((t) => a < t.d1 + 30 && t.d0 < b + 30) && !P.widths.some((w) => a < w.d1 + 10 && w.d0 < b + 10);
+  // drops: the last 100..60 m before a gate (between the stage's content and the gate's approach), on every other gate from DAĞ 5
+  for (const g of P.gates) {
+    if (g.kind === 'boss' || (n < 5 && g.i) || (g.i + n) % 2 || (P.mod && P.mod.id === 'bowling')) continue;   // (BOWLİNG: the balls roll the plain slope)
+    const d0 = g.d - L.gatePre - 30, d1 = d0 + 40, h = clamp(1.6 * planAt(P, d0), 5, 40);
+    if (d0 > 150 && free(d0, d1)) T.push({ type: 'drop', d0, d1, h: +h.toFixed(2) });
+  }
+  const calm = P.mod && P.mod.special, kinds = calm ? ['plateau'] : ['plateau', 'bowl', 'canyon'], want = [];   // (set pieces stay on open ground: rolling balls or a blitz clock in a canyon is a coin flip)
+  if (sig && sig.terrain && !calm) want.push(sig.terrain);
+  if (sig && sig.terrain === 'drop') want.length = 0;
+  for (let k = 0; k < (n >= 12 ? 2 : n >= 8 ? 1 : 0); k++) want.push(kinds[R.int(0, kinds.length - 1)]);
+  for (const type of want) {
+    if (type === 'drop') continue;
+    const len = type === 'canyon' ? R.int(80, 150) : type === 'bowl' ? R.int(60, 100) : R.int(80, 140);
+    for (let tries = 0; tries < 20; tries++) {
+      const g = P.gates[R.int(0, P.S - 1)], a = g.i ? P.gates[g.i - 1].d + 50 : 160, b = g.d - L.gatePre - 40 - len;
+      if (b <= a || (boss && g.i === P.S - 1)) continue;
+      const d0 = Math.round(R.range(a, b)), d1 = d0 + len, pr = planAt(P, d0);
+      if (!free(d0, d1)) continue;
+      if (type === 'canyon') {
+        const hw = planHw(P, d0), nw = 0.7 * hw, wi = P.widths.findIndex((w) => w.d0 > d1), prev = P.widths.filter((w) => w.d1 <= d0).pop(), sc = prev ? prev.scale : 1, tr = prev ? prev.tier : P.tierStart;
+        const pair = [{ d0, d1: d0 + 24, from: hw, to: nw, tier: tr, scale: sc, canyon: 1 }, { d0: d1 - 24, d1, from: nw, to: hw, tier: tr, scale: sc, canyon: 1 }];
+        P.widths.splice(wi < 0 ? P.widths.length : wi, 0, ...pair);
+        T.push({ type, d0, d1, h: 0 });
+      } else T.push({ type, d0, d1, h: +(type === 'plateau' ? 0.6 * CFG.grade * len : Math.min(clamp(1.2 * pr, 3, 30), 0.17 * len)).toFixed(2) });
+      break;
+    }
+  }
+  T.sort((x, y) => x.d0 - y.d0);
+  P.terrain = T;
 }
 
 // bag of power-up kinds (no repeats in a row)
@@ -672,7 +796,7 @@ function makeStars(P, n, daily, boss, items) {
     case 'rival': s3.text = 'Rakip kartopunu yut'; break;
     case 'throne': s3.text = 'KARDAN ADAM TAHTINI yık'; break;
     case 'secret': s3.text = 'GİZLİ YOLU bul'; break;
-    case 'rolls': s3.count = Math.max(2, Math.floor((n < 24 ? 0.4 : 0.6) * P.rollWhites)); s3.text = `Yuvarlanan ${s3.count} topu yut`; break;
+    case 'rolls': s3.count = Math.max(2, Math.floor((n < 24 ? 0.4 : 0.5) * P.rollWhites)); s3.text = `Yuvarlanan ${s3.count} topu yut`; break;   // (0.5 late: the ball rides closer to the plan now and catches fewer rollers)
     case 'statues': s3.count = P.hasStatues; s3.text = `HEYKEL SERİSİ: ${s3.count} heykelin hepsini yık`; break;
     default: s3.text = 'Dağı bitir';
   }

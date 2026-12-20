@@ -1462,6 +1462,89 @@ function buildRocketPad() {
   return m.build('rocket_pad', 4, 'building', { ground: true });
 }
 
+// ---------------------------------------------------------------------------
+// Size-ladder giants past the town (DAĞ 20-40): STADYUM -> GÖKDELEN -> DAĞ -> ADA -> GEZEGEN. Natural radius 30-60 m, so a
+// 30-70 m ball still meets things at 0.3-1x its size; every one is a few hundred triangles (one draw call per type).
+// ---------------------------------------------------------------------------
+
+function buildCruiseShip() {
+  const m = new Model();
+  m.tboxB(14, 6, 46, 0x1f3f6a, 0, 0, 0, 1.12, 1.0);
+  m.boxB(15.8, 0.6, 46.6, 0xd9363e, 0, 1.0, 0);
+  m.cone(7.4, 12, 4, 0x1f3f6a, 0, 4.2, 28, [HALF_PI, Math.PI / 4, 0]);
+  m.boxB(15.6, 0.5, 46, 0xf4f7ff, 0, 6, 0);
+  [[13, 4, 34, 0], [11.4, 3.4, 28, -1.5], [9.6, 3, 20, -3], [7, 2.6, 11, -4]].forEach(([w, h, d, z], i) => {
+    const y = 6.5 + i * 3.6;
+    m.boxB(w, h - 0.4, d, 0xf4f7ff, 0, y, z);
+    m.boxB(w + 0.2, 0.7, d + 0.2, 0x4a93c9, 0, y + 1.1, z);   // a band of cabin windows
+  });
+  for (const z of [-6, -13]) { m.cylB(2.1, 2.5, 7, 10, 0xe0b34a, 0, 20.5, z); m.cylB(2.2, 2.2, 1.4, 10, 0x1b2230, 0, 27.5, z); }
+  for (const sx of [-1, 1]) for (let k = 0; k < 6; k++) m.boxB(1.4, 1.1, 2.2, 0xff7a2f, sx * 7.4, 8.4, -14 + k * 6);   // lifeboats
+  return m.build('cruise_ship', 5, 'building', { ground: true });
+}
+
+function buildIceberg() {
+  const m = new Model();
+  const ice = (n, c) => (n.y > 0.55 ? (hash3(c.x, c.y, c.z, 4) > 0.5 ? 0xffffff : 0xeaf6ff) : hash3(c.x, c.y, c.z, 5) > 0.5 ? 0x9fd6f2 : 0x7cc0e6);
+  m.ball(16, ice, 0, 14, 0, [1.25, 1.5, 1.0], 1, 0.22, 21);
+  m.ball(11, ice, 15, 9, 4, [1.0, 1.4, 1.0], 1, 0.24, 22);
+  m.ball(9, ice, -15, 7, -3, [1.1, 1.2, 1.0], 1, 0.24, 23);
+  m.cone(7, 22, 5, ice, 3, 38, 0, [0.1, 0, 0.08]);
+  m.cylB(26, 28, 1.4, 12, 0x5aa9d6, 0, 0, 0);   // the meltwater ring it stands in
+  return m.build('iceberg', 5, 'rock', { ground: true });
+}
+
+function buildDam() {
+  const m = new Model();
+  const con = 0xc9ced8, dark = 0x8a93a4;
+  m.tboxB(70, 26, 10, con, 0, 0, 0, 1, 0.45, -1.5);   // a gravity dam wall, thin at the top
+  m.boxB(72, 2, 6, 0xdfe5ec, 0, 26, -1.5);
+  for (let k = -3; k <= 3; k++) m.boxB(1.6, 24, 1.6, dark, k * 9.5, 0, 4.4);   // buttresses
+  for (const x of [-12, 0, 12]) m.tboxB(6, 18, 4, 0x8fd2ff, x, 0, 6.5, 1, 0.3, -1.4);   // three spillway falls
+  m.boxB(70, 1.2, 12, 0x4a93c9, 0, 0, 12);   // the river below
+  for (const sx of [-1, 1]) { m.boxB(6, 8, 6, 0xb9b2a5, sx * 33, 28, -1.5); m.boxB(6.4, 0.6, 6.4, SNOW, sx * 33, 36, -1.5); }
+  return m.build('dam', 5, 'building', { ground: true });
+}
+
+function buildMountainPeak() {
+  const m = new Model();
+  const rc = rockColor(0x7a7590, 0.62, 31);
+  const peak = (r, h, x, z, seed, rot) => { const g = new THREE.ConeGeometry(r, h, 7, 3); jitter(g, 0.18, seed); m.add(g, rc, x, h / 2, z, [0, rot, 0]); };
+  peak(30, 62, 0, 0, 32, 0.2);
+  peak(20, 40, 24, 8, 33, 1.1);
+  peak(17, 32, -24, -6, 34, 2.3);
+  peak(12, 22, 8, 26, 35, 0.7);
+  for (let k = 0; k < 5; k++) { const a = k * 1.3 + 0.4; m.coneB(3.2, 9, 6, 0x1b8d4e, Math.cos(a) * 33, 0, Math.sin(a) * 30); }   // pines at its foot (scale)
+  return m.build('mountain_peak', 5, 'rock', { ground: true });
+}
+
+function buildCloudIsland() {
+  const m = new Model();
+  const cloud = (n) => (n.y > 0.2 ? 0xffffff : n.y > -0.3 ? 0xe6eefc : 0xc4d2ee);
+  for (let k = 0; k < 7; k++) { const a = (k / 7) * Math.PI * 2; m.blob(11 + (k % 3) * 2, cloud, Math.cos(a) * 20, 9 + (k % 2) * 3, Math.sin(a) * 16, [1.2, 0.7, 1.1], 8, 6); }
+  m.blob(22, cloud, 0, 12, 0, [1.3, 0.55, 1.1], 10, 6);
+  const st = 0xe9e2f4, roofC = 0x6a5acd;   // a sky castle on top
+  m.boxB(18, 7, 14, st, 0, 22, 0);
+  m.boxB(8, 15, 8, st, 0, 29, 0);
+  m.coneB(6, 10, 4, roofC, 0, 44, 0, [0, Math.PI / 4, 0]);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) { m.cylB(2.2, 2.4, 14, 8, st, sx * 9, 22, sz * 7); m.coneB(3, 6, 8, roofC, sx * 9, 36, sz * 7); }
+  m.boxB(0.2, 6, 0.2, 0x333333, 0, 54, 0); m.boxB(3, 1.6, 0.1, 0xffc83a, 1.5, 58, 0);
+  return m.build('cloud_island', 5, 'building', { ground: true });
+}
+
+function buildPlanet() {
+  const m = new Model();
+  const sea = 0x3f7fd6, land = 0x4fb36a, sand = 0xe8c77a;
+  const surf = (n, c) => { const h = hash3(Math.round(c.x / 9), Math.round(c.y / 9), Math.round(c.z / 9), 41); return n.y > 0.86 ? 0xffffff : h > 0.62 ? land : h > 0.55 ? sand : sea; };
+  m.ball(30, surf, 0, 34, 0, null, 2);
+  const ring = new THREE.RingGeometry(38, 52, 28, 1);
+  m.add(ring, 0xffd59a, 0, 34, 0, [-HALF_PI + 0.35, 0, 0.2]);
+  m.add(new THREE.RingGeometry(38, 52, 28, 1), 0xf0b870, 0, 34, 0, [HALF_PI + 0.35, 0, 0.2]);   // (both sides of the ring)
+  m.ball(5, 0xd0d6e2, 40, 62, -8, null, 1, 0.15, 42);   // a moon
+  m.cylB(12, 16, 4, 10, 0x6c7a89, 0, 0, 0);   // the launch cradle it rests on
+  return m.build('planet', 5, 'building', { ground: true });
+}
+
 // enemy: ice robot (kind 'enemy' is outside the food catalog)
 function buildRobot() {
   const m = new Model();
@@ -1537,7 +1620,8 @@ const BUILDERS = [
   buildCabin, buildBus, buildLiftPylon, buildTruck, buildPineBig,
   buildHotel, buildGondolaStation, buildWaterTower, buildRockBig,
   buildHouse, buildHouseTall, buildShop, buildApartment, buildClocktower, buildBarn,
-  buildSkyscraper, buildStadium, buildCastle, buildShip, buildAirplane, buildWindTurbine, buildRadioTower, buildFerrisWheel, buildRocketPad, buildRobot, buildRivalBall, buildCrate, buildCrateGold,
+  buildSkyscraper, buildStadium, buildCastle, buildShip, buildAirplane, buildWindTurbine, buildRadioTower, buildFerrisWheel, buildRocketPad,
+  buildCruiseShip, buildIceberg, buildDam, buildMountainPeak, buildCloudIsland, buildPlanet, buildRobot, buildRivalBall, buildCrate, buildCrateGold,
 ];
 
 /** Build every prop. Returns { [name]: { name, geometry, radius, height, tier, kind } }. */

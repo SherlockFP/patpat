@@ -21,7 +21,7 @@
 //   world.zoneFree(d0, d1, kinds), world.specialQueue (golden snowballs for cigplus), world.dispose()
 import * as THREE from 'three';
 import { CFG, MASS, fallbackMass, tierOf, foodRelAt, expectedRAt, LADDER } from './config.js';
-import { planAt, planSlope, crateRadius, RAMP_AIR_K, TOWN_THEMES } from './cigplan.js';
+import { planAt, planSlope, crateRadius, RAMP_AIR_K, TOWN_THEMES, TOWN_LAD, terrainAt, ENDLESS_BAND } from './cigplan.js';
 import { makeRng } from './rng.js';
 import { t, getLang } from './i18n.js';
 import { patchMaterial } from './shaders.js';
@@ -66,12 +66,30 @@ const Q_MIX = [
   [[0.6, 0.25, 0.42], [0.3, 0.42, 0.65], [0.1, 0.65, 0.86]],
   [[0.62, 0.17, 0.34], [0.3, 0.34, 0.56], [0.08, 0.56, 0.86]],
   [[0.66, 0.11, 0.26], [0.28, 0.26, 0.46], [0.06, 0.46, 0.84]],
-  [[0.68, 0.08, 0.22], [0.27, 0.22, 0.42], [0.05, 0.42, 0.82]],
-  [[0.7, 0.06, 0.2], [0.25, 0.2, 0.4], [0.05, 0.4, 0.8]],
+  [[0.55, 0.12, 0.26], [0.35, 0.26, 0.46], [0.1, 0.46, 0.82]],
+  [[0.45, 0.14, 0.28], [0.4, 0.28, 0.5], [0.15, 0.5, 0.82]],
+  [[0.35, 0.2, 0.34], [0.45, 0.34, 0.58], [0.2, 0.58, 0.86]],   // tier 5+ (the ball outgrew the slope library): meals, not confetti
 ];
 const DECOR_SCALE = [1, 1.3, 1.75, 2.3, 3];
 const TEASE_N = [3, 4, 4, 5, 6, 6];   // size ladder preview: props of the NEXT class (LADDER[T + 1]) at natural size per 60-100 m, by tier
 const SPECK_K = 0.05;           // a static prop under this x the ball radius is a speck from a passed tier: drawn only right at the ball
+// late tiers' themed giants (buildCatalog), by tier - 5; the first name is the tier's signature (weight 2)
+const TH = [
+  ['stadium', 'skyscraper', 'radio_tower', 'ferris_wheel', 'castle', 'hotel'],
+  ['skyscraper', 'stadium', 'cruise_ship', 'castle', 'ship', 'wind_turbine', 'airplane'],
+  ['mountain_peak', 'skyscraper', 'iceberg', 'dam', 'cruise_ship', 'rocket_pad'],
+  ['cloud_island', 'mountain_peak', 'dam', 'iceberg', 'planet'],
+  ['planet', 'cloud_island', 'mountain_peak', 'dam'],
+];
+// mountain signature looks (cigplan SIG[n].look): what its slope is made of
+const LOOKS = {
+  forest: ['pine_small', 'pine', 'pine_big', 'k_pine_small', 'k_pine_a', 'k_pine_b', 'k_pine_c', 'k_tree_small', 'k_tree_large', 'k_pine_a_big', 'k_pine_b_big', 'k_pine_c_big', 'deer', 'cabin'],
+  rocks: ['boulder', 'rock_big', 'k_rock_small', 'k_rock_a', 'k_rock_b', 'k_rock_c', 'k_rock_d', 'k_rock_snow', 'mountain_peak'],
+  city: ['shop', 'house_tall', 'apartment', 'hotel', 'clocktower', 'k_sedan', 'k_taxi', 'k_van', 'bus', 'k_truck', 'kiosk', 'skyscraper', 'radio_tower', 'stadium'],
+  ice: ['k_rock_snow', 'snowman', 'k_snowman', 'iceberg', 'boulder', 'gondola_station'],
+  gold: ['gift', 'k_present_a', 'k_present_b', 'kiosk', 'hotel', 'castle'],
+  army: ['snowman', 'k_snowman_hat', 'yeti', 'castle', 'radio_tower'],
+};
 const STRUCT = new Set(['lift_pylon', 'water_tower', 'gondola_station', 'hotel', 'clocktower', 'apartment']);
 
 export class World {
@@ -119,6 +137,7 @@ export class World {
     this.genD = 4; this.decorD = -70;
     this.nextFeatureD = 230; this.nextEventD = CFG.firstEvent; this.nextGateD = CFG.firstGate; this.nextEnemyD = CFG.firstEnemy; this.nextBossD = CFG.firstBoss; this.nextRivalD = CFG.firstRival; this.eventNo = 0; this.lastEventKind = '';
     this.cullT = 0;
+    this.dOff = 0; this.nextBandD = ENDLESS_BAND;   // ÇIĞ SONSUZ: journey offset (setEndlessStart) and the next band milestone
     this.labels = [];
     this.onArrive = null;
     this.lastGen = { gr: CFG.startR, T: 0 };
@@ -148,6 +167,7 @@ export class World {
     this.hw0 = P.hw0;
     this.trans = P.widths.map((w) => ({ d0: w.d0, d1: w.d1, from: w.from, to: w.to, tier: w.tier, scale: w.scale }));
     this.ballR = P.r0;
+    this.terr = P.terrain && P.terrain.length > 0;   // (landforms: baseY adds terrainAt)
     this.lastGen.gr = P.r0;
     // Floating power choices keep the food carpet beneath them. Reserving a
     // ground segment here would also move every later seeded food cluster.
@@ -162,7 +182,16 @@ export class World {
 
   // the plan's expected radius at d (levels) / the endless pacing curve
   expectAt(d) {
-    return this.lvl ? planAt(this.lvl, d) : expectedRAt(d);
+    return this.lvl ? planAt(this.lvl, d) : expectedRAt(d + this.dOff);
+  }
+
+  // ÇIĞ SONSUZ: start the journey at radius r (cigEndlessStartR): the pacing curve and the sky bands run from the distance that radius is due at
+  setEndlessStart(r) {
+    if (this.lvl || !(r > CFG.startR)) return;
+    let lo = 0, hi = 40000;
+    for (let k = 0; k < 40; k++) { const m = (lo + hi) / 2; if (expectedRAt(m) < r) lo = m; else hi = m; }
+    this.dOff = Math.round(lo);
+    this.nextBandD = ENDLESS_BAND * Math.ceil((this.dOff + 1) / ENDLESS_BAND) - this.dOff;
   }
 
   // How much of the plan's growth the food on this stretch can pay for, relative to the endless budget (see CFG.lvl.feed):
@@ -171,7 +200,8 @@ export class World {
     if (!this.lvl) return 1;
     const L = CFG.lvl;
     const k = ((L.feed * (this.lvl.feedMul || 1) * 3 * planSlope(this.lvl, d)) / Math.max(1e-4, foodRelAt(gr))) * (this.lvl.n >= 6 ? 0.8 : 1);
-    return k < L.feedMin ? L.feedMin : k > L.feedMax ? L.feedMax : k;
+    const hi = this.lvl.n <= 5 ? L.feedMaxEarly : L.feedMax;   // (DAĞ 1-5 teach: an idle ball must still reach the town)
+    return k < L.feedMin ? L.feedMin : k > hi ? hi : k;
   }
 
   // ===================================================================== terrain shape
@@ -203,7 +233,7 @@ export class World {
   }
 
   baseY(d) {
-    return -CFG.grade * d + 4 * Math.sin(d * 0.011) + 2.2 * Math.sin(d * 0.0037 + 1.3);
+    return -CFG.grade * d + 4 * Math.sin(d * 0.011) + 2.2 * Math.sin(d * 0.0037 + 1.3) + (this.terr ? terrainAt(this.lvl, d) : 0);
   }
 
   groundY(x, d) {
@@ -344,14 +374,13 @@ export class World {
     houses.sort(byR); this.landmarks = ['snowman', 'fence', 'kiosk', 'boulder', 'bench', 'sled'].filter((n) => lib[n] && lib[n].geometry).map((n) => ({ type: n, r: lib[n].radius }));
     this.townHouses = houses.filter((e) => /^(k_house_|house|shop|barn)/.test(e.type));   // KASABA fallback list (cigplan TOWN_THEMES names the per-world mix)
     this.houses = houses; this.food = food; this.obst = obst; this.town = town; this.walkers = walkers; this.decorPool = decorAll;
-    // late-game themed models: tier 6 city, tier 7 mountain, tier 8 planet (cumulative)
-    const TH = [['skyscraper', 'stadium', 'radio_tower', 'ferris_wheel'], ['castle', 'ship', 'airplane', 'wind_turbine'], ['rocket_pad', 'rock_big', 'hotel']];
-    this.themed = [];
-    for (let k = 0; k < TH.length; k++) {
-      const names = TH[k].concat(k ? this.themed[k - 1].names : []);
-      const list = obst.filter((o) => names.includes(o.type)).map((o) => ({ ...o, w: 1 }));
-      this.themed.push({ names, list });
-    }
+    // late-game themed models, one list per tier from tier 5 (KASABA): the city, then harbour / ice, then the mountains, the sky and space.
+    // Each list holds the tier's own giants plus the next rung's, so the slope always shows what you grow into (pick() sizes them)
+    this.themed = TH.map((names) => ({ names, list: obst.filter((o) => names.includes(o.type)).map((o) => ({ ...o, w: o.type === names[0] ? 2 : 1 })) }));
+    // a mountain signature's look (cigplan SIG[n].look): its own food and obstacle list, and the props that line its slope (sigDress)
+    const ent = (n) => ({ type: n, r: lib[n].radius, h: lib[n].height, kind: lib[n].kind, w: 1 });
+    this.looks = {};
+    for (const k in LOOKS) this.looks[k] = LOOKS[k].filter((n) => lib[n] && lib[n].geometry).map(ent).sort(byR);
     this.snackNames = ['pebble', 'gift', 'traffic_cone', 'penguin', 'bush_small', 'rabbit'].filter((n) => lib[n]);
     if (!this.snackNames.length) this.snackNames = food.slice(0, 4).map((e) => e.type);
   }
@@ -494,7 +523,9 @@ export class World {
   }
 
   // ===================================================================== generation
-  genRad() { return Math.max(CFG.startR, this.ballR); }
+  // the ball the stretch being built will meet: a level ball keeps growing along the plan while it rolls there (DAĞ 20+: 400-900 m ahead), so
+  // late slopes are built for that ball, not today's (else everything ahead reads as specks by the time you arrive)
+  genRad() { const P = this.lvl, k = P && P.n >= 6 ? clamp(planAt(P, this.genD) / planAt(P, this.ballD), 1, 1.35) : 1; return Math.max(CFG.startR, this.ballR * k); }
 
   breadcrumbs() {
     const R = this.rng;
@@ -720,6 +751,15 @@ export class World {
     const d = this.genD;
     const hw = this.halfWidth(d + 10);
     const seg = segLen(gr);
+    if (d >= this.nextBandD - 40) {   // a new sky band: a milestone gate and a chest of gold crates just past it
+      this.nextBandD += ENDLESS_BAND;
+      const len = this.placeGate(d, gr, T, hw), cd = this.genD = d + len, ct = clamp(gr * 0.6, 0.4, 22);
+      for (let i = 0; i < 3; i++) this.crateAt((i - 1) * Math.min(hw * 0.3, 3 * ct), cd + 6 + (i % 2) * 2 * ct, ct, 'gold', gr);
+      this.zones.push({ d0: cd, d1: cd + 20, kind: 'crates' });
+      this.genD = cd + 20;
+      if (this.nextGateD < this.genD + 150) this.nextGateD = this.genD + 150;
+      return;
+    }
     if (d >= this.nextGateD && d > 200) {
       const len = this.placeGate(d, gr, T, hw);
       this.genD = d + len;
@@ -756,11 +796,13 @@ export class World {
   regular(d, seg, gr, T, hw, inner) {
     const R = this.rng;
     const frac = inner > 0 ? clamp((hw - inner) / hw, 0, 1) : 1;
-    let allowed = (foodRelAt(gr) * gr ** 3 * seg * frac) / CFG.growK;
+    const g0 = Math.min(gr, Math.max(CFG.startR, this.ballR));   // (the budget is today's ball: genRad's look-ahead makes the pieces bigger, not the meal)
+    let allowed = (foodRelAt(g0) * g0 ** 3 * seg * frac) / CFG.growK;
     // The very first stretches are generous: the first minute must feel like a feast.
-    if (d < 400) allowed *= d < 60 && (!this.lvl || this.lvl.n <= 5) ? 4 : 1.35;   // (endless: the first 60 m are a dense prop cluster so "eat to grow" is obvious at once)
+    if (d < 400) allowed *= d < 60 && (!this.lvl || this.lvl.n <= 5) ? 4 : 1.35;
+    if (!this.lvl && d < 1500) allowed *= 1.5;   // (endless: the first band is a feast, the penguin phase must not drag)   // (endless: the first 60 m are a dense prop cluster so "eat to grow" is obvious at once)
     if (this.lvl) {
-      allowed *= this.foodMulAt(d, gr);
+      allowed *= this.foodMulAt(d, g0);
       // early mountains feel empty otherwise: roughly double the edible props
       const ln = this.lvl.n;
       allowed *= ln <= 5 ? 2 : ln <= 8 ? 1.4 : 1.15;
@@ -810,6 +852,7 @@ export class World {
         if (R.chance(0.35 * seg / 20)) this.placeObstacle(d + R.range(0, seg), gr, T, hw);
       }
     }
+    if (this.lookList() && d > 100) this.sigDress(d, seg, gr, hw);
     // size ladder preview: a few things of the NEXT class at their natural size beside the racing line (a real car next to a penguin-sized ball reads "not yet")
     if (d > 60 && d >= (this.nextTeaseD || 0) && LADDER[T + 1] && this.lib[LADDER[T + 1][1]]) {
       const Rt = this.rngT || (this.rngT = makeRng(this.seed ^ 0x2545f491));   // (own stream: the rest of the slope stays what it was)
@@ -824,12 +867,31 @@ export class World {
     if (d > 90 && R.next() < 0.1 * seg / 12) this.patMovers(d, seg, gr, T, hw);
   }
 
+  // the mountain signature's look list (null on the endless slope / unsigned mountains)
+  lookList() { const k = this.lvl && this.lvl.sig && this.lvl.sig.look, l = k && this.looks[k]; return l && l.length ? l : null; }
+
+  // A signature mountain's dressing per stretch: its own props as meals in the lanes and a wall of bigger ones on both banks
+  // (Beyaz Orman: a pine forest, Kayalık Duvar: boulders, Gökdelen Vadisi: a street of shops and cars under skyscrapers)
+  sigDress(d, seg, gr, hw) {
+    const R = this.rng, list = this.lookList();
+    const look = this.lvl.sig.look, nb = look === 'forest' ? 3 : look === 'city' || look === 'rocks' ? 2 : 1;
+    for (let i = 0; i < 3; i++) this.food1(R.range(0.3, 0.7), gr, R.sign() * R.range(0.3, 0.8) * hw, d + R.range(0, seg), hw, { list, sLo: 0.4, sHi: 3, spacing: 0.1 });
+    for (let i = 0; i < 2 * nb; i++) {
+      const side = i % 2 ? 1 : -1, q = R.range(1.3, 2.6), e = this.pick(list, q * gr, 0.5, 3);
+      if (!e) continue;
+      const s = clamp(q * gr / e.r, 0.3, 22), r = e.r * s;
+      if (r > hw * 0.6) continue;
+      this.add(e.type, side * (hw + r * R.range(0.1, 0.6)), d + R.range(0, seg), { s, decor: true });   // (on the bank: a wall to look at, never a hit)
+    }
+  }
+
   // A carpet of small bright props (relative to the ball, ~1 per 3 m on a weaving line): something to eat every half second. Charged to the food ledger.
   carpet(d, seg, gr, hw, nFix = 0, i0 = 0) {
-    const R = this.rng, n = nFix || Math.max(2, Math.round(seg / 2.6)), step = seg / n, ph = R.range(0, 6.28) + i0 * 2;
+    const early = this.lvl && this.lvl.n <= 5;   // (DAĞ 1-5 run the fattest ledger: fewer, bigger carpet props keep the meal and save draw work on weak phones)
+    const R = this.rng, n = nFix || Math.max(2, Math.round(seg / (early ? 3.6 : 2.6))), step = seg / n, ph = R.range(0, 6.28) + i0 * 2;
     if (!this.carpetList) this.carpetList = this.snackNames.concat(['snowman', 'person', 'skier', 'sled', 'gift']).filter((t, i, a) => this.lib[t] && a.indexOf(t) === i).map((t) => ({ type: t, r: this.lib[t].radius, h: this.lib[t].height, kind: this.lib[t].kind, w: 1 })).sort((a, b) => a.r - b.r);
-    const k = gr < 1.2 ? 1.7 : 1;   // (a tiny ball: the carpet must still be seen)
-    for (let i = 0; i < n; i++) this.food1(R.range(0.16, 0.34) * k, gr, Math.sin(ph + i * 0.9) * hw * 0.55 * R.range(0.5, 1), d + i * step, hw, { list: this.carpetList, sLo: 0.15, sHi: 40, spacing: 0.1 });
+    const k = (gr < 1.2 ? 1.7 : gr >= 10 ? 1.3 : 1), list = gr >= 10 ? this.food : this.carpetList;   // (a tiny ball: the carpet must still be seen; a house-sized one: snacks scaled x20 read as confetti, the real library is the carpet)
+    for (let i = 0; i < n; i++) this.food1(R.range(0.16, 0.34) * k, gr, Math.sin(ph + i * 0.9) * hw * 0.55 * R.range(0.5, 1), d + i * step, hw, { list, sLo: gr >= 10 ? 0.5 : 0.15, sHi: gr >= 10 ? 2 : 40, spacing: 0.1 });
   }
 
   // The first 80 m: a small bright prop every ~0.9 ball radii (so one is within reach from second 1 whatever the ball's size)
@@ -1010,7 +1072,7 @@ export class World {
     const R = this.rng;
     const q = R.chance(0.15) ? R.range(2.6, 3.6) : R.range(1.3, 2.5);
     const tr = q * gr;
-    const th = T >= 5 && R.chance(0.65) ? this.themed[Math.min(T - 5, this.themed.length - 1)] : null;
+    const lk = this.lookList(), th = lk && R.chance(0.5) ? { list: lk } : T >= 5 && R.chance(0.65) ? this.themed[Math.min(T - 5, this.themed.length - 1)] : null;
     const e = this.pick(th && th.list.length ? th.list : this.obst, tr, 0.6, th ? 3 : 1.7);
     if (!e) return;
     const s = clamp(tr / e.r * R.range(0.95, 1.08), 0.3, 22);
@@ -1182,7 +1244,7 @@ export class World {
     const face = (x) => (x > 0 ? -Math.PI / 2 : Math.PI / 2);
     // ---- ladder: KALE at the far end, KULE in the plaza, EV / OTEL on street corners
     let dB = d1 - 4;
-    if (P.n >= 3) { const kr = 1.7 * SR * Rb, k = put(has(th.kale) ? th.kale : 'clocktower', kr, 0, Math.max(d0 + it.len * 0.7, d1 - Math.max(20, kr * 0.6)), 0, 1); if (k) { k.kale = 1; dB = k.d - k.r * 0.75; } }
+    if (P.n >= 3) { const kr = TOWN_LAD.kale * SR * Rb, k = put(has(th.kale) ? th.kale : 'clocktower', kr, 0, Math.max(d0 + it.len * 0.7, d1 - Math.max(20, kr * 0.6)), 0, 1); if (k) { k.kale = 1; dB = k.d - k.r * 0.75; } }
     const dA = d0 + 0.8 * U, L = Math.max(20, dB - dA), kuleT = has(th.kule) ? th.kule : 'clocktower';
     // the plan for a number of rows: blocks of 3-4 house rows, then a cross street row; the block round the middle is the plaza with the KULE
     const plan = (rows) => {
@@ -1192,10 +1254,10 @@ export class World {
       for (let i = mid - 1; i <= mid + 1; i++) if (i > 0 && i < rows - 1) kind[i] = 'p';
       for (let i = 0; i < rows; i++) if (kind[i] === 'x') crossD.push(dA + (i + 0.5) * pitch);
       const free = (x, d, r) => { for (const q of lad) if (Math.hypot(q[2] - x, q[3] - d) < q[1] * 0.8 + r * 0.7) return false; return true; };
-      lad.push([kuleT, 1.35 * SR * Rb, 0, plazaD, 0, 'kule']);
+      lad.push([kuleT, TOWN_LAD.kule * SR * Rb, 0, plazaD, 0, 'kule']);
       for (let j = 0; j < crossD.length && lad.length < 19; j++) for (const side of [-1, 1]) {   // corner buildings at the crossings, EV and OTEL alternating
         if ((j + (side > 0 ? 1 : 0)) % 2 && crossD.length > 9) continue;   // (a long town: one corner per crossing)
-        const otel = (j + (side > 0 ? 1 : 0)) % 4 >= 2, tr = (otel ? Rg.range(0.9, 1.15) : Rg.range(0.5, 0.75)) * SR * Rb;
+        const otel = (j + (side > 0 ? 1 : 0)) % 4 >= 2, tr = (otel ? Rg.range(0.8, 1) * TOWN_LAD.otel : Rg.range(0.67, 1) * TOWN_LAD.ev) * SR * Rb;
         lad.push([otel && has(th.otel) ? th.otel : houses[Rg.int(0, houses.length - 1)], tr, side * Math.min(hw - tr * 0.8, sh + 0.2 * U + tr * 0.75), crossD[j] + 0.5 * pitch + tr * 0.8, face(side), 'lad']);
       }
       // filler: houses in the blocks, never the same type next to a neighbour; parked cars on the curb, dressing on the sidewalk
@@ -1231,7 +1293,7 @@ export class World {
     for (const q of pl.out) { const p = put(q[0], q[1], q[2], q[3], q[4], q[5]); if (p && q[5] === 'kule') { p.kule = 1; ku = p; } }
     // townVol: the ladder layer weighs LAD_W, the filler the rest (a ball that only rolls the street must not reach TOWN_NEED on the crunch alone)
     let vf = 0, vl = 0;
-    const lw = P.n <= 2 ? 0.5 : LAD_W;   // (DAĞ 1-2: no KALE, a first town should be won by rolling it)
+    const lw = P.n <= 2 ? 0.5 : P.n <= 5 ? 0.45 : LAD_W;   // (DAĞ 1-2: no KALE, a first town should be won by rolling it; 3-5 still lean on the crunch)
     for (const p of tw) if (p.lad) vl += p.r * p.r; else vf += p.r * p.r;
     for (const p of tw) { p.tw = p.r * p.r / (p.lad ? vl : vf) * (vl && vf ? (p.lad ? lw : 1 - lw) : 1); this.townVol += p.tw; }
     // life: people / penguins wander the street and run from the ball (updateMovers: p.flee)
@@ -1304,18 +1366,25 @@ export class World {
   }
 
   // PATRON köyü: 8-10 small houses round the boss arena (DAĞ 5, 10, ...): a boss mountain still ends with something to smash. Not part of any town %.
+  // Two rows of bigger houses flank the boss's run-up (the outer row half a ball taller), a tower at each side of the arena and warm lit
+  // windows: from far up the slope it reads as a village the boss is guarding, not a few specks on the edge.
   placeBossVillage() {
-    const P = this.lvl, V = P.village, Rg = makeRng((this.seed ^ 0x5b0a7) >>> 0), lib = this.lib;
-    const houses = V.theme.houses.filter((n) => lib[n] && lib[n].geometry).slice(0, 6);
+    const P = this.lvl, V = P.village, Rg = makeRng((this.seed ^ 0x5b0a7) >>> 0), lib = this.lib, has = (n) => lib[n] && lib[n].geometry;
+    const houses = V.theme.houses.filter(has).slice(0, 6);
     if (!houses.length) return;
-    const n = Rg.int(8, 10);
-    for (let k = 0; k < n; k++) {
-      const d = P.dF - 110 + k * 13 + Rg.range(-3, 3), hw = this.halfWidth(d), side = k % 2 ? 1 : -1, e = houses[k % houses.length];
-      const tr = Rg.range(0.3, 0.45) * P.rEnd;
-      this.add(e, side * Math.max(hw * 0.35, hw - tr * 1.4 - 1), d, { phase: Rg.range(0, 6.28), s: clamp(tr / lib[e].radius, 0.08, 24), sMin: 0.08, rot: side > 0 ? -Math.PI / 2 : Math.PI / 2, tonK: 1.5 });
+    const tint = [this.pt0 * 1.25, this.pt1 * 1.08, this.pt2 * 0.8], rE = P.rEnd, d0 = P.dF - 160, d1 = P.dF - 40;
+    const put = (e, x, d, tr, rot) => { const p = this.add(e, x, d, { phase: Rg.range(0, 6.28), s: clamp(tr / lib[e].radius, 0.08, 24), sMin: 0.08, rot, tonK: 1.5 }); if (p) p.tint = tint; return p; };
+    for (let d = d0, k = 0; d < d1; d += 0.95 * rE + 6, k++) for (const side of [-1, 1]) {
+      const hw = this.halfWidth(d), rot = side > 0 ? -Math.PI / 2 : Math.PI / 2;
+      for (let row = 0; row < 2; row++) {
+        const e = houses[(k * 2 + row + (side > 0 ? 1 : 0)) % houses.length], tr = Rg.range(0.42, 0.6) * rE * (row ? 1.3 : 1);
+        put(e, side * clamp(hw * (row ? 0.86 : 0.58), hw * 0.4, hw - tr * 0.6), d + Rg.range(-2, 2), tr, rot);
+      }
     }
+    const kule = has(V.theme.kule) ? V.theme.kule : has('clocktower') ? 'clocktower' : null;
+    if (kule) for (const side of [-1, 1]) put(kule, side * this.halfWidth(d1) * 0.8, d1 + 10, 0.95 * rE, 0);
     const l = this.makeLabel('🏚️ ' + V.name, '#ff8a5a');
-    if (l) { const lw = clamp(P.rEnd * 2.5, 10, 30); l.scale.set(lw, lw * 0.3, 1); l.position.set(0, this.groundY(0, P.dF - 115) + 2 * P.rEnd + lw * 0.3, -(P.dF - 115)); this.group.add(l); this.villageSign = l; }
+    if (l) { const lw = clamp(rE * 3, 12, 40); l.scale.set(lw, lw * 0.3, 1); l.position.set(0, this.groundY(0, d0) + 2.4 * rE + lw * 0.3, -d0); this.group.add(l); this.villageSign = l; }
   }
 
   // the finale town, sized from the ball that comes to the final gate (clamp: a tiny ball still gets a town, a capped one not a city of specks)
@@ -1351,7 +1420,7 @@ export class World {
     const gd = o.gd ?? d + 70;
     // a pace check: you should be about as big as the slope expects there
     // (sized to the current tier: the ball keeps growing on the way there, so a fed ball usually breaks it)
-    const minR = o.minR != null ? o.minR : Math.max(gr * (0.9 + 0.05 * T), Math.min(gr * (1.25 + 0.1 * T), expectedRAt(gd) * 0.85), CFG.startR + 0.1);
+    const minR = o.minR != null ? o.minR : Math.max(gr * (0.9 + 0.05 * T), Math.min(gr * (1.25 + 0.1 * T), this.expectAt(gd) * 0.85), CFG.startR + 0.1);
     const g = this.buildGate(gd, minR, Math.max(hw, this.halfWidth(gd)), o);
     if (o.final) this.finalGate = g;
     this.events.push({ kind: 'gate', d0: gd - 60, d1: gd + 5, name: 'KAPI', seen: false, gate: g });
@@ -2267,12 +2336,13 @@ export class World {
     for (let i = 0; i < meshes.length; i++) { meshes[i].userData.prev = meshes[i].count; meshes[i].count = 0; meshes[i].userData.nd = 0; }
     const d0 = ballD - Math.min(this.behind, Math.max(this.camBack + 8, 26)), d1 = ballD + this.ahead;   // (the camera trails the ball by camBack: what is further behind is out of view)
     const tR = this.tintR, tE = this.tintEat;
+    // the camera corridor (between the camera and the ball, widening with the view): nothing there is drawn, so no crate wall, bank tree
+    // or flying chunk beside the lens covers a third of the screen (statics, decor, movers and toppling props, in this same matrix pass)
+    this._cD = ballD - this.camBack - 2; this._cE = ballD - Math.max(0.3, 0.6 * this.ballR);
     const st = this.statics;
     for (let i = lbD(st, d0), n = lbD(st, d1); i < n; i++) {
       const p = st[i];
-      if (!p.alive) continue;
-      // keep decor out of the camera corridor (between camera and ball / bottom of the view)
-      if (p.d < ballD - 0.3 && p.d > ballD - this.camBack * 1.7 - 3 && p.r > 0.5 && p.x > this.camXlo - 4 - p.r && p.x < this.camXhi + 4 + p.r) continue;
+      if (!p.alive || this.occ(p)) continue;
       const dd = p.d - ballD;
       if (dd > CULL_K * p.r || (p.r < SPECK_K * this.ballR && dd > 4 + 2 * this.ballR)) continue;   // a few pixels at this range / a speck of a tier long passed: no instance (and no draw call for a type that only has these)
       const mesh = this.getMesh(p.type);
@@ -2285,7 +2355,7 @@ export class World {
     const dc = this.decor;
     for (let i = lbD(dc, d0), n = lbD(dc, d1); i < n; i++) {
       const p = dc[i];
-      if (!p.alive) continue;
+      if (!p.alive || this.occ(p)) continue;
       const dd = p.d - ballD;
       if (dd > CULL_K * p.r || (dd > THIN_D && thinOut(p, dd))) continue;
       const mesh = this.getMesh(p.type);
@@ -2298,7 +2368,7 @@ export class World {
     const mv = this.movers;
     for (let i = 0; i < mv.length; i++) {
       const p = mv[i];
-      if (!p.alive || p.d < d0 || p.d > d1) continue;
+      if (!p.alive || p.d < d0 || p.d > d1 || this.occ(p)) continue;
       const mesh = this.getMesh(p.type);
       if (mesh.count >= MESH_CAP) continue;
       mesh.userData.nd = 0;
@@ -2327,7 +2397,7 @@ export class World {
     const fl = this.falls;
     for (let i = 0; i < fl.length; i++) {
       const p = fl[i];
-      if (p.d < d0 || p.d > d1) continue;
+      if (p.d < d0 || p.d > d1 || this.occ(p)) continue;
       const mesh = this.getMesh(p.type);
       if (mesh.count >= MESH_CAP) continue;
       mesh.userData.nd = 0;
@@ -2349,14 +2419,13 @@ export class World {
       if (mesh.count <= SPARSE_N && mesh.userData.nd > SPARSE_D) mesh.count = 0;   // a type with only a few far stragglers: not worth a draw call
       mesh.visible = mesh.count > 0; // empty types cost no draw call
       if (!mesh.count && !mesh.userData.prev) continue;
-      const k = Math.max(1, mesh.count);
+      const k = Math.max(1, mesh.count), u = mesh.userData;
+      const rm = u.rm || (u.rm = { start: 0, count: 0 }), rc = u.rc || (u.rc = { start: 0, count: 0 });   // one reused range object per attribute (addUpdateRange allocated two a mesh a frame)
       const attr = mesh.instanceMatrix;
-      attr.clearUpdateRanges();
-      attr.addUpdateRange(0, k * 16);
+      rm.count = k * 16; attr.updateRanges.length = 0; attr.updateRanges.push(rm);
       attr.needsUpdate = true;
       const ic = mesh.instanceColor;
-      ic.clearUpdateRanges();
-      ic.addUpdateRange(0, k * 3);
+      rc.count = k * 3; ic.updateRanges.length = 0; ic.updateRanges.push(rc);
       ic.needsUpdate = true;
     }
     this.renderBoxes(d0, d1);
@@ -2365,6 +2434,13 @@ export class World {
     const gs = this.gates, lb = this.labels;
     for (let i = 0; i < gs.length; i++) { const g = gs[i]; if (g.label && !g.broken) g.label.visible = g.d - ballD < LABEL_D && g.d - ballD > -25; }
     for (let i = 0; i < lb.length; i++) { const p = lb[i]; if (p.tag) p.tag.visible = p.d - ballD < LABEL_D && p.d - ballD > -25; }
+  }
+
+  // in the camera corridor (render): between the lens and the ball, inside the portrait view (half-width ~0.35 m a metre ahead of the lens)
+  occ(p) {
+    if (p.d >= this._cE || p.d <= this._cD || p.r <= 0.5) return false;
+    const w = 4 + p.r + 0.35 * (p.d - this._cD);
+    return p.x > this.camXlo - w && p.x < this.camXhi + w;
   }
 
   renderBoxes(d0, d1) {
