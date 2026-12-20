@@ -1,4 +1,6 @@
 // English dictionary for index.html, menus.js and meta.js.
+import { words as uiWords } from './en_ui.js';
+import { words as shopWords } from './en_shop.js';
 export const words = {
   // ---- index.html
   'BİR GÜÇ SEÇ': 'PICK A POWER', 'DÖN!': 'TURN!', 'YENİ BÖLGE!': 'NEW ZONE!', 'sürükle': 'drag', 'PATLADIN!': 'BUSTED!',
@@ -241,7 +243,7 @@ export const words = {
 
 const unit = (x) => x.replace(' sn', ' s').replace(',', '.');
 // reward chips ("❄️ 200  👕 Kaktüs") are joined by two spaces; item names translate through the dictionary above
-const chips = (str) => str.split('  ').map((c) => { const m = c.match(/^(\S+) (.+)$/); return m && /^(👕|✨)/u.test(m[1]) ? m[1] + ' ' + (words[m[2]] || m[2]) : c; }).join('  ');
+const chips = (str) => str.split('  ').map((c) => { const m = c.match(/^(\S+) (.+)$/); return m && /^(👕|✨)/u.test(m[1]) ? m[1] + ' ' + (words[m[2]] || uiWords[m[2]] || shopWords[m[2]] || m[2]) : c; }).join('  ');   // (item names live in the ui / shop dictionaries too)
 const P = (re, rep) => [re, rep];
 export const patterns = [
   P(/^(\S+) ACT TAMAM! SANDIK(: .*)?$/, '$1 ACT COMPLETE! CHEST$2'),   // (first: the reward-list pattern below swallows a leading emoji and leaves it Turkish)
@@ -263,7 +265,7 @@ export const patterns = [
   P(/^BUGÜN REKOR! (\S+) m$/, 'NEW BEST TODAY! $1 m'), P(/^Bugün (\S+) m · rekora (\S+) m$/, 'Today $1 m · $2 m to your record'), P(/^\+(\S+) ❄️ hediye!$/, '+$1 ❄️ gift!'),
   P(/^Pazar (\d+)g$/, 'Market $1d'), P(/^↻ Tekrar oyna: ÇIĞ Sv (\d+)$/, '↻ Play again: AVALANCHE Lv $1'), P(/^↻ Tekrar oyna: MACERA (\d+)$/, '↻ Play again: ADVENTURE $1'),
   P(/^Bölüm (\d+): (.*), (\d+) yıldız$/, 'Level $1: $2, $3 stars'), P(/^Bölüm (\d+): (.*), kilitli$/, 'Level $1: $2, locked'), P(/^(?!Dağ \d)(.*), (\d+) yıldız$/, '$1, $2 stars'),
-  P(/^(\S+) ACT TAMAM! SANDIK(: .*)?$/, '$1 ACT COMPLETE! CHEST$2'), P(/^Act (\d+)'\S* bitir: (.*)$/, 'Finish Act $1: $2'), P(/^(\d+)\. koşu · (.*)$/, 'Run $1 · $2'),
+  P(/^(\S+) ACT TAMAM! SANDIK(: .*)?$/, '$1 ACT COMPLETE! CHEST$2'), P(/^Act (\d+)'\S* bitir: (.*)\.$/, 'Finish Act $1: $2.'), P(/^Act (\d+)'\S* bitir: (.*)$/, 'Finish Act $1: $2'), P(/^(\d+)\. koşu · (.*)$/, 'Run $1 · $2'),
   P(/^🔒 MACERA (\d+)\. Dağı'nı bitirince açılır\.$/, '🔒 Unlocks after finishing ADVENTURE mountain $1.'),
   P(/^([\d.,]+) ❄️ Paketi$/, '$1 ❄️ Pack'), P(/^⭐ (\d+) gerekli$/, '⭐ $1 needed'),
   P(/^(❄️ [\d.,]+) · %(\d+)$/, '$1 · $2%'), P(/^HAFTALIK PAKET · 💎 (\d+) karşılığı$/, 'WEEKLY PACK · for 💎 $1'), P(/^%(\d+) İNDİRİM · eski fiyat ❄️ (.*)$/, '$1% OFF · was ❄️ $2'),
@@ -294,6 +296,7 @@ export const patterns = [
   P(/^Sezon (\d+)\/(\d+)$/, 'Season $1/$2'), P(/^Sezon (\d+)s$/, 'Season $1h'), P(/^Sezon (\d+)g$/, 'Season $1d'),
   P(/^(\d+)\/(\d+) DAMGA$/, '$1/$2 STAMPS'), P(/^(\d+)\/(\d+) damga$/, '$1/$2 stamps'), P(/^(.*) · 1 damga$/, '$1 · 1 stamp'), P(/^(.*) · (\d+) damga$/, '$1 · $2 stamps'),
   P(/^Yeni damga: (.*)!$/, 'New stamp: $1!'), P(/^(.*) \(kilitli\)$/, '$1 (locked)'),
+  P(/^ · 1 ÖDÜL BEKLİYOR$/, ' · 1 REWARD WAITING'), P(/^ · (\d+) ÖDÜL BEKLİYOR$/, ' · $1 REWARDS WAITING'),
   P(/^ · 1 ödül seni bekliyor$/, ' · 1 reward waiting'), P(/^ · (\d+) ödül seni bekliyor$/, ' · $1 rewards waiting'),
   P(/^(.*), kilitli: (\d+) yıldız gerek$/, '$1, locked: $2 stars needed'), P(/^(.*), 1 yıldız$/, '$1, 1 star'), P(/^(.*), (\d+) yıldız$/, '$1, $2 stars'), P(/^(.*), kilitli$/, '$1, locked'),
   P(/^Dağ (\d+): (.*)$/, 'Mountain $1: $2'),

@@ -1,7 +1,7 @@
 // English dictionary: wardrobe v2 (shop.js, shopview.js, cosmetics.js, new skins / trails)
 export const words = {
   // tabs, filters, collection, stage
-  'İZ': 'TRAIL', 'Pazar': 'Market', 'HALKA': 'RINGS', 'EZME': 'STOMPS', 'AURA': 'AURAS', 'YETİ': 'YETI', 'ÖLÜM': 'DEATH', 'KUTLAMA': 'EMOTES',
+  'İZ': 'TRAIL', 'Pazar': 'Market', 'Kartopu Ligi İzi': 'Snowball League Trail', 'Çığ Ligi Topu': 'Avalanche League Ball', 'Yeti Avcısı Topu': 'Yeti Hunter Ball', 'Rekor İzi': 'Record Trail', 'Rekor Ateşi': 'Record Blaze', 'HALKA': 'RINGS', 'EZME': 'STOMPS', 'AURA': 'AURAS', 'YETİ': 'YETI', 'ÖLÜM': 'DEATH', 'KUTLAMA': 'EMOTES',
   'HEPSİ': 'ALL', 'SENDE': 'OWNED', 'ALINABİLİR': 'AFFORDABLE', 'YENİ': 'NEW', 'DENE': 'TRY',
   'KOLEKSİYON': 'COLLECTION', 'Burada henüz bir şey yok.': 'Nothing here yet.',
   'GÜNÜN FIRSATI': "TODAY'S DEAL", 'SETLER': 'SETS', 'TAMAM ✓': 'DONE ✓',
