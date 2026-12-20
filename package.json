@@ -20,7 +20,8 @@
     "check:arena": "node -e \"const f='scripts/check-arena.mjs';if(require('fs').existsSync(f))require('child_process').execFileSync('node',[f],{stdio:'inherit'})\"",
     "check:economy": "node -e \"const f='scripts/check-economy.mjs';if(require('fs').existsSync(f))require('child_process').execFileSync('node',[f],{stdio:'inherit'})\"",
     "test:e2e": "node scripts/smoke-e2e.mjs",
-    "check": "npm run check:camera && npm run check:visuals && npm run check:audio && npm run check:ui && npm run check:goals && npm run check:feel && npm run check:levels && npm run check:arena && npm run check:economy"
+    "check:bundle": "vite build --logLevel warn && node scripts/check-bundle.mjs",
+    "check": "npm run check:camera && npm run check:visuals && npm run check:audio && npm run check:ui && npm run check:goals && npm run check:feel && npm run check:levels && npm run check:arena && npm run check:economy && npm run check:bundle"
   },
   "dependencies": {
     "@capacitor/app": "^8.1.2",

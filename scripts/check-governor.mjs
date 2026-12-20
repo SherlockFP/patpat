@@ -96,5 +96,19 @@ for (const dprMax of [1.25, 1.5, 1.75, 2.625 > 2 ? 2 : 2.625]) {
   ok(g.dpr === 1 && g.lite, `dprMax ${dprMax}: bottoms out at dpr 1 + lite`);
 }
 
+// 9. a start rung (saved level / mid-range guess) begins there, is clamped to the ladder, and still climbs back to dprMax when calm
+{
+  const g = makeGovernor({ dprMax: 1.75, start: 1 });
+  ok(g.level === 1 && g.dpr === 1.5 && !g.lite, 'start 1 at dprMax 1.75: dpr 1.5, got ' + g.dpr);
+  run(g, 60, () => 12);
+  ok(g.level === 0 && g.dpr === 1.75, 'start rung climbs back to dprMax when calm');
+  const h = makeGovernor({ dprMax: 2, start: 99 });
+  ok(h.level === 5 && h.dpr === 1 && h.lite, 'start beyond the ladder clamps to the bottom (dpr 1 + lite)');
+  const k = makeGovernor({ dprMax: 2, start: -3 });
+  ok(k.level === 0 && k.dpr === 2, 'negative start clamps to full quality');
+  const s = makeGovernor({ dprMax: 1.5, start: 1 });
+  ok(run(s, 60, () => 19).length === 0 && s.level === 1, 'a started rung holds in the neutral zone (no spurious move)');
+}
+
 console.log(fails ? `${fails} check(s) failed` : 'governor: all checks passed');
 process.exit(fails ? 1 : 0);

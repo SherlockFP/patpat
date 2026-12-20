@@ -16,7 +16,6 @@ import { platform, notify } from './platform.js';
 import { save, CIG_LEVELS } from './save.js';
 import { dailySeed, dailyNumber } from './rng.js';
 import { PostFX, VISUAL_MODES, SU, patchMaterial, makeGovernor } from './shaders.js';
-import { SecretZones } from './runner/secretzones.js';      // GİZLİ BÖLGE: rare look-only secret zones in YETİ RUSH
 import { makeSkin, disposeSkin, trailStyle, setGoldBall } from './skins.js';
 import { BallRig } from './ballrig.js';
 import { Scenery, themeForLevel, skyOfTheme, SKY_CYCLE } from './scenery.js';
@@ -24,8 +23,8 @@ import { loadModels } from './assets.js';
 import { loadGlbs } from './glb.js';
 import { meta } from './meta.js';
 import { createMenus } from './menus.js';
+import { openShop, affordItem } from './shop.js';   // (static: ui.js / menus.js import shop + sharecard too, so a dynamic import here splits nothing and drags rolldown's namespace helper, with the peerjs chunk it sits in, into the entry)
 import { levelById, evalGoals, countStars } from './campaign.js';
-import { openShop, affordItem } from './shop.js';
 import { CigPlus, CigGame, POWERS } from './cigplus.js';
 import { setIcon } from './uiicons.js';
 import { t as tr } from './i18n.js';
@@ -37,7 +36,8 @@ let Runner = null;
 let music = { duck() {}, setMuted() {}, suspend() {}, resume() {} };
 async function loadEndless() {
   if (Runner) return;
-  const [r, mu] = await Promise.all([import('./runner/runner.js'), import('./runner/music.js')]);
+  const [r, mu, sz] = await Promise.all([import('./runner/runner.js'), import('./runner/music.js'), import('./runner/secretzones.js')]);
+  if (!zones) zones = new sz.SecretZones({ renderer, scene, camera, post, gov });      // GİZLİ BÖLGE: rare look-only secret zones in YETİ RUSH (only matters once a run exists)
   Runner = r.Runner;
   music = mu.music;
   syncMusicMute();
@@ -65,20 +65,35 @@ const MAX_LEVEL = 99;
 // ---------- renderer / scene ----------
 const canvas = document.getElementById('c');
 // Test browsers (navigator.webdriver) and software GL (SwiftShader / llvmpipe: the "GPU" is the CPU) get the cheapest settings from the start:
-// no MSAA, pixel ratio 1 (0.75 on software GL), "lite" extras off. Real phones keep the full ladder below.
+// no MSAA, pixel ratio 1 (0.75 on software GL), "lite" extras off. Real phones get MSAA at a pixel ratio of at most 1.75 and the ladder below.
 const AUTOMATED = !!(typeof navigator !== 'undefined' && navigator.webdriver);
-const dprMax0 = AUTOMATED ? 1 : Math.min(window.devicePixelRatio || 1, 2);
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: dprMax0 < 2 && !AUTOMATED, powerPreference: 'high-performance' });
-const SOFTWARE_GL = (() => {
-  try { const gl = renderer.getContext(), e = gl.getExtension('WEBGL_debug_renderer_info'); return !!e && /swiftshader|llvmpipe|software|basic render/i.test(String(gl.getParameter(e.UNMASKED_RENDERER_WEBGL))); } catch { return false; }
+// (the GPU name must be known before the context exists: MSAA is a context creation flag)
+const GPU = (() => {
+  try {
+    const gl = document.createElement('canvas').getContext('webgl'), e = gl.getExtension('WEBGL_debug_renderer_info');
+    const r = String(gl.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    return r;
+  } catch { return ''; }
 })();
-const dprMax = SOFTWARE_GL ? Math.min(dprMax0, 0.75) : dprMax0;
-let dpr = dprMax;
-renderer.setPixelRatio(dpr);
+const SOFTWARE_GL = /swiftshader|llvmpipe|software|basic render/i.test(GPU);
+const MID_GPU = /Adreno \(TM\) [1-6]\d\d|Mali-G(5|6|7)\d|PowerVR/.test(GPU);
+const AA = !SOFTWARE_GL && !AUTOMATED;
+const dprMax0 = AUTOMATED ? 1 : Math.min(window.devicePixelRatio || 1, 2);
+const dprMax = SOFTWARE_GL ? Math.min(dprMax0, 0.75) : AA ? Math.min(dprMax0, 1.75) : dprMax0;
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: AA, powerPreference: 'high-performance' });
+renderer.debug.checkShaderErrors = DEBUG || import.meta.env.DEV;   // (the status query after every link is a sync GPU round trip: release builds skip it)
 // Adaptive quality (makeGovernor, shaders.js): when the mean frame time of a 2 s window is above ADAPT_DOWN_MS the pixel ratio drops one 0.25 step
 // (floor 1), then the optional extras go ("lite": no contact shadow / glitter / streaks); a few calm windows below ADAPT_UP_MS climb back, never above dprMax.
-const ADAPT_DOWN_MS = 21, ADAPT_UP_MS = 17.5;
-const gov = makeGovernor({ dprMax, dprMin: SOFTWARE_GL ? 0.5 : 1, step: 0.25, downMs: ADAPT_DOWN_MS, upMs: ADAPT_UP_MS });
+// The rung that held for 30 s is saved (patpat.q) and is the next launch's start; with none saved a mid-range GPU starts at dpr 1.5.
+const ADAPT_DOWN_MS = 21, ADAPT_UP_MS = 17.5, Q_KEY = 'patpat.q';
+let qSaved = null;
+try { qSaved = JSON.parse(localStorage.getItem(Q_KEY))?.level; } catch { /* ignore */ }
+if (!Number.isFinite(qSaved)) qSaved = null;
+const gov = makeGovernor({ dprMax, dprMin: SOFTWARE_GL ? 0.5 : 1, step: 0.25, downMs: ADAPT_DOWN_MS, upMs: ADAPT_UP_MS,
+  start: qSaved ?? (MID_GPU ? Math.max(0, Math.round((dprMax - 1.5) / 0.25)) : 0) });
+let dpr = gov.dpr;
+renderer.setPixelRatio(dpr);
 
 const HORIZON = 0xdcefff;
 const scene = new THREE.Scene();
@@ -93,9 +108,10 @@ const post = new PostFX(renderer);
 let visualMode = 'normal';
 try { visualMode = localStorage.getItem('cig.visual') || 'normal'; } catch { /* ignore */ }
 post.setMode(visualMode);
-if (SOFTWARE_GL) post.setLite(true);
-const zones = new SecretZones({ renderer, scene, camera, post, gov });      // GİZLİ BÖLGE
+if (SOFTWARE_GL || gov.lite) post.setLite(true);
+let zones = null;      // GİZLİ BÖLGE (lazy, with the runner chunk)
 let pausedDrawn = false;   // a paused screen is static: it is drawn once, then the GPU / CPU rest until resume
+let frozen = false, frozenDrawn = false;   // a full-screen opaque panel covers the game: same, see setFrozen
 const camLook = new THREE.Vector3();
 let baseFov = 60;
 
@@ -110,7 +126,7 @@ function resize() {
   camera.fov = baseFov + (camera.userData.fovBoost || 0);
   camera.updateProjectionMatrix();
   post?.resize();
-  pausedDrawn = false;
+  pausedDrawn = frozenDrawn = false;
 }
 // (a drag-resize / the Android URL bar fire many events: one real resize per frame; iOS reports the new size late after a rotation)
 let resizeQ = 0;
@@ -131,8 +147,13 @@ const lib = buildPropLibrary();
 // The ~1 MB imported models: the download starts NOW and is off the critical path of the first screen (boot() gives it a short head start only).
 // Anything that builds a world waits for it (afterModels), so a very fast tap never plays on a half-filled prop library.
 let modelsDone = false;
-const modelsP = Promise.all([loadModels().then((m) => { Object.assign(lib, m); }, (e) => console.warn(e)), loadGlbs()]).then(() => { modelsDone = true; });
-const afterModels = (fn) => (modelsDone ? fn() : modelsP.then(fn));
+// A brand-new player (no FTUE flag, no runs) goes straight into YETİ RUSH: the runner chunk is fetched first and the models after it, so the
+// 1.3 MB of models do not share the slow link with the chunk the first run is waiting for (the run starts on procedural props if they are late).
+const DIRECT = params.has('play') || params.has('cig') || params.has('endless') || DEBUG;
+const FTUE_FIRST = (() => { try { return !DIRECT && localStorage.getItem('patpat.ftue') === null && !(save.runsTotal() > 0); } catch { return false; } })();
+const modelsP = (FTUE_FIRST ? loadEndless().catch(() => {}) : Promise.resolve()).then(() => Promise.all([loadModels().then((m) => { Object.assign(lib, m); }, (e) => console.warn(e)), loadGlbs()])).then(() => { modelsDone = true; });
+// (the wait takes a start token: a mode tapped meanwhile wins over this one)
+const afterModels = (fn) => { if (modelsDone) return fn(); const my = ++startGen; return modelsP.then(() => { if (my === startGen) fn(); }); };
 const propMat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
 const ball = new Ball(scene, lib, propMat);
 const rig = new BallRig();      // effect-ball particles + rings + the hat: rides on the ball group, does not spin with it
@@ -216,6 +237,7 @@ meta.init(save);
 let musicOn = true;
 try { musicOn = localStorage.getItem('cig.music.muted') !== '1'; } catch { /* ignore */ }
 function openWardrobe() {
+  startGen++;   // (a mode still loading must not start over the wardrobe)
   audio.init();
   menus.hideMain(); stopMenuMusic();
   closeShop = openShop({
@@ -504,17 +526,25 @@ function levelFailed(lv, cause, stats) {
   });
 }
 
+// Every mode start (and the menu) takes a new token; an async start that finds a newer token after its await gives up.
+let startGen = 0;
+function newStart() { frameErrors = 0; frameErrorShown = false; return ++startGen; }
+
 // ---------- YETİ RUSH (endless runner) / MACERA levels ----------
 async function startEndless(level = null, opts = {}) {
   audio.init();
   audio.ui();
+  const my = newStart();
   try {
-    await Promise.all([loadEndless(), modelsP]);
+    // the first run of a session does not wait for the whole model set (27 s on slow 4G for a new player): the runner has procedural
+    // fallbacks and builds its props per run, so the next run picks the models up
+    await Promise.all([loadEndless(), runner ? modelsP : Promise.race([modelsP, new Promise((r) => setTimeout(r, 1500))])]);
   } catch (e) {
     console.error(e);
-    ui.toast('Sonsuz mod yüklenemedi');
+    if (my === startGen) ui.toast('Sonsuz mod yüklenemedi');
     return;
   }
+  if (my !== startGen) return;   // another mode was asked for while this one loaded: the last tap wins
   if (G.mode === 'cig' && G.state === 'play') meta.track('cig_progress', { tons: game?.totalTons() || 0, dist: ball.d });
   leaveAgar();
   hideEnemyBars();
@@ -540,7 +570,7 @@ async function startEndless(level = null, opts = {}) {
   runner.onFinish = level ? (stats) => levelDone(level, stats) : null;
   runner.onFail = level ? (cause, stats) => levelFailed(level, cause, stats) : null;
   refreshSkin();
-  zones.tick(null, 0);      // GİZLİ BÖLGE: a retry mid-zone restores before start() disposes the old run
+  zones?.tick(null, 0);      // GİZLİ BÖLGE: a retry mid-zone restores before start() disposes the old run
   runner.start(undefined, level, { retry: !!opts.retry });
   if (!prewarmed) { prewarmed = true; fx.prewarm?.(renderer, scene, camera); }   // compile the streak shader before the first fast frame (the 383 ms hitch)
 }
@@ -560,7 +590,7 @@ function leaveEndless() {
   if (G.mode !== 'runner') return;
   ui.runnerHud(false, '');
   try { runner?.closeOut?.(); } catch (e) { console.warn(e); }
-  zones.tick(null, 0);      // GİZLİ BÖLGE: originals back before dispose (else it frees the zone copies and leaks the originals; agar never ticks zones)
+  zones?.tick(null, 0);      // GİZLİ BÖLGE: originals back before dispose (else it frees the zone copies and leaks the originals; agar never ticks zones)
   runner?.dispose();
   G.mode = 'cig';
   scene.fog.color.set(HORIZON);
@@ -582,14 +612,15 @@ async function startAgar() {
   audio.init();
   audio.ui();
   let mod;
+  const my = newStart();
   try {
     [mod] = await Promise.all([import('./agar/agar.js'), modelsP]);
   } catch (e) {
     console.error(e);
-    ui.toast('Agar modu yüklenemedi');
+    if (my === startGen) ui.toast('Agar modu yüklenemedi');
     return;
   }
-  if (agar) return;
+  if (my !== startGen || agar) return;
   if (G.mode === 'cig' && G.state === 'play') meta.track('cig_progress', { tons: game?.totalTons() || 0, dist: ball.d });
   leaveEndless();
   ui.hint(false);
@@ -603,7 +634,7 @@ async function startAgar() {
   audio.setRoll(0, 0);
   setCigVisible(false);
   agar = new mod.AgarMode({
-    renderer, post, ui, audio, save, platform, lib,
+    renderer, post, ui, audio, save, platform, lib, qLevel: gov.level,
     onExit: () => { if (agar) { agar.dispose(); agar = null; } toMenu(); },
     track: (ev, d) => meta.track(ev, d),
   });
@@ -628,6 +659,7 @@ function leaveAgar() {
 
 // ---------- menu / lobby ----------
 function toMenu() {
+  newStart();
   leaveAgar();
   leaveEndless();
   ui.hint(false); // the runner's swipe hint must not linger on the menu
@@ -683,6 +715,7 @@ function lobbyBounce() {
 
 // ---------- ÇIĞ SONSUZ ----------
 function startCigEndless(opts = {}) {
+  newStart();
   G.lv = null;
   hideLevelHud();
   const daily = !!opts.daily;
@@ -931,6 +964,7 @@ function startCigLevel(arg, opts = {}) {
   if (daily && !force && !save.cigDailyOpen()) { ui.toast?.("Günün Dağı için DAĞ 3'ü bitir"); return; }
   let n = daily ? DAILY_N[new Date().getDay()] : Math.max(1, Math.min(MAX_DAG, Math.round(Number(arg)) || 1));
   if (!daily && !force && n > save.cigUnlocked()) n = save.cigUnlocked();
+  newStart();
   const fromMenu = G.state === 'menu' && G.mode === 'cig'; // lobby -> slope: the camera swoops out; retries cut cleanly
   leaveAgar();
   leaveEndless();
@@ -1604,36 +1638,58 @@ let crownEl = null;
 
 // ---------- loop ----------
 let last = performance.now();
-let frameErrors = 0;
-let fpsT = 0, frames = 0, fps = 0;
+let frameErrors = 0, frameErrorShown = false;
+let fpsT = 0, frames = 0, fps = 0, ticks = 0, due = 0;
+
+/** A full-screen opaque panel is up (on) / gone (off): the game under it is drawn once more, then nothing runs until it closes. */
+export function setFrozen(on) { frozen = !!on; frozenDrawn = false; }
+
+// An update that throws every frame would freeze the picture silently: after 30 in a run, stop, say so, and keep it in the error log.
+function frameError(tag, e) {
+  if (frameErrors++ < 5) console.error(tag, e);
+  if (frameErrors <= 30 || frameErrorShown) return;
+  frameErrorShown = true;
+  try { window.dispatchEvent(new ErrorEvent('error', { message: tag + ' x30: ' + ((e && (e.stack || e.message)) || e), error: e })); } catch { /* best effort */ }   // (platform's window 'error' listener writes the log)
+  ui.toast('Bir hata oldu');
+  if (G.state === 'play' || G.state === 'runner') pause(true);
+  else if (G.state !== 'menu') { try { toMenu(); } catch (e2) { console.error(e2); } }
+}
 
 function frame(now) {
   requestAnimationFrame(frame);
   if (document.hidden) { last = now; return; }   // (a hidden tab / backgrounded app draws and simulates nothing)
   const rawMs = now - last;
+  // 60 fps cap (a 120 Hz phone would burn twice the battery for nothing); the menu and result screens barely move: 30.
+  // A schedule, not a minimum gap: on 90 Hz a 15.5 ms gap would give 45 fps, the schedule gives 60 (2 ms slack for rAF jitter).
+  const calm = G.state === 'menu' || G.state === 'result' || (G.mode === 'runner' && (runner?.state === 'over' || runner?.state === 'finished'));
+  const step = calm ? 1000 / 30 : 1000 / 60;
+  if (now < due - 2) return;
+  due = Math.max(due + step, now + step - 8);
+  if (frozen) { if (frozenDrawn) { last = now; return; } frozenDrawn = true; }
+  ticks++;
   const dt = Number.isFinite(rawMs) ? Math.max(0, Math.min(0.05, rawMs / 1000)) : 0;   // (the first rAF stamp can be older than `last`: never a negative / NaN step)
   last = now;
 
   // A bug in one system must never freeze the picture (the pause / menu buttons still need a live page): log and carry on.
   try {
     if (G.mode === 'runner') {
-      if (runner && !G.paused) { runner.update(dt); zones.tick(runner, dt); }      // GİZLİ BÖLGE: after the biome look, before the draw
+      if (runner && !G.paused) { runner.update(dt); zones?.tick(runner, dt); }      // GİZLİ BÖLGE: after the biome look, before the draw
     } else if (G.mode === 'agar') {
       if (agar && !G.paused) agar.update(dt);
-    } else { zones.tick(null, dt); cigFrame(dt); }      // (leaving YETİ RUSH restores any secret-zone look)
+    } else if (world) { zones?.tick(null, dt); cigFrame(dt); }      // (leaving YETİ RUSH restores any secret-zone look; a new player's first run starts before any lobby exists)
   } catch (e) {
-    if (frameErrors++ < 5) console.error('[frame]', e);
+    frameError('[frame]', e);
   }
 
   // AGAR owns its scene + camera: skip the normal ÇIĞ / runner render
   if (G.mode === 'agar' && agar) {
     SU.uTime.value = now / 1000;
-    try { post.render(agar.scene, agar.camera); } catch (e) { if (frameErrors++ < 5) console.error('[agar render]', e); }
+    try { post.render(agar.scene, agar.camera); } catch (e) { frameError('[agar render]', e); }
     return;   // (AGAR runs its own quality ladder: the ÇIĞ governor must not fight it over the pixel ratio)
   }
 
   // a lost GL context draws nothing; a paused screen is static: draw it once, then the CPU and GPU rest until resume (resize() redraws it)
-  if (glLost) return;
+  if (glLost || (G.mode === 'cig' && !world)) return;
   if (G.paused) { if (pausedDrawn) return; pausedDrawn = true; } else pausedDrawn = false;
 
   // widen the FOV with speed (endless modes)
@@ -1651,8 +1707,8 @@ function frame(now) {
   renderer.getDrawingBufferSize(_dbs);
   rig.update(dt, now / 1000, ball.snow.scale.x, _dbs.y, ball.group.visible);
   updateBallUniform();
-  if (!zones.render()) post.render(scene, camera);      // GİZLİ BÖLGE draws its own frame (+ outline pass) while active
-  adaptResolution(rawMs);
+  if (!zones?.render()) post.render(scene, camera);      // GİZLİ BÖLGE draws its own frame (+ outline pass) while active
+  if (!calm) adaptResolution(rawMs);   // (30 fps by choice is not a slow phone)
 
   if (DEBUG) {
     frames++;
@@ -1668,8 +1724,15 @@ v ${runner.b.vs.toFixed(1)} gap ${runner.gap.toFixed(0)} r ${runner.b.r.toFixed(
 }
 
 // Drop resolution (then the optional extras) when the phone struggles, creep back up when it's comfortable. The ladder lives in makeGovernor.
+let qCalm = 0;
 function adaptResolution(rawMs) {
-  if (!gov.tick(rawMs)) return;
+  const moved = gov.tick(rawMs);
+  if (moved) qCalm = 0;
+  else if ((qCalm += Math.min(rawMs, 100)) > 30000 && gov.level !== qSaved) {
+    qSaved = gov.level;
+    try { localStorage.setItem(Q_KEY, JSON.stringify({ level: qSaved })); } catch { /* ignore */ }
+  }
+  if (!moved) return;
   post.setLite(gov.lite || SOFTWARE_GL);
   if (gov.dpr !== dpr) {
     dpr = gov.dpr;
@@ -1766,6 +1829,9 @@ if (DEBUG) {
     },
     agar: () => startAgar(),
     get agarMode() { return agar; },
+    get ticks() { return ticks; },      // rAF ticks that did work (the 60 / 30 fps caps)
+    get programs() { return renderer.info.programs?.length ?? 0; },
+    gpu: GPU, setFrozen,
     get runner() { return runner; },
     get plus() { return plus; },
     get ui() { return ui; },
@@ -1816,10 +1882,16 @@ if (platform.isNative) {
 // Boot: pull in the imported models (≈1 MB) first; the game still runs on procedural props if they fail.
 async function boot() {
   applySkin(save.selected('skin'));
-  const direct = params.has('play') || params.has('cig') || params.has('endless') || DEBUG;
+  // the logo cover stays over the boot work (menu build + shader compile; for a new player the menu -> run swap) and lifts when it is done
+  const sp = document.createElement('div');
+  sp.className = 'ftue-splash';
+  sp.innerHTML = '<div class="fs-logo">PATPAT</div>';
+  document.body.appendChild(sp);
+  const lift = () => { sp.classList.add('out'); setTimeout(() => sp.remove(), 60); };   // (no fade: no ghost logo over the first frame)
+  const direct = DIRECT;
   // models: deep links / debug hooks want the full prop library from frame 1; a normal launch waits at most 300 ms (a warm cache is faster) and
-  // then shows the menu anyway
-  await Promise.race([modelsP, new Promise((r) => setTimeout(r, direct ? 8000 : 300))]);
+  // then shows the menu anyway; a new player's first run does not wait for them at all
+  await Promise.all([installI18n(), FTUE_FIRST || Promise.race([modelsP, new Promise((r) => setTimeout(r, direct ? 8000 : 300))])]);
   // FTUE: existing saves count as done; a brand-new player goes straight into YETİ RUSH (no splash timer, no extra tap).
   let ftueNew = false;
   try {
@@ -1828,19 +1900,36 @@ async function boot() {
       else { localStorage.setItem('patpat.ftueGate', 'on'); ftueNew = !direct; }
     }
   } catch { /* ignore */ }
-  toMenu();
-  if (!modelsDone && !ftueNew) modelsP.then(() => { if (G.state === 'menu') toMenu(); });   // slow launch: rebuild the lobby once the models are merged
-  updateCamera(0, true);
   if (ftueNew) {
-    // the logo cover hides the menu -> run swap (the run chunk may still be loading); it fades out as soon as the run has started. Audio unlocks on the first touch.
-    const sp = document.createElement('div');
-    sp.className = 'ftue-splash';
-    sp.innerHTML = '<div class="fs-logo">PATPAT</div><div class="fs-sub">YETİ RUSH</div>';
-    document.body.appendChild(sp);
-    const done = () => { sp.classList.add('out'); setTimeout(() => sp.remove(), 60); };   // (no fade: no ghost logo over the first frame)
+    // a new player goes straight into the run under the cover (no lobby is built for it: it is the next screen's job); the cover lifts as
+    // soon as the run has started, or on the menu if the run chunk failed. Audio unlocks on the first touch.
+    sp.insertAdjacentHTML('beforeend', '<div class="fs-sub">YETİ RUSH</div>');
+    const done = () => { if (G.mode !== 'runner') toMenu(); lift(); };
     startEndless().then(done, done);
+  } else {
+    toMenu();      // (models that land later are used by the next world build: no second lobby rebuild under the player's finger)
+    updateCamera(0, true);
+    // link the menu's shaders in parallel (KHR_parallel_shader_compile) behind the cover instead of ~33 synchronous links on its first frame
+    const p0 = renderer.info.programs?.length ?? 0;
+    try {
+      await Promise.race([Promise.all([renderer.compileAsync(scene, camera), renderer.compileAsync(post.quadScene, post.quadCam)]), new Promise((r) => setTimeout(r, 2500))]);
+    } catch (e) { console.warn('[boot] compileAsync', e); }
+    if (DEBUG) console.log(`[boot] programs before compile ${p0}, after ${renderer.info.programs?.length ?? 0}`);
+    lift();
   }
-  try { (window.requestIdleCallback || ((f) => setTimeout(f, 1500)))(() => { loadEndless().catch(() => {}); }); } catch { /* optional */ }
+  // idle prefetch of the runner chunk, after the models (on a slow link they must not compete with them)
+  modelsP.then(() => { try { (window.requestIdleCallback || ((f) => setTimeout(f, 1500)))(() => { loadEndless().catch(() => {}); }); } catch { /* optional */ } });
+  // repeat web visits load the assets from the cache (Capacitor serves local files already)
+  if (!platform.isNative && !import.meta.env.DEV && 'serviceWorker' in navigator) {
+    // a first visit fetched its files before the worker existed: hand it what already loaded (and the models once they are in) to cache
+    const seed = (reg) => reg.active?.postMessage(performance.getEntriesByType('resource').map((e) => e.name));
+    const wasControlled = !!navigator.serviceWorker.controller;   // (read before register: clients.claim sets it before ready resolves)
+    navigator.serviceWorker.register('./sw.js').then(() => navigator.serviceWorker.ready).then((reg) => {
+      if (wasControlled) return;
+      seed(reg);
+      modelsP.then(() => seed(reg));
+    }).catch((e) => console.warn('[sw]', e));
+  }
   if (params.has('play') || params.has('cig')) {
     const cp = params.get('cig');
     if (cp === 'endless') startCigEndless({ daily: params.has('daily') });
