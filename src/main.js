@@ -12,7 +12,7 @@ import { Ball } from './ball.js';
 import { Fx } from './fx.js';
 import { Input } from './input.js';
 import { UI, fmtTons, fmtN } from './ui.js';
-import { setShareContext } from './sharecard.js';
+import { setShareContext, shareCard } from './sharecard.js';
 import { audio } from './audio.js';
 import { platform, notify } from './platform.js';
 import { save, CIG_LEVELS } from './save.js';
@@ -26,7 +26,7 @@ import { loadGlbs } from './glb.js';
 import { meta } from './meta.js';
 import { createMenus } from './menus.js';
 import { Village, villageState } from './village.js';
-import { openShop, affordItem } from './shop.js';   // (static: ui.js / menus.js import shop + sharecard too, so a dynamic import here splits nothing and drags rolldown's namespace helper, with the peerjs chunk it sits in, into the entry)
+import { affordItem, nextGoal } from './menus.js';   // (the wardrobe, shop.js, is a lazy chunk: openWardrobe imports it)
 import { levelById, evalGoals, countStars } from './campaign.js';
 import { CigPlus, CigGame, POWERS } from './cigplus.js';
 import { setIcon } from './uiicons.js';
@@ -257,8 +257,11 @@ window.__cigSfx = audio;
 meta.init(save);
 let musicOn = true;
 try { musicOn = localStorage.getItem('cig.music.muted') !== '1'; } catch { /* ignore */ }
-function openWardrobe() {
-  startGen++;   // (a mode still loading must not start over the wardrobe)
+async function openWardrobe() {
+  const my = ++startGen;   // (a mode still loading must not start over the wardrobe)
+  let openShop;
+  try { ({ openShop } = await import('./shop.js')); } catch (e) { console.error(e); ui.toast('Dolap yüklenemedi'); return; }
+  if (my !== startGen) return;   // another tap won while the chunk loaded
   audio.init();
   menus.hideMain(); stopMenuMusic();
   setFrozen(true);   // the wardrobe is opaque: the lobby under it stops drawing
@@ -611,7 +614,9 @@ let prewarmed = false;
 ui.hooks = {
   power: (id) => menus.openPower(id),
   nextPower: () => { try { return menus.cheapestPower() || null; } catch { return null; } },   // { name, icon, price, have, afford } of the cheapest open upgrade
-  affordItem: () => { try { return affordItem(save); } catch { return null; } },      // the priciest wardrobe item the wallet can pay now
+  affordItem: () => { try { return affordItem(save); } catch { return null; } },
+  nextGoal: () => nextGoal(save),
+  shareCard: (o) => shareCard(o),   // (a hook, not a dynamic import in ui.js: sharecard is eager via main / menus, and import() of it drags rolldown's namespace helper chunk in)      // the priciest wardrobe item the wallet can pay now
   shopItem: (kind, id) => { try { localStorage.setItem('patpat.shopItem', kind + ':' + id); } catch { /* ignore */ } openWardrobe(); },
   affordPower: () => { try { return !!menus.cheapestPower()?.afford; } catch { return false; } },
   levelUp: () => { try { if (meta.pendingLevelUps().length) { fx?.levelUp?.(ball.group.position); menus.openLevelUp(); } } catch { /* optional */ } },

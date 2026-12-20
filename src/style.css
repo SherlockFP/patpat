@@ -1136,7 +1136,6 @@ body:has(#result:not(.hidden)) #rcol { display: none; }   /* the Rush side chips
 .fm-main .fm-today .tic { font-size: 24px; }
 .fm-main .fm-tbdg { position: absolute; top: -9px; right: -7px; min-width: 24px; height: 24px; padding: 0 6px; border-radius: 12px; display: grid; place-items: center; font-size: 14px; color: #fff; background: #ff2d3d; border: 2px solid #fff; box-shadow: 0 2px 4px rgba(0, 0, 0, 0.35); text-shadow: none; }
 .fm-main .fm-tbdg.off { display: none; }
-.fm-main .fm-dl, .fm-main .fm-rwc { display: none !important; }
 .fm-p-today .fm-btn.big { width: 100%; margin: 4px 0 8px; }
 .fm-p-today .fm-btn.big[disabled] { filter: grayscale(0.5) brightness(0.9); animation: none; cursor: default; }
 .fm-p-today .fm-td-row { align-items: center; }
@@ -1427,7 +1426,7 @@ body:has(.fm-ov) #result { visibility: hidden; }   /* a panel (GÜÇ ...) over t
 .hud-coins .uim { width: 1.1em; height: 1.1em; }
 .uis { width: 1.15em; height: 1.15em; vertical-align: -0.22em; overflow: visible; pointer-events: none; fill: #fff; stroke: var(--ink, #17345c); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 .uis .k { fill: none; stroke-width: 1.8; }
-.fm-sb .ic .uis, .fm-rc .ri .uis, .fm-globe .gl .uis { width: 26px; height: 26px; filter: drop-shadow(0 1.5px 0 rgba(13, 31, 60, 0.55)); }
+.fm-sb .ic .uis, .fm-rc .ri .uis { width: 26px; height: 26px; filter: drop-shadow(0 1.5px 0 rgba(13, 31, 60, 0.55)); }
 
 /* critic pass 8: the picked perk is named by the banner / pick card, not by a second floating label */
 .perk-ico.say .pn { display: none; }

@@ -12,10 +12,10 @@
 //
 // Importing this module never touches `document`; everything happens inside createMenus().
 import { SKINS, TRAILS, setGoldBall } from './skins.js';
-import { POSTCARDS, ACHIEVEMENTS, EGGS, DAILY_REWARDS, UPGRADES, GUC, POWER_BRANCHES, SLED_PACK, UNLOCK_END, UNLOCK_LV, UNLOCK_LV_MAX, WELCOME, isUnlocked, welcomeGift } from './meta.js';
+import { POSTCARDS, ACHIEVEMENTS, EGGS, DAILY_REWARDS, UPGRADES, GUC, POWER_BRANCHES, SLED_PACK, UNLOCK_END, UNLOCK_LV, UNLOCK_LV_MAX, WELCOME, isUnlocked, welcomeGift, meta as metaApi } from './meta.js';
 import { ACTS, LEVELS, levelById, BONUS } from './campaign.js';
 import { dagPlan, kabusPlan, DAG_COUNT, planBrief } from './cigplan.js';
-import { nextGoal, vitrinInfo, shopNewCount } from './shop.js';
+import { KINDS, catalog } from './cosmetics.js';
 import { hideBoot, runnerDeathText } from './ui.js';
 import { PUBLIC_URL } from './sharecard.js';
 import { platform } from './platform.js';
@@ -3466,4 +3466,71 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
     closeAll, openVillage, openLevelRoad,
     openToday, openDaily, openAchievements, openPassport, openPostcard, openMissions, openUpgrades, openPower, openLevelUp, cheapestPower, openHunt, openSettings, closePanel, destroy,
   };
+}
+
+// ---- shop helpers the lobby / result screens read without loading the wardrobe chunk (shop.js imports seededPick / seenSet back) ----
+// Permanent run upgrades (runner/perks.js owns the list; this is only the fallback).
+const PERM_FALLBACK = [
+  { id: 'size', icon: '🧊', name: 'Kartopu', desc: 'Kar yığınları daha çok büyütür' },
+  { id: 'speed', icon: '🦬', name: 'Yeti Kaçağı', desc: 'Skor çarpanı artar' },
+  { id: 'smash', icon: '🏔️', name: 'Çığ', desc: 'Yıkım puanı ve tonu artar' },
+  { id: 'coin', icon: '💰', name: 'Altın', desc: 'Kar taneleri daha değerli' },
+  { id: 'yeti', icon: '🧤', name: 'Kalın Eldiven', desc: 'Tökezleme süresi kısalır' },
+  { id: 'flow', icon: '🌊', name: 'Akış', desc: 'Akış kombosu daha yavaş söner' },
+];
+const permList = () => (Array.isArray(PERKS) && PERKS.length ? PERKS : PERM_FALLBACK);
+// The next thing coins can buy: the cheapest unowned skin / trail / upgrade that costs more than you have ("1.250 ❄️ → Kızıl Kaos").
+// Items gated by stars or secrets are never coin goals. Returns { kind, id, name, icon, price, have, frac, ready } or null.
+// every sellable, unowned, ungated item of every wardrobe kind: [[kind, item], ...]
+function buyables(sv) {
+  const out = [];
+  for (const kd of KINDS) for (const it of catalog(kd.k)) if (it.price > 0 && !(it.unlock && (it.unlock.stars || it.unlock.secret || it.unlock.challenge)) && !sv.isOwned(kd.k, it.id)) out.push([kd, it]);
+  return out;
+}
+/** the priciest wardrobe item the wallet can pay right now (Rush result 'you can buy it' pill): { kind, id, name, icon, price } or null */
+export function affordItem(sv) {
+  try {
+    const have = sv && Number.isFinite(sv.coins) ? sv.coins : 0;
+    let best = null;
+    for (const [kd, it] of buyables(sv)) if (it.price <= have && (!best || it.price > best.price)) best = { kind: kd.k, id: it.id, name: it.name, icon: kd.k === 'skin' ? '👕' : kd.ic, price: it.price };
+    return best;
+  } catch { return null; }
+}
+export function nextGoal(sv) {
+  const have = sv && Number.isFinite(sv.coins) ? sv.coins : 0;
+  const c = [];
+  try {
+    for (const [kd, it] of buyables(sv)) c.push({ kind: kd.k, id: it.id, name: kd.k === 'trail' && !it.name.toLocaleLowerCase('tr-TR').includes('izi') ? it.name + ' izi' : it.name, icon: kd.k === 'skin' ? '👕' : kd.ic, price: it.price });
+    const perm = sv.perm ? sv.perm() : {};
+    for (const u of permList()) {
+      const cost = sv.permCost ? sv.permCost(u.id) : null;
+      if (cost != null) c.push({ kind: 'perm', id: u.id, name: `${u.name} Sv${(perm[u.id] || 0) + 1}`, icon: u.icon, price: cost });
+    }
+    for (const u of UPGRADES) {
+      const cost = metaApi.upgradeCost(u.id);
+      if (cost != null) c.push({ kind: 'power', id: u.id, name: `${u.name} Sv${metaApi.upgradeLevel(u.id) + 1}`, icon: u.icon, price: cost });
+    }
+  } catch { /* a bad catalog entry must never break the result screen */ }
+  if (!c.length) return null;
+  const above = c.filter((x) => x.price > have).sort((a, b) => a.price - b.price);
+  const pick = above.length ? above[0] : c.sort((a, b) => b.price - a.price)[0];
+  return { ...pick, have, frac: Math.max(0, Math.min(1, have / pick.price)), ready: have >= pick.price };
+}
+export function seededPick(arr, seed) { return arr.length ? arr[(Math.imul(seed, 2654435761) >>> 0) % arr.length] : null; }
+// DÖNEN VİTRİN: one skin per 3 days (local midnight), 15% off; same for everyone
+export function vitrinInfo(sv) {
+  try {
+    const d = new Date(), t0 = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+    const dn = Math.floor((t0.getTime() - t0.getTimezoneOffset() * 60000) / 86400000), per = Math.floor(dn / 3);
+    const pool = SKINS.filter((it) => it.price > 0 && !(it.unlock && (it.unlock.stars || it.unlock.secret)));
+    const it = seededPick(pool, per * 31 + 5);
+    if (!it) return null;
+    const end = new Date(d.getFullYear(), d.getMonth(), d.getDate() + (3 - (dn % 3)));
+    return { id: it.id, name: it.name, was: it.price, price: Math.max(1, Math.round(it.price * 0.85)), msLeft: Math.max(0, end - d), owned: !!(sv && sv.isOwned && sv.isOwned('skin', it.id)) };
+  } catch { return null; }
+}
+export const SEEN_KEY = 'patpat.shopSeen';
+export const seenSet = () => { try { return new Set(JSON.parse(localStorage.getItem(SEEN_KEY) || '[]')); } catch { return new Set(); } };
+export function shopNewCount(save) {
+  try { const z = seenSet(); let n = 0; for (const kd of KINDS) for (const it of catalog(kd.k)) if (it.new && !save.isOwned(kd.k, it.id) && !z.has(kd.k + ':' + it.id)) n++; return n; } catch { return 0; }
 }

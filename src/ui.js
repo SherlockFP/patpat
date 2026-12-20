@@ -8,12 +8,10 @@
 import { meta } from './meta.js';
 import { t as tr, getLang } from './i18n.js';
 import { save } from './save.js';
-import { nextGoal } from './shop.js';
 import { fxOf } from './cosmetics.js';
 import { isScoreRecord } from './runner/goals.js';
 import { MEDALS, TIER_AT, MAX_TIER, tierInfo, leagueIdx, PB_NAME, PB_ICON } from './runner/ladder.js';
 import { platform } from './platform.js';
-import { shareCard } from './sharecard.js';
 import { setIcon, uiImg, uiSvgHtml } from './uiicons.js';
 import { LADDER } from './config.js';
 import { SKINS } from './skins.js';
@@ -490,7 +488,7 @@ export class UI {
     { const old = document.getElementById('btn-share'); if (old) old.style.display = 'none'; }   // the image card replaces the old text share
     b.innerHTML = uiSvgHtml('📸'); b.setAttribute('aria-label', 'PAYLAŞ'); b.title = 'PAYLAŞ';
     b.classList.toggle('rec', !!o.isRec);
-    b.onclick = () => { b.disabled = true; shareCard(o).finally(() => { b.disabled = false; }); };
+    b.onclick = () => { b.disabled = true; Promise.resolve().then(() => this.hooks?.shareCard?.(o)).catch(() => {}).finally(() => { b.disabled = false; }); };
   }
 
   // ---------- result screen (YETİ RUSH) ----------
@@ -829,7 +827,7 @@ export class UI {
   goalBlock(gained = 0, compact = false) {
     gained = Math.max(0, Number(gained) || 0);
     let g = null;
-    try { g = nextGoal(save); } catch { g = null; }
+    try { g = this.hooks?.nextGoal?.() || null; } catch { g = null; }   // (main.js hook: ui.js stays free of the shop helpers)
     let li = null;
     try { li = meta.levelInfo(); } catch { li = null; }
     let dt = null;
