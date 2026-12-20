@@ -191,7 +191,8 @@ export class AgarMode {
 
     this.sumT = 0; this.prevRank = 99; this.rival = -1; this.rivalT = 0;
     // every field the match adds later, declared up front: each late `this.x =` was a new hidden class that deoptimised simulate/think (~50 KB/frame of boxed doubles)
-    this.tmpP = { x: 0, z: 0 }; this.tmpF = { x: 0, z: 0 }; this.kLastT = -99; this.revId = -1; this.strT = false;
+    this.tmpP = { x: 0, z: 0 }; this.tmpF = { x: 0, z: 0 };
+    this._ts = { thr: null, thrD: 0, prey: null, preyD: 0, preyNear: false, peer: null, peerD: 0, lurk: null, bd: 0 }; // thinkScan / thinkFood results this.kLastT = -99; this.revId = -1; this.strT = false;
     this.apexM = this._pm = this.revT = this._ageT = this._lm = this._quipT = this.relocT = this.callUntil = this._sfT = this._dT = this.arrAng = this.earned = this.xpGain = this.nearT = this.bigT = 0;
     this.deaths = this.bestStreak = this.kStreak = this.earlyEats = this.lastRankToast = 0; this.rankBest = 99; this.firstEat = this.matchDone = this.newBest = this.feedDirty = this.chatDirty = this.arrOn = this._early = false;
     this.match = this.bty = this._brRender = this.msDone = this.ghost = this._sf = null;
@@ -1847,14 +1848,30 @@ export class AgarMode {
   }
 
   // ------------------------------------------------------------------ bot AI
-  think(o) {
-    const cells = this.cells;
+  /** think, food: the best pellet near the bot (own method, see thinkScan); its weighted distance in this._ts.bd */
+  thinkFood(o, peer) {
+    const cx = o.lx, cz = o.lz, orr = o.maxR, keep = 32 + orr * 2;
+    let best = -1, bd = 1e9;
+    const rad = 28;
+    const gx0 = clampN(((cx - rad + R) / GS) | 0, 0, GN - 1), gx1 = clampN(((cx + rad + R) / GS) | 0, 0, GN - 1);
+    const gz0 = clampN(((cz - rad + R) / GS) | 0, 0, GN - 1), gz1 = clampN(((cz + rad + R) / GS) | 0, 0, GN - 1);
+    for (let gx = gx0; gx <= gx1; gx++) for (let gz = gz0; gz <= gz1; gz++) {
+      for (let i = this.ghead[gx * GN + gz]; i !== -1; i = this.fnext[i]) {
+        if (nearPeer(peer, orr, keep, this.fx[i], this.fz[i])) continue;
+        const d = hyp(this.fx[i] - cx, this.fz[i] - cz) / (this.fv[i] >= 5 ? 3 : this.fv[i] >= 2 ? 1.5 : 1);
+        if (d < bd) { bd = d; best = i; }
+      }
+    }
+    this._ts.bd = bd;
+    return best;
+  }
+  /** think, part 1: one pass over the balls (own method: a rare branch in think no longer drops this hot loop to the interpreter). Results in this._ts */
+  thinkScan(o, blind) {
+    const cells = this.cells, S = this._ts;
     let thr = null, thrD = 1e9, prey = null, preyS = 0, preyD = 0, preyNear = false, peer = null, peerD = 0;
     const cx = o.lx, cz = o.lz, om = o.maxM, orr = o.maxR;
     const pe = o.pers, pmul = PERS_PREY[pe], tmul = PERS_THR[pe];
     let lurk = null, lurkD = 260;
-    const keep = 32 + orr * 2; // edge gap kept from a near-equal human: food, pickups, the king next to him are not worth hovering around him
-    const blind = o.dumbT > this.time; // a mistake: for a second the bot does not notice bigger balls
     for (let i = 0; i < CAP; i++) {
       const c = cells[i];
       if (!c.on || c.o === o.id || this.owners[c.o].hideT > 0) continue;
@@ -1871,6 +1888,15 @@ export class AgarMode {
         if (s > preyS) { preyS = s; prey = c; preyD = d; preyNear = gap < 10 + orr * 4; }
       } else if (!this.owners[c.o].bot && d < 260 && (!peer || d < peerD)) { peer = c; peerD = d; } // a human we can neither eat nor fear: do not hover around him (seen far off, so a goal by him is dropped before the bot gets there)
     }
+    S.thr = thr; S.thrD = thrD; S.prey = prey; S.preyD = preyD; S.preyNear = preyNear; S.peer = peer; S.peerD = peerD; S.lurk = lurk;
+  }
+  think(o) {
+    const cx = o.lx, cz = o.lz, om = o.maxM, orr = o.maxR, pe = o.pers;
+    const keep = 32 + orr * 2; // edge gap kept from a near-equal human: food, pickups, the king next to him are not worth hovering around him
+    const blind = o.dumbT > this.time; // a mistake: for a second the bot does not notice bigger balls
+    this.thinkScan(o, blind);
+    const S = this._ts, prey = S.prey, preyD = S.preyD, preyNear = S.preyNear, peer = S.peer, peerD = S.peerD, lurk = S.lurk;
+    let thr = S.thr; const thrD = S.thrD;
     let tx = 0, tz = 0, mode = 0, pk = -1, hunt = false;
     if (thr) { if (!o.hadThr) { o.hadThr = true; o.reactT = this.time + (pe === 2 ? 0.15 : 0.35) + Math.random() * 0.4; } if (this.time < o.reactT) thr = null; } else o.hadThr = false; // late reaction: the threat is noticed 0.35-0.75 s after it shows up
     if (thr) {
@@ -1913,17 +1939,7 @@ export class AgarMode {
       mode = 3; tx = this.tmpF.x; tz = this.tmpF.z;
     } else {
       // food
-      let best = -1, bd = 1e9;
-      const rad = 28;
-      const gx0 = clampN(((cx - rad + R) / GS) | 0, 0, GN - 1), gx1 = clampN(((cx + rad + R) / GS) | 0, 0, GN - 1);
-      const gz0 = clampN(((cz - rad + R) / GS) | 0, 0, GN - 1), gz1 = clampN(((cz + rad + R) / GS) | 0, 0, GN - 1);
-      for (let gx = gx0; gx <= gx1; gx++) for (let gz = gz0; gz <= gz1; gz++) {
-        for (let i = this.ghead[gx * GN + gz]; i !== -1; i = this.fnext[i]) {
-          if (nearPeer(peer, orr, keep, this.fx[i], this.fz[i])) continue;
-          const d = hyp(this.fx[i] - cx, this.fz[i] - cz) / (this.fv[i] >= 5 ? 3 : this.fv[i] >= 2 ? 1.5 : 1);
-          if (d < bd) { bd = d; best = i; }
-        }
-      }
+      const best = this.thinkFood(o, peer), bd = this._ts.bd;
       const pt = this.props.tmpT;
       if (this.props.bestFor(cx, cz, om, orr, pt) && !nearPeer(peer, orr, keep, pt.x, pt.z) && (best < 0 || pt.g * (bd + 12) > PERS_PROP[pe] * (pt.d + 12))) { tx = pt.x; tz = pt.z; if (pe === 3 && Math.random() < 0.06) this.emote(o, '🍕'); } else if (best >= 0) { tx = this.fx[best]; tz = this.fz[best]; if (pe === 2 && Math.random() < 0.02) this.emote(o, '🍕'); } else {
         o.wanderT -= 0.2;
@@ -2014,7 +2030,7 @@ export class AgarMode {
     for (let i = 0; i < CAP; i++) {
       const c = cells[i];
       if (!c.on || ow[c.o].hideT > 0) continue;
-      for (const f of F) { const fx = c.x - f.x, fz = c.z - f.z; if (fx * fx + fz * fz < FR * FR && !f.list.includes(c.o)) f.list.push(c.o); }
+      for (let q = 0; q < F.length; q++) { const f = F[q], fx = c.x - f.x, fz = c.z - f.z; if (fx * fx + fz * fz < FR * FR && !f.list.includes(c.o)) f.list.push(c.o); }
     }
     for (const f of F) {
       const L = f.list;
