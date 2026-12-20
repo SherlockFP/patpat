@@ -1047,7 +1047,7 @@ const CSS = `
 .fm-card .cp, .fm-card .st { text-shadow: none; }
 .fm-shelf .hd { font-size: 14px; font-weight: 900; color: #14284a; text-shadow: none !important; -webkit-text-stroke: 0; }
 .fm-shcap { min-height: 15px; font-size: 12px; font-weight: 800; color: #14284a; text-shadow: none; text-align: center; }
-.fm-troph.lock { background: linear-gradient(180deg, #aeb6c4, #8a93a3); box-shadow: inset 0 3px 0 rgba(255, 255, 255, 0.35), 0 4px 0 #5d6574; cursor: pointer; color: transparent; text-shadow: none; filter: grayscale(1) brightness(0.55); opacity: 0.85; }
+.fm-troph.lock { background: linear-gradient(180deg, #dfe7f2, #b7c3d4); box-shadow: inset 0 3px 0 rgba(255, 255, 255, 0.6), 0 4px 0 #7d8aa0; cursor: pointer; color: transparent; text-shadow: 0 0 0 rgba(23, 45, 80, 0.55) !important; }   /* the badge's own silhouette, not a grey blob */
 .fm-troph.lock .lk { position: absolute; right: -4px; bottom: -4px; font-size: 11px; line-height: 1; color: #fff; }
 .fm-post { right: auto; top: auto; left: 76px; bottom: 20px; z-index: 3; }
 .fm-cfly { position: absolute; z-index: 120; font-size: 22px; pointer-events: none; text-shadow: none; animation: fmCoinFly 1s cubic-bezier(.5, 0, .8, .4) forwards; opacity: 0; }
@@ -1719,7 +1719,9 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
       const cap = el('div', 'fm-shcap', '');
       for (const it of items) { const t = el('div', `fm-troph ${cls}`, it.icon); t.title = it.name; t.addEventListener('click', () => { cap.textContent = it.name; }); bd.appendChild(t); }
       const lk = (locked || []).slice(0, Math.max(3, Math.min(5, 6 - items.length)));
-      for (const it of lk) { const t = el('div', `fm-troph lock ${cls}`, it.icon); t.title = `${it.name} (kilitli)`; t.appendChild(el('span', 'lk', '🔒')); t.addEventListener('click', () => { cap.textContent = `🔒 ${it.name}`; }); bd.appendChild(t); }
+      const hint = (it) => `🔒 ${tr(it.name)}${it.desc ? ': ' + tr(it.desc) : ''}`;   // (each piece translated on its own: the joined line has no dictionary entry)
+      for (const it of lk) { const t = el('div', `fm-troph lock ${cls}`, it.icon); t.title = `${it.name} (kilitli)`; t.appendChild(el('span', 'lk', '🔒')); t.addEventListener('click', () => { cap.textContent = hint(it); }); bd.appendChild(t); }
+      if (!items.length && lk.length) cap.textContent = hint(lk[0]);   // an empty shelf still says what its first badge wants
       if (!items.length && !lk.length) bd.appendChild(el('div', 'fm-empty', 'Henüz yok...'));
       add(s, el('div', 'hd', title), bd, el('div', 'fm-plank'), cap);
       return s;
@@ -2241,7 +2243,7 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
       { const ss = meta.stamps(); link('🛂', 'Kış Pasaportu', `${ss.filter((x) => x.got).length}/${ss.length} damga`, 'AÇ', false, () => openPassport()); }
       const hh = meta.letterHunt();
       link('🔤', 'Günün kelimesi', hh.complete ? 'Bugün tamam!' : `${hh.count}/${hh.word.length} harf · koşarken harfleri topla`, 'AÇ', false, () => openHunt());
-      link('⚡', 'Güçlendirmeler', 'Kar tanesiyle güçlen: dolaptan al', 'DOLAP', false, () => { if (cb.onShop) cb.onShop(); });
+      link('⚡', 'Güçlendirmeler', 'Kar tanesiyle kalıcı güçlen', 'GÜÇ', false, () => openPower());
       if (cb.onDaily) link('🏔️', `Günün Dağı #${info.dailyNum}`, save.cigDailyOpen() ? (info.dailyBest > 0 ? `Rekorun: ${fmtTons(info.dailyBest)}` : 'Bugünün özel dağı') : "DAĞ 3'ü bitirince açılır", save.cigDailyOpen() ? 'OYNA' : '🔒', false, () => { if (!save.cigDailyOpen()) { toast({ icon: '🔒', title: "Günün Dağı için DAĞ 3'ü bitir", ms: 1800 }); return; } closePanel(true); try { meta.setMode('daily'); } catch { /* ignore */ } cb.onDaily(); });
     }
 
@@ -2772,6 +2774,7 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
     if (cardRef) { cardRef.back.remove(); cardRef.card.remove(); cardRef = null; }
   }
 
+  const actUp = (n) => (getLang() === 'en' ? tr(n).toUpperCase() : n.toLocaleUpperCase('tr-TR'));   // (an upper-cased Turkish act name has no dictionary entry)
   function openLevelCard(p, lv) {
     closeCard();
     sfx('open');
@@ -2788,7 +2791,7 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
     setCss(lbig, '--ca', A.colors.a);
     setCss(lbig, '--cb', A.colors.b);
     const head = el('div', 'fm-lhead');
-    add(head, lbig, add(el('div', ''), el('div', 'l1', lv.bonus ? `✨ GİZLİ ROTA ${lv.bonusN} · ${A.name.toLocaleUpperCase('tr-TR')}` : `BÖLÜM ${lv.id}${lv.boss ? ' · BOSS' : ''} · ${A.name.toLocaleUpperCase('tr-TR')}`), el('div', 'l2', lv.name)),
+    add(head, lbig, add(el('div', ''), el('div', 'l1', lv.bonus ? `✨ GİZLİ ROTA ${lv.bonusN} · ${actUp(A.name)}` : `BÖLÜM ${lv.id}${lv.boss ? ' · BOSS' : ''} · ${actUp(A.name)}`), el('div', 'l2', lv.name)),
       button('fm-x', '✕', () => { sfx('close'); closeCard(); }, 'Kapat'));
     card.appendChild(head);
     const goals = el('div', 'fm-lgoals');
@@ -3382,7 +3385,7 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
       const state = locked ? 'lk' : n === cleared + 1 ? 'cur' : 'done';
       const b = el('button', 'fm-cgn ' + state + (boss ? ' boss' : ''));
       b.setAttribute('type', 'button');
-      b.setAttribute('aria-label', tr('Dağ') + ' ' + n + ': ' + tr(dagPlan(n).name) + (st ? ', ' + st + ' ' + tr('yıldız') : locked ? ', ' + tr('kilitli') : ''));
+      b.setAttribute('aria-label', 'Dağ ' + n + ': ' + dagPlan(n).name + (st ? ', ' + st + ' yıldız' : locked ? ', kilitli' : ''));
       setCss(b, 'left', pts[n - 1][0] + '%'); setCss(b, 'top', pts[n - 1][1] + 'px');
       add(b, el('span', 'n', locked ? '🔒' : boss ? '👹' : String(n)));
       if (!locked && isNewMtn(n)) { b.classList.add('fm-new'); b.setAttribute('data-new', tr('YENİ!')); }

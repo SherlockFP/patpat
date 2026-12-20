@@ -9,7 +9,7 @@ export const words = {
   'PAYLAŞ': 'SHARE', 'DURDU': 'PAUSED', '▶ DEVAM': '▶ RESUME', 'AKIŞ': 'FLOW', 'Durdur': 'Pause', 'Ses': 'Sound',
   'Titreşim': 'Vibration', 'Müzik': 'Music', 'Görünüm': 'Look', 'Dolap': 'Wardrobe', 'Boyut': 'Size',
   // ---- ÇIĞ mountain map bands
-  'Dağ': 'Mountain', 'yıldız': 'stars', 'kilitli': 'locked', 'KARLI ZİRVELER': 'SNOWY PEAKS', 'GÜN BATIMI': 'SUNSET', 'PEMBE ŞAFAK': 'PINK DAWN', 'GECE': 'NIGHT', 'YANARDAĞ': 'VOLCANO',
+  'Ekle': 'Add', 'KARLI ZİRVELER': 'SNOWY PEAKS', 'GÜN BATIMI': 'SUNSET', 'PEMBE ŞAFAK': 'PINK DAWN', 'GECE': 'NIGHT', 'YANARDAĞ': 'VOLCANO',
   // ---- general
   'ÇIĞ': 'AVALANCHE', 'MACERA': 'ADVENTURE', 'BUGÜN': 'TODAY', 'OYNA': 'PLAY', 'DİĞER': 'MORE',
   'TAMAM': 'OK', 'ANLADIM!': 'GOT IT!', 'YENİ!': 'NEW!', 'SIRADAKİ': 'NEXT', 'ÖDÜLÜN': 'YOUR REWARD', 'ÖDÜL': 'REWARD', 'KAZANDIN': 'YOU WON',
@@ -74,7 +74,7 @@ export const words = {
   'Çarpan görevleri': 'Multiplier missions', 'Skor çarpanını büyüten görev seti': 'Mission set that boosts your score multiplier',
   'GÖREVLER': 'MISSIONS', 'KALICI SKOR ÇARPANI': 'PERMANENT SCORE MULTIPLIER', 'Maksimum çarpana ulaştın!': 'You hit the max multiplier!',
   'Görevi değiştir': 'Swap mission', 'Her gün 1 görevi ücretsiz değiştirebilirsin, sonrası 💎 1.': 'Swap 1 mission free each day, then 💎 1.',
-  'Güçlendirmeler': 'Power-ups', 'Kar tanesiyle güçlen: dolaptan al': 'Power up with snowflakes: buy from the Wardrobe',
+  'Güçlendirmeler': 'Power-ups', 'Kar tanesiyle güçlen: dolaptan al': 'Power up with snowflakes: buy from the Wardrobe', 'Kar tanesiyle kalıcı güçlen': 'Permanent power-ups for snowflakes',
   // ---- upgrades
   'GELİŞTİR': 'UPGRADES', 'GÜÇLENDİRME SÜRELERİ': 'POWER-UP DURATIONS', 'MAKS ✓': 'MAX ✓', 'KIZAK': 'SLED',
   'Bir çarpışmayı affeder. Koşuda çift dokunarak kullan.': 'Forgives one crash. Double-tap during a run to use it.',
@@ -281,6 +281,7 @@ export const patterns = [
   P(/^🔒 Önce (.*) bitir$/, '🔒 Finish $1 first'), P(/^🔒 MACERA (\d+)\. Dağ'ını bitirince açılır\.$/, '🔒 Unlocks after finishing ADVENTURE mountain $1.'),
   P(/^🔒 ÇIĞ DAĞ (\d+)'i geçince açılır\.$/, '🔒 Unlocks after passing AVALANCHE PEAK $1.'), P(/^Sayfa (\d+)\/(\d+)$/, 'Page $1/$2'), P(/^(\d+)\/(\d+) SAYFA$/, '$1/$2 PAGES'),
   P(/^Act (\d+)'.*$/, 'Act $1'), P(/^(.*) · %(\d+) kar tanesi(.*)$/, '$1 · $2% snowflakes$3'),
+  P(/^⭐ BUGÜN: YILDIZ FIRTINASI · 1 bölüm ×2 · ⏳ (.*)$/, '⭐ TODAY: STAR STORM · 1 level ×2 · ⏳ $1'),
   P(/^⭐ BUGÜN: YILDIZ FIRTINASI · (\d+) bölüm ×2 · ⏳ (.*)$/, '⭐ TODAY: STAR STORM · $1 levels ×2 · ⏳ $2'),
   P(/^⭐ YILDIZ FIRTINASI tamam! · ⏳ (.*)$/, '⭐ STAR STORM done! · ⏳ $1'),
   P(/^REKOR (.*)$/, 'RECORD $1'), P(/^(\S+) rekor$/, '$1 record'), P(/^Rekorun: (.*)$/, 'Your record: $1'),
@@ -291,8 +292,11 @@ export const patterns = [
   P(/^🧣 (\d+) · Ödül (\d+)\/(\d+) · (\d+) gün kaldı$/, '🧣 $1 · Reward $2/$3 · $4 days left'),
   P(/^SONRAKİ ÖDÜL: (\d+)\/(\d+) 🧣$/, 'NEXT REWARD: $1/$2 🧣'), P(/^Sıradaki ödül: (\d+)\/(\d+) 🧣 · (\d+)g kaldı$/, 'Next reward: $1/$2 🧣 · $3d left'),
   P(/^Sezon (\d+)\/(\d+)$/, 'Season $1/$2'), P(/^Sezon (\d+)s$/, 'Season $1h'), P(/^Sezon (\d+)g$/, 'Season $1d'),
-  P(/^(\d+)\/(\d+) DAMGA$/, '$1/$2 STAMPS'), P(/^(\d+)\/(\d+) damga$/, '$1/$2 stamps'), P(/^(.*) · (\d+) damga$/, '$1 · $2 stamps'),
+  P(/^(\d+)\/(\d+) DAMGA$/, '$1/$2 STAMPS'), P(/^(\d+)\/(\d+) damga$/, '$1/$2 stamps'), P(/^(.*) · 1 damga$/, '$1 · 1 stamp'), P(/^(.*) · (\d+) damga$/, '$1 · $2 stamps'),
   P(/^Yeni damga: (.*)!$/, 'New stamp: $1!'), P(/^(.*) \(kilitli\)$/, '$1 (locked)'),
+  P(/^ · 1 ödül seni bekliyor$/, ' · 1 reward waiting'), P(/^ · (\d+) ödül seni bekliyor$/, ' · $1 rewards waiting'),
+  P(/^(.*), kilitli: (\d+) yıldız gerek$/, '$1, locked: $2 stars needed'), P(/^(.*), 1 yıldız$/, '$1, 1 star'), P(/^(.*), (\d+) yıldız$/, '$1, $2 stars'), P(/^(.*), kilitli$/, '$1, locked'),
+  P(/^Dağ (\d+): (.*)$/, 'Mountain $1: $2'),
   P(/^BAŞARIMLAR · (\d+)\/(\d+)$/, 'ACHIEVEMENTS · $1/$2'), P(/^(\d+)\/(\d+) AÇIK(.*)$/, '$1/$2 UNLOCKED$3'), P(/^(\d+)\/(\d+) açık(.*)$/, '$1/$2 unlocked$3'),
   P(/^HEPSİNİ AL \((\d+)\)$/, 'CLAIM ALL ($1)'), P(/^HEPSİNİ TOPLA \((\d+)\)$/, 'COLLECT ALL ($1)'), P(/^HEPSİNİ AÇ \((\d+)\)$/, 'OPEN ALL ($1)'),
   P(/^İpucu: (.*)$/, 'Hint: $1'), P(/^🐇 (\d+)\/(\d+) sır bulundu\. .*$/, '🐇 $1/$2 secrets found. Something is hidden in the menu, in the game, everywhere...'),
