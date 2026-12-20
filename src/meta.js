@@ -11,6 +11,7 @@
 // Rewards that touch the shop economy (❄️, skins, trails) go through the `save` object handed to init().
 import { getLang } from './i18n.js';
 import { bindBackup, queueBackup } from './backup.js';
+import { makeRng, dailySeed } from './rng.js';
 import { tierOf } from './runner/ladder.js';
 import { HUNT_LEN, HUNT_STREAK, huntWord } from './runner/hunt.js';
 import { SKINS, TRAILS, ABILITIES } from './skins.js';
@@ -971,35 +972,61 @@ function onCigEnd(d) {
 // ---- SEZON AVI: season tokens + 15-tier reward track (own localStorage key; a season lasts 28 days from its first launch) ----
 const SEASON_KEY = 'patpat.season';
 const SEASON_MS = 28 * 86400000;
-const SEASON_TIERS = (() => {
-  const need = [8, 20, 40, 65, 95, 130, 170, 215, 265, 320, 385, 455, 530, 610, 700];
-  const rw = [
+const THEMES = ['Kış', 'Bahar', 'Çöl', 'Neon'];
+const NEED = [6, 14, 28, 46, 67, 91, 119, 151, 186, 224, 270, 319, 371, 427, 490];
+function seasonTiers(o, n) {
+  const rng = makeRng(n);
+  const pick = (kind, list, i) => {
+    const fallback = kind === 'skin' ? 750 : 350;
+    if (o.tiers?.[i]?.coins === fallback) return { coins: fallback };
+    const id = o.tiers?.[i]?.[kind];
+    if (id && list.some((x) => x.id === id)) return { [kind]: id };
+    const pool = list.filter((x) => x.price > 0 && !x.unlock && !wallet().isOwned(kind, x.id));
+    return pool.length ? { [kind]: rng.pick(pool).id } : { coins: fallback };
+  };
+  return [
     { coins: 60 }, { coins: 80 }, { crystals: 3 }, { boxes: 1 }, { coins: 150 },
-    { crystals: 5 }, { coins: 200 }, { boxes: 1 }, { crystals: 8 }, { trail: 'simsek' },
-    { coins: 300 }, { boxes: 2 }, { crystals: 12 }, { coins: 500 }, { skin: 'plazma' },
-  ];
-  return rw.map((r, i) => ({ n: i + 1, need: need[i], ...r }));
-})();
-let SS = null;
-function seasonLoad() {
-  if (SS) return SS;
-  let o = null;
-  try { o = JSON.parse(globalThis.localStorage.getItem(SEASON_KEY) || 'null'); } catch { o = null; }
-  SS = isObj(o) ? o : null;
-  return SS;
+    { crystals: 5 }, { coins: 200 }, { boxes: 1 }, { crystals: 8 }, pick('trail', TRAILS, 9),
+    { coins: 300 }, { boxes: 2 }, { crystals: 12 }, { coins: 500 }, pick('skin', SKINS, 14),
+  ].map((r, i) => ({ n: i + 1, need: NEED[i], ...r }));
 }
+let SS = null;
 function seasonSave() { try { globalThis.localStorage.setItem(SEASON_KEY, JSON.stringify(SS)); queueBackup(); } catch { /* ignore */ } }
 function seasonCur() {
-  const t = Date.now();
-  let o = seasonLoad();
-  if (!o || !(o.id && o.end) || t >= o.end) {
-    const n = o && o.id ? (parseInt(String(o.id).split('-')[1], 10) || 0) + 1 : 1;
-    o = SS = { id: 'kis-' + n, start: t, end: t + SEASON_MS, tok: 0, claimed: [], last: 0, run: 0 };
-    seasonSave();
+  const t = now();
+  if (SS && t < SS.end) return SS;
+  let o = SS;
+  if (!o) try { o = JSON.parse(globalThis.localStorage.getItem(SEASON_KEY)); } catch { /* fresh season */ }
+  let n = Number(/^\w+-(\d{1,8})$/.exec(o?.id)?.[1]) || 1;
+  if (!isObj(o) || !o.id || t >= num(o.end)) {
+    if (o?.id) n++;
+    o = { id: ['kis', 'bahar', 'col', 'neon'][(n - 1) % 4] + '-' + n, start: t, end: t + SEASON_MS };
   }
-  if (!Array.isArray(o.claimed)) o.claimed = [];
+  for (const k of ['tok', 'last', 'run']) o[k] = Math.floor(nz(o[k]));
+  o.claimed = Array.isArray(o.claimed) ? [...new Set(o.claimed.filter((x) => NEED[x - 1] && Number.isInteger(x)))] : [];
+  o.name = THEMES[(n - 1) % 4];
+  o.tiers = seasonTiers(o, n);
+  SS = o;
+  seasonSave();
   return o;
 }
+
+export function awardSeasonRun({ mode, stars, place, scarves } = {}) {
+  const o = seasonCur();
+  let n = 0;
+  if (['cig', 'adventure', 'camp'].includes(mode)) n = Math.min(3, Math.floor(nz(stars))) * 2;
+  else if (mode === 'arena' && Number.isInteger(place) && place > 0) n = place === 1 ? 6 : place <= 3 ? 4 : 1;
+  else if (mode === 'rush' || mode === 'endless') {
+    n = Math.max(o.run, Math.floor(nz(scarves)));
+    o.tok -= o.run; // pickups already credited by season_token
+    o.run = 0;
+  } else return 0;
+  o.tok += n;
+  o.last = n;
+  seasonSave();
+  return n;
+}
+
 function seasonTrack(ev, d) {
   const o = seasonCur();
   const n = Math.max(0, Math.floor(num(d.n)));
@@ -1148,6 +1175,7 @@ const POST_LINES = [
 // =================================================================================================== public API
 
 export const meta = {
+  awardSeasonRun,
   // ---- lifecycle ----
   today() { return dateKey(); }, // local day with the clock-change guard (wheel / any once-a-day reward)
   init(save) {
@@ -1325,24 +1353,18 @@ export const meta = {
   // ---- SEZON AVI ----
   season() {
     const o = seasonCur();
-    const tiers = SEASON_TIERS.map((t) => ({ ...t, state: o.claimed.includes(t.n) ? 'claimed' : o.tok >= t.need ? 'ready' : 'locked' }));
+    const tiers = o.tiers.map((t) => ({ ...t, state: o.claimed.includes(t.n) ? 'claimed' : o.tok >= t.need ? 'ready' : 'locked' }));
     const msLeft = Math.max(0, o.end - Date.now());
-    return { id: o.id, tokens: o.tok, tiers, claimed: o.claimed.length, ready: tiers.filter((t) => t.state === 'ready').length, total: tiers.length, msLeft, daysLeft: Math.ceil(msLeft / 86400000), lastRun: o.last || 0 };
+    return { id: o.id, name: o.name, tokens: o.tok, tiers, claimed: o.claimed.length, ready: tiers.filter((t) => t.state === 'ready').length, total: tiers.length, msLeft, daysLeft: Math.ceil(msLeft / 86400000), lastRun: o.last || 0 };
   },
   seasonClaim(n) {
     const o = seasonCur();
-    const t = SEASON_TIERS.find((x) => x.n === n);
+    const t = o.tiers.find((x) => x.n === n);
     if (!t || o.claimed.includes(n) || o.tok < t.need) return null;
-    o.claimed.push(n); seasonSave();
-    const out = { n };
-    try {
-      if (t.coins) { wallet().addCoins(t.coins); out.coins = t.coins; }
-      if (t.crystals) { meta.addCrystals(t.crystals); out.crystals = t.crystals; }
-      if (t.boxes) { meta.addBoxes(t.boxes); out.boxes = t.boxes; }
-      if (t.trail) { wallet().own('trail', t.trail); out.trail = t.trail; }
-      if (t.skin) { wallet().own('skin', t.skin); out.skin = t.skin; }
-    } catch { /* ignore */ }
-    markDirty();
+    const out = { n, ...grant(t) };
+    persistNow();
+    o.claimed.push(n);
+    seasonSave();
     return out;
   },
 
