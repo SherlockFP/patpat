@@ -1157,7 +1157,10 @@ export class World {
     const lib = this.lib, has = (n) => lib[n] && lib[n].geometry;
     const avail = (a, k) => { const o = a.filter(has); for (let i = o.length - 1; i > 0; i--) { const j = Rg.int(0, i); [o[i], o[j]] = [o[j], o[i]]; } return k ? o.slice(0, k) : o; };
     // a subset of types per town: every type is one draw call
-    let houses = avail(th.houses, 7); if (houses.length < 3) houses = avail(this.townHouses.map((e) => e.type), 7);
+    // 7 house types: the procedural ones read best from the chase camera (white roofs, red walls), the Kenney suburb (dark roofs, green yards) adds variety
+    const hp = avail(th.houses.filter((n) => !n.startsWith('k_')), 4);
+    let houses = hp.concat(avail(th.houses.filter((n) => n.startsWith('k_')), 7 - hp.length));
+    if (houses.length < 3) houses = avail(this.townHouses.map((e) => e.type), 7);
     const cars = avail(th.cars, 3), dress = avail(th.dress, 3), plaza = avail(th.plaza), walk = avail(['person', 'penguin', 'skier'], 2);
     let hw = 1e9; for (let d = d0; d <= d1; d += 8) hw = Math.min(hw, this.halfWidth(d));
     const sh = 1.2 * U, col = clamp((hw - 1 - sh - 0.2 * U) / 3.3, 0.35 * U, 1.0 * U), x0 = sh + 0.2 * U + 0.5 * col;   // main street half width, house column pitch (3+ columns a side when the slope allows), first column
@@ -1272,7 +1275,7 @@ export class World {
       g.setAttribute('position', new THREE.Float32BufferAttribute(pos.splice(0), 3));
       g.setAttribute('color', new THREE.Float32BufferAttribute(col.splice(0), 3));
       g.computeVertexNormals();
-      const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: off, polygonOffsetUnits: off * 4 }));
+      const m = new THREE.Mesh(g, patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, polygonOffset: true, polygonOffsetFactor: off, polygonOffsetUnits: off * 4 })));
       m.frustumCulled = false; m.renderOrder = -1;
       this.group.add(m);
       return m;
@@ -1849,6 +1852,7 @@ export class World {
       if (R.chance(dense ? 0.04 : 0.14)) continue;
       const off = R.range(1.2, dense ? 22 : 30) * ts;
       const near = off < 7 * ts;
+      if ((near || this.ballR > 12) && this.lvl && this.lvl.town && d > this.lvl.town.d0 - 10 && d < this.lvl.town.d1 + 10) continue;   // KASABA: no rocks / pines on the town's kerb, none at all under a big ball's high camera (they hid the streets)
       const tr = ts * (near ? R.range(1.2, 2.6) : off < 18 * ts ? R.range(2.2, 4.8) : R.range(4.5, 9));
       const e = this.pick(this.decorPool, tr, 0.6, 1.7);
       if (!e) continue;

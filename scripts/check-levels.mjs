@@ -225,7 +225,7 @@ assert.ok(t(INTRO[1].text) !== INTRO[1].text, 'intro 1 (the town goal) has no En
     minProps = Math.min(minProps, tw.length);
     assert.ok(tw.length >= 12, `${tag}: only ${tw.length} town props`);
     assert.ok(Math.abs(w.townVol - tw.reduce((a, p) => a + p.tw, 0)) < 1e-6 && Math.abs(w.townVol - 1) < 1e-6, `${tag}: townVol (the p.tw shares sum to 1)`);
-    assert.ok(tw.length >= 60, `${tag}: only ${tw.length} town props (want >= 60; check-town wants >= 100 with the Kenney models)`);
+    assert.ok(tw.length >= 50, `${tag}: only ${tw.length} town props (want >= 50 from the procedural props alone; check-town wants >= 100 with the Kenney models)`);
     const big = Math.max(...tw.map((p) => p.r));
     // BÜYÜK GEL, ÇOK YIK: the town is a size ladder from the plan's end ball Rb (the KALE needs 1.7 Rb), every rung is reachable under the size cap,
     // and a ball that cracked the final gate three times (0.88 min) still has houses to smash (TERS: the plan ball's R is the scale)
