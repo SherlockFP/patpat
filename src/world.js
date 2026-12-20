@@ -81,6 +81,15 @@ const TH = [
   ['cloud_island', 'mountain_peak', 'dam', 'iceberg', 'planet'],
   ['planet', 'cloud_island', 'mountain_peak', 'dam'],
 ];
+// mountain signature looks (cigplan SIG[n].look): what its slope is made of
+const LOOKS = {
+  forest: ['pine_small', 'pine', 'pine_big', 'k_pine_small', 'k_pine_a', 'k_pine_b', 'k_pine_c', 'k_tree_small', 'k_tree_large', 'k_pine_a_big', 'k_pine_b_big', 'k_pine_c_big', 'deer', 'cabin'],
+  rocks: ['boulder', 'rock_big', 'k_rock_small', 'k_rock_a', 'k_rock_b', 'k_rock_c', 'k_rock_d', 'k_rock_snow', 'mountain_peak'],
+  city: ['shop', 'house_tall', 'apartment', 'hotel', 'clocktower', 'k_sedan', 'k_taxi', 'k_van', 'bus', 'k_truck', 'kiosk', 'skyscraper', 'radio_tower', 'stadium'],
+  ice: ['k_rock_snow', 'snowman', 'k_snowman', 'iceberg', 'boulder', 'gondola_station'],
+  gold: ['gift', 'k_present_a', 'k_present_b', 'kiosk', 'hotel', 'castle'],
+  army: ['snowman', 'k_snowman_hat', 'yeti', 'castle', 'radio_tower'],
+};
 const STRUCT = new Set(['lift_pylon', 'water_tower', 'gondola_station', 'hotel', 'clocktower', 'apartment']);
 
 export class World {
@@ -357,6 +366,10 @@ export class World {
     // late-game themed models, one list per tier from tier 5 (KASABA): the city, then harbour / ice, then the mountains, the sky and space.
     // Each list holds the tier's own giants plus the next rung's, so the slope always shows what you grow into (pick() sizes them)
     this.themed = TH.map((names) => ({ names, list: obst.filter((o) => names.includes(o.type)).map((o) => ({ ...o, w: o.type === names[0] ? 2 : 1 })) }));
+    // a mountain signature's look (cigplan SIG[n].look): its own food and obstacle list, and the props that line its slope (sigDress)
+    const ent = (n) => ({ type: n, r: lib[n].radius, h: lib[n].height, kind: lib[n].kind, w: 1 });
+    this.looks = {};
+    for (const k in LOOKS) this.looks[k] = LOOKS[k].filter((n) => lib[n] && lib[n].geometry).map(ent).sort(byR);
     this.snackNames = ['pebble', 'gift', 'traffic_cone', 'penguin', 'bush_small', 'rabbit'].filter((n) => lib[n]);
     if (!this.snackNames.length) this.snackNames = food.slice(0, 4).map((e) => e.type);
   }
@@ -818,6 +831,7 @@ export class World {
         if (R.chance(0.35 * seg / 20)) this.placeObstacle(d + R.range(0, seg), gr, T, hw);
       }
     }
+    if (this.lookList() && d > 100) this.sigDress(d, seg, gr, hw);
     // size ladder preview: a few things of the NEXT class at their natural size beside the racing line (a real car next to a penguin-sized ball reads "not yet")
     if (d > 60 && d >= (this.nextTeaseD || 0) && LADDER[T + 1] && this.lib[LADDER[T + 1][1]]) {
       const Rt = this.rngT || (this.rngT = makeRng(this.seed ^ 0x2545f491));   // (own stream: the rest of the slope stays what it was)
@@ -830,6 +844,24 @@ export class World {
     if (d > 200 && d >= this.nextRivalD) { this.placeRival(d + R.range(10, seg), gr, T, hw); this.nextRivalD = d + R.range(CFG.rivalGap[0], CFG.rivalGap[1]); }
     // life: skiers / walkers racing or wandering around
     if (d > 90 && R.next() < 0.1 * seg / 12) this.patMovers(d, seg, gr, T, hw);
+  }
+
+  // the mountain signature's look list (null on the endless slope / unsigned mountains)
+  lookList() { const k = this.lvl && this.lvl.sig && this.lvl.sig.look, l = k && this.looks[k]; return l && l.length ? l : null; }
+
+  // A signature mountain's dressing per stretch: its own props as meals in the lanes and a wall of bigger ones down both edges
+  // (Beyaz Orman: a pine forest, Kayalık Duvar: boulders, Gökdelen Vadisi: a street of shops and cars under skyscrapers)
+  sigDress(d, seg, gr, hw) {
+    const R = this.rng, list = this.lookList();
+    for (let i = 0; i < 3; i++) this.food1(R.range(0.3, 0.7), gr, R.sign() * R.range(0.3, 0.8) * hw, d + R.range(0, seg), hw, { list, sLo: 0.4, sHi: 3, spacing: 0.1 });
+    for (const side of [-1, 1]) {
+      const q = R.range(1.3, 2.6), e = this.pick(list, q * gr, 0.5, 3);
+      if (!e) continue;
+      const s = clamp(q * gr / e.r, 0.3, 22), r = e.r * s;
+      if (r > hw * 0.3) continue;
+      const p = this.place(e.type, side * (hw - r * 0.55), d + R.range(0, seg), hw, { s, pad: 0.2 });
+      if (p) p.obstacle = true;
+    }
   }
 
   // A carpet of small bright props (relative to the ball, ~1 per 3 m on a weaving line): something to eat every half second. Charged to the food ledger.
@@ -1018,7 +1050,7 @@ export class World {
     const R = this.rng;
     const q = R.chance(0.15) ? R.range(2.6, 3.6) : R.range(1.3, 2.5);
     const tr = q * gr;
-    const th = T >= 5 && R.chance(0.65) ? this.themed[Math.min(T - 5, this.themed.length - 1)] : null;
+    const lk = this.lookList(), th = lk && R.chance(0.7) ? { list: lk } : T >= 5 && R.chance(0.65) ? this.themed[Math.min(T - 5, this.themed.length - 1)] : null;
     const e = this.pick(th && th.list.length ? th.list : this.obst, tr, 0.6, th ? 3 : 1.7);
     if (!e) return;
     const s = clamp(tr / e.r * R.range(0.95, 1.08), 0.3, 22);

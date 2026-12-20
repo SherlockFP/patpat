@@ -20,7 +20,7 @@ export const DAG_COUNT = 40;
 // the first mountain that uses each mechanic (also drives the one-time intro card)
 export const MECH_AT = {
   crate: 2, chase: 3, strip: 4, boss: 5, iceWall: 5, chain: 6, crateWall: 6, rival: 7, cannon: 8, gold: 9,
-  strong: 11, bridge: 12, ice: 16, wind: 13, fog: 22, rush: 26, treasure: 17, bowling: 18, blitz: 19,
+  strong: 11, bridge: 12, ice: 31, wind: 13, fog: 22, rush: 26, treasure: 17, bowling: 18, blitz: 19,
 };
 
 export const NAMES = [
@@ -58,9 +58,9 @@ const BOSS_K = 0.94;   // PATRON size vs the final-gate pace requirement (+0.02 
 // one light modifier per 5 mountains (twist = an existing cigplus/main twist; night = darker fog; coinK = coin reward multiplier)
 export const MODS = [
   { id: 'gold', name: 'Altın', icon: '🪙', coinK: 1.5 },
-  { id: 'night', name: 'Gece', icon: '🌙', night: true },
-  { id: 'wind', name: 'Rüzgârlı', icon: '💨', twist: 'wind' },
-  { id: 'ice', name: 'Buzlu', icon: '⛸️', twist: 'ice' },
+  { id: 'sun', name: 'Güneşli', icon: '☀️', coinK: 1.25 },   // (6-10, the dawn village band)
+  { id: 'wind', name: 'Rüzgârlı', icon: '💨', twist: 'wind' },   // (11-15, the canyon)
+  { id: 'night', name: 'Gece', icon: '🌙', night: true },   // (16-20, the night city band: the dark mod sits in the dark sky; ice comes with KUTUP GECESİ, 31-35)
   { id: 'fog', name: 'Sisli', icon: '🌫️', twist: 'fog' },
   { id: 'rush', name: 'Hızlı Çığ', icon: '🌨️', twist: 'rush' },
   { id: 'polar', name: 'Kutup Gecesi', icon: '🌌', twist: 'ice', night: true },
@@ -92,13 +92,13 @@ export const INTRO = {
   9: { icon: '🌟', text: 'Altın kasa riskli yerlerde saklanır. Üçüncü yıldız için hepsini kır.', mech: 'gold' },
   11: { icon: '🔩', text: 'Demir kasa: yeterince büyük değilsen geri seker.', mech: 'strong' },
   12: { icon: '🧊', text: 'Buz köprüsü kestirmedir ama çok büyüksen çöker. Boyuna güven.', mech: 'bridge' },
-  16: { icon: '⛸️', text: 'Buzlu yol: top kayar, erken dön.', mech: 'ice' },
   13: { icon: '💨', text: 'Rüzgâr seni yana iter.', mech: 'wind' },
   17: { icon: '💰', text: 'HAZİNE DAĞI: her yer kasa! Altın kasaları kır, kar ve altın kazan.', mech: 'treasure' },
   18: { icon: '🎳', text: 'BOWLİNG DAĞI: yokuştan toplar yuvarlanıyor! Beyazları yut, kırmızılardan kaç.', mech: 'bowling' },
   19: { icon: '⚡', text: 'ŞİMŞEK ÇIĞ: çığ çok hızlı, süre yıldızı sıkı. Durma, kapıları hemen kır!', mech: 'blitz' },
   22: { icon: '🌫️', text: 'Sis var: kapı etiketlerine bak.', mech: 'fog' },
   26: { icon: '🌨️', text: 'Çığ bu sefer daha hızlı.', mech: 'rush' },
+  31: { icon: '⛸️', text: 'Buzlu yol: top kayar, erken dön.', mech: 'ice' },
 };
 
 // third-star kind for the hand-made mountains
@@ -148,6 +148,44 @@ const POOL = [
   ['ramp', 2, 2, 9, 9], ['mush', 2, 2, 9, 9], ['town', 1, 1, 1, 1], ['golden', 2, 3, 1, 9], ['patch', 1, 3, 9, 9], ['army', 3, 3, 1, 9],
   ['iceWall', 2, 5, 9, 9], ['rival', 2, 7, 1, 1], ['cannon', 3, 8, 99, 99], ['bridge', 2, 12, 1, 1],
 ];
+
+// SIGNATURES (generated mountains 11-40): every mountain delivers what its name promises. poolW overrides the POOL weights (0 = never),
+// crate = the stage openers it cycles, obs = the hazard kinds it may roll (the kind a mountain introduces always stays), featured = a part
+// every stage gets, keep = pool kinds the packer never drops, look = the world's dressing (world.js: forest / rocks / city / ice / gold / army), towns = mid towns allowed.
+// At most MAX_KINDS content kinds per mountain (openers + pool) plus the featured one, so each one reads as one idea.
+export const MAX_KINDS = 5;
+export const SIG = {
+  11: { crate: ['crateWall'], poolW: { golden: 3, army: 2, ramp: 1 }, obs: ['rock', 'wall', 'logs'], look: 'gold' },   // Demir Kasalar: iron crate walls
+  12: { crate: ['iceWall', 'crateLine'], poolW: { patch: 2, ramp: 2 }, obs: ['lake', 'crev', 'rock'], look: 'ice' },   // Buz Köprüsü
+  13: { crate: ['crateLine'], poolW: { town: 8, army: 2, mush: 1 }, towns: 2, obs: ['fence', 'wall', 'icicle'], look: 'city' },   // Kasaba Baskını: two mid towns
+  14: { crate: ['crateLine', 'crateWall'], poolW: { ramp: 3, mush: 2 }, obs: ['rock', 'logs', 'groomer'] },   // Çığ Fırtınası
+  15: { crate: ['iceWall'], poolW: { army: 3, cannon: 2 }, obs: ['icicle', 'crev'], look: 'ice' },   // Buz Golemi
+  16: { crate: ['crateLine'], poolW: { patch: 3, ramp: 3 }, obs: ['lake', 'groomer', 'rock'], look: 'ice' },   // Kaygan Yamaç
+  17: { crate: ['crateLine', 'crateWall'], poolW: { golden: 4, mush: 1 }, obs: ['rock', 'icicle'], look: 'gold' },   // Kristal Vadi (HAZİNE)
+  18: { crate: ['crateLine'], poolW: { ramp: 3, mush: 2 }, obs: ['fence', 'icicle', 'groomer'] },   // Rüzgârlı Zirve (BOWLİNG)
+  19: { crate: ['iceWall', 'crateWall'], poolW: { army: 2, ramp: 1 }, obs: ['wall', 'fence'] },   // Dev Kapılar (ŞİMŞEK)
+  20: { crate: ['crateWall'], poolW: { army: 4, cannon: 2 }, obs: ['rock', 'logs'], look: 'army' },   // Yeti Kralı
+  21: { crate: ['crateLine'], poolW: { mush: 3, patch: 1 }, featured: 'domino', obs: ['logs', 'icicle', 'rock'], look: 'forest' },   // Beyaz Orman: pine dominoes in a dense forest
+  22: { crate: ['crateLine', 'iceWall'], poolW: { patch: 3, ramp: 1 }, obs: ['crev', 'fence', 'lake'] },   // Sisli Geçit
+  23: { crate: ['crateLine'], poolW: { town: 6, army: 2 }, obs: ['fence', 'wall'], look: 'city' },   // Şehir Eteği (ŞİMŞEK)
+  24: { crate: ['crateLine', 'crateWall'], poolW: { golden: 3, ramp: 2 }, obs: ['rock', 'groomer', 'lake'], look: 'gold' },   // Çığ Yolu (HAZİNE)
+  25: { crate: ['crateWall'], poolW: { cannon: 4, golden: 1 }, featured: 'army', keep: ['cannon'], obs: ['wall', 'rock'], look: 'army' },   // Robot Ordusu: an army every stage, cannons
+  26: { crate: ['crateLine'], poolW: { rival: 4, ramp: 2, mush: 1 }, obs: ['groomer', 'fence', 'crev'] },   // İkiz Çığ
+  27: { crate: ['iceWall'], poolW: { ramp: 2, patch: 1 }, obs: ['rock', 'wall', 'crev'], look: 'rocks' },   // Kayalık Duvar: rock, wall and crevasse only
+  28: { crate: ['crateLine', 'crateWall'], poolW: { town: 6, army: 1 }, towns: 2, obs: ['fence', 'wall', 'groomer'], look: 'city' },   // Gökdelen Vadisi: a city carpet under skyscrapers
+  29: { crate: ['crateLine'], poolW: { ramp: 4, mush: 1 }, obs: ['rock', 'icicle', 'crev'], look: 'rocks' },   // Dağ Devi (ŞİMŞEK)
+  30: { crate: ['iceWall', 'crateWall'], poolW: { cannon: 3, army: 2 }, obs: ['icicle', 'lake'], look: 'ice' },   // Kış Kralı
+  31: { crate: ['iceWall'], poolW: { bridge: 3, patch: 2 }, obs: ['lake', 'crev', 'icicle'], look: 'ice' },   // Buzul Kapısı
+  32: { crate: ['crateLine'], poolW: { ramp: 3, mush: 2 }, obs: ['fence', 'logs', 'groomer'] },   // Fırtına Gözü (BOWLİNG)
+  33: { crate: ['crateLine', 'crateWall'], poolW: { golden: 5, mush: 1 }, obs: ['rock', 'groomer'], look: 'gold' },   // Altın Vadi (HAZİNE)
+  34: { crate: ['iceWall', 'crateLine'], poolW: { golden: 2, patch: 2 }, obs: ['icicle', 'crev', 'lake'], look: 'ice' },   // Kristal Zirve
+  35: { crate: ['crateWall'], poolW: { army: 4, cannon: 3 }, obs: ['wall', 'logs'], look: 'army' },   // Zirve Bekçisi
+  36: { crate: ['crateLine'], poolW: { patch: 3, ramp: 2 }, obs: ['lake', 'fence'], look: 'ice' },   // Kutup Işığı (BOWLİNG)
+  37: { crate: ['crateLine'], poolW: { ramp: 4, army: 1 }, obs: ['groomer', 'fence', 'wall'] },   // Şimşek Geçidi (ŞİMŞEK)
+  38: { crate: ['crateWall', 'crateLine'], poolW: { golden: 5, ramp: 1 }, obs: ['rock', 'logs'], look: 'gold' },   // Hazine Dağı (HAZİNE)
+  39: { crate: ['crateLine', 'crateWall', 'iceWall'], poolW: { army: 2, ramp: 2 }, obs: ['rock', 'wall', 'crev', 'groomer'], look: 'city' },   // Son Eşik
+  40: { crate: ['crateWall', 'iceWall'], poolW: { army: 4, cannon: 3 }, obs: ['wall', 'rock', 'icicle'], look: 'army' },   // ÇIĞIN EFENDİSİ
+};
 
 const round10 = (v) => Math.round(v / 10) * 10;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -313,13 +351,16 @@ function build(n, daily, assist, opts) {
   }
   const items = [];
   const hand = !daily ? HAND[n] : null;
+  const sig = P.sig = !daily ? SIG[n] || null : null, kindsUsed = new Set();   // (MAX_KINDS: openers + pool kinds of this mountain)
+  let townsPlaced = 0;
   const landmark = !daily && LANDMARKS[n];
   let rivalPlaced = false, townPlaced = false, bridgePlaced = landmark?.kind === 'bridge';
   let lastKind = '';
   let crateCycle = (n + 1) % 3;
   // ÇIĞ ENGELLERİ (cigobs.js): obsCount(n) hazards share the stages by length and are packed like any other part (so they always fit); own random
   // stream. DAĞ 2-3 teach with one or two; the DAĞ where a kind first appears starts with it; the same kind never follows itself.
-  const orng = makeRng((seed ^ 0x0b57ac1e) >>> 0), obsAvail = Object.keys(OBS_AT).filter((k) => OBS_AT[k] <= n), obsFresh = obsAvail.find((k) => OBS_AT[k] === n);
+  const orng = makeRng((seed ^ 0x0b57ac1e) >>> 0), obsAll = Object.keys(OBS_AT).filter((k) => OBS_AT[k] <= n), obsFresh = obsAll.find((k) => OBS_AT[k] === n);
+  const obsAvail = sig && sig.obs ? obsAll.filter((k) => sig.obs.includes(k) || k === obsFresh) : obsAll;   // (a signature keeps the hazards on theme)
   const obsStage = regions.map(() => 0);
   {
     const cnt = obsCount(n), live = regions.map((r, i) => (bossArena && i === S - 1 ? 0 : Math.max(0, r[1] - r[0]))), tot = live.reduce((a, v) => a + v, 0) || 1;
@@ -358,32 +399,38 @@ function build(n, daily, assist, opts) {
       const k = n < 7 ? 2 : n < 20 ? 3 : 4;
       if (n >= 2) {
         let kind = 'crateLine';
-        if (n >= 6) { kind = ['crateLine', 'crateWall', 'iceWall'][crateCycle % 3]; crateCycle++; }
+        if (sig && sig.crate) { kind = sig.crate[crateCycle % sig.crate.length]; crateCycle++; }
+        else if (n >= 6) { kind = ['crateLine', 'crateWall', 'iceWall'][crateCycle % 3]; crateCycle++; }
+        kindsUsed.add(kind);
         parts.push({ kind, len: RES[kind], gold: 0 });
         lastKind = kind;
-        if (treasure) { const k2 = kind === 'crateWall' ? 'crateLine' : 'crateWall'; parts.push({ kind: k2, len: RES[k2], gold: 0 }); lastKind = k2; }
+        if (treasure) { const k2 = kind === 'crateWall' ? 'crateLine' : 'crateWall'; parts.push({ kind: k2, len: RES[k2], gold: 0 }); lastKind = k2; kindsUsed.add(k2); }
       }
       const used = {};
+      const wOf = (e) => (sig && sig.poolW ? sig.poolW[e[0]] || 0 : e[1]);   // (a signature names its pool: anything it leaves out is never rolled)
       while (parts.length < k) {
-        const ok = POOL.filter((e) => e[2] <= n && e[0] !== lastKind && (used[e[0]] || 0) < e[3]
+        let ok = POOL.filter((e) => e[2] <= n && wOf(e) > 0 && e[0] !== lastKind && (used[e[0]] || 0) < e[3]
           && !(e[0] === 'rival' && rivalPlaced) && !(e[0] === 'town' && townPlaced) && !(e[0] === 'bridge' && (bridgePlaced || i % 2 === 1))
           && !(e[0] === 'cannon' && (used.cannon || 0) >= (n >= 16 ? 2 : 1)));
+        if (kindsUsed.size >= MAX_KINDS) ok = ok.filter((e) => kindsUsed.has(e[0]));
         if (!ok.length) break;
         let tot = 0;
-        for (const e of ok) tot += e[1];
+        for (const e of ok) tot += wOf(e);
         let roll = rng.next() * tot, pick = ok[ok.length - 1];
-        for (const e of ok) { roll -= e[1]; if (roll <= 0) { pick = e; break; } }
+        for (const e of ok) { roll -= wOf(e); if (roll <= 0) { pick = e; break; } }
         const kind = pick[0];
         used[kind] = (used[kind] || 0) + 1;
         lastKind = kind;
+        kindsUsed.add(kind);
         if (kind === 'rival') rivalPlaced = true;
-        if (kind === 'town') townPlaced = true;
+        if (kind === 'town' && ++townsPlaced >= ((sig && sig.towns) || 1)) townPlaced = true;
         if (kind === 'bridge') bridgePlaced = true;
-        parts.push({ kind, len: RES[kind], gold: 0 });
+        parts.push({ kind, len: RES[kind], gold: 0, featured: !!(sig && sig.keep && sig.keep.includes(kind)) || undefined });
       }
     }
-    // DOMİNO ÇAM: one pine row per mountain from DAĞ 2
-    if (!arenaStage && n >= 2 && i === Math.min(2, S - 1)) parts.unshift({ kind: 'domino', len: RES.domino });
+    // DOMİNO ÇAM: one pine row per mountain from DAĞ 2 (a signature's featured part: one every stage, never dropped by the packer)
+    if (!arenaStage && n >= 2 && i === Math.min(2, S - 1) && !(sig && sig.featured === 'domino')) parts.unshift({ kind: 'domino', len: RES.domino });
+    if (!arenaStage && sig && sig.featured) parts.unshift({ kind: sig.featured, len: RES[sig.featured], featured: true });
     if (!arenaStage && !daily && n >= 3 && landmark?.kind !== 'statues' && i === Math.min(1, S - 1)) parts.unshift({ kind: 'statues', len: RES.statues });
     // KARDAN ADAM TAHTI: a toppled-snowman tower in a side area (from DAĞ 3, never boss / TERS mountains)
     if (!arenaStage && !daily && !boss && !ters && n >= 3 && landmark?.kind !== 'throne' && i === Math.min(2, S - 1)) parts.unshift({ kind: 'throne', len: RES.throne });
