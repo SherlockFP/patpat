@@ -1754,6 +1754,9 @@ export class CigGame {
       if (b.y <= rest && b.vy < 0) this._land(rest);
     } else if (G.onRamp && ramp === 0 && G.lastRamp > 0.8) {
       this._launch();
+    } else if (this._lip(pd, b.d)) {
+      b.airborne = true; b.airTime = 0; b.vy = 2 + b.speed * 0.05;   // a landform drop: the ground falls away at the lip, the ball sails off it and lands into the next gate's run-up
+      this._h('sfx', 'whoosh');
     } else {
       b.y = rest;
     }
@@ -1763,6 +1766,12 @@ export class CigGame {
 
     this._gates(pd);
     this._collide();
+  }
+
+  _lip(d0, d1) {
+    const T = this.L && this.L.terrain;
+    if (T) for (let i = 0; i < T.length; i++) if (T[i].type === 'drop' && d0 < T[i].d0 && d1 >= T[i].d0) return true;
+    return false;
   }
 
   _launch() {

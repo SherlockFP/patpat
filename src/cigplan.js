@@ -91,14 +91,14 @@ export const INTRO = {
   8: { icon: '🎯', text: 'Top atarı: beyaz topları yut, kırmızılardan kaç.', mech: 'cannon' },
   9: { icon: '🌟', text: 'Altın kasa riskli yerlerde saklanır. Üçüncü yıldız için hepsini kır.', mech: 'gold' },
   11: { icon: '🔩', text: 'Demir kasa: yeterince büyük değilsen geri seker.', mech: 'strong' },
-  12: { icon: '🧊', text: 'Buz köprüsü kestirmedir ama çok büyüksen çöker. Boyuna güven.', mech: 'bridge' },
+  12: { terrain: 'plateau', icon: '🧊', text: 'Buz köprüsü kestirmedir ama çok büyüksen çöker. Boyuna güven.', mech: 'bridge' },
   13: { icon: '💨', text: 'Rüzgâr seni yana iter.', mech: 'wind' },
   17: { icon: '💰', text: 'HAZİNE DAĞI: her yer kasa! Altın kasaları kır, kar ve altın kazan.', mech: 'treasure' },
   18: { icon: '🎳', text: 'BOWLİNG DAĞI: yokuştan toplar yuvarlanıyor! Beyazları yut, kırmızılardan kaç.', mech: 'bowling' },
   19: { icon: '⚡', text: 'ŞİMŞEK ÇIĞ: çığ çok hızlı, süre yıldızı sıkı. Durma, kapıları hemen kır!', mech: 'blitz' },
-  22: { icon: '🌫️', text: 'Sis var: kapı etiketlerine bak.', mech: 'fog' },
+  22: { terrain: 'canyon', icon: '🌫️', text: 'Sis var: kapı etiketlerine bak.', mech: 'fog' },
   26: { icon: '🌨️', text: 'Çığ bu sefer daha hızlı.', mech: 'rush' },
-  31: { icon: '⛸️', text: 'Buzlu yol: top kayar, erken dön.', mech: 'ice' },
+  31: { terrain: 'bowl', icon: '⛸️', text: 'Buzlu yol: top kayar, erken dön.', mech: 'ice' },
 };
 
 // third-star kind for the hand-made mountains
@@ -114,7 +114,7 @@ const LANDMARKS = {
   3: { stage: 1, kind: 'throne' }, 4: { stage: 0, kind: 'secret' },
   8: { stage: 0, kind: 'cannon' }, 12: { stage: 2, kind: 'bridge' },
   14: { stage: 2, kind: 'statues', count: 2, len: 90 },
-  16: { stage: 1, kind: 'secret' }, 21: { stage: 2, kind: 'statues', count: 3, len: 158 },
+  16: { terrain: 'drop', stage: 1, kind: 'secret' }, 21: { stage: 2, kind: 'statues', count: 3, len: 158 },
   22: { stage: 1, kind: 'secret' }, 26: { stage: 3, kind: 'statues', count: 3, len: 192 },
   31: { stage: 1, kind: 'secret' }, 34: { stage: 2, kind: 'throne' },
   39: { stage: 6, kind: 'statues', count: 3, len: 256 },
@@ -151,7 +151,7 @@ const POOL = [
 
 // SIGNATURES (generated mountains 11-40): every mountain delivers what its name promises. poolW overrides the POOL weights (0 = never),
 // crate = the stage openers it cycles, obs = the hazard kinds it may roll (the kind a mountain introduces always stays), featured = a part
-// every stage gets, keep = pool kinds the packer never drops, look = the world's dressing (world.js: forest / rocks / city / ice / gold / army), towns = mid towns allowed.
+// every stage gets, keep = pool kinds the packer never drops, terrain = its signature landform (terrain list), look = the world's dressing (world.js: forest / rocks / city / ice / gold / army), towns = mid towns allowed.
 // At most MAX_KINDS content kinds per mountain (openers + pool) plus the featured one, so each one reads as one idea.
 export const MAX_KINDS = 5;
 export const SIG = {
@@ -165,23 +165,23 @@ export const SIG = {
   18: { crate: ['crateLine'], poolW: { ramp: 3, mush: 2 }, obs: ['fence', 'icicle', 'groomer'] },   // Rüzgârlı Zirve (BOWLİNG)
   19: { crate: ['iceWall', 'crateWall'], poolW: { army: 2, ramp: 1 }, obs: ['wall', 'fence'] },   // Dev Kapılar (ŞİMŞEK)
   20: { crate: ['crateWall'], poolW: { army: 4, cannon: 2 }, obs: ['rock', 'logs'], look: 'army' },   // Yeti Kralı
-  21: { crate: ['crateLine'], poolW: { mush: 3, patch: 1 }, featured: 'domino', obs: ['logs', 'icicle', 'rock'], look: 'forest' },   // Beyaz Orman: pine dominoes in a dense forest
+  21: { terrain: 'bowl', crate: ['crateLine'], poolW: { mush: 3, patch: 1 }, featured: 'domino', obs: ['logs', 'icicle', 'rock'], look: 'forest' },   // Beyaz Orman: pine dominoes in a dense forest
   22: { crate: ['crateLine', 'iceWall'], poolW: { patch: 3, ramp: 1 }, obs: ['crev', 'fence', 'lake'] },   // Sisli Geçit
   23: { crate: ['crateLine'], poolW: { town: 6, army: 2 }, obs: ['fence', 'wall'], look: 'city' },   // Şehir Eteği (ŞİMŞEK)
   24: { crate: ['crateLine', 'crateWall'], poolW: { golden: 3, ramp: 2 }, obs: ['rock', 'groomer', 'lake'], look: 'gold' },   // Çığ Yolu (HAZİNE)
   25: { crate: ['crateWall'], poolW: { cannon: 4, golden: 1 }, featured: 'army', keep: ['cannon'], obs: ['wall', 'rock'], look: 'army' },   // Robot Ordusu: an army every stage, cannons
   26: { crate: ['crateLine'], poolW: { rival: 4, ramp: 2, mush: 1 }, obs: ['groomer', 'fence', 'crev'] },   // İkiz Çığ
-  27: { crate: ['iceWall'], poolW: { ramp: 2, patch: 1 }, obs: ['rock', 'wall', 'crev'], look: 'rocks' },   // Kayalık Duvar: rock, wall and crevasse only
+  27: { terrain: 'canyon', crate: ['iceWall'], poolW: { ramp: 2, patch: 1 }, obs: ['rock', 'wall', 'crev'], look: 'rocks' },   // Kayalık Duvar: rock, wall and crevasse only
   28: { crate: ['crateLine', 'crateWall'], poolW: { town: 6, army: 1 }, towns: 2, obs: ['fence', 'wall', 'groomer'], look: 'city' },   // Gökdelen Vadisi: a city carpet under skyscrapers
-  29: { crate: ['crateLine'], poolW: { ramp: 4, mush: 1 }, obs: ['rock', 'icicle', 'crev'], look: 'rocks' },   // Dağ Devi (ŞİMŞEK)
+  29: { terrain: 'drop', crate: ['crateLine'], poolW: { ramp: 4, mush: 1 }, obs: ['rock', 'icicle', 'crev'], look: 'rocks' },   // Dağ Devi (ŞİMŞEK)
   30: { crate: ['iceWall', 'crateWall'], poolW: { cannon: 3, army: 2 }, obs: ['icicle', 'lake'], look: 'ice' },   // Kış Kralı
   31: { crate: ['iceWall'], poolW: { bridge: 3, patch: 2 }, obs: ['lake', 'crev', 'icicle'], look: 'ice' },   // Buzul Kapısı
   32: { crate: ['crateLine'], poolW: { ramp: 3, mush: 2 }, obs: ['fence', 'logs', 'groomer'] },   // Fırtına Gözü (BOWLİNG)
   33: { crate: ['crateLine', 'crateWall'], poolW: { golden: 5, mush: 1 }, obs: ['rock', 'groomer'], look: 'gold' },   // Altın Vadi (HAZİNE)
-  34: { crate: ['iceWall', 'crateLine'], poolW: { golden: 2, patch: 2 }, obs: ['icicle', 'crev', 'lake'], look: 'ice' },   // Kristal Zirve
+  34: { terrain: 'plateau', crate: ['iceWall', 'crateLine'], poolW: { golden: 2, patch: 2 }, obs: ['icicle', 'crev', 'lake'], look: 'ice' },   // Kristal Zirve
   35: { crate: ['crateWall'], poolW: { army: 4, cannon: 3 }, obs: ['wall', 'logs'], look: 'army' },   // Zirve Bekçisi
   36: { crate: ['crateLine'], poolW: { patch: 3, ramp: 2 }, obs: ['lake', 'fence'], look: 'ice' },   // Kutup Işığı (BOWLİNG)
-  37: { crate: ['crateLine'], poolW: { ramp: 4, army: 1 }, obs: ['groomer', 'fence', 'wall'] },   // Şimşek Geçidi (ŞİMŞEK)
+  37: { terrain: 'canyon', crate: ['crateLine'], poolW: { ramp: 4, army: 1 }, obs: ['groomer', 'fence', 'wall'] },   // Şimşek Geçidi (ŞİMŞEK)
   38: { crate: ['crateWall', 'crateLine'], poolW: { golden: 5, ramp: 1 }, obs: ['rock', 'logs'], look: 'gold' },   // Hazine Dağı (HAZİNE)
   39: { crate: ['crateLine', 'crateWall', 'iceWall'], poolW: { army: 2, ramp: 2 }, obs: ['rock', 'wall', 'crev', 'groomer'], look: 'city' },   // Son Eşik
   40: { crate: ['crateWall', 'iceWall'], poolW: { army: 4, cannon: 3 }, obs: ['wall', 'rock', 'icicle'], look: 'army' },   // ÇIĞIN EFENDİSİ
@@ -218,6 +218,22 @@ export function planHw(P, d) {
     else { const u = (d - t.d0) / (t.d1 - t.d0); hw = t.from + (t.to - t.from) * u * u * (3 - 2 * u); break; }
   }
   return hw;
+}
+
+// TERRAIN (no uphill but a bowl's way out, <= 0.25 over the grade): the plan's landforms as a height offset on the slope (world.baseY). drop: the ground falls h over [d0, d1] (steep at the lip, the
+// ball flies off it: cigplus), plateau: a near-flat shelf (rises h against the grade), bowl: a dip of h and back, canyon: walls close in (P.widths)
+export function terrainAt(P, d) {
+  const T = P.terrain;
+  let y = 0;
+  for (let i = 0; i < T.length; i++) {
+    const t = T[i];
+    if (d <= t.d0) break;
+    const u = d >= t.d1 ? 1 : (d - t.d0) / (t.d1 - t.d0);
+    if (t.type === 'drop') y -= t.h * (1 - (1 - u) * (1 - u));
+    else if (t.type === 'plateau') y += t.h * u * u * (3 - 2 * u);
+    else if (t.type === 'bowl') { const s = Math.sin(Math.PI * u); y -= t.h * s * s; }
+  }
+  return y;
 }
 
 // ------------------------------------------------------------------------------------------------ the generator
@@ -274,7 +290,7 @@ function build(n, daily, assist, opts) {
     ters, boss, bossId, bigBoss, mod, coinK: mod && mod.coinK ? mod.coinK : 1, bossHits: boss ? 6 + Math.floor(n / 5) : 0,
     speedK, tNom, par, r0, rEnd, rCap, tierStart: tierOf(r0), tierCap: tierOf(rEnd), hw0, length, dF, S,
     gateK, star2K, r2: star2K * rEnd, feedMul: n <= 2 ? 1.3 : 1, meltMul: n <= 2 ? 0.7 : n <= 5 ? 0.85 : 1, assist,
-    gates: [], finale: null, town: null, townLen, items: [], widths: [], chase: null, twist: null, mech: [], intro: null,
+    gates: [], finale: null, town: null, townLen, items: [], widths: [], terrain: [], chase: null, twist: null, mech: [], intro: null,
     crates: { total: 0, gold: 0, target3: 0 }, stars: [],
   };
   if (daily && opts.dailyNo) P.label = 'GÜNÜN DAĞI #' + opts.dailyNo;
@@ -340,6 +356,7 @@ function build(n, daily, assist, opts) {
     }
     P.tierEnd = tier;
   }
+  makeTerrain(P, n, seed, daily, boss);
 
   // ---- stage content
   const power = makePowerBag(n, rng);
@@ -660,6 +677,43 @@ function build(n, daily, assist, opts) {
   P.stars = makeStars(P, n, daily, boss, items);
   Object.freeze(P);
   return P;
+}
+
+// landforms (DAĞ 3+): a drop before some gates (airtime into the hit), and 1-2 of plateau / bowl / canyon inside the stages, the signature's first.
+// Own random stream, so the rest of the plan does not move. A canyon narrows the slope to 0.7 for 80-150 m (two P.widths transitions).
+function makeTerrain(P, n, seed, daily, boss) {
+  if (n < 3) return;
+  const R = makeRng((seed ^ 0x7e44a1) >>> 0), T = [], sig = !daily && SIG[n], L = CFG.lvl;
+  const free = (a, b) => !T.some((t) => a < t.d1 + 30 && t.d0 < b + 30) && !P.widths.some((w) => a < w.d1 + 10 && w.d0 < b + 10);
+  // drops: the last 100..60 m before a gate (between the stage's content and the gate's approach), on every other gate from DAĞ 5
+  for (const g of P.gates) {
+    if (g.kind === 'boss' || (n < 5 && g.i) || (g.i + n) % 2) continue;
+    const d0 = g.d - L.gatePre - 30, d1 = d0 + 40, h = clamp(1.6 * planAt(P, d0), 5, 40);
+    if (d0 > 150 && free(d0, d1)) T.push({ type: 'drop', d0, d1, h: +h.toFixed(2) });
+  }
+  const kinds = ['plateau', 'bowl', 'canyon'], want = [];
+  if (sig && sig.terrain) want.push(sig.terrain);
+  if (sig && sig.terrain === 'drop') want.length = 0;
+  for (let k = 0; k < (n >= 12 ? 2 : 1); k++) want.push(kinds[R.int(0, 2)]);
+  for (const type of want) {
+    if (type === 'drop') continue;
+    const len = type === 'canyon' ? R.int(80, 150) : type === 'bowl' ? R.int(60, 100) : R.int(80, 140);
+    for (let tries = 0; tries < 20; tries++) {
+      const g = P.gates[R.int(0, P.S - 1)], a = g.i ? P.gates[g.i - 1].d + 50 : 160, b = g.d - L.gatePre - 40 - len;
+      if (b <= a || (boss && g.i === P.S - 1)) continue;
+      const d0 = Math.round(R.range(a, b)), d1 = d0 + len, pr = planAt(P, d0);
+      if (!free(d0, d1)) continue;
+      if (type === 'canyon') {
+        const hw = planHw(P, d0), nw = 0.7 * hw, wi = P.widths.findIndex((w) => w.d0 > d1), prev = P.widths.filter((w) => w.d1 <= d0).pop(), sc = prev ? prev.scale : 1, tr = prev ? prev.tier : P.tierStart;
+        const pair = [{ d0, d1: d0 + 24, from: hw, to: nw, tier: tr, scale: sc, canyon: 1 }, { d0: d1 - 24, d1, from: nw, to: hw, tier: tr, scale: sc, canyon: 1 }];
+        P.widths.splice(wi < 0 ? P.widths.length : wi, 0, ...pair);
+        T.push({ type, d0, d1, h: 0 });
+      } else T.push({ type, d0, d1, h: +(type === 'plateau' ? 0.6 * CFG.grade * len : Math.min(clamp(1.2 * pr, 3, 30), 0.17 * len)).toFixed(2) });
+      break;
+    }
+  }
+  T.sort((x, y) => x.d0 - y.d0);
+  P.terrain = T;
 }
 
 // bag of power-up kinds (no repeats in a row)

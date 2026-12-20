@@ -21,7 +21,7 @@
 //   world.zoneFree(d0, d1, kinds), world.specialQueue (golden snowballs for cigplus), world.dispose()
 import * as THREE from 'three';
 import { CFG, MASS, fallbackMass, tierOf, foodRelAt, expectedRAt, LADDER } from './config.js';
-import { planAt, planSlope, crateRadius, RAMP_AIR_K, TOWN_THEMES, TOWN_LAD } from './cigplan.js';
+import { planAt, planSlope, crateRadius, RAMP_AIR_K, TOWN_THEMES, TOWN_LAD, terrainAt } from './cigplan.js';
 import { makeRng } from './rng.js';
 import { t, getLang } from './i18n.js';
 import { patchMaterial } from './shaders.js';
@@ -166,6 +166,7 @@ export class World {
     this.hw0 = P.hw0;
     this.trans = P.widths.map((w) => ({ d0: w.d0, d1: w.d1, from: w.from, to: w.to, tier: w.tier, scale: w.scale }));
     this.ballR = P.r0;
+    this.terr = P.terrain && P.terrain.length > 0;   // (landforms: baseY adds terrainAt)
     this.lastGen.gr = P.r0;
     // Floating power choices keep the food carpet beneath them. Reserving a
     // ground segment here would also move every later seeded food cluster.
@@ -222,7 +223,7 @@ export class World {
   }
 
   baseY(d) {
-    return -CFG.grade * d + 4 * Math.sin(d * 0.011) + 2.2 * Math.sin(d * 0.0037 + 1.3);
+    return -CFG.grade * d + 4 * Math.sin(d * 0.011) + 2.2 * Math.sin(d * 0.0037 + 1.3) + (this.terr ? terrainAt(this.lvl, d) : 0);
   }
 
   groundY(x, d) {
@@ -1049,7 +1050,7 @@ export class World {
     const R = this.rng;
     const q = R.chance(0.15) ? R.range(2.6, 3.6) : R.range(1.3, 2.5);
     const tr = q * gr;
-    const lk = this.lookList(), th = lk && R.chance(0.7) ? { list: lk } : T >= 5 && R.chance(0.65) ? this.themed[Math.min(T - 5, this.themed.length - 1)] : null;
+    const lk = this.lookList(), th = lk && R.chance(0.5) ? { list: lk } : T >= 5 && R.chance(0.65) ? this.themed[Math.min(T - 5, this.themed.length - 1)] : null;
     const e = this.pick(th && th.list.length ? th.list : this.obst, tr, 0.6, th ? 3 : 1.7);
     if (!e) return;
     const s = clamp(tr / e.r * R.range(0.95, 1.08), 0.3, 22);
