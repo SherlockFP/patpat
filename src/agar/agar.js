@@ -1110,10 +1110,10 @@ export class AgarMode {
   }
 
   /** EMME: the heavier ball drags a smaller one that slips past its edge toward its centre; reach and pull grow with size (chase.js pullOf) */
-  suck(ca, cb, d2, dt) {
+  suck(ca, cb, dt) { // (d2 recomputed here: a double argument was boxed on every pair, every frame)
     const big = ca.m > cb.m ? ca : cb, sm = big === ca ? cb : ca, so = this.owners[sm.o], bo = this.owners[big.o];
     if (so.shield > 0 || so.hideT > 0 || so.boss || bo.boss || bo.hideT > 0) return;
-    const d = Math.sqrt(d2) + 1e-4, p = pullOf(big.m, sm.m, big.r, d - big.r - sm.r, false);
+    const ex = cb.x - ca.x, ez = cb.z - ca.z, d = Math.sqrt(ex * ex + ez * ez) + 1e-4, p = pullOf(big.m, sm.m, big.r, d - big.r - sm.r, false);
     if (p <= 0) return;
     const k = Math.min(0.9, p * dt / d); sm.x += (big.x - sm.x) * k; sm.z += (big.z - sm.z) * k;
     if (big.o === this.me || sm.o === this.me || !(this.vacT > 0)) { this.vacT = 0.2; this.vacX = big.x; this.vacZ = big.z; this.vacR = big.r + suckReach(big.m, big.r); }
@@ -1153,7 +1153,7 @@ export class AgarMode {
 
   // ------------------------------------------------------------------ simulation (single player + host)
   simulate(dt) {
-    const owners = this.owners, cells = this.cells;
+    const owners = this.owners;
     if (this.mp !== 'client') this.dirTick(dt);
     this.stormTick(dt); this.rainTick(dt);
     this.props.tick(dt);
@@ -1170,7 +1170,14 @@ export class AgarMode {
       me.dx = i.dx; me.dz = i.dz; me.mag = i.mag;
       if (i.mag > 0) { me.ldx = i.dx; me.ldz = i.dz; }
     }
-    // owners: timers + ai
+    this.simOwners(dt); const n = this.simMove(dt); this.simPairs(n, dt); this.simFood(n, dt); // split: a rare branch deopts one small method, not all of simulate (boxed doubles while it re-warms)
+    for (let v = 0; v < NVIR; v++) if (!this.von[v]) { this.vt[v] -= dt; if (this.vt[v] <= 0) { const p = this.tmpP || (this.tmpP = { x: 0, z: 0 }); this.randPos(p, 12); this.vx[v] = p.x; this.vz[v] = p.z; this.von[v] = 1; this.vDirty = true; } }
+    for (let p = 0; p < NPUP; p++) if (!this.pon[p]) { this.pt[p] -= dt; if (this.pt[p] <= 0) { const q = this.tmpP || (this.tmpP = { x: 0, z: 0 }); this.randPos(q, 12); this.px[p] = q.x; this.pz[p] = q.z; this.ptype[p] = Math.random() < 0.04 ? 4 : (Math.random() * 4) | 0; this.pon[p] = 1; this.setPupColor(p); } }
+  }
+
+  /** owners: timers + ai */
+  simOwners(dt) {
+    const owners = this.owners, cells = this.cells;
     for (let k = 0; k < NOWN; k++) {
       const o = owners[k];
       if (o.boostT > 0) o.boostT -= dt;
@@ -1206,6 +1213,10 @@ export class AgarMode {
         }
       }
     }
+  }
+  /** movement + per-cell timers; fills this.act, returns how many cells are active */
+  simMove(dt) {
+    const owners = this.owners, cells = this.cells;
     // movement
     const f = Math.exp(-4 * dt);
     let n = 0;
@@ -1248,6 +1259,11 @@ export class AgarMode {
       if (c.m > 400) c.m -= c.m * 0.0006 * dt; // big balls slowly shrink: growth stays gradual (halved: a big ball is not punished for being big)
       if (this.zn.st === 2 && this.mp !== 'client' && c.m > 10 && !(o.shield > 0 && o.prot)) { const zx = c.x - this.zn.cx, zz = c.z - this.zn.cz; if (zx * zx + zz * zz > this.zn.r * this.zn.r) c.m = Math.max(10, c.m - (c.m * 0.025 + 0.6) * dt); }
     }
+    return n;
+  }
+  /** cell vs cell: merge, eat, suction, duel */
+  simPairs(n, dt) {
+    const owners = this.owners, cells = this.cells;
     // cell vs cell
     const gk = Math.min(1, dt * 10);
     for (let a = 0; a < n; a++) {
@@ -1259,7 +1275,7 @@ export class AgarMode {
         const dx = cb.x - ca.x, dz = cb.z - ca.z;
         if (dx > 150 || dx < -150 || dz > 150 || dz < -150) continue;
         const d2 = dx * dx + dz * dz, rs = ca.r + cb.r;
-        if (d2 >= rs * rs) { if (ca.o !== cb.o && this.mp !== 'client' && (ca.m >= 60 || cb.m >= 60)) this.suck(ca, cb, d2, dt); continue; }
+        if (d2 >= rs * rs) { if (ca.o !== cb.o && this.mp !== 'client' && (ca.m >= 60 || cb.m >= 60)) this.suck(ca, cb, dt); continue; }
         if (ca.o === cb.o) {
           if (ca.merge > 0 || cb.merge > 0) {
             const d = Math.sqrt(d2) + 0.001, push = (rs - d) * 0.5 * gk;
@@ -1276,10 +1292,14 @@ export class AgarMode {
         // EAT_K: how much heavier you must be to eat (was 1.25 — with the bounce that read as "I can't eat it, we just collide")
         if (ca.m > cb.m * EAT_K && d2 < Math.pow(ca.r - cb.r * 0.25, 2)) this.eatCell(ca, cb);
         else if (cb.m > ca.m * EAT_K && d2 < Math.pow(cb.r - ca.r * 0.25, 2)) this.eatCell(cb, ca);
-        else if (this.mp !== 'client' && (ca.m >= 60 || cb.m >= 60)) this.suck(ca, cb, d2, dt); // overlapping but not inside yet: keep reeling it in
+        else if (this.mp !== 'client' && (ca.m >= 60 || cb.m >= 60)) this.suck(ca, cb, dt); // overlapping but not inside yet: keep reeling it in
         // near-equal balls just pass through each other (agar.io) — bumping them read as "we can't eat each other, we only collide"
       }
     }
+  }
+  /** food, crystals, power-ups, props */
+  simFood(n, dt) {
+    const owners = this.owners, cells = this.cells;
     // food, crystals, power-ups
     for (let a = 0; a < n; a++) {
       const c = cells[this.act[a]];
@@ -1338,8 +1358,6 @@ export class AgarMode {
         }
       }
     }
-    for (let v = 0; v < NVIR; v++) if (!this.von[v]) { this.vt[v] -= dt; if (this.vt[v] <= 0) { const p = this.tmpP || (this.tmpP = { x: 0, z: 0 }); this.randPos(p, 12); this.vx[v] = p.x; this.vz[v] = p.z; this.von[v] = 1; this.vDirty = true; } }
-    for (let p = 0; p < NPUP; p++) if (!this.pon[p]) { this.pt[p] -= dt; if (this.pt[p] <= 0) { const q = this.tmpP || (this.tmpP = { x: 0, z: 0 }); this.randPos(q, 12); this.px[p] = q.x; this.pz[p] = q.z; this.ptype[p] = Math.random() < 0.04 ? 4 : (Math.random() * 4) | 0; this.pon[p] = 1; this.setPupColor(p); } }
   }
 
   // ------------------------------------------------------------------ GİZLİ YUVA
