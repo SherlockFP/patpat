@@ -1463,8 +1463,9 @@ function updateCamera(dt, snap = false) {
     G.shake = Math.max(0, G.shake - dt * 3.5);
   }
   const fs = (scenery?.theme?.fogScale ?? 1) * (G.lv && G.lv.twist === 'fog' ? 0.6 : 1);
-  scene.fog.near = (70 + r * 6) * fs;
-  scene.fog.far = Math.min(1500, 300 + r * 9) * fs;
+  const cd = camera.position.distanceTo(ball.group.position);   // a big ball's camera sits 10+ radii back: fog starts past the ball
+  scene.fog.near = Math.max(70 + r * 6, cd + 40) * fs;
+  scene.fog.far = Math.min(1500, Math.max(300 + r * 9, cd + 400)) * fs;
   const wantNear = Math.max(0.5, r * 0.12);
   if (Math.abs(camera.near - wantNear) > 0.05 * wantNear) { camera.near = wantNear; camera.updateProjectionMatrix(); }
   // what the camera shows around the ball (for steering gain); uses the base FOV so power-up FOV kicks don't change it

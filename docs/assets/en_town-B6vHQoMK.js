@@ -1,0 +1,1 @@
+var e={"Dağ Köyü":`Mountain Village`,"Kayak Merkezi":`Ski Resort`,"Buz Limanı":`Ice Harbour`,"Kale Kasabası":`Castle Town`,"Şehir Merkezi":`Downtown`,"Uzay Kolonisi":`Space Colony`,"PATRON köyü":`BOSS village`,"🏚️ PATRON köyü":`🏚️ BOSS village`};export{e as words};

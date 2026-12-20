@@ -44,7 +44,7 @@ for (const n of NS) {
   const { buildPropLibrary } = await import('../src/props.js');
   const { parseModels } = await import('../src/assets.js');
   const { dagPlan } = await import('../src/cigplan.js');
-  const lib = buildPropLibrary(), bin = fs.readFileSync(new URL('../public/models/kenney.bin', import.meta.url));
+  const lib = buildPropLibrary(), bin = (await import('node:zlib')).gunzipSync(fs.readFileSync(new URL('../public/models/kenney.bin.gz', import.meta.url)));
   Object.assign(lib, parseModels(JSON.parse(fs.readFileSync(new URL('../public/models/kenney.json', import.meta.url), 'utf8')), bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.byteLength)));
   const rows = [];
   for (const n of [1, 12, 39]) for (const k of [1, 1.5, 2]) {
