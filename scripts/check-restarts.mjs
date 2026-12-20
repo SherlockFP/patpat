@@ -104,9 +104,11 @@ console.log(`check-restarts OK: 31 restarts, materials ${base.mat} / textures ${
 // GL_SKIP=1 skips it, GL_MODES=arena,rush picks modes, GL_PORT sets the preview port. Needs Playwright (global install is fine).
 import { fileURLToPath, pathToFileURL } from 'node:url';
 // draw: p95 draw calls per frame; lay: style layouts per frame; kb: sampled allocation per frame (KB). LEAK: [buffers, textures] growth allowed from cycle 2 to 4.
-// Set at the merged build's measured max + ~20% (SwiftShader runs vary): menu 54, rush 52 / 0.32 lay / 170 KB, cig 80 / 96 KB, arena 48 / 324 KB.
+// Set at the merged build's measured max + ~20% (SwiftShader runs vary): menu 54, rush 52 / 0.32 lay / 170 KB, cig 80 / 96 KB, arena 48 / 113 KB
+// (wave 3 L: was 140-324 before the hot Arena loops were split into small methods that tier up fast). arena.warm: the stepped, JIT-warm match
+// (sim + render, 1500 frames after 1500 warm-up; was 43 before L, now median ~21, max seen 41).
 // Rush may make up to 4 buffers lazily on a later run (one time, not per visit), so its leak allowance is 6.
-const BUDGET = { menu: { draw: 60 }, rush: { draw: 60, lay: 0.4, kb: 200 }, cig: { draw: 100, kb: 120 }, arena: { draw: 60, kb: 390 } };
+const BUDGET = { menu: { draw: 60 }, rush: { draw: 60, lay: 0.4, kb: 200 }, cig: { draw: 100, kb: 120 }, arena: { draw: 60, kb: 140, warm: 48 } };
 const LEAK = { rush: [6, 0], cig: [10, 0], arena: [20, 0] };
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href && !process.env.GL_SKIP) await glGate();
 
@@ -173,6 +175,15 @@ try{localStorage.setItem('patpat.ftue','1')}catch(e){}})()`;
       if (p95 > B.draw) fails.push(`${k}: draw calls p95 ${p95} > ${B.draw}`);
       if (B.lay != null && perf.lay > B.lay) fails.push(`${k}: ${perf.lay.toFixed(2)} style layouts per frame > ${B.lay}`);
       if (perf.kb > B.kb) fails.push(`${k}: ${perf.kb.toFixed(0)} KB/frame sampled allocation > ${B.kb}`);
+    }
+    if (!process.env.GL_MODES || process.env.GL_MODES.split(',').includes('arena')) {   // Arena warm: the game loop paused, 1500 stepped updates (sim + render) to warm the JIT, then 1500 sampled
+      const A = modes.arena; await ev(A.enter); await until(A.ready); await ev(A.go); await until(A.play); await sleep(1000);
+      const step = (n) => ev(`(()=>{cig.G.paused=true;const A=cig.agarMode;for(let i=0;i<${n};i++)A.update(1/60)})()`);
+      await step(1500); await cdp.send('HeapProfiler.startSampling', { samplingInterval: 4096, includeObjectsCollectedByMajorGC: true, includeObjectsCollectedByMinorGC: true });
+      await step(1500);
+      const { profile } = await cdp.send('HeapProfiler.stopSampling'), sum = (q) => q.selfSize + (q.children || []).reduce((a, x) => a + sum(x), 0), kb = sum(profile.head) / 1500 / 1024;
+      await ev('cig.G.paused=false'); await ev(A.quit); await until(`cig.G.state==='menu'`);
+      rows.push(`arena warm alloc ${kb.toFixed(1)} KB/frame (stepped sim + render)`); if (kb > BUDGET.arena.warm) fails.push(`arena warm: ${kb.toFixed(1)} KB/frame sampled allocation > ${BUDGET.arena.warm}`);
     }
     if (errs.length) fails.push('page errors: ' + errs.slice(0, 3).join(' | '));
   } finally { await b.close(); try { process.kill(-srv.pid); } catch { srv.kill(); } }
