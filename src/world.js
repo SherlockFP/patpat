@@ -21,7 +21,7 @@
 //   world.zoneFree(d0, d1, kinds), world.specialQueue (golden snowballs for cigplus), world.dispose()
 import * as THREE from 'three';
 import { CFG, MASS, fallbackMass, tierOf, foodRelAt, expectedRAt, LADDER } from './config.js';
-import { planAt, planSlope, crateRadius, RAMP_AIR_K, TOWN_THEMES, TOWN_LAD, terrainAt } from './cigplan.js';
+import { planAt, planSlope, crateRadius, RAMP_AIR_K, TOWN_THEMES, TOWN_LAD, terrainAt, ENDLESS_BAND } from './cigplan.js';
 import { makeRng } from './rng.js';
 import { t, getLang } from './i18n.js';
 import { patchMaterial } from './shaders.js';
@@ -137,6 +137,7 @@ export class World {
     this.genD = 4; this.decorD = -70;
     this.nextFeatureD = 230; this.nextEventD = CFG.firstEvent; this.nextGateD = CFG.firstGate; this.nextEnemyD = CFG.firstEnemy; this.nextBossD = CFG.firstBoss; this.nextRivalD = CFG.firstRival; this.eventNo = 0; this.lastEventKind = '';
     this.cullT = 0;
+    this.dOff = 0; this.nextBandD = ENDLESS_BAND;   // ÇIĞ SONSUZ: journey offset (setEndlessStart) and the next band milestone
     this.labels = [];
     this.onArrive = null;
     this.lastGen = { gr: CFG.startR, T: 0 };
@@ -181,7 +182,16 @@ export class World {
 
   // the plan's expected radius at d (levels) / the endless pacing curve
   expectAt(d) {
-    return this.lvl ? planAt(this.lvl, d) : expectedRAt(d);
+    return this.lvl ? planAt(this.lvl, d) : expectedRAt(d + this.dOff);
+  }
+
+  // ÇIĞ SONSUZ: start the journey at radius r (cigEndlessStartR): the pacing curve and the sky bands run from the distance that radius is due at
+  setEndlessStart(r) {
+    if (this.lvl || !(r > CFG.startR)) return;
+    let lo = 0, hi = 40000;
+    for (let k = 0; k < 40; k++) { const m = (lo + hi) / 2; if (expectedRAt(m) < r) lo = m; else hi = m; }
+    this.dOff = Math.round(lo);
+    this.nextBandD = ENDLESS_BAND * Math.ceil((this.dOff + 1) / ENDLESS_BAND) - this.dOff;
   }
 
   // How much of the plan's growth the food on this stretch can pay for, relative to the endless budget (see CFG.lvl.feed):
@@ -741,6 +751,15 @@ export class World {
     const d = this.genD;
     const hw = this.halfWidth(d + 10);
     const seg = segLen(gr);
+    if (d >= this.nextBandD - 40) {   // a new sky band: a milestone gate and a chest of gold crates just past it
+      this.nextBandD += ENDLESS_BAND;
+      const len = this.placeGate(d, gr, T, hw), cd = this.genD = d + len, ct = clamp(gr * 0.6, 0.4, 22);
+      for (let i = 0; i < 3; i++) this.crateAt((i - 1) * Math.min(hw * 0.3, 3 * ct), cd + 6 + (i % 2) * 2 * ct, ct, 'gold', gr);
+      this.zones.push({ d0: cd, d1: cd + 20, kind: 'crates' });
+      this.genD = cd + 20;
+      if (this.nextGateD < this.genD + 150) this.nextGateD = this.genD + 150;
+      return;
+    }
     if (d >= this.nextGateD && d > 200) {
       const len = this.placeGate(d, gr, T, hw);
       this.genD = d + len;
@@ -780,7 +799,8 @@ export class World {
     const g0 = Math.min(gr, Math.max(CFG.startR, this.ballR));   // (the budget is today's ball: genRad's look-ahead makes the pieces bigger, not the meal)
     let allowed = (foodRelAt(g0) * g0 ** 3 * seg * frac) / CFG.growK;
     // The very first stretches are generous: the first minute must feel like a feast.
-    if (d < 400) allowed *= d < 60 && (!this.lvl || this.lvl.n <= 5) ? 4 : 1.35;   // (endless: the first 60 m are a dense prop cluster so "eat to grow" is obvious at once)
+    if (d < 400) allowed *= d < 60 && (!this.lvl || this.lvl.n <= 5) ? 4 : 1.35;
+    if (!this.lvl && d < 1500) allowed *= 1.5;   // (endless: the first band is a feast, the penguin phase must not drag)   // (endless: the first 60 m are a dense prop cluster so "eat to grow" is obvious at once)
     if (this.lvl) {
       allowed *= this.foodMulAt(d, g0);
       // early mountains feel empty otherwise: roughly double the edible props

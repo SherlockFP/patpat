@@ -197,6 +197,15 @@ export function fmtD(d) {
   return getLang() === 'en' ? r : r.replace('.', ',');   // (decimal comma in Turkish, point in English)
 }
 
+// ÇIĞ SONSUZ as a journey: every ENDLESS_BAND m of rolling (counted from the start the player earned) is the next sky band, with a milestone gate + chest
+export const ENDLESS_BAND = 1000;
+export const ENDLESS_BANDS = [{ id: 'dawn', name: 'Şafak Köyü' }, { id: 'canyon', name: 'Kanyon' }, { id: 'nightcity', name: 'Gece Şehri' }, { id: 'volcano', name: 'Yanardağ Külü' }, { id: 'sakura', name: 'Sakura' }, { id: 'neon', name: 'Neon' }, { id: 'space', name: 'Uzay' }];
+// the endless start radius a player has earned: half the r0 of the highest band (5 mountains) they cleared, so a cleared player skips the penguin phase
+export function cigEndlessStartR(save) {
+  const c = (save && typeof save.cigCleared === 'function' ? save.cigCleared() : 0) | 0;
+  return c < 1 ? CFG.startR : Math.max(CFG.startR, 0.5 * dagPlan(5 * Math.floor((Math.min(c, DAG_COUNT) - 1) / 5) + 1).r0);
+}
+
 // ------------------------------------------------------------------------------------------------ plan helpers
 // the radius the plan expects at distance d: log-linear from r0 (start) to rEnd (final gate)
 export function planAt(P, d) {

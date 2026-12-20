@@ -12,7 +12,7 @@
 //
 // Coordinates follow world.js: downhill distance `d` grows forward, world z = -d.
 import * as THREE from 'three';
-import { CFG, tierOf, bandAt, bandRel, LABEL, LADDER } from './config.js';
+import { CFG, tierOf, bandRel, LABEL, LADDER } from './config.js';
 import { makeRng } from './rng.js';
 import { patchMaterial } from './shaders.js';
 
@@ -21,7 +21,8 @@ let lastInputAt = performance.now();
 if (typeof window !== 'undefined') for (const ev of ['pointerdown', 'pointermove', 'pointerup', 'touchstart', 'touchmove', 'keydown']) window.addEventListener(ev, () => { lastInputAt = performance.now(); }, { passive: true, capture: true });
 import { MOVE_ARMY, MOVE_NONE, clamp } from './world.js';
 import { setIcon } from './uiicons.js';
-import { RAMP_AIR_K, ROLL_EVERY, fmtD } from './cigplan.js';
+import { RAMP_AIR_K, ROLL_EVERY, fmtD, cigEndlessStartR, ENDLESS_BAND, ENDLESS_BANDS } from './cigplan.js';
+import { save } from './save.js';
 import { CigObs, obsItem, obsLen, OBS_AT } from './cigobs.js';
 import { sfx } from './sfx.js';
 
@@ -1436,7 +1437,8 @@ export class CigGame {
     this._growMsg = 0; this._kgT = 0;
     const G = this.G, b = this.ball, w = this.world;
     this._clearLoot();
-    let r0 = this.L ? this.L.r0 : CFG.startR;
+    let r0 = this.L ? this.L.r0 : cigEndlessStartR(this.ctx?.save || save);   // (endless: a cleared player starts at half the r0 of their highest band)
+    if (!this.L) { w.setEndlessStart(r0); this._bandI = Math.floor(w.dOff / ENDLESS_BAND); }
     // GÜÇ upgrades (meta.upgradeValue): topSize = tiers added at the start (0..0.75, same unit as the Rush), topMelt = fraction of the melt removed, topMagnet = metres on an active magnet
     const up = (a, c) => { const v = Number(this.ctx?.meta?.upgradeValue?.(a) ?? this.ctx?.meta?.upgradeValue?.(c)); return v > 0 && v < 1e3 ? v : 0; };
     const us = Math.min(0.75, up('topSize', 'startSize'));
@@ -1526,7 +1528,7 @@ export class CigGame {
 
   // ---- ÇIĞ DAĞLAR helpers
   _eff() { return this.ball.r * (this.G.stripT > 0 ? 1 + CFG.lvl.stripRam : 1); }   // effective size at a barrier (a strip = a harder hit)
-  _band() { return this.L ? bandRel(this.world.expectAt(this.ball.d) * Math.max(1.12, this.L.gateK), this.ball.r, this.L.n >= 6 ? CFG.lvl.bandUp : CFG.bandUp) : bandAt(this.ball.r, this.ball.d); }
+  _band() { return this.L ? bandRel(this.world.expectAt(this.ball.d) * Math.max(1.12, this.L.gateK), this.ball.r, this.L.n >= 6 ? CFG.lvl.bandUp : CFG.bandUp) : bandRel(this.world.expectAt(this.ball.d), this.ball.r); }
   // all growth goes through here: a mountain has a hard size cap (rCap)
   _grow(r3) {
     const b = this.ball, L = this.L;
@@ -1695,6 +1697,8 @@ export class CigGame {
   _events() {
     if (this.L) { this._levelEvents(); return; }
     const b = this.ball, ev = this.world.events;
+    const bi = Math.floor((b.d + this.world.dOff) / ENDLESS_BAND);   // ÇIĞ SONSUZ journey: a new sky band every ENDLESS_BAND m (scenery follows the same count)
+    if (bi > (this._bandI | 0)) { this._bandI = bi; this.stats.band = Math.max(this.stats.band | 0, bi); this._msg(3, '🏔️ BÖLGE ' + (bi + 1) + ': ' + ENDLESS_BANDS[(bi - 1) % ENDLESS_BANDS.length].name); this._h('haptic', 'success'); }
     for (let i = 0; i < ev.length; i++) {
       const e = ev[i];
       if (e.seen) continue;
