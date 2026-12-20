@@ -1486,7 +1486,7 @@ function updateCamera(dt, snap = false) {
   // look down the slope: the look-at point follows the slope's drop, so the pitch stays steep over the ball
   const ahead = 8 + r * 2.6;
   _v.set(b.x * 0.92, b.y - (world.baseY(b.d) - world.baseY(b.d + ahead)), -(b.d + ahead));
-  if (menu) _v.set(b.x, b.y + 0.3, -b.d);   // (aimed a touch over the ball: it sits low, the trophy plaza clears the record card)
+  if (menu) _v.set(b.x, b.y + 0.15, -b.d);   // (aimed a touch over the ball: it sits low, the trophy plaza clears the record card)
   if (ending) _v.set(b.x, b.y, -b.d);
   camLook.lerp(_v, snap ? 1 : 1 - Math.exp(-dt * 8));
   plus ? plus.lookAt(camera, camLook) : camera.lookAt(camLook);

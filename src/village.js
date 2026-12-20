@@ -15,7 +15,7 @@ const LOOK = (i) => [T1[i % 2], T2[i % 3], i % 4 === 0 ? ['clocktower'] : T3[i %
 const HALL = [['cabin'], ['k_house_c', 'house_tall'], ['clocktower']];   // slot 0: the village hall
 // trophy per ÇIĞ world (1..8): its town theme's KALE, or its KULE where two worlds share a theme (cigplan TOWN_THEMES)
 export const TROPHY = ['clocktower', 'gondola_station', 'ship', 'castle', 'stadium', 'radio_tower', 'rocket_pad', 'water_tower'];
-const DECO = { pine: ['k_pine_a', 'pine'], lamp: ['k_lantern', 'snowman'], flag: ['k_flag', 'fence'], fence: ['k_fence', 'fence'], man: ['k_snowman_hat', 'snowman'] };
+const DECO = { pine: ['k_pine_a', 'pine'], lamp: ['k_lantern', 'snowman'], flag: ['k_flag', 'fence'], man: ['k_snowman_hat', 'snowman'] };
 
 // look 1..3 of a bought slot from its meta level (0..5)
 export const buyTier = (lv) => [0, 1, 2, 2, 3, 3][Math.max(0, Math.min(5, lv | 0))];
@@ -53,7 +53,7 @@ export function villagePlan(st, has = () => true) {
     const type = tier ? pickT((i === 0 ? HALL : LOOK(i))[tier - 1]) : null;
     slots.push({ id: i, buy, tier, open, type, x: p.x, y: p.y, z: p.z });
     if (type) put(type, p.x, p.y, p.z, yaw, SLOT_SCALE * (tier === 3 && type === 'clocktower' ? 0.42 : 1), 's' + i);
-    else if (open) { put(pickT(DECO.flag), p.x, p.y, p.z, yaw, 1.4, 's' + i); put(pickT(DECO.fence), p.x - 2, p.y, p.z, yaw, 1.6, 's' + i); put(pickT(DECO.fence), p.x + 2, p.y, p.z, yaw, 1.6, 's' + i); }   // an empty plot: a flag between two fences
+    else if (open) put(pickT(DECO.flag), p.x, p.y, p.z, yaw, 2.2, 's' + i);   // an empty plot: a flag where the next building goes
     if (tier >= 2) put(pickT(DECO.pine), p.x + (p.x < 0 ? -4.5 : 4.5), p.y, p.z + 1.5, 0, 0.55 + 0.1 * (i % 3), 's' + i);
   }
   for (let w = 1; w <= TROPHY_N; w++) {

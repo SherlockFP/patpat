@@ -1169,10 +1169,11 @@ button.fm-licbtn { display: block; margin: 0 auto; border: 0; background: none; 
 
 /* ---- SEVİYE YOLU: the 100 levels as a horizontal strip */
 .fm-road { display: flex; gap: 8px; overflow-x: auto; padding: 14px 6px 12px; scroll-snap-type: x proximity; -webkit-overflow-scrolling: touch; }
-.fm-rn { flex: none; width: 66px; scroll-snap-align: center; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 8px 2px; border-radius: 14px; border: 3px solid rgba(23, 52, 92, 0.4); background: rgba(255, 255, 255, 0.55); color: var(--ink); }
+.fm-rn { text-shadow: none; -webkit-text-stroke: 0; flex: none; width: 66px; scroll-snap-align: center; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 8px 2px; border-radius: 14px; border: 3px solid rgba(23, 52, 92, 0.4); background: rgba(255, 255, 255, 0.55); color: var(--ink); }
 .fm-rn.on { border-color: var(--ink); background: #fff; }
 .fm-rn.ms { background: linear-gradient(180deg, #fff3c4, #ffd25a); border-color: var(--ink); }
 .fm-rn.cur { transform: scale(1.12); box-shadow: 0 0 0 3px #ff7a2f; }
+.fm-rn b, .fm-rn small { text-shadow: none; -webkit-text-stroke: 0; }
 .fm-rn b { font-size: 16px; }
 .fm-rn i { font-style: normal; font-size: 22px; line-height: 1.1; }
 .fm-rn small { font-size: 10px; text-align: center; line-height: 1.1; min-height: 22px; overflow: hidden; }
@@ -1181,3 +1182,5 @@ button.fm-licbtn { display: block; margin: 0 auto; border: 0; background: none; 
 .fm-code { width: 100%; box-sizing: border-box; min-height: 84px; margin: 4px 0 8px; padding: 8px; border-radius: 12px; border: 3px solid var(--ink); font: 12px/1.3 ui-monospace, monospace; color: var(--ink); background: #fff; word-break: break-all; resize: vertical; }
 .fm-confirm .fm-note { max-width: 320px; text-align: center; color: #fff; }
 .fm-cbtns { display: flex; gap: 12px; }
+.fm-sum .sl { white-space: nowrap; }
+.fm-sum .sr { white-space: nowrap; }

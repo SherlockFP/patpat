@@ -1382,7 +1382,7 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
         const r = el('div', `fm-row fm-vrow${x.id === focus ? ' focus' : ''}`);
         const lvl = el('div', 'fm-vlv');
         for (let i = 1; i <= 5; i++) lvl.appendChild(el('i', i <= x.level ? 'on' : ''));
-        const desc = !x.open ? `🔒 SEVİYE ${x.unlock}'de açılır` : x.cost ? `+4 ❄️/gün · ${buyTier(x.level + 1) > buyTier(x.level) ? 'yeni görünüm' : 'daha büyük'}` : 'EN ÜST SEVİYE';
+        const desc = !x.open ? `🔒 Açılış: SEVİYE ${x.unlock}` : x.cost ? `+4 ❄️/gün · ${buyTier(x.level + 1) > buyTier(x.level) ? 'yeni görünüm' : 'daha büyük'}` : 'EN ÜST SEVİYE';
         const right = !x.open || !x.cost ? null : button(`fm-btn sm${x.cost <= coins() ? ' glow' : ''}`, `${fmt(x.cost)} ❄️`, () => {
           if (!meta.buyVillage(x.id)) { sfx('error'); toast({ icon: '❄️', title: 'Kar tanesi yetmiyor', sub: `${fmt(x.cost)} ❄️`, ms: 1600 }); return; }
           sfx('confirm'); confetti(24); p.refreshPills(true); cb.onVillage?.(); draw(); if (mainOpen) updateMain();
@@ -1411,7 +1411,7 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
   function trophyToast(w) {
     let got = false; try { got = !!meta.village().trophies[w]; } catch { /* ignore */ }
     const pc = save.cigTownPct ? save.cigTownPct(w * 5) : 0;
-    toast({ icon: got ? TROPHY_ICON[TROPHY[w - 1]] || '🏆' : '🔒', title: `DAĞ ${w * 5} KUPASI`, sub: got ? `En iyi yıkım: %${pc}` : `DAĞ ${w * 5}'i fethet, kupası meydana gelsin`, ms: 2200 });
+    toast({ icon: got ? TROPHY_ICON[TROPHY[w - 1]] || '🏆' : '🔒', title: `DAĞ ${w * 5} KUPASI`, sub: got ? `En iyi yıkım: %${pc}` : `DAĞ ${w * 5} fethedilince kupası meydana gelir`, ms: 2200 });
   }
   // a tap on the 3D village (main.js picks it): a building opens its sheet row, a trophy says its mountain and best %
   function villageTap(hit) {
@@ -1419,7 +1419,7 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
     sfx('click');
     if (hit.kind === 'trophy') { trophyToast(hit.w); return true; }
     if (hit.buy) openVillage(hit.id);
-    else { const k = hit.id - BUY_N; toast({ icon: '🏠', title: 'YERLEŞEN AİLE', sub: hit.tier ? `SEVİYE ${GROW_AT[k]}'de taşındı` : `SEVİYE ${GROW_AT[k]}'de taşınır`, ms: 1800 }); }
+    else { const k = hit.id - BUY_N; toast({ icon: '🏠', title: 'YERLEŞEN AİLE', sub: `${hit.tier ? 'Taşındı' : 'Taşınacak'}: SEVİYE ${GROW_AT[k]}`, ms: 1800 }); }
     return true;
   }
 
