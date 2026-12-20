@@ -31,7 +31,7 @@ import { levelById, evalGoals, countStars } from './campaign.js';
 import { CigPlus, CigGame, POWERS } from './cigplus.js';
 import { setIcon } from './uiicons.js';
 import { t as tr } from './i18n.js';
-import { dagPlan, DAG_COUNT, evalStars, validatePlan, fmtD } from './cigplan.js';
+import { dagPlan, kabusPlan, DAG_COUNT, evalStars, validatePlan, fmtD } from './cigplan.js';
 // (the save file decides how many mountains can be unlocked / recorded: never offer one it cannot store)
 const MAX_DAG = Math.min(DAG_COUNT, CIG_LEVELS);
 // YETİ RUSH (the runner) is loaded on demand (keeps the first load small and ÇIĞ SONSUZ independent of it).
@@ -293,6 +293,7 @@ const menus = createMenus({
     onDailyRush: () => { window.patpatDailyRush?.(); startEndless(); },  // GÜNÜN RUSH'I (seeded by date)
     onCigEndless: () => afterModels(() => startCigEndless()),    // (the menu only offers it once DAĞ 10 is cleared)
     onCigLevel: (n, o) => afterModels(() => startCigLevel(n, o)),
+    kabusRec: (n) => kabusRec()['kabus' + n] || { stars: 0, best: null },
     onAgar: () => startAgar(),
     onPlayLevel: (id) => startLevel(id),
     onBallTap: () => lobbyBounce(),
@@ -993,11 +994,23 @@ function playCigLevel(n, opts = {}) {
 const streakGet = () => { try { return Math.max(0, Math.min(5, parseInt(localStorage.getItem('cigStreak') || '0', 10) || 0)); } catch { return 0; } };
 const streakSet = (v) => { try { localStorage.setItem('cigStreak', String(Math.max(0, v | 0))); } catch { /* optional */ } };
 
+// KABUS records keyed by plan.id ('kabus'+n): save.recordCigLevel clamps to the DAĞ numbers, so they would overwrite DAĞ n
+const kabusRec = () => { try { return JSON.parse(localStorage.getItem('patpat.kabus') || '{}') || {}; } catch { return {}; } };
+function kabusRecord(id, r) {
+  const all = kabusRec(), o = all[id] || { stars: 0, best: null };
+  o.stars = Math.max(o.stars, r.stars);
+  if (!o.best || r.tons > o.best.tons) o.best = { tons: r.tons, size: r.size, time: r.time };
+  all[id] = o;
+  try { localStorage.setItem('patpat.kabus', JSON.stringify(all)); } catch { /* optional */ }
+  return o;
+}
+
 const DAILY_N = [5, 7, 8, 10, 12, 13, 15];   // the daily mountain's tier by weekday (Sun..Sat): the same for every save, ~90 s
 function startCigLevel(arg, opts = {}) {
   menus.closeAll();
   const daily = !!(arg && typeof arg === 'object' && arg.daily);
   const force = !!opts.force || DEBUG;
+  const kabus = !daily && !!opts.kabus && (force || save.cigCleared() >= DAG_COUNT);
   if (daily && !force && !save.cigDailyOpen()) { ui.toast?.("Günün Dağı için DAĞ 3'ü bitir"); return; }
   let n = daily ? DAILY_N[new Date().getDay()] : Math.max(1, Math.min(MAX_DAG, Math.round(Number(arg)) || 1));
   if (!daily && !force && n > save.cigUnlocked()) n = save.cigUnlocked();
@@ -1011,17 +1024,17 @@ function startCigLevel(arg, opts = {}) {
   if (!opts.retry) audio.ui();
   G.dailySeed = dailySeed();
   G.dailyNo = dailyNumber();
-  const assist = !daily && save.cigLvFails(n) >= 3 ? 1 : 0;   // three losses in a row on the same mountain: a quiet helping hand
-  const basePlan = dagPlan(n, daily ? { daily: true, seed: G.dailySeed * 7919 + 13, dailyNo: G.dailyNo } : { assist });
+  const assist = !daily && !kabus && save.cigLvFails(n) >= 3 ? 1 : 0;   // three losses in a row on the same mountain: a quiet helping hand
+  const basePlan = kabus ? kabusPlan(n) : dagPlan(n, daily ? { daily: true, seed: G.dailySeed * 7919 + 13, dailyNo: G.dailyNo } : { assist });
   meta.track('run_start', { mode: 'cigLevel', level: n, daily });
-  const streak = daily ? 0 : streakGet();
+  const streak = daily || kabus ? 0 : streakGet();
   // dagPlan caches a frozen plan: apply the streak start bonus to a shallow copy
   const plan = streak > 0 ? { ...basePlan, r0: basePlan.r0 * (1 + 0.05 * streak) } : basePlan;
   G.mode = 'cig';
   G.daily = daily;
   G.lv = plan;
   G.runNo++;
-  G.comboCoins = 0; G.cmTier = 0; G.lootGot = null;
+  G.comboCoins = 0; G.cmTier = 0; G.lootGot = null; G.crown = false;
   buildWorld(plan.seed, plan.n, daily, plan);
   if (plan.mod && plan.mod.night && !daily) { scene.fog.color.lerp(NIGHT_C, 0.5); if (scene.background && scene.background.isColor) scene.background.lerp(NIGHT_C, 0.5); }   // GECE: darker fog tint
   clearWaveVis();
@@ -1033,6 +1046,7 @@ function startCigLevel(arg, opts = {}) {
   lastPlusPlan = -1;
   ui.showPause(false);
   ui.startRun(plan.label);
+  if (plan.crown) { try { game._msg(2, '👑 ' + plan.crown.text); } catch { /* optional */ } }   // KABUS: the 4th star up front
   if (streak > 0) { try { game._msg(2, '🔥 SERİ x' + streak + ' · +' + 5 * streak + '% BAŞLANGIÇ'); } catch { /* optional */ } }
   ensureLevelHud(plan);
   showIntroChip(plan);
@@ -1068,6 +1082,28 @@ function finishCigLevel() {
     const stars = Math.max(1, goalsMet.filter(Boolean).length);
     G.lastEval = { win, stars, goalsMet };
     if (sim) return;
+    if (plan.kabus) {   // KABUS: own record under plan.id, no DAĞ progress / streak / boss loot; the crown (cigplus already saved it) is the 4th star
+      const prevK = (kabusRec()[plan.id] || { stars: 0 }).stars;
+      kabusRecord(plan.id, { stars, tons: r.tons, size: 2 * G.finalR, time: st.time });
+      const bonus = [15, 22, 30];
+      let coins = 5 + 2 * stars + (G.comboCoins | 0);
+      for (let k = prevK + 1; k <= stars; k++) coins += bonus[k - 1];
+      coins = Math.round(coins * plan.coinK); G.comboCoins = 0;
+      save.addCoins(coins); save.recordRun(r.tons); notifSync(true);
+      meta.track('cig_end', { level: n, stars, tons: r.tons, pct: plan.town ? st.townPct || 0 : 0.9, reached: true, daily: false, kabus: true, theme: scenery.theme.id, endless: false });
+      const seasonT = meta.awardSeasonRun({ mode: 'cig', stars });
+      const lvK = planAsLevel(plan);
+      menus.showLevelComplete({
+        level: lvK, stars, goalsMet, rewards: { coins, crystals: 0 }, hasNext: n < MAX_DAG,
+        labels: { banner: 'KABUS ' + n + ' TAMAM!', bossBanner: 'PATRON YENİLDİ!', next: 'SONRAKİ KABUS ▶', map: 'KABUS', retry: '↻ TEKRAR' },
+        chips: [G.crown ? '👑 KABUS TACI!' : '👑 ' + plan.crown.text, '⚪ ' + fmtD(2 * G.finalR) + ' m', '⚖️ ' + tonsCompact(r.tons), '⏱ ' + clock(st.time)].concat(seasonT ? ['🧣 +' + seasonT + ' SEZON'] : []),
+      }, {
+        onNext: () => startCigLevel(n + 1, { kabus: true }),
+        onRetry: () => startCigLevel(n, { kabus: true, retry: true }),
+        onMap: () => { toMenu(); menus.openCigLevels?.(n); },
+      });
+      return;
+    }
     const prevBest = daily ? 0 : save.cigTownPct(n);   // (read before the record overwrites it: a replay pays for every % above your best)
     const rec = daily ? null : save.recordCigLevel(n, { stars, tons: r.tons, size: 2 * G.finalR, time: st.time, pct: townPct >= 0 ? townPct : undefined });
     if (!daily) { save.cigLvFailReset(n); streakSet(streakGet() + 1); }
@@ -1114,7 +1150,7 @@ function finishCigLevel() {
   } else {
     G.lastEval = { win, stars: 0, goalsMet: [false, false, false] };
     if (sim) return;
-    if (!daily) { save.cigLvFail(n); streakSet(0); }
+    if (!daily && !plan.kabus) { save.cigLvFail(n); streakSet(0); }
     if (G.comboCoins) { save.addCoins(G.comboCoins | 0); G.comboCoins = 0; }   // combo coins are kept even on a loss
     save.recordRun(r.tons); notifSync(true);
     meta.track('cig_end', { level: n, stars: 0, tons: r.tons, pct: Math.min(0.99, peakD / plan.length), reached: false, daily, theme: scenery.theme.id, endless: false });
@@ -1127,7 +1163,7 @@ function finishCigLevel() {
       level: planAsLevel(plan), cause: G.cause, title: bossF ? 'PATRONA ÇARPTIN — daha büyük gel!' : crash ? 'ÇARPTIN!' : wave ? 'ÇIĞ SENİ YAKALADI!' : 'ERİDİN!', icon: bossF || crash ? '💥' : wave ? '🌨️' : '💧', tip,
       distance: peakD, stats: { distance: peakD }, labels: { retry: '↻ TEKRAR DENE', map: 'KASABALAR' },
     }, {
-      onRetry: () => startCigLevel(daily ? { daily: true } : n, { retry: true }),
+      onRetry: () => startCigLevel(daily ? { daily: true } : n, { retry: true, kabus: plan.kabus }),
       onMap: () => { toMenu(); menus.openCigLevels?.(n); },
     });
   }

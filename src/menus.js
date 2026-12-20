@@ -14,7 +14,7 @@
 import { SKINS, TRAILS, setGoldBall } from './skins.js';
 import { POSTCARDS, ACHIEVEMENTS, EGGS, DAILY_REWARDS, UPGRADES, GUC, POWER_BRANCHES, SLED_PACK, UNLOCK_END, UNLOCK_LV, UNLOCK_LV_MAX, WELCOME, isUnlocked, welcomeGift } from './meta.js';
 import { ACTS, LEVELS, levelById, BONUS } from './campaign.js';
-import { dagPlan, DAG_COUNT, planBrief } from './cigplan.js';
+import { dagPlan, kabusPlan, DAG_COUNT, planBrief } from './cigplan.js';
 import { nextGoal, vitrinInfo, shopNewCount } from './shop.js';
 import { hideBoot, runnerDeathText } from './ui.js';
 import { PUBLIC_URL } from './sharecard.js';
@@ -2279,12 +2279,19 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
   function cigStart(n) {
     const go = () => {
       closePanel(true);
-      if (cb.onCigLevel) cb.onCigLevel(n, {});
+      if (cb.onCigLevel) cb.onCigLevel(n, kabusMode ? { kabus: true } : {});
       else if (cb.onLevels) cb.onLevels();
     };
-    if (showCigIntro(dagPlan(n), go)) return;
+    if (!kabusMode && showCigIntro(dagPlan(n), go)) return;
     go();
   }
+
+  // KABUS: the harder remix of the 40 mountains, a toggle on the ÇIĞ panel once all are cleared. Records live under plan.id (main.js kabusRec).
+  let kabusMode = false;
+  const kabusOpen = () => (save.cigCleared() | 0) >= DAG_COUNT;
+  const kRec = (n) => { try { return cb.kabusRec?.(n) || { stars: 0, best: null }; } catch { return { stars: 0, best: null }; } };
+  const kCrown = (n) => { try { return !!meta.mastery().kabus[n]; } catch { return false; } };
+  const lvStars = (n) => (kabusMode ? kRec(n).stars : save.cigLvStars(n));
 
   // new content: mountains 31-40 carry a one-time "new" tag (and a pulse on the ÇIĞ button) until their card was opened
   const seenMtn = () => (lsGet('patpat.seenMtn') || '').split(',');
@@ -2298,8 +2305,8 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
     if (n > 30) lsSet('patpat.seenMtn', [...new Set([...seenMtn(), String(n)])].filter(Boolean).join(','));
     closeCard();
     sfx('open');
-    const plan = dagPlan(n), brief = planBrief(n);
-    const stars = save.cigLvStars(n), best = save.cigLvBest(n);
+    const plan = kabusMode ? kabusPlan(n) : dagPlan(n), brief = planBrief(n);
+    const stars = lvStars(n), best = kabusMode ? kRec(n).best : save.cigLvBest(n);
     const back = el('div', 'fm-lback');
     back.addEventListener('click', () => { sfx('close'); closeCard(); });
     const card = el('div', 'fm-lcard');
@@ -2308,12 +2315,13 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
     const lbig = el('div', 'lbig', plan.boss ? '👹' : '⛰️');
     setCss(lbig, '--ca', ca); setCss(lbig, '--cb', cbb);
     const head = el('div', 'fm-lhead');
-    add(head, lbig, add(el('div', ''), el('div', 'l1', 'DAĞ ' + n + (plan.boss ? ' · PATRON' : '') + ' · ' + brief.S + ' ETAP'), el('div', 'l2', plan.name)),
+    add(head, lbig, add(el('div', ''), el('div', 'l1', (kabusMode ? 'KABUS ' : 'DAĞ ') + n + (plan.boss ? ' · PATRON' : '') + ' · ' + brief.S + ' ETAP'), el('div', 'l2', plan.name)),
       button('fm-x', '✕', () => { sfx('close'); closeCard(); }, 'Kapat'));
     card.appendChild(head);
     card.appendChild(el('div', 'fm-lbest', tr(brief.tierFrom) + ' → ' + tr(brief.tierTo)));
     const goals = el('div', 'fm-lgoals');
     plan.stars.forEach((g, i) => goals.appendChild(add(el('div', 'fm-lgoal' + (i < stars ? ' got' : '')), el('span', 'gs', '★'), el('span', '', g.text))));
+    if (plan.crown) goals.appendChild(add(el('div', 'fm-lgoal crown' + (kCrown(n) ? ' got' : '')), el('span', 'gs', '👑'), el('span', '', plan.crown.text)));
     card.appendChild(goals);
     if (plan.intro) card.appendChild(add(el('div', 'fm-lintro'), el('span', 'ii', plan.intro.icon), el('span', '', plan.intro.text)));
     if (best && stars > 0) card.appendChild(el('div', 'fm-lbest', 'REKOR ' + '⭐'.repeat(stars) + '☆'.repeat(3 - stars) + ' · ' + fmtM(best.size) + ' m · ' + fmtTons(best.tons) + (best.time ? ' · ' + fmtSec(best.time) : '')));
@@ -2337,13 +2345,22 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
   // the ÇIĞ panel: next mountain button, the 30-mountain grid, endless (opens with DAĞ 10) and the daily mountain (opens with DAĞ 3)
   function openCigLevels(focus) {
     sfx('click');
-    const cleared = save.cigCleared(), next = save.cigNext();
+    if (!kabusOpen()) kabusMode = false;
+    let next = save.cigNext();
+    if (kabusMode) { next = 1; while (next < DAG_COUNT && kCrown(next)) next++; }   // the first mountain without its crown
+    const cleared = save.cigCleared();
     const p = openPanel({ id: 'cig', title: 'ÇIĞ', sub: '⭐ ' + save.cigLvTotalStars() + '/' + DAG_COUNT * 3, pills: ['coins', 'crystals'] });
     const list = p.list;
     const np = dagPlan(next);
-    const q = button('fm-btn big green fm-cgq', '', () => { sfx('confirm'); cigStart(next); });
-    add(q, el('b', '', cleared >= DAG_COUNT ? 'SON KASABA ▶' : 'SONRAKİ KASABA ▶'), el('small', '', 'DAĞ ' + next + ' · ' + np.name));
+    const q = button('fm-btn big green fm-cgq' + (kabusMode ? ' kabus' : ''), '', () => { sfx('confirm'); cigStart(next); });
+    add(q, el('b', '', kabusMode ? 'KABUS ▶' : cleared >= DAG_COUNT ? 'SON KASABA ▶' : 'SONRAKİ KASABA ▶'), el('small', '', (kabusMode ? 'KABUS ' : 'DAĞ ') + next + ' · ' + np.name));
     list.appendChild(q);
+    if (kabusOpen()) {
+      const kr = button('fm-cgrow kabus' + (kabusMode ? ' on' : ''), '', () => { kabusMode = !kabusMode; openCigLevels(); });
+      let kn = 0; try { kn = Object.keys(meta.mastery().kabus).length; } catch { /* ignore */ }
+      add(kr, el('span', 'ic', kabusMode ? '⛰️' : '👑'), add(el('span', 'tx'), el('b', '', kabusMode ? 'DAĞLARA DÖN' : 'KABUS MODU'), el('small', '', kabusMode ? 'Normal dağlar' : '👑 ' + kn + '/' + DAG_COUNT + ' · daha zor, 2x ❄️')));
+      list.appendChild(kr);
+    }
 
     // the mountain path: one winding SVG trail down the 40 mountains, 8 per theme band (zig-zag per band), a town beside every 5th (boss) node
     const ROW = 78, TOP = 46, BANDS = CIG_BANDS, H = TOP + DAG_COUNT * ROW + 10;
@@ -2373,16 +2390,16 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
     }
     let focusEl = null;
     for (let n = 1; n <= DAG_COUNT; n++) {
-      const st = save.cigLvStars(n);
-      const locked = n > save.cigUnlocked();
+      const st = lvStars(n);
+      const locked = !kabusMode && n > save.cigUnlocked();
       const boss = n % 5 === 0;
-      const state = locked ? 'lk' : n === cleared + 1 ? 'cur' : 'done';
+      const state = locked ? 'lk' : n === (kabusMode ? next : cleared + 1) ? 'cur' : 'done';
       const b = el('button', 'fm-cgn ' + state + (boss ? ' boss' : ''));
       b.setAttribute('type', 'button');
       b.setAttribute('aria-label', 'Dağ ' + n + ': ' + dagPlan(n).name + (st ? ', ' + st + ' yıldız' : locked ? ', kilitli' : ''));
       setCss(b, 'left', pts[n - 1][0] + '%'); setCss(b, 'top', pts[n - 1][1] + 'px');
       add(b, el('span', 'n', locked ? '🔒' : boss ? '👹' : String(n)));
-      if (!locked && isNewMtn(n)) { b.classList.add('fm-new'); b.setAttribute('data-new', tr('YENİ!')); }
+      if (!kabusMode && !locked && isNewMtn(n)) { b.classList.add('fm-new'); b.setAttribute('data-new', tr('YENİ!')); }
       if (boss && !locked) b.appendChild(el('span', 'bn', String(n)));
       if (!locked) {
         const stars = el('span', 'stars');
@@ -2660,7 +2677,7 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
     // late game (every town and the 100 levels done): KABUS crowns, then act crowns
     try {
       const k = campInfo(), ms = meta.mastery(), kn = Object.keys(ms.kabus).length, an = Object.keys(ms.acts).length;
-      if ((save.cigCleared() | 0) >= DAG_COUNT && kn < DAG_COUNT) c.push({ name: 'KABUS tacı', frac: 0.5 + 0.4 * kn / DAG_COUNT, txt: `👑 ${kn}/${DAG_COUNT}`, fn: () => startCig() });
+      if ((save.cigCleared() | 0) >= DAG_COUNT && kn < DAG_COUNT) c.push({ name: 'KABUS tacı', frac: 0.5 + 0.4 * kn / DAG_COUNT, txt: `👑 ${kn}/${DAG_COUNT}`, fn: () => { kabusMode = true; startCig(); } });
       if (k.done && an < 10) c.push({ name: 'Perde tacı', frac: 0.5 + 0.4 * an / 10, txt: `👑 ${an}/10`, fn: () => goMacera() });
     } catch { /* ignore */ }
     let best = null;
