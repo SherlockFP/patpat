@@ -939,7 +939,7 @@ export class Runner {
     }
     if (this.cannonN > 0) this.cannonTick(dt);
     this.furyTick(dt);
-    this.flowStateTick(dt);
+    this.flowStateTick(dt / Math.max(0.2, this.timeScale));      // (FLOW STATE counts real seconds: a jump slow-mo does not stretch it)
     if (this.rampT > 0) { this.rampT -= dt; if (Math.random() < dt * 30) this.burst(1, 0xffd060, 2); if (this.rampT <= 0) this.float('YIKIM BİTTİ', ''); }
     if (this.ghostT > 0) { this.ghostT -= dt; if (this.ghostT <= 0) { this.setGhost(false); this.float('HAYALET BİTTİ', ''); } }
     if (this.riskT > 0) { this.riskT -= dt; if (this.riskT <= 0) this.float('RİSK BİTTİ', ''); }

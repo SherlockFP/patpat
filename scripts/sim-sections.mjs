@@ -55,6 +55,7 @@ for (const seed of [3, 7, 11]) {
   if (r.portalOff) fails.push(`seed ${seed}: ${r.portalOff} portal(s) away from a chapter border`);
   console.log(`seed ${seed}: own set pieces ${own.map((o) => o.id + ' ' + o.n).join(', ')} | section share ${(100 * r.secM / r.trackM).toFixed(1)}%`);
 }
+const seenR = {};      // (pieces of the remixed tours: a veteran's runs count for coverage too)
 // TOUR REMIX: runs > 3 with best 6000 -> chapters 3..7 differ per seed (and still end on one landmark each); runs <= 3 -> the fixed tour
 {
   const seq = (seed, runs) => { const p = new ChapterPlan(seed, 6000, sp, runs), o = []; for (let s = 0; o.length < 7;) { const c = p.at(s); if (!c.bonus) o.push(c.id); s = c.s1 + 0.5; } return o; };
@@ -62,12 +63,12 @@ for (const seed of [3, 7, 11]) {
   if (new Set(vet.map((o) => o.slice(2).join())).size !== 3) fails.push('tour remix: seeds 1-3 (runs 5) share a chapter 3-7 order: ' + vet.map((o) => o.join()).join(' | '));
   if (!vet.concat(fresh).every((o) => o[0] === 'yamac' && o[1] === 'orman')) fails.push('tour remix: chapters 1-2 are not Yamaç, Orman');
   if (new Set(fresh.map((o) => o.join())).size !== 1) fails.push('tour remix: runs <= 3 must keep the fixed tour');
-  for (const sd of [1, 2, 3]) { const r = census(sd, 8, false, 6000, 5); if (r.lmBad.length) fails.push(`remix seed ${sd}: landmark wrong in ${r.lmBad.join('; ')}`); }
+  for (const sd of [1, 2, 3]) { const r = census(sd, 12, false, 6000, 5); if (r.lmBad.length) fails.push(`remix seed ${sd}: landmark wrong in ${r.lmBad.join('; ')}`); for (const k in r.tot) if (k[0] === '#') seenR[k.slice(1)] = (seenR[k.slice(1)] || 0) + r.tot[k]; }
   console.log('tour remix (best 6000, runs 5):', vet.map((o) => o.slice(2).join(',')).join(' | '));
 }
-for (const k of ['zipline', 'chasm', 'skiJump', 'stairs', 'gapJump']) if (!(seen[k] >= 1)) fails.push(`${k} never appears in 12 km x 3 seeds`);
+for (const k of ['zipline', 'chasm', 'skiJump', 'stairs', 'gapJump']) if (!((seen[k] || 0) + (seenR[k] || 0) >= 1)) fails.push(`${k} never appears in 12 km x 3 seeds + 12 km x 3 remixed tours`);
 if (secM / trackM > 0.2) fails.push(`section share ${(100 * secM / trackM).toFixed(1)}% > 20%`);
-console.log('12 km x 3 seeds pieces', JSON.stringify(seen));
+console.log('12 km x 3 seeds pieces', JSON.stringify(seen), '| remixed tours', JSON.stringify(seenR));
 for (const f of fails) console.log('FAIL', f);
 console.log(fails.length ? `${fails.length} failed` : 'sim-sections OK', `(${Object.keys(SECS).length} section types)`);
 process.exit(fails.length ? 1 : 0);

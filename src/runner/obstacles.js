@@ -2441,7 +2441,7 @@ Object.assign(Obstacles.prototype, {
         const t = (s - p.gapS0) / vs, y = base + p.launchVh * t - 0.5 * AIR_G * t * t;
         this._pickup('flake', s, u, Math.max(0.9, y));
       }
-    } else {
+    } else if (!p.landmark) {      // (a chapter-end landmark flight is the view's moment: no flake arc, the score rules stay those of the run)
       const s0 = p.gapS0 - 1.0, fl = vs * ((2 * AIR_VH) / AIR_G);
       for (let s = s0; s < s0 + fl; s += sp) {
         const t = (s - s0) / vs, y = 0.55 + AIR_VH * t - 0.5 * AIR_G * t * t;
@@ -3165,7 +3165,7 @@ KIND.slowmo = {
     if (ob.fired || ball.s < m.s0 - 1) return;
     ob.fired = true;
     const e = ev(events, 'slowmo');
-    e.s0 = m.s0; e.s1 = m.s1; e.scale = m.scale; e.id = ob.id;
+    e.s0 = m.s0; e.s1 = m.s1; e.scale = m.scale; e.lm = m.lm || null; e.id = ob.id;
   },
 };
 
