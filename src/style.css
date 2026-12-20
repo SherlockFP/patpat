@@ -1621,11 +1621,10 @@ body:has(.ag-card) #toast-soft { visibility: hidden; }   /* arena result card: n
 /* ==== mobile HUD pass (360-412 px phones): no per-frame layout, one slot per thing ==== */
 /* rolling digits (ui.js odo): a column per character, its digit strip moves on a transform (a style recalc, never a layout) */
 .odo-t { display: none; }
-.odo { display: inline-block; height: 1em; line-height: 1; vertical-align: top; font-style: normal; clip-path: inset(-0.1em -0.4em); }
-.odo::before { content: '0\A 1\A 2\A 3\A 4\A 5\A 6\A 7\A 8\A 9'; display: block; white-space: pre; text-align: center; line-height: 1.5; margin-top: -0.25em; transform: translateY(calc(var(--d, 0) * -1.5em)); transition: transform 0.09s ease-out; }
+.odo { display: inline-block; height: 1em; line-height: 1; vertical-align: top; font-style: normal; clip-path: inset(-0.25em -0.4em); }
+.odo::before { content: '0\A 1\A 2\A 3\A 4\A 5\A 6\A 7\A 8\A 9'; display: block; white-space: pre; text-align: center; line-height: 1.5; margin-top: -0.25em; transform: translateY(calc(var(--d, 0) * -1.5em)); }   /* (no roll transition: a paused / throttled page must never freeze a digit half-way) */
 .odo-s::before { content: attr(data-c); transform: none; }
 .hud-tons, .hud-coins .hc-d { font-variant-numeric: tabular-nums; }
-@media (prefers-reduced-motion: reduce) { .odo::before { transition: none; } }
 /* Rush top: row 1 = pause | score ........ flakes + metres; row 2 = the multiplier pill (decay tag under it) | x-identity | daily word */
 #hud-row2 { display: contents; }
 #hud.rush #hud-row2 { display: flex; align-items: flex-start; gap: 6px; position: absolute; left: 8px; right: 8px; top: calc(var(--sat) + 56px); z-index: 4; pointer-events: none; }
