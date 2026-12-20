@@ -887,9 +887,10 @@ export class World {
 
   // A carpet of small bright props (relative to the ball, ~1 per 3 m on a weaving line): something to eat every half second. Charged to the food ledger.
   carpet(d, seg, gr, hw, nFix = 0, i0 = 0) {
-    const R = this.rng, n = nFix || Math.max(2, Math.round(seg / 2.6)), step = seg / n, ph = R.range(0, 6.28) + i0 * 2;
+    const early = this.lvl && this.lvl.n <= 5;   // (DAĞ 1-5 run the fattest ledger: fewer, bigger carpet props keep the meal and save draw work on weak phones)
+    const R = this.rng, n = nFix || Math.max(2, Math.round(seg / (early ? 3.6 : 2.6))), step = seg / n, ph = R.range(0, 6.28) + i0 * 2;
     if (!this.carpetList) this.carpetList = this.snackNames.concat(['snowman', 'person', 'skier', 'sled', 'gift']).filter((t, i, a) => this.lib[t] && a.indexOf(t) === i).map((t) => ({ type: t, r: this.lib[t].radius, h: this.lib[t].height, kind: this.lib[t].kind, w: 1 })).sort((a, b) => a.r - b.r);
-    const k = gr < 1.2 ? 1.7 : gr >= 10 ? 1.3 : 1, list = gr >= 10 ? this.food : this.carpetList;   // (a tiny ball: the carpet must still be seen; a house-sized one: snacks scaled x20 read as confetti, the real library is the carpet)
+    const k = (gr < 1.2 ? 1.7 : gr >= 10 ? 1.3 : 1), list = gr >= 10 ? this.food : this.carpetList;   // (a tiny ball: the carpet must still be seen; a house-sized one: snacks scaled x20 read as confetti, the real library is the carpet)
     for (let i = 0; i < n; i++) this.food1(R.range(0.16, 0.34) * k, gr, Math.sin(ph + i * 0.9) * hw * 0.55 * R.range(0.5, 1), d + i * step, hw, { list, sLo: gr >= 10 ? 0.5 : 0.15, sHi: gr >= 10 ? 2 : 40, spacing: 0.1 });
   }
 
