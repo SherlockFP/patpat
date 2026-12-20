@@ -12,19 +12,23 @@
 //      exactly the intended colour.
 //   4. Orient (rot = degrees about +Y so the model's front faces +Z), recentre to bottom-centre
 //      (min y = 0, x/z centred on the bounding box) and scale uniformly to the target real-world size.
-//   5. Quantise + write ONE binary (public/models/kenney.bin) and a manifest (kenney.json).
+//   5. Quantise + write ONE binary and a manifest (kenney.json); packRuntime() then bakes flat normals + exact radius/height
+//      and ships it gzipped (public/models/kenney.bin.gz, decoded in the browser by DecompressionStream).
+//   Re-pack the shipped files without the Kenney sources:  node scripts/build-models.mjs --pack
+//   The Blender GLBs (public/models/*.glb) got one offline pass (dedup + KHR_mesh_quantization, which GLTFLoader decodes natively):
+//     npx @gltf-transform/cli dedup a.glb t.glb && npx @gltf-transform/cli quantize --quantize-normal 8 t.glb a.glb
 //
 // ---------------------------------------------------------------------------------------------
-// BINARY FORMAT  (public/models/kenney.bin, little endian; layout described by kenney.json)
+// BINARY FORMAT  (public/models/kenney.bin.gz = gzip of the binary below, little endian; layout described by kenney.json, version 2)
 //   For each model, in manifest order, back to back, every block padded to a multiple of 4 bytes:
 //     position  Int16 x (3 * v)   non-indexed triangle soup, v = 3 * tris vertices.
 //                                  world metres = int16 * model.scale   (scale = maxAbsCoord / 32767)
 //     color     Uint8 x (3 * v)    RGB, sRGB-ENCODED (better precision in darks than linear 8 bit).
 //                                  The loader decodes through a 256-entry LUT into LINEAR floats,
 //                                  because three.js treats vertex colours as linear.
-//   Normals are NOT stored: the loader calls computeVertexNormals() on the non-indexed geometry,
-//   which yields flat per-face normals.
-//   kenney.json:  { version, format:{...}, credits, models:{ key:{ tris, verts, posOffset, colOffset,
+//     normal    Int8 x (3 * tris)  one flat normal per triangle (value / 127), so the loader skips computeVertexNormals.
+//   radius / height are the exact bounding sphere radius / max y of the dequantised float32 positions (no runtime bounds pass).
+//   kenney.json:  { version, format:{...}, credits, models:{ key:{ tris, verts, posOffset, colOffset, norOffset,
 //                   scale, radius, height, bbox:[minx,miny,minz,maxx,maxy,maxz], tier, kind, pack, file } } }
 // ---------------------------------------------------------------------------------------------
 
@@ -783,8 +787,7 @@ function main() {
     rows.push({ key: sel.key, src: `${sel.pack.replace('kenney_', '')}/${sel.file}`, tris, w: bb[3] - bb[0], h: bb[4], l: bb[5] - bb[2], r: Math.sqrt(r2), bytes: posBuf.length + colBuf.length, open: m.stats.openEdges, textured: !!m.stats.textured });
   }
   const bin = Buffer.concat(chunks);
-  fs.writeFileSync(path.join(OUT_DIR, 'kenney.bin'), bin);
-  fs.writeFileSync(path.join(OUT_DIR, 'kenney.json'), JSON.stringify(manifest));
+  packRuntime(manifest, bin);
 
   // credits file
   const lines = [
@@ -811,4 +814,50 @@ function main() {
   if (bin.length > 3 * 1024 * 1024) console.warn('WARNING: kenney.bin exceeds 3 MB budget');
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();
+// v1 (pos + col) -> v2 (+ per-face Int8 normals, exact float32 radius / height), written as kenney.bin.gz + kenney.json.
+export function packRuntime(manifest, bin) {
+  const pad4 = (n) => (4 - (n & 3)) & 3;
+  const chunks = [];
+  let offset = 0;
+  const push = (b) => { const at = offset; chunks.push(b, Buffer.alloc(pad4(b.length))); offset += b.length + pad4(b.length); return at; };
+  for (const key of Object.keys(manifest.models)) {
+    const m = manifest.models[key], nv = m.verts, q = m.scale;
+    const P = new Int16Array(bin.buffer.slice(bin.byteOffset + m.posOffset, bin.byteOffset + m.posOffset + nv * 6));
+    const C = bin.subarray(m.colOffset, m.colOffset + nv * 3);
+    const p = new Float32Array(nv * 3);
+    for (let i = 0; i < p.length; i++) p[i] = P[i] * q;   // exactly what the loader builds
+    const N = new Int8Array(nv);   // nv / 3 tris x 3
+    for (let t = 0; t < nv; t += 3) {
+      const a = t * 3, b = a + 3, c = a + 6;
+      const ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2];
+      const vx = p[c] - p[a], vy = p[c + 1] - p[a + 1], vz = p[c + 2] - p[a + 2];
+      let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+      const l = Math.hypot(nx, ny, nz) || 1;
+      N[t] = Math.round(nx / l * 127); N[t + 1] = Math.round(ny / l * 127); N[t + 2] = Math.round(nz / l * 127);
+    }
+    const bb = bounds(p);
+    const cx = (bb[0] + bb[3]) / 2, cy = (bb[1] + bb[4]) / 2, cz = (bb[2] + bb[5]) / 2;   // (same maths as three's computeBoundingSphere)
+    let r2 = 0;
+    for (let i = 0; i < p.length; i += 3) r2 = Math.max(r2, (p[i] - cx) ** 2 + (p[i + 1] - cy) ** 2 + (p[i + 2] - cz) ** 2);
+    m.posOffset = push(Buffer.from(P.buffer));
+    m.colOffset = push(Buffer.from(C));
+    m.norOffset = push(Buffer.from(N.buffer));
+    m.radius = Math.sqrt(r2); m.height = bb[4];
+  }
+  manifest.version = 2;
+  manifest.format.normals = 'int8 x3 per triangle (flat), value / 127, at norOffset';
+  const out = Buffer.concat(chunks);
+  fs.writeFileSync(path.join(OUT_DIR, 'kenney.bin.gz'), zlib.gzipSync(out, { level: 9 }));
+  fs.writeFileSync(path.join(OUT_DIR, 'kenney.json'), JSON.stringify(manifest));
+  fs.rmSync(path.join(OUT_DIR, 'kenney.bin'), { force: true });   // (the raw copy is not shipped: 1 MB on disk and on the wire)
+  console.log(`kenney.bin.gz ${fmtBytes(fs.statSync(path.join(OUT_DIR, 'kenney.bin.gz')).size)} (raw ${fmtBytes(out.length)})`);
+}
+
+// --pack: re-pack the shipped v1 kenney.bin (+ kenney.json) into the v2 runtime files, no Kenney sources needed
+function repack() {
+  const manifest = JSON.parse(fs.readFileSync(path.join(OUT_DIR, 'kenney.json'), 'utf8'));
+  if (manifest.version !== 1) { console.error('kenney.json is already version ' + manifest.version + ' (rebuild from the sources instead)'); process.exit(1); }
+  packRuntime(manifest, fs.readFileSync(path.join(OUT_DIR, 'kenney.bin')));
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) (process.argv.includes('--pack') ? repack : main)();

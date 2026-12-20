@@ -85,6 +85,10 @@ const P_POP = 1, P_UI = 2, P_FX = 2, P_BIG = 3, P_JINGLE = 4;
 /** @type {GainNode|null} */ let bus = null; // sample bus -> master (so mute / compressor apply to samples too)
 let samplesStarted = false, sampleTries = 0;
 let whiteBuf = null, brownBuf = null, crackleBuf = null;
+// noise loops are generated on first use (1 s each): the boot path no longer spends ~0.4 s of main thread on 8 s of random samples
+const W = () => whiteBuf || (whiteBuf = makeWhite(ctx, 1));
+const BR = () => brownBuf || (brownBuf = makeBrown(ctx, 1));
+const CR = () => crackleBuf || (crackleBuf = makeCrackle(ctx, 1));
 let muted = loadMuted();
 let paused = false;
 let graceUntil = 0; // ms: a resume() is in flight, scheduling is allowed meanwhile
@@ -389,7 +393,7 @@ function tswell(v, type, t, f0, f1, peak, tPeak, tEnd) {
  * short decaying grains spread over `span` seconds (starting after `delay`).
  */
 function rattle(v, t, delay, span, n, fLo, fHi, q, peak) {
-  const s = noise(v, crackleBuf, t, delay + span + 0.1);
+  const s = noise(v, CR(), t, delay + span + 0.1);
   const f = filt('bandpass', (fLo + fHi) * 0.5, q);
   const g = gain0();
   g.gain.setValueAtTime(0.0001, t);
@@ -425,8 +429,18 @@ function smp(name, volume, rate, prio, when, dur) {
 const has = (name) => sfx.has(name);
 
 /** Start decoding the sample bank once, in the background. Nothing ever waits on it. */
+let sampleWaitCtx = null;
 function startSamples() {
   if (samplesStarted || !ctx || !bus) return;
+  // a context that cannot play yet (no gesture: a new player's first run loads under autoplay lock) waits: its 0.4 MB of samples would
+  // compete with the run's own downloads on a slow link, and the synth covers until they land anyway
+  if (ctx.state === 'suspended' && ctx.addEventListener) {
+    if (sampleWaitCtx !== ctx) {
+      const c = sampleWaitCtx = ctx;
+      c.addEventListener('statechange', function go() { if (c.state !== 'running') return; c.removeEventListener('statechange', go); if (c === ctx) startSamples(); });
+    }
+    return;
+  }
   samplesStarted = true;
   try {
     const p = sfx.load(ctx, bus);
@@ -527,9 +541,6 @@ function build(c) {
   ctx = c;
   master = m;
   bus = b;
-  whiteBuf = makeWhite(c, 2);
-  brownBuf = makeBrown(c, 4);
-  crackleBuf = makeCrackle(c, 2);
 }
 
 function init() {
@@ -627,12 +638,12 @@ function createRoll() {
   out.connect(master);
 
   const brown = ctx.createBufferSource();
-  brown.buffer = brownBuf;
+  brown.buffer = BR();
   brown.loop = true;
   const lp = filt('lowpass', 200, 0.7);
   const rg = gain0(1.2);
   link(brown, lp, rg, out);
-  brown.start(0, rand(0, brownBuf.duration - 0.1));
+  brown.start(0, rand(0, BR().duration - 0.1));
 
   const sub = ctx.createOscillator();
   sub.type = 'triangle';
@@ -642,12 +653,12 @@ function createRoll() {
   sub.start();
 
   const hiss = ctx.createBufferSource();
-  hiss.buffer = whiteBuf;
+  hiss.buffer = W();
   hiss.loop = true;
   const hbp = filt('bandpass', 1300, 0.6);
   const hg = gain0(0);
   link(hiss, hbp, hg, out);
-  hiss.start(0, rand(0, whiteBuf.duration - 0.1));
+  hiss.start(0, rand(0, W().duration - 0.1));
 
   // slow tremolo on the whole loop = the ball's revolutions
   const lfo = ctx.createOscillator();
@@ -713,7 +724,7 @@ function pop(size01, combo) {
   tone(v, 'triangle', t, f * 2, 0, 0, 0.035, 0.002, 0.05); // soft overtone
   if (c >= SPARK_AT && (c <= 12 || Math.random() < 0.5)) sparkle(v, t, (c - SPARK_AT + 1) / (RUNG_TOP - SPARK_AT + 1), f * 2); // top of the scale: glitter
   // snow puff: low band only
-  nz(v, whiteBuf, t, 'bandpass', 900 - 300 * s, 600, 0.9, 0.08, 0.35 * (0.6 + 0.4 * s), 0.004, 0.06 + 0.05 * s);
+  nz(v, W(), t, 'bandpass', 900 - 300 * s, 600, 0.9, 0.08, 0.35 * (0.6 + 0.4 * s), 0.004, 0.06 + 0.05 * s);
   // body for the big stuff
   if (s > 0.25) tone(v, 'sine', t, rand(120, 150) * (1 - 0.25 * s), 55, 0.1, 0.22 * s, 0.003, 0.11);
 
@@ -735,7 +746,7 @@ function sparkle(v, t, amt, f) {
     const fg = f * (i === 0 ? 1 : i === 1 ? 1.5 : 2);
     if (fg < 5200) tone(v, 'sine', t + 0.034 * (i + 1), fg, 0, 0, 0.02 + 0.05 * a, 0.002, 0.07 + 0.04 * i);
   }
-  nz(v, whiteBuf, t + 0.02, 'highpass', 4200, 0, 0.7, 0, 0.05 * a, 0.002, 0.08);
+  nz(v, W(), t + 0.02, 'highpass', 4200, 0, 0.7, 0, 0.05 * a, 0.002, 0.08);
 }
 
 /**
@@ -762,7 +773,7 @@ function pickupStreak(i) {
   tone(v, 'sine', tt, f, 0, 0, 0.17 - 0.03 * r, 0.003, 0.1 + 0.05 * r, lp); // (the ear is most sensitive up high: the base eases off as it climbs)
   tone(v, 'sine', tt, f * 2, 0, 0, 0.03 + 0.03 * r, 0.002, 0.06, lp); // octave: brighter as the streak grows
   tone(v, 'sine', tt, f * 2.76, 0, 0, 0.01 + 0.014 * r, 0.001, 0.04, lp); // glassy bell partial
-  nz(v, whiteBuf, tt, 'highpass', 3200, 0, 0.7, 0, 0.03, 0.001, 0.012); // attack tick
+  nz(v, W(), tt, 'highpass', 3200, 0, 0.7, 0, 0.03, 0.001, 0.012); // attack tick
   if (!reply || k === RUNG_TOP) sparkle(v, tt, (k - SPARK_AT + 1) / (RUNG_TOP - SPARK_AT + 1), f);
 }
 
@@ -779,7 +790,7 @@ function stomp(combo) {
   const k = Math.pow(2, c / 12);
   tone(v, 'sine', t, 190 * k, 70 * k, 0.1, 0.55, 0.003, 0.2);
   tone(v, 'triangle', t, 300 * k, 140 * k, 0.07, 0.16, 0.002, 0.1);
-  nz(v, whiteBuf, t, 'lowpass', 1100, 350, 0.7, 0.12, 0.35, 0.003, 0.1);
+  nz(v, W(), t, 'lowpass', 1100, 350, 0.7, 0.12, 0.35, 0.003, 0.1);
   // tiny rubbery "boing" so it reads as a bounce, not a hit
   tone(v, 'sine', t + 0.03, 380 * k, 560 * k, 0.12, 0.08, 0.004, 0.14);
 }
@@ -792,7 +803,7 @@ function pof() {
   const t = ctx.currentTime + 0.001;
   const f = rand(190, 235);
   tone(v, 'sine', t, f * 1.5, f * 0.6, 0.07, 0.5, 0.003, 0.15);
-  nz(v, whiteBuf, t, 'lowpass', 1500, 500, 0.7, 0.1, 0.4, 0.004, 0.1);
+  nz(v, W(), t, 'lowpass', 1500, 500, 0.7, 0.1, 0.4, 0.004, 0.1);
   tone(v, 'sine', t + 0.01, f * 3, f * 2.2, 0.08, 0.06, 0.003, 0.07);
 }
 
@@ -847,7 +858,7 @@ function shimmer(v, t, ch) {
     tone(v, 'sine', tn, f, 0, 0, 0.1 - 0.012 * n, 0.002, 0.45);
     tone(v, 'sine', tn, f * 2.76, 0, 0, 0.02, 0.001, 0.14);
   }
-  swell(v, whiteBuf, t, 'bandpass', 2500, 6000, 4000, 1.2, 0.16, 0.18, 0.5);
+  swell(v, W(), t, 'bandpass', 2500, 6000, 4000, 1.2, 0.16, 0.18, 0.5);
 }
 
 /**
@@ -866,7 +877,7 @@ function turnOk(perfect) {
   const ch = chord();
   if (stab) {
     dipMusic(0.12, 0.3);
-    swell(v, whiteBuf, t, 'bandpass', 500, 1300, 700, 0.9, 0.35, 0.12, 0.34);
+    swell(v, W(), t, 'bandpass', 500, 1300, 700, 0.9, 0.35, 0.12, 0.34);
     for (let n = 0; n < 3; n++) stabNote(v, t + 0.012 + n * 0.012, mtof(ch[n] + 12), 0.07, 0.3, 4200);
   }
   if (shim) {
@@ -889,14 +900,14 @@ function nearMiss(closeness) {
   const v = begin(P_FX, 0.5, MIX.near * (0.75 + 0.25 * clamp01(num(closeness, 0.6))));
   if (!v) return;
   const t = ctx.currentTime + 0.002;
-  swell(v, whiteBuf, t, 'bandpass', 500, 2400, 900, 0.9, 0.6, 0.1, 0.3);
-  swell(v, brownBuf, t, 'lowpass', 260, 520, 200, 0.7, 0.35, 0.1, 0.28); // air body
+  swell(v, W(), t, 'bandpass', 500, 2400, 900, 0.9, 0.6, 0.1, 0.3);
+  swell(v, BR(), t, 'lowpass', 260, 520, 200, 0.7, 0.35, 0.1, 0.28); // air body
   const tk = t + 0.045;
   nmI = (nmI + 1) % NM_STEPS.length; // round-robin tick pitch: three near misses in a row are a little tune, not one repeated blip
   const f = stepHz(NM_STEPS[nmI]);
   tone(v, 'triangle', tk, f, f * 0.85, 0.03, 0.2, 0.001, 0.07);
   tone(v, 'sine', tk, f * 2, 0, 0, 0.05, 0.001, 0.04);
-  nz(v, whiteBuf, tk, 'highpass', 2600, 0, 0.8, 0, 0.22, 0.001, 0.014);
+  nz(v, W(), tk, 'highpass', 2600, 0, 0.8, 0, 0.22, 0.001, 0.014);
 }
 
 /** Player jump / hop: a quick soft air blip + a low thump. k 0..1; step = semitones up (a perfect-hop chain climbs one per hop, 0..12). */
@@ -907,7 +918,7 @@ function hop(k, step) {
   const v = begin(P_FX, 0.3, MIX.hop);
   if (!v) return;
   const t = ctx.currentTime + 0.002;
-  nz(v, whiteBuf, t, 'bandpass', 450 * f, 1700 * f, 1.0, 0.1, 0.55 * (0.6 + 0.4 * a), 0.012, 0.13);
+  nz(v, W(), t, 'bandpass', 450 * f, 1700 * f, 1.0, 0.1, 0.55 * (0.6 + 0.4 * a), 0.012, 0.13);
   tone(v, 'sine', t, 190 * f, 95 * f, 0.09, 0.24 * a, 0.004, 0.1);
 }
 
@@ -918,7 +929,7 @@ function gear(n) {
   const v = begin(P_FX, 1.0, MIX.whoosh);
   if (!v) return;
   const t = ctx.currentTime + 0.002;
-  swell(v, whiteBuf, t, 'bandpass', 400 * k, 2200 * k, 800 * k, 1.0, 0.6, 0.25, 0.9);
+  swell(v, W(), t, 'bandpass', 400 * k, 2200 * k, 800 * k, 1.0, 0.6, 0.25, 0.9);
   tone(v, 'sine', t, 140 * k, 260 * k, 0.4, 0.1, 0.01, 0.5);
 }
 
@@ -936,8 +947,8 @@ function bump(intensity01) {
   const ps = ss || sh ? 0.65 : 1;
   tone(v, 'sine', t, rand(105, 125), 40, 0.16, 0.6 * a * ps, 0.003, 0.3); // dull heavy thud
   tone(v, 'triangle', t, rand(170, 200), 80, 0.12, 0.45 * a * (sh ? 0.4 : 1), 0.002, 0.14); // mid knock (phone speakers)
-  nz(v, brownBuf, t, 'lowpass', 280, 120, 0.7, 0.2, 0.6 * a * ps, 0.004, 0.22);
-  nz(v, whiteBuf, t, 'lowpass', 1200, 300, 0.7, 0.2, 0.7 * a * (ss || sh ? 0.8 : 1), 0.004, 0.16); // muffled snow puff
+  nz(v, BR(), t, 'lowpass', 280, 120, 0.7, 0.2, 0.6 * a * ps, 0.004, 0.22);
+  nz(v, W(), t, 'lowpass', 1200, 300, 0.7, 0.2, 0.7 * a * (ss || sh ? 0.8 : 1), 0.004, 0.16); // muffled snow puff
   rattle(v, t, 0.03, 0.22 + 0.12 * k, 3 + Math.round(5 * k), 600, 1500, 0.8, 0.55 * a * (ss || sh ? 0.8 : 1)); // crumble (soft)
   if (ss) smp('impact_soft', SM.bumpSoft * (0.55 + 0.45 * k), (1.1 - 0.15 * k) * rand(0.94, 1.06), P_BIG, t, 0);
   if (sh) smp('hit', SM.bumpHit * (0.45 + 0.55 * k), rand(0.94, 1.06), P_BIG, t, 0.4);
@@ -958,12 +969,12 @@ function crash(intensity01) {
   const ds = sm ? 0.5 : 1;
   // THUMP + CRUNCH on the first 150 ms: a kick-like low punch and a dense burst of snow/ice grains, then the long tail below
   tone(v, 'sine', t, rand(115, 135), 36, 0.07, 0.8 * a, 0.001, 0.22);
-  nz(v, crackleBuf, t, 'bandpass', 2400, 1000, 0.8, 0.12, 0.85 * a, 0.001, 0.16);
+  nz(v, CR(), t, 'bandpass', 2400, 1000, 0.8, 0.12, 0.85 * a, 0.001, 0.16);
   if (has('snow_crunch')) smp('snow_crunch', SM.landCrunch * (0.7 + 0.3 * k), 0.85 * rand(0.95, 1.05), P_BIG + 0.5, t, 0);
   tone(v, 'sine', t, rand(70, 90), 26, 0.6, 0.5 * a, 0.004, 0.8); // sub boom
   tone(v, 'triangle', t, rand(150, 190), 55, 0.25, 0.5 * a * (sm ? 0.7 : 1), 0.002, 0.28); // punch (phone speakers)
-  nz(v, brownBuf, t, 'lowpass', 650, 150, 0.8, 0.7, 0.8 * a * (sm ? 0.85 : 1), 0.004, 0.8); // rumble body
-  nz(v, whiteBuf, t, 'lowpass', 3800, 300, 0.8, 0.6, 0.75 * a * ds, 0.004, 0.5); // noise burst (rounded)
+  nz(v, BR(), t, 'lowpass', 650, 150, 0.8, 0.7, 0.8 * a * (sm ? 0.85 : 1), 0.004, 0.8); // rumble body
+  nz(v, W(), t, 'lowpass', 3800, 300, 0.8, 0.6, 0.75 * a * ds, 0.004, 0.5); // noise burst (rounded)
   rattle(v, t, 0.08, 0.6 + 0.4 * k, 6 + Math.round(9 * k), 500, 2600, 1.0, 0.42 * a * ds); // debris
   rattle(v, t, 0.2, 0.8 + 0.3 * k, 4 + Math.round(6 * k), 250, 1200, 0.9, 0.4 * a * ds); // heavy chunks
   if (sm) crashSamples(k, t);
@@ -1013,7 +1024,7 @@ function arena(kind, vol, arg) {
     const f = BASE_HZ * 2 * Math.pow(2, scaleSemis(arenaChain) / 12);
     const lp = filt('lowpass', 2600, 0.5); lp.connect(v.out);
     const o = osc(v, 'sine', f, t, 0.15); const g = gain0(); env(g.gain, t, 0.12, 0.003, 0.07); link(o, g, lp);
-    nz(v, whiteBuf, t, 'bandpass', 1400, 700, 0.8, 0.05, 0.1, 0.003, 0.05);
+    nz(v, W(), t, 'bandpass', 1400, 700, 0.8, 0.05, 0.1, 0.003, 0.05);
     if (has('snow_crunch') && throttle('apelS', 0.16)) smp('snow_crunch', 0.22 * k, rand(1.1, 1.4), P_POP, t, 0.09);
   } else if (kind === 'gulp') {
     if (!throttle('agulp', 0.1)) return;
@@ -1022,7 +1033,7 @@ function arena(kind, vol, arg) {
     const gp = Math.pow(2, Math.min(12, Math.max(0, num(arg, 0))) / 12); // arg = streak semitones (optional)
     tone(v, 'sine', t, 330 * gp, 150 * gp, 0.12, 0.26, 0.004, 0.18);
     tone(v, 'sine', t + 0.07, 520 * gp, 760 * gp, 0.1, 0.12, 0.004, 0.14);
-    nz(v, whiteBuf, t, 'lowpass', 700, 300, 0.7, 0.1, 0.12, 0.004, 0.1);
+    nz(v, W(), t, 'lowpass', 700, 300, 0.7, 0.1, 0.12, 0.004, 0.1);
     if (has('impact_soft')) smp('impact_soft', 0.5 * k, rand(0.9, 1.1), P_BIG, t, 0);
     if (has('coin')) smp('coin', 0.25 * k, rand(0.95, 1.1), P_POP, t + 0.08, 0);
   } else if (kind === 'merge') {
@@ -1033,7 +1044,7 @@ function arena(kind, vol, arg) {
     if (!throttle('aice', 0.2)) return;
     const v = begin(P_BIG, 0.6, 0.9 * k);
     if (!v) return;
-    nz(v, whiteBuf, t, 'highpass', 2500, 4500, 0.7, 0.1, 0.12, 0.002, 0.18);
+    nz(v, W(), t, 'highpass', 2500, 4500, 0.7, 0.1, 0.12, 0.002, 0.18);
     tone(v, 'triangle', t, 1800, 900, 0.15, 0.08, 0.002, 0.2);
     if (has('crash_glass')) smp('crash_glass', 0.45 * k, rand(0.95, 1.15), P_BIG, t, 0.5);
   } else if (kind === 'golden') {
@@ -1045,18 +1056,18 @@ function arena(kind, vol, arg) {
   } else if (kind === 'slide') {
     if (!throttle('aslide', 0.35)) return;
     const v = begin(P_FX, 0.45, 0.5 * k);
-    if (v) swell(v, whiteBuf, t, 'bandpass', 2200, 3600, 2400, 0.6, 0.1, 0.12, 0.4);
+    if (v) swell(v, W(), t, 'bandpass', 2200, 3600, 2400, 0.6, 0.1, 0.12, 0.4);
   } else if (kind === 'deep') {
     if (!throttle('adeep', 0.5)) return;
     const v = begin(P_FX, 0.6, 0.8 * k);
-    if (v) swell(v, brownBuf, t, 'lowpass', 300, 450, 200, 0.7, 0.35, 0.15, 0.55);
+    if (v) swell(v, BR(), t, 'lowpass', 300, 450, 200, 0.7, 0.35, 0.15, 0.55);
   } else if (kind === 'storm') {
     if (!throttle('astorm', 3)) return;
     const v = begin(P_FX, 3.2, 0.9 * k);
     if (!v) return;
-    swell(v, brownBuf, t, 'lowpass', 160, 380, 120, 0.8, 0.6, 1.2, 3);
+    swell(v, BR(), t, 'lowpass', 160, 380, 120, 0.8, 0.6, 1.2, 3);
     tswell(v, 'sine', t, 45, 38, 0.25, 1.2, 3);
-    swell(v, whiteBuf, t, 'bandpass', 500, 1200, 400, 0.5, 0.07, 1.3, 3);
+    swell(v, W(), t, 'bandpass', 500, 1200, 400, 0.5, 0.07, 1.3, 3);
   } else if (kind === 'tick') {
     if (!throttle('atick', 0.12)) return;
     const v = begin(P_UI, 0.12, 0.6 * k);
@@ -1075,7 +1086,7 @@ function arena(kind, vol, arg) {
     const v = begin(P_FX, 1.3, 0.7 * k);
     if (!v) return;
     for (let i = 0; i < 7; i++) tone(v, 'sine', t + i * rand(0.06, 0.14), BASE_HZ * 2 * Math.pow(2, PENT[(Math.random() * 5) | 0] / 12), 0, 0, 0.07, 0.003, 0.12);
-    nz(v, whiteBuf, t, 'bandpass', 1800, 1200, 0.6, 0.5, 0.05, 0.1, 0.6);
+    nz(v, W(), t, 'bandpass', 1800, 1200, 0.6, 0.5, 0.05, 0.1, 0.6);
   } else if (kind === 'fanfare') { // fort capture
     if (!throttle('afan', 1)) return;
     dipMusic(0.25, 1);
@@ -1087,12 +1098,12 @@ function arena(kind, vol, arg) {
     dipMusic(0.25, 1.2);
     const v = begin(P_BIG, 1.6, 0.8 * k);
     if (!v) return;
-    swell(v, brownBuf, t, 'lowpass', 140, 320, 110, 0.9, 0.7, 0.4, 1.5);
+    swell(v, BR(), t, 'lowpass', 140, 320, 110, 0.9, 0.7, 0.4, 1.5);
     tswell(v, 'sawtooth', t, 70, 48, 0.07, 0.4, 1.4);
   } else if (kind === 'wood') { // statues / domino cascade tick
     if (!throttle('awood', 0.06)) return;
     const v = begin(P_POP, 0.25, 0.7 * k);
-    if (v) { const f = rand(200, 330); tone(v, 'triangle', t, f, f * 0.6, 0.05, 0.25, 0.002, 0.1); nz(v, whiteBuf, t, 'bandpass', 900, 600, 0.9, 0.04, 0.1, 0.002, 0.04); }
+    if (v) { const f = rand(200, 330); tone(v, 'triangle', t, f, f * 0.6, 0.05, 0.25, 0.002, 0.1); nz(v, W(), t, 'bandpass', 900, 600, 0.9, 0.04, 0.1, 0.002, 0.04); }
   } else {
     if (!throttle('atick', 0.12)) return;
     const v = begin(P_UI, 0.12, 0.4 * k);
@@ -1111,8 +1122,8 @@ function whoosh() {
     const gv = begin(P_FX, 1.9, 0.5);
     if (!gv) return;
     const gt = nt + 0.002;
-    swell(gv, whiteBuf, gt, 'bandpass', 420, 750, 500, 0.6, 0.2, 0.7, 1.7);
-    swell(gv, brownBuf, gt, 'lowpass', 250, 400, 220, 0.7, 0.3, 0.7, 1.7);
+    swell(gv, W(), gt, 'bandpass', 420, 750, 500, 0.6, 0.2, 0.7, 1.7);
+    swell(gv, BR(), gt, 'lowpass', 250, 400, 220, 0.7, 0.3, 0.7, 1.7);
     return;
   }
   if (!throttle('whoosh', 0.5)) return;
@@ -1120,7 +1131,7 @@ function whoosh() {
   const v = begin(P_FX, 1.3, MIX.whoosh);
   if (!v) return;
   const t = ctx.currentTime + 0.002;
-  const s = noise(v, whiteBuf, t, 1.25);
+  const s = noise(v, W(), t, 1.25);
   const bp = filt('bandpass', 280, 1.0);
   bp.frequency.setValueAtTime(280, t);
   bp.frequency.exponentialRampToValueAtTime(1800, t + 0.5);
@@ -1130,7 +1141,7 @@ function whoosh() {
   g.gain.linearRampToValueAtTime(1.0, t + 0.38);
   g.gain.exponentialRampToValueAtTime(0.0001, t + 1.2);
   link(s, bp, g, v.out);
-  swell(v, brownBuf, t, 'lowpass', 300, 500, 200, 0.7, 0.5, 0.3, 1.0); // air body
+  swell(v, BR(), t, 'lowpass', 300, 500, 200, 0.7, 0.5, 0.3, 1.0); // air body
 }
 
 function land(intensity01) {
@@ -1146,8 +1157,8 @@ function land(intensity01) {
   const pc = sc ? 0.6 : 1;
   tone(v, 'sine', t, rand(100, 120), 42, 0.14, 0.75 * a * ps, 0.003, 0.28);
   tone(v, 'triangle', t, rand(150, 175), 70, 0.12, 0.4 * a, 0.002, 0.16); // mid knock (phone speakers)
-  nz(v, brownBuf, t, 'lowpass', 240, 110, 0.7, 0.25, 0.55 * a * ps, 0.004, 0.3);
-  nz(v, whiteBuf, t, 'lowpass', 1800, 450, 0.7, 0.3, 0.6 * a * pc, 0.01, 0.28); // soft "poof"
+  nz(v, BR(), t, 'lowpass', 240, 110, 0.7, 0.25, 0.55 * a * ps, 0.004, 0.3);
+  nz(v, W(), t, 'lowpass', 1800, 450, 0.7, 0.3, 0.6 * a * pc, 0.01, 0.28); // soft "poof"
   rattle(v, t, 0.04, 0.28, 2 + Math.round(5 * k), 800, 1800, 0.8, 0.5 * a * pc); // snow settling
   if (ss) smp('impact_soft', SM.landSoft * (0.5 + 0.5 * k), (1.1 - 0.2 * k) * rand(0.95, 1.05), P_BIG, t, 0.45);
   if (sc) smp('snow_crunch', SM.landCrunch * (0.6 + 0.4 * k), (1 - 0.3 * k) * rand(0.94, 1.06), P_BIG, t + 0.012, 0);
@@ -1204,9 +1215,9 @@ function milestone(level) {
 
   // rumble swell + snow-wave whoomph
   const tp = 0.4 + 0.05 * lv;
-  swell(v, brownBuf, t, 'lowpass', 90, 520, 140, 0.8, 0.9 + 0.1 * lv, tp, 1.9);
+  swell(v, BR(), t, 'lowpass', 90, 520, 140, 0.8, 0.9 + 0.1 * lv, tp, 1.9);
   tswell(v, 'sine', t, 50, 78, 0.28 + 0.04 * lv, tp, 1.8);
-  swell(v, whiteBuf, t, 'bandpass', 500, 2500, 900, 0.8, 0.5 + 0.05 * lv, tp, 1.5);
+  swell(v, W(), t, 'bandpass', 500, 2500, 900, 0.8, 0.5 + 0.05 * lv, tp, 1.5);
   // (no highpass sparkle: the master lowpass would eat it anyway)
 }
 
@@ -1320,9 +1331,9 @@ function popBurst(size01) {
   dipMusic(0.3 + 0.2 * k, 0.6 + 0.4 * k);
   const t = ctx.currentTime + 0.002;
   const a = 0.6 + 0.4 * k;
-  nz(v, whiteBuf, t, 'highpass', 2800, 0, 0.7, 0, 0.5 * a, 0.001, 0.02); // the snap
+  nz(v, W(), t, 'highpass', 2800, 0, 0.7, 0, 0.5 * a, 0.001, 0.02); // the snap
   tone(v, 'sine', t, 1100, 220, 0.07, 0.35 * a, 0.001, 0.09);
-  swell(v, whiteBuf, t, 'bandpass', 3000, 900, 350, 0.7, 0.85 * a, 0.03, 0.55); // the cloud of snow
+  swell(v, W(), t, 'bandpass', 3000, 900, 350, 0.7, 0.85 * a, 0.03, 0.55); // the cloud of snow
   tone(v, 'sine', t, 150, 45, 0.22, 0.7 * a, 0.002, 0.4); // whump
   tone(v, 'triangle', t, 260, 90, 0.12, 0.28 * a, 0.002, 0.16); // mid body for phone speakers
   rattle(v, t, 0.04, 0.35 + 0.15 * k, 5 + Math.round(6 * k), 700, 2200, 0.8, 0.45 * a); // chunks falling
@@ -1431,7 +1442,7 @@ function newBest() {
   dipMusic(0.35, 1.5);
   const t = ctx.currentTime + 0.01;
   const ch = chord();
-  swell(v, whiteBuf, t, 'bandpass', 500, 4500, 1500, 1.0, 0.25, 0.3, 0.5); // riser into the first note
+  swell(v, W(), t, 'bandpass', 500, 4500, 1500, 1.0, 0.25, 0.3, 0.5); // riser into the first note
   const t0 = t + 0.25;
   for (let i = 0; i < 3; i++) stabNote(v, t0 + i * 0.1, mtof(ch[i] + 12), 0.07, 0.16, 4800);
   const tc = t0 + 0.34;
@@ -1476,7 +1487,7 @@ function roar(prox01) {
     sweep(o.frequency, t, f0, f0 * 0.65, len);
     o.connect(lp);
   }
-  swell(v, whiteBuf, t, 'bandpass', 700, 1200, 500, 1.4, 0.3, 0.15, len); // breath
+  swell(v, W(), t, 'bandpass', 700, 1200, 500, 1.4, 0.3, 0.15, len); // breath
   tswell(v, 'sine', t, 62, 38, 0.3 + 0.2 * p, 0.15, len); // sub
 }
 
@@ -1492,11 +1503,11 @@ function createYeti() {
   const out = gain0(0);
   out.connect(master);
   const brown = ctx.createBufferSource(); // rumble
-  brown.buffer = brownBuf;
+  brown.buffer = BR();
   brown.loop = true;
   const lp = filt('lowpass', 120, 0.9);
   link(brown, lp, out);
-  brown.start(0, rand(0, brownBuf.duration - 0.1));
+  brown.start(0, rand(0, BR().duration - 0.1));
   const glp = filt('lowpass', 150, 1.1); // growl: two detuned low saws
   const gg = gain0(0);
   link(glp, gg, out);
@@ -1547,7 +1558,7 @@ function yetiNear(prox01) {
     const tt = t + 0.003;
     tone(v, 'sine', tt, 78 - 16 * p, 36, 0.1, 0.5, 0.003, 0.2);
     tone(v, 'triangle', tt, 150 - 20 * p, 70, 0.08, 0.28, 0.002, 0.12); // mid knock for phone speakers
-    nz(v, brownBuf, tt, 'lowpass', 220, 90, 0.7, 0.12, 0.4, 0.003, 0.14);
+    nz(v, BR(), tt, 'lowpass', 220, 90, 0.7, 0.12, 0.4, 0.003, 0.14);
   }
 }
 

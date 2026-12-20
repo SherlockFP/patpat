@@ -245,6 +245,8 @@ export function makeGovernor(o = {}) {
   const downMs = o.downMs ?? 21, upMs = o.upMs ?? 17.5, winMs = (o.windowS ?? 2) * 1000, upN0 = o.upWindows ?? 3, hold = o.cooldownS ?? 6, stall = o.stallMs ?? 100, severe = o.severe ?? 1.35;
   const nDpr = Math.ceil((dprMax - dprMin) / step - 1e-6), top = nDpr + 1;
   const g = { level: 0, dpr: dprMax, lite: false, tick };
+  const place = () => { g.dpr = Math.max(dprMin, dprMax - step * Math.min(g.level, nDpr)); g.lite = g.level > nDpr; };
+  g.level = Math.max(0, Math.min(top, o.start | 0)); place();   // o.start: a saved / guessed rung (a mid-range phone does not begin at full res)
   let acc = 0, n = 0, calm = 0, need = upN0, cool = 0, sinceUp = 1e9, sinceMove = 1e9;
   function tick(ms) {
     if (!(ms > 0) || ms > stall) return false;
@@ -264,7 +266,7 @@ export function makeGovernor(o = {}) {
       if (++calm >= need && cool <= 0 && g.level > 0) { g.level--; moved = true; calm = 0; cool = hold; sinceUp = sinceMove = 0; }
     } else calm = 0;
     if (sinceMove > 90) need = upN0; // stable on this rung for a minute and a half: forget the penalty
-    if (moved) { g.dpr = Math.max(dprMin, dprMax - step * Math.min(g.level, nDpr)); g.lite = g.level > nDpr; }
+    if (moved) place();
     return moved;
   }
   return g;

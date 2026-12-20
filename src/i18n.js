@@ -1,10 +1,8 @@
 // Tiny runtime i18n: Turkish source strings -> English via dictionaries + a DOM translator.
-import * as menus from './i18n/en_menus.js';
-import * as ui from './i18n/en_ui.js';
-import * as runner from './i18n/en_runner.js';
-import * as agar from './i18n/en_agar.js';
-import * as shop from './i18n/en_shop.js';
-import * as goals from './i18n/en_goals.js';
+// The dictionaries are every src/i18n/en_*.js (a new file is picked up by itself). The browser loads them lazily, and only for English
+// (installI18n() resolves once they are in); node checks read them synchronously at import.
+let LAZY = null;
+try { LAZY = import.meta.glob('./i18n/en_*.js'); } catch { /* node: no vite transform */ }
 
 const KEY = 'patpat_lang';
 const sysLang = () => (String((typeof navigator !== 'undefined' && navigator.language) || '').toLowerCase().startsWith('tr') ? 'tr' : 'en');
@@ -23,14 +21,33 @@ export function setLang(l) {
 
 const WORDS = new Map();
 const PATTERNS = [];
-for (const m of [menus, ui, runner, agar, shop, goals]) {
-  if (m.words) for (const k in m.words) WORDS.set(k.trim(), m.words[k]);
-  if (m.patterns) for (const p of m.patterns) PATTERNS.push(p);
+let ready = false;   // dictionaries merged (until then t() passes text through, unmemoised)
+function merge(mods) {
+  for (const m of mods) {
+    if (m.words) for (const k in m.words) WORDS.set(k.trim(), m.words[k]);
+    if (m.patterns) for (const p of m.patterns) PATTERNS.push(p);
+  }
+  ready = true;
+  MEMO.clear();
+}
+// first match wins for patterns: the original six keep their order, files added later follow alphabetically
+const ORDER = ['menus', 'ui', 'runner', 'agar', 'shop', 'goals'];
+const rank = (f) => { const k = f.replace(/^.*en_|\.js$/g, ''), i = ORDER.indexOf(k); return (i < 0 ? 'z' : i) + k; };
+const byRank = (a, b) => (rank(a) < rank(b) ? -1 : 1);
+let loading = null;
+function loadDicts() {
+  if (!loading) loading = Promise.all(Object.keys(LAZY).sort(byRank).map((k) => LAZY[k]())).then(merge);
+  return loading;
 }
 
 const HAS_LETTER = /\p{L}/u;
 const EDGE = /^([^\p{L}\p{N}]*)([\s\S]*?)([^\p{L}\p{N}]*)$/u;
 const MEMO = new Map();
+if (!LAZY && lang === 'en' && typeof process !== 'undefined' && process.getBuiltinModule) {   // node (check scripts): require(esm) is synchronous
+  const req = process.getBuiltinModule('module').createRequire(import.meta.url), fs = process.getBuiltinModule('fs');
+  const dir = req.resolve('./i18n/en_menus.js').replace(/en_menus\.js$/, '');
+  merge(fs.readdirSync(dir).filter((f) => /^en_.*\.js$/.test(f)).sort(byRank).map((f) => req(dir + f)));
+}
 
 function core(s) {
   const w = WORDS.get(s);
@@ -64,7 +81,7 @@ function translate(s) {
 }
 
 export function t(s) {
-  if (lang !== 'en' || typeof s !== 'string' || !s || !HAS_LETTER.test(s)) return s;
+  if (lang !== 'en' || !ready || typeof s !== 'string' || !s || !HAS_LETTER.test(s)) return s;
   let r = MEMO.get(s);
   if (r === undefined) {
     r = translate(s);
@@ -102,22 +119,25 @@ function walk(root) {
   }
 }
 
-let installed = false;
+let installed = null;
+/** Turkish: nothing to load. English: resolves once the dictionaries are in and the page is translated (boot awaits it before the menu). */
 export function installI18n() {
-  if (installed) return;
-  installed = true;
-  if (lang !== 'en') return;
-  const start = () => {
-    try { document.title = t(document.title); } catch { /* ignore */ }
-    walk(document.documentElement);
-    new MutationObserver((recs) => {
-      for (let i = 0; i < recs.length; i++) {
-        const r = recs[i];
-        if (r.type === 'characterData') { if (!SKIP[r.target.parentNode && r.target.parentNode.nodeName]) doText(r.target); }
-        else if (r.type === 'attributes') { if (r.target.nodeType === 1) doEl(r.target); }
-        else for (let j = 0; j < r.addedNodes.length; j++) walk(r.addedNodes[j]);
-      }
-    }).observe(document.body || document.documentElement, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ATTRS });
-  };
-  if (document.body) start(); else document.addEventListener('DOMContentLoaded', start, { once: true });
+  if (installed) return installed;
+  if (lang !== 'en') return (installed = Promise.resolve());
+  installed = (LAZY ? loadDicts() : Promise.resolve()).catch((e) => console.warn('[i18n]', e)).then(() => {
+    if (document.body) start(); else document.addEventListener('DOMContentLoaded', start, { once: true });
+  });
+  return installed;
+}
+function start() {
+  try { document.title = t(document.title); } catch { /* ignore */ }
+  walk(document.documentElement);
+  new MutationObserver((recs) => {
+    for (let i = 0; i < recs.length; i++) {
+      const r = recs[i];
+      if (r.type === 'characterData') { if (!SKIP[r.target.parentNode && r.target.parentNode.nodeName]) doText(r.target); }
+      else if (r.type === 'attributes') { if (r.target.nodeType === 1) doEl(r.target); }
+      else for (let j = 0; j < r.addedNodes.length; j++) walk(r.addedNodes[j]);
+    }
+  }).observe(document.body || document.documentElement, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ATTRS });
 }
