@@ -43,13 +43,13 @@ export class RhythmLane {
     }
     const egeo = new THREE.BufferGeometry();
     egeo.setAttribute('position', new THREE.BufferAttribute(epos, 3)); egeo.setIndex(eidx);
-    const emesh = new THREE.Mesh(egeo, new THREE.MeshBasicMaterial({ color: 0xffd23a, transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide }));
+    const emesh = new THREE.Mesh(egeo, new THREE.MeshBasicMaterial({ color: 0xffd23a, transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }));
     emesh.frustumCulled = false;
     run.ctx.scene.add(emesh);
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     geo.setIndex(idx);
-    const mat = new THREE.MeshBasicMaterial({ color: 0xffc83a, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide });
+    const mat = new THREE.MeshBasicMaterial({ color: 0xffc83a, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true });
     const mesh = new THREE.Mesh(geo, mat);
     mesh.frustumCulled = false;
     run.ctx.scene.add(mesh);

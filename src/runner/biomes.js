@@ -40,7 +40,7 @@
 
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { nearFade } from './nearfade.js';
+import { nearFade, nearCut } from './nearfade.js';
 import { buildPropLibrary } from '../props.js';
 import { makeRng } from '../rng.js';
 import { SU, patchTail, setLookActive } from '../shaders.js';
@@ -59,7 +59,8 @@ const CLEAR = 12;         // corridor half width
 const CLEAR_PAD = 1.5;    // safety pad on top of CLEAR (path sampling error)
 const BELOW = 3.0;        // solids within the corridor must have their top this far below the track surface ...
 const ABOVE = 34;         // ... or their bottom this far above it (30, plus a pad for slopes between samples)
-const CLOUD_BELOW = 9;    // clouds are kept at least this far below the surface when over the track
+const CLOUD_BELOW = 14;   // clouds are kept at least this far below the surface when inside CLOUD_CLEAR of the track
+const CLOUD_CLEAR = 40;   // low clouds keep this plan distance (+ their radius) from the path: the chase camera's cone stays free
 const NSLOT = 12;         // flank mesh slots (one per live scenery chunk)
 const NSEC = CH / SP + 1; // cross-sections per chunk (both ends included)
 const NP = 11;            // vertices per flank cross-section (profile points)
@@ -2063,13 +2064,13 @@ export class Environment {
     else { this.bg = new THREE.Color(0xdcefff); scene.background = this.bg; }
 
     // materials
-    this.matLit = nearFade(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
+    this.matLit = nearCut(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));      // (big decor next to the lens dissolves instead of filling a third of the frame)
     this.matGlow = nearFade(new THREE.MeshBasicMaterial({ vertexColors: true }));
-    this.cloudMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+    this.cloudMat = nearCut(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), 6, 12, 0.9);      // (a puff the lens nears fades out over 12 -> 6 m)
     this.matIce = nearFade(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, emissive: 0x0a2c55 }));
     this.matWall = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     this._wfTex = waterfallTexture();
-    this.matWater = new THREE.MeshBasicMaterial({ map: this._wfTex, transparent: true, opacity: 0.82, depthWrite: false, side: THREE.DoubleSide, color: 0xdff6ff });
+    this.matWater = new THREE.MeshBasicMaterial({ map: this._wfTex, transparent: true, opacity: 0.82, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, color: 0xdff6ff });
 
     // look state (blend)
     this._ld = BIOMES.map((b) => makeLook(b));
@@ -2128,6 +2129,7 @@ export class Environment {
     this._bext = { k: -1, x: 0, z: 0, tx: 0, tz: -1 };
     this._vtmp = [0, 0, 0];
     this._vtmp2 = [0, 0, 0];
+    this._gk = new Float64Array(10).fill(NaN); this._gkF = 0;      // ground rebuild key (cell, biomes, portal planes, frontier) + frames since the last rebuild
     this._warm = [];
     this._libGeo('pine'); // build the prop library up-front: one hitch at run start instead of during the first frame
     this._glowT = this._type('pillar'); // owns the glow (MeshBasicMaterial + instance colour) program
@@ -2230,7 +2232,7 @@ export class Environment {
       rec.warm = true;
       const m = this.bdMat, was = m.map;
       renderer.initTexture?.(rec.tex);
-      if (!was) { m.map = rec.tex; m.needsUpdate = true; renderer.compile(this.bd, camera, scene); m.map = was; m.needsUpdate = true; }
+      if (!was) { m.map = rec.tex; m.needsUpdate = true; if (renderer.compileAsync) renderer.compileAsync(this.bd, camera, scene).catch(() => {}); else renderer.compile(this.bd, camera, scene); m.map = was; m.needsUpdate = true; }
       return;      // one per call: one upload per frame at most
     }
   }
@@ -2302,7 +2304,7 @@ export class Environment {
     ag.setAttribute('position', new THREE.BufferAttribute(new Float32Array(apos), 3));
     ag.setAttribute('color', new THREE.BufferAttribute(new Float32Array(acol), 3));
     ag.setIndex(aidx);
-    this.auroraMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0, depthWrite: false, fog: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
+    this.auroraMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0, depthWrite: false, fog: false, side: THREE.DoubleSide, forceSinglePass: true, blending: THREE.AdditiveBlending });
     this.aurora = new THREE.Mesh(ag, this.auroraMat);
     this.aurora.frustumCulled = false;
     this.aurora.renderOrder = -93;
@@ -2923,9 +2925,9 @@ export class Environment {
       const hr = this._cloudHr;
       for (let i = 0; i < NCLOUD; i++) {
         if (cl.dead[i]) continue;
-        const half = this._cloudH * cl.r[i] * cl.sq[i] + 1.3, rr = cl.r[i] * hr + CLEAR + CLEAR_PAD;
+        const half = this._cloudH * cl.r[i] * cl.sq[i] + 1.3, rr = cl.r[i] * hr + CLOUD_CLEAR;
         const dx = cl.x[i] - px, dz = cl.z[i] - pz;
-        if (dx * dx + dz * dz < rr * rr && !(cl.y[i] + half <= py - BELOW) && !(cl.y[i] - half >= py + ABOVE)) cl.dead[i] = 1;
+        if (dx * dx + dz * dz < rr * rr && !(cl.y[i] + half <= py - CLOUD_BELOW) && !(cl.y[i] - half >= py + ABOVE)) cl.dead[i] = 1;
       }
     }
   }
@@ -3320,7 +3322,7 @@ export class Environment {
     const first = Math.max(lo, Math.ceil((s - 55) / CH));
     let next = ck.length ? ck[ck.length - 1].id + 1 : first;
     let made = 0;
-    const max = this._inited ? 2 : 64;
+    const max = this._inited ? (hi - next > 2 ? 2 : 1) : 64;      // time-sliced: one 50 m chunk a frame (it takes ~1 s of running to need the next), two only when behind
     while (next <= hi && made < max) {
       this._genChunk(next);
       next++; made++;
@@ -3343,7 +3345,9 @@ export class Environment {
       this._blendT = 1;
     } else this._blendT = 0;
     this._lookDirty = true;
-    this._warm = (BIOME_TYPES[BIOMES[(bi + 1) % n].id] || []).filter((nm) => this._T[nm] === undefined);
+    let nb = bi + 1;
+    if (MAP && OVR < 0) for (let x = (this._lastS || 0) + 100; x < (this._lastS || 0) + 1500; x += 50) { const q = biomeIdx(x); if (q !== bi) { nb = q; break; } }      // a chapter run: the next chapter's biome
+    this._warm = (BIOME_TYPES[BIOMES[nb % n].id] || []).filter((nm) => this._T[nm] === undefined);
     // sun sprite flavour
     const kind = this.biome.disc.kind;
     if (kind !== this._discKind) {
@@ -3467,7 +3471,7 @@ export class Environment {
       u = (rnd(5) * 2 - 1) * 150;
       y = py + 31 + half + 3 + rnd(6) * 36;
     } else {
-      u = (rnd(5) < 0.5 ? -1 : 1) * (30 + r + rnd(7) * 140);
+      u = (rnd(5) < 0.5 ? -1 : 1) * (CLOUD_CLEAR + 12 + r * this._cloudHr + rnd(7) * 130);      // (outside the camera's cone round the path)
       // hover above the highest ground under the puff, up to a little above the track surface
       const x0 = f.pos.x + rx * u, z0 = f.pos.z + rz * u;
       let top = this._field(x0, z0, hint);
@@ -3476,7 +3480,7 @@ export class Environment {
       y = lerp(yMin, yMax, Math.pow(rnd(6), 1.4));
     }
     let x = f.pos.x + rx * u, z = f.pos.z + rz * u;
-    if (!this._clear(x, z, r * this._cloudHr, y - half, y + half, sSp)) {
+    if (!this._clear(x, z, r * this._cloudHr + CLOUD_CLEAR - CLEAR - CLEAR_PAD, y - half, y + half + CLOUD_BELOW - BELOW, sSp)) {      // (the cloud rules: CLOUD_CLEAR / CLOUD_BELOW)
       u = (u < 0 ? -1 : 1) * 260; // fall back to a spot far to the side
       x = f.pos.x + rx * u; z = f.pos.z + rz * u;
     }
@@ -3498,6 +3502,7 @@ export class Environment {
     }
     const t = this.time;
     const camt = this.nCur[16];
+    this._cf = (this._cf + 1) | 0;
     let nv = 0; // clouds in view are packed to the front (see _setCull)
     for (let i = 0; i < N; i++) {
       cl.x[i] += cl.vx[i] * dt;
@@ -3506,16 +3511,16 @@ export class Environment {
       const along = dx * fx + dz * fz;
       const lat = -dx * fz + dz * fx;
       let respawn = cl.dead[i] || along < -90 || along > AHEAD + 40 || lat > 360 || lat < -360;
-      if (!respawn) { // wind must never carry a puff into the corridor
+      if (!respawn && ((i + this._cf) & 3) === 0) { // wind must never carry a puff into the corridor (each puff re-checked every 4th frame: it drifts < 1 m/s)
         this._nearest(cl.x[i], cl.z[i], cl.hi[i]);
         cl.hi[i] = this._nI;
-        const half = this._cloudH * cl.r[i] * cl.sq[i] + 1.3, lim = cl.r[i] * this._cloudHr + CLEAR + CLEAR_PAD;
+        const half = this._cloudH * cl.r[i] * cl.sq[i] + 1.3, lim = cl.r[i] * this._cloudHr + CLOUD_CLEAR;
         // every sample of the last 600 m of path (other passes of a helix or loop lie far along the path but close in plan)
         for (let a = Math.max(this._iBase, this._iHi - 120); a <= this._iHi && !respawn; a++) {
           const k = ((a % NS) + NS) % NS;
           if (this._stag[k] !== a) continue;
           const dx = cl.x[i] - this._sx[k], dz = cl.z[i] - this._sz[k];
-          if (dx * dx + dz * dz < lim * lim && !(cl.y[i] + half <= this._sy[k] - BELOW) && !(cl.y[i] - half >= this._sy[k] + ABOVE)) respawn = true;
+          if (dx * dx + dz * dz < lim * lim && !(cl.y[i] + half <= this._sy[k] - CLOUD_BELOW) && !(cl.y[i] - half >= this._sy[k] + ABOVE)) respawn = true;
         }
       }
       if (respawn) this._spawnCloud(i, false);
@@ -3539,13 +3544,12 @@ export class Environment {
   // ground
   // ------------------------------------------------------------------------------------------
   /**
-   * Portal plane at the start of biome k: a world point + horizontal tangent. Exact values are cached; a boundary that is
+   * Portal plane at the biome border sB: a world point + horizontal tangent. Exact values are cached; a boundary that is
    * still beyond the generated path is extrapolated along the tangent at the frontier (only ever seen through fog).
    */
-  _boundary(k, s) {
-    const sB = k * BIOME_LENGTH;
+  _boundary(sB, s) {      // (sB: the border's path distance; k caches it)
     const arr = this._bnd;
-    for (let i = 0; i < 3; i++) if (arr[i].k === k) return arr[i];
+    for (let i = 0; i < 3; i++) if (arr[i].k === sB) return arr[i];
     if (sB < s - 50) return null; // behind what the track can still answer
     const exact = sB <= this._frontier;
     let b = this._bext;
@@ -3562,7 +3566,7 @@ export class Environment {
     b.x = f.pos.x + tx * (sB - sc);
     b.z = f.pos.z + tz * (sB - sc);
     b.tx = tx; b.tz = tz;
-    b.k = exact ? k : -1;
+    b.k = exact ? sB : -1;
     return b;
   }
 
@@ -3578,6 +3582,16 @@ export class Environment {
     out[2] = (c0.b + (c1.b - c0.b) * t1 + (c2.b - lerp(c0.b, c1.b, t1)) * t2) * sh;
   }
 
+  /** Biome borders around s with a chapter map (MAP): [start of this biome's run, its end] within +-400 m (NaN = none in range). */
+  _mapEdges(s, bi, out) {
+    let a = Math.floor(s / 20) * 20, b = a;      // (a fixed 20 m lattice: the same border comes out bit-identical every frame, so the ground cache holds)
+    while (a > s - 400 && a > 0 && biomeIdx(a - 20) === bi) a -= 20;
+    if (a > s - 400 && a > 0) { let lo = a - 20, hi = a; for (let i = 0; i < 6; i++) { const m = (lo + hi) / 2; if (biomeIdx(m) === bi) hi = m; else lo = m; } out[0] = hi; } else out[0] = NaN;
+    while (b < s + 400 && biomeIdx(b + 20) === bi) b += 20;
+    if (b < s + 400) { let lo = b, hi = b + 20; for (let i = 0; i < 6; i++) { const m = (lo + hi) / 2; if (biomeIdx(m) === bi) lo = m; else hi = m; } out[1] = hi; } else out[1] = NaN;
+    return out;
+  }
+
   _updateGround(cp, s, bi) {
     const W = GN + 1, half = GN / 2;
     const sx = Math.round(cp.x / CELL) * CELL, sz = Math.round(cp.z / CELL) * CELL;
@@ -3585,11 +3599,23 @@ export class Environment {
     this.grid.position.set(sx, GRID_LIFT, sz);
     const n = BIOMES.length;
     const ov = OVR >= 0;
-    const b0 = !ov && bi >= 1 ? this._boundary(bi, s) : null;
-    const b1 = ov ? null : this._boundary(bi + 1, s);
-    const gMay = this._gridOK && (BIOMES[bi % n].grid || (!ov && (BIOMES[(bi + 1) % n].grid || (bi >= 1 && BIOMES[(bi - 1) % n].grid))));
+    // neighbour biomes and their portal planes: the 350 m cycle (bi -1 / +1) or, in a chapter run, the real borders of this chapter's biome
+    let pb = bi - 1, nb = bi + 1, b0 = null, b1 = null;
+    if (!ov && MAP) {
+      const E = this._mapEdges(s, bi, this._vtmp2);
+      if (E[0] === E[0]) { pb = biomeIdx(E[0] - 1); b0 = this._boundary(E[0], s); } else pb = bi;
+      if (E[1] === E[1]) { nb = biomeIdx(E[1] + 1); b1 = this._boundary(E[1], s); } else nb = bi;
+    } else if (!ov) { b0 = bi >= 1 ? this._boundary(bi * BIOME_LENGTH, s) : null; b1 = this._boundary((bi + 1) * BIOME_LENGTH, s); }
+    if (pb < 0) pb = bi;
+    const gMay = this._gridOK && (BIOMES[bi % n].grid || (!ov && (BIOMES[nb % n].grid || BIOMES[pb % n].grid)));
+    // the grid only changes with its 20 m cell, the biomes, the portal planes or the generated path (frontier): skip the 1369-vertex rebuild otherwise,
+    // and when only a plane / the frontier moved (a portal blend) rebuild at most every 4th frame
+    const K = this._gk, f = this._frontier, p0 = b0 ? b0.k * 1e6 + b0.x : -1, p1 = b1 ? b1.k * 1e6 + b1.x : -1;
+    this._gkF++;
+    if (K[0] === sx && K[1] === sz && K[2] === bi && K[3] === pb && K[4] === nb && K[7] === +gMay && (K[5] === p0 && K[6] === p1 && K[8] === f || this._gkF < 4)) return;
+    K[0] = sx; K[1] = sz; K[2] = bi; K[3] = pb; K[4] = nb; K[5] = p0; K[6] = p1; K[7] = +gMay; K[8] = f; this._gkF = 0;
     let anyG = false;
-    const gcur = BIOMES[bi % n].grid, gprev = !ov && bi >= 1 ? BIOMES[(bi - 1) % n].grid : 0, gnext = ov ? 0 : BIOMES[(bi + 1) % n].grid;
+    const gcur = BIOMES[bi % n].grid, gprev = b0 ? BIOMES[pb % n].grid : 0, gnext = b1 ? BIOMES[nb % n].grid : 0;
     const pos = this._gpos, col = this._gcol, gcol = this._gridcol;
     const A = this._vtmp, B = this._vtmp2;
     const cy = this._cyan, mg = this._magenta;
@@ -3615,8 +3641,8 @@ export class Environment {
         const wPrev = (1 - w0) * (1 - w1), wNext = w1, wCur = 1 - wPrev - wNext;
         let r = 0, g = 0, b = 0;
         if (wCur > 0.002) { this._groundCol(bi, wx, wz, A); r += A[0] * wCur; g += A[1] * wCur; b += A[2] * wCur; }
-        if (wPrev > 0.002) { this._groundCol(bi - 1, wx, wz, B); r += B[0] * wPrev; g += B[1] * wPrev; b += B[2] * wPrev; }
-        if (wNext > 0.002) { this._groundCol(bi + 1, wx, wz, B); r += B[0] * wNext; g += B[1] * wNext; b += B[2] * wNext; }
+        if (wPrev > 0.002) { this._groundCol(pb, wx, wz, B); r += B[0] * wPrev; g += B[1] * wPrev; b += B[2] * wPrev; }
+        if (wNext > 0.002) { this._groundCol(nb, wx, wz, B); r += B[0] * wNext; g += B[1] * wNext; b += B[2] * wNext; }
         col[k * 3] = r; col[k * 3 + 1] = g; col[k * 3 + 2] = b;
         if (gMay) {
           const nw = wCur * gcur + wPrev * gprev + wNext * gnext;
@@ -3824,6 +3850,7 @@ export class Environment {
     this._ovDirty = false;
     this._iBase = Infinity;
     for (const b of this._bnd) b.k = -1;
+    this._gk.fill(NaN);
     this._pInit = false;
   }
 

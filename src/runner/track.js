@@ -22,7 +22,7 @@
 
 import * as THREE from 'three';
 import { makeRng } from '../rng.js';
-import { nearFade } from './nearfade.js';
+import { nearCut } from './nearfade.js';
 
 const PI = Math.PI, TAU = PI * 2, DEG = PI / 180;
 
@@ -189,7 +189,7 @@ export class Track {
     this.group = new THREE.Group();
     this.group.name = 'track';
     if (scene && scene.add) scene.add(this.group);
-    this.mat = nearFade(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide }), 0.8, 1.6);   // (a ramp or crest between the camera and the ball dissolves around the ball only)
+    this.mat = nearCut(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide }));   // (a wall, gantry or half-pipe / loop side the chase camera grazes dissolves; the deck never does)
     this.pieces = [];
     this.onPiece = null;
     this.onReset = null;
@@ -217,7 +217,7 @@ export class Track {
     this._ids = 0;
     this._since = 99;          // pieces since the last hazardous piece
     this._yawOff = 0;          // multiple of 2 pi consumed by helix pieces (mean-reversion uses yaw - _yawOff)
-    this._chapSetAt = 0; this._secN = null; this._secN0 = -1; this._secPrev = '';
+    this._secN = null; this._secN0 = -1; this._secCur = null; this._secI = 0;
     this._nextSet = this.level ? 300 : 340;   // earliest s of the next set piece (helix, loop, halfpipe ...); endless keeps the first 300 m for teaching rows
     this._lastSet = '';
     this._rs = (this.seed | 0) ^ 0x5bd1e995; this._nextRound = 300; this._roundN = 0; this._lastRound = ''; this._rUsed = []; this._dblAt = -1e9; this._dbl = false; this._ringY = 0; this._ringEnd = -1;     // round clock (loops / corkscrews / helixes / half-pipes) and the double-loop state
@@ -265,21 +265,17 @@ export class Track {
   }
   _secPlan(c) {
     const a = c._sec = []; c._secS = this.seed;
-    if (c.bonus || !(c.n >= 3) || !c.def) return a;      // chapter 1 (onboarding), chapter 2 (350 m ORMAN SLALOMU: it hosts the first ring) and the coin-rain interlude stay as they are
+    if (c.bonus || !(c.n >= 3) || !c.def || c.def.set) return a;      // chapter 1 (onboarding), chapter 2 (350 m ORMAN SLALOMU: it hosts the first ring), the coin-rain interlude and a set chapter (its own piece) stay as they are
     const d = c.def; let was = '';      // never the same section twice in a row, across the border too (an empty chapter in between: look further back)
     for (let q = c, i = 0; i < 4 && !was && q.s0 > 0; i++) { const pq = this.chapterAt(q.s0 - 1); if (pq === q) break; q = pq; const pa = q._secS === this.seed ? q._sec : this._secPlan(q); if (pa.length) was = pa[pa.length - 1].k; }
     const st = c.s0 + 40 + (d.sig || d.chase || d.board ? 80 : 0), av = c.s1 - 30 - st;      // (the chapter's own signature / chase / board opening keeps its first 120 m)
-    const rd = this._roundDef(c);
-    let L = Math.min(d.set ? 110 : 220, Math.max(110, Math.floor((av - (rd ? 500 : 25)) / 2)));      // a ring-able chapter keeps ~350 m at its start for the round clock (loop / corkscrew ...): both sections close it
-    if (2 * L + 25 > av) L = Math.floor((av - 25) / 2);
+    const L = Math.min(180, av - (this._roundDef(c) ? 380 : 60));      // ONE section, closing the chapter: the chapter rule owns most of it (a ring-able chapter keeps ~350 m for the round clock)
     if (L < 110) return a;
-    const ord = SEC_K.slice().sort((x, y) => h1(this.seed % 9973, SEC_K.indexOf(x)) - h1(this.seed % 9973, SEC_K.indexOf(y)));      // seeded deck, walked two per chapter
-    let j = 2 * c.n;
-    for (let m = 0, s = rd ? c.s1 - 55 - 2 * L : st; m < 2; m++, s = c.s1 - 30 - L) {      // A opens the chapter (after the ring window), B closes it
-      let k = null;
-      for (let t = 0; t < 5 && !k; t++, j++) { const q = ord[j % 5]; if (q !== was && !SECS[q].no(d)) k = q; }
-      if (!k) break;
-      a.push({ k, name: SECS[k].name, def: Object.assign({}, d, SECS[k].def), s0: s, s1: s + L }); was = k;
+    const n = SEC_K.length, ord = SEC_K.slice().sort((x, y) => h1(this.seed % 9973, SEC_K.indexOf(x)) - h1(this.seed % 9973, SEC_K.indexOf(y)));      // seeded deck, walked one per chapter
+    for (let t = 0, j = c.n; t < n; t++, j++) {
+      const q = ord[j % n], S = SECS[q];
+      if (q === was || S.no(d) || (S.bio && !S.bio.includes(d.biome))) continue;
+      a.push({ k: q, name: (S.names && S.names[d.biome]) || S.name, def: Object.assign({}, d, S.def), s0: c.s1 - 30 - L, s1: c.s1 - 30 }); break;
     }
     return a;
   }
@@ -572,14 +568,20 @@ const NEEDS_FLAT = { gapRamp: 1, gapJump: 1, slalom: 1, skiJump: 1, chasm: 1, lo
 // downhill run: mean pitch ~ -9 deg, from -4 (flats before jumps / clusters) to -16 (plunges)
 const PITCH_MIX = [[9, 0.1], [11, 0.2], [13, 0.25], [15, 0.2], [16, 0.25]];
 const flatOf = (kind) => (kind === 'gapRamp' || kind === 'gapJump' || kind === 'skiJump' || kind === 'chasm' ? T.FLAT : T.FLAT2);
-// RUSH SET-PIECE SECTIONS: two 110-220 m stretches inside every chapter from the 2nd on, each plays differently, built from existing pieces + chapter rule fields.
+// RUSH SET-PIECE SECTIONS: one 110-180 m stretch inside a chapter from the 3rd on (never in a set chapter), built from existing pieces + chapter rule fields.
 // def: merged over the chapter's rule (obstacles.js reads it as the piece's `cd`; runner.js the rain); no(def): the chapter already plays like it, or the mix would be unfair.
+// seq: the piece rhythm (cycled; null = plain straights / bends); bio: the chapter biomes it fits (null = any); names: a per-biome name; ring: a ring may cut into it.
+const COLD = ['snow', 'icecave', 'glacier', 'aurora'], OPEN = ['snow', 'forest', 'greenhill', 'kapadokya', 'town', 'desert', 'candy', 'sakura', 'istanbul', 'neon', 'moon', 'pirate', 'volcano', 'aurora', 'bamboo', 'glacier', 'carnival'];      // OPEN: no cave arch over a long flight
 export const SECS = {
-  kanyon: { name: 'BUZ KANYONU', def: { rain: 1 }, no: (d) => d.rain || d.duel || d.chase || d.board || d.lowg },      // 2 lanes between snow walls (split pieces) + icicles landing on a red disc 1.9 s ahead
-  gol: { name: 'DONMUŞ GÖL', def: { slide: 1 }, no: (d) => d.slide || d.board },      // long straights with ice strips: slide across the lake
-  cam: { name: 'ÇAM SLALOMU', def: { gates: 0.95 }, no: (d) => d.slalom || d.curves || d.board },      // tree gates on every piece, thread them
-  rampa: { name: 'RAMPA ZİNCİRİ', def: { pads: 0.9 }, no: (d) => d.set === 'skiJump' || d.board || d.chase },      // ramp jump, pad straight, ramp jump ... flake arcs in the air
-  firtina: { name: 'KAR FIRTINASI', def: { fog: 0.9, wind: 0.9, lights: 1 }, no: (d) => d.fog || d.wind || d.duel || d.chase },      // fog + side gusts, edge lights show the kerbs
+  kanyon: { name: 'BUZ KANYONU', names: { desert: 'KUM KANYONU', kapadokya: 'KUM KANYONU' }, bio: [...COLD, 'desert', 'kapadokya'], seq: ['split', 'straight'], def: { rain: 1 }, no: (d) => d.rain || d.duel || d.chase || d.board || d.lowg },      // 2 lanes between snow walls (split pieces) + icicles landing on a red disc 1.9 s ahead
+  gol: { name: 'DONMUŞ GÖL', bio: COLD, seq: ['straight'], ring: 1, def: { slide: 1 }, no: (d) => d.slide || d.board },      // long straights with ice strips: slide across the lake
+  cam: { name: 'ÇAM SLALOMU', bio: ['snow', 'forest', 'greenhill', 'aurora', 'glacier'], seq: ['slalom'], ring: 1, def: { gates: 0.95 }, no: (d) => d.slalom || d.curves || d.board },      // tree gates on every piece, thread them
+  rampa: { name: 'RAMPA ZİNCİRİ', bio: null, seq: ['gapRamp', 'straight'], def: { pads: 0.9 }, no: (d) => d.set === 'skiJump' || d.board || d.chase },      // ramp jump, pad straight, ramp jump ... flake arcs in the air
+  firtina: { name: 'KAR FIRTINASI', bio: COLD, seq: null, ring: 1, def: { fog: 0.9, wind: 0.9, lights: 1 }, no: (d) => d.fog || d.wind || d.duel || d.chase },      // fog + side gusts, edge lights show the kerbs
+  ucurum: { name: 'UÇURUM GEÇİDİ', bio: OPEN, seq: ['zipline', 'straight', 'chasm', 'straight'], def: { dens: 0.5 }, no: (d) => d.board || d.chase || d.duel || d.set },      // a rope across one gap, then a kicker over the next in slow motion
+  merdiven: { name: 'KAR MERDİVENİ', bio: [...COLD, 'forest'], seq: ['stairs', 'narrow', 'straight'], def: { dens: 0.7 }, no: (d) => d.board || d.chase || d.slide || d.duel },      // snow-block steps, then a narrow bridge
+  bosluk: { name: 'BOŞLUK ATLAMA', bio: OPEN, seq: ['gapJump', 'straight'], def: { dens: 0.6 }, no: (d) => d.board || d.chase || d.gap || d.duel },      // a chain of gaps to jump
+  zaman: { name: 'ZAMAN RAMPASI', bio: OPEN, seq: ['skiJump', 'straight'], def: { pads: 0.5 }, no: (d) => d.board || d.chase || d.set },      // the long kicker, slow motion over the vista
 };
 const SEC_K = Object.keys(SECS), h1 = (a, b) => { const x = Math.sin(a * 127.1 + b * 311.7 + 3.3) * 43758.5453; return x - Math.floor(x); };
 
@@ -630,13 +632,13 @@ Object.assign(Track.prototype, {
     return kind;
   },
 
-  /** may a round set piece of `len` m start at s0? Not in a bonus / zone / rain / duel / fog / wind / signature-row chapter, not within ~30 m after or (len + 25 m: the calm run-out, then the next chapter's first hazard) before a chapter border, not in a zone. */
+  /** may a round set piece of `len` m start at s0? Not in a bonus / zone / rain / duel / fog / wind / signature-row chapter, not within ~8 m after (the portal piece) or (len + 25 m: the calm run-out, then the next chapter's first hazard) before a chapter border, not in a zone. */
   /** a queued round piece did not get built: the round clock fires again soon (a lost first ring counts as no ring yet) */
   _roundLost(s0) { if (this._roundN === 1) this._roundN = 0; this._nextRound = s0 + 20; },
-  _secRingOk(s) { const q = this.secAt(s); return !q || (q.k !== 'kanyon' && q.k !== 'rampa'); },      // a ring may interrupt a lake / slalom / storm section (plain pieces), never a canyon (icicles) or a ramp chain
-  _roundDef(seg) { const d = seg.def; return !seg.bonus && !(d.sig || d.zone || d.rain || d.duel || d.fog || d.wind || d.bonus); },
+  _secRingOk(s) { const q = this.secAt(s); return !q || !!SECS[q.k].ring; },      // a ring may interrupt a lake / slalom / storm section (plain pieces), never a canyon (icicles), a ramp chain or a set-piece rhythm
+  _roundDef(seg) { const d = seg.def; return !seg.bonus && !(d.set || d.sig || d.zone || d.rain || d.duel || d.fog || d.wind || d.bonus); },
   _roundOk(sEst, seg, len) {
-    return this._roundDef(seg) && sEst >= seg.s0 + 30 && sEst + len + 25 <= seg.s1 && !this.zoneAt(sEst) && !this.zoneAt(sEst + len) && this._secRingOk(sEst) && this._secRingOk(sEst + len / 2) && this._secRingOk(sEst + len);
+    return this._roundDef(seg) && sEst >= seg.s0 + 8 && sEst + len + 25 <= seg.s1 && !this.zoneAt(sEst) && !this.zoneAt(sEst + len) && this._secRingOk(sEst) && this._secRingOk(sEst + len / 2) && this._secRingOk(sEst + len);
   },
 
   /** the round clock fired: the first one is always a loop (a new player meets it in the first minute); later ones rotate through loop / corkscrew / helix / half-pipe (every kind once before one repeats, never the same twice in a row); a double loop is rare (>= 3 km in, >= 5 km apart) */
@@ -650,7 +652,7 @@ Object.assign(Track.prototype, {
     const dbl = kind === 'loop' && this._roundN >= 1 && sEst >= 3000 && sEst - this._dblAt >= 5000 && sEst + 2 * SET_LEN.loop + 25 <= seg.s1 && rr() < 0.6;
     if (dbl) this._dblAt = sEst;
     this._dbl = dbl; this._roundN++; this._lastRound = kind; this._lastSet = kind; this._rUsed.push(kind);
-    this._nextRound = sEst + 700 + 250 * rr();     // (start to start 700-950 m, but the signature chapters are skipped: 3-4 round pieces per 6 km, one per ~1500 m)
+    this._nextRound = sEst + (this._roundN === 1 && this.chapterAt(sEst + 700) !== seg ? 420 + 120 * rr() : 700 + 250 * rr());     // (start to start 700-950 m; the second one sooner when its chapter ends first: set and signature chapters are skipped, so 3-5 round pieces per 6 km)
     return kind;
   },
 
@@ -670,18 +672,13 @@ Object.assign(Track.prototype, {
       this._qSince = 0;
       return kind;
     }
-    const sc = L ? null : this.secAt(sEst);
-    if (sc) {      // set-piece section: its own piece rhythm (kanyon: split / straight, rampa: ramp / pad straight, çam: slalom, göl / fırtına: plain)
-      const k = sc.k === 'kanyon' ? (this._qSince >= 1 ? 'split' : 'straight') : sc.k === 'rampa' ? (this._qSince >= 1 ? 'gapRamp' : 'straight') : sc.k === 'cam' ? 'slalom' : this.rng.chance(0.7) ? 'straight' : 'curve';
-      this._qSince = HAZARD[k] ? 0 : this._qSince + 1;
-      return k;
-    }
-
-    const cd = !L && this.chapterAt ? this.chapterAt(sEst).def : null, cs = cd ? cd.set : null;       // BUZ TÜNELİ / KAYAK RAMPALARI: the chapter's own set piece, again and again (~140 m apart)
+    const cd = !L && this.chapterAt ? this.chapterAt(sEst).def : null, cs = cd ? cd.set : null;       // BUZ TÜNELİ / KAYAK RAMPALARI: the chapter's own set piece, again and again (~140 m apart), ahead of any section
     let kind = null;
-    if (cs && sEst >= (this._chapSetAt || 0) && this.allows(cs) && this['_spec_' + cs] && !this.zoneAt(sEst)) {
-      kind = cs; this._chapSetAt = sEst + SET_LEN[cs] + 70 + this.rng.range(0, 50); this._lastSet = cs; this._nextSet = Math.max(this._nextSet, this._chapSetAt + 60);
+    if (cs && this.allows(cs) && this['_spec_' + cs] && !this.zoneAt(sEst)) {      // (set, two short straights, set ...: one every ~140 m, never across the chapter's end)
+      kind = this._qSince >= 2 && this.chapterAt(sEst + SET_LEN[cs] + 30) === this.chapterAt(sEst) ? cs : 'straight';
+      if (kind === cs) { this._lastSet = cs; this._nextSet = Math.max(this._nextSet, sEst + SET_LEN[cs] + 60); }
     }
+    if (!kind && !L && this.secAt(sEst)) { this._qSince++; return 'straight'; }      // set-piece section: _gen plays its rhythm (SECS seq) at the real start; the queue only guesses
     const chapSoon = !L && this.chapterAt && this.chapterAt(sEst + 140) !== this.chapterAt(sEst);      // a chapter starts within ~140 m: no long set piece across the border (its first metres must show the chapter's rule)
     if (!kind) kind = sEst >= this._nextSet && !this.zoneAt(sEst) && !(cd && cd.plain) && !chapSoon && this.rng.chance(0.8) ? this._pickSet(sEst, diff) : null;      // (endless: no other set piece before the first ring, it must have its chance in the first chapters)
     if (!kind) kind = this._pickKind(sEst, diff, this._qSince);
@@ -764,7 +761,7 @@ Object.assign(Track.prototype, {
     else if (kind === 'portal' || kind === 'finish' || s0 < 150) p.curb = true;
     else p.curb = rng.next() >= Math.min(0.9, (0.1 + 0.55 * diff) * this.hardness);   // cliff share grows with hardness
     p.edge = p.curb ? 'wall' : 'cliff';
-    const sc = this.secAt(s0); this._secPrev = sc ? kind : '';      // (the section rhythm in _gen alternates on the last built kind)
+    const sc = this.secAt(s0);
     if (sc) { p.curb = true; p.edge = 'wall'; p.secDef = sc.def; p.secK = sc.k; if (s0 >= sc.s0 && (this._secN !== sc || this._secN0 === s0)) { this._secN = sc; this._secN0 = s0; p.secName = sc.name; } }      // section: snow walls (kanyon walls, wind needs a kerb), the rule for obstacles.js, the name on its first piece (runner.js strip)
     const trim = p.curb ? T.CURB_W : T.TRIM_W;
     const yaw0 = p.yaw0 - this._yawOff, cn = !this.level && this.chapterAt ? this.chapterAt(s0).n : 0;     // cn: Rush chapter number (0 = campaign / tutorial)
@@ -966,7 +963,7 @@ Object.assign(Track.prototype, {
     if (this.laneN === 3) return s0 >= this._wideAt && !(this._nextCorner > s0 - 1 && this._nextCorner - s0 < 170) ? 1 : 0;
     return s0 >= this._wideEnd ? -1 : 0;
   },
-  _bonusDue(s0) { return s0 >= this._bonusAt && this._laneOk(s0) && !(this._nextCorner > s0 - 1 && this._nextCorner - s0 < 200); },
+  _bonusDue(s0) { return s0 >= this._bonusAt && this._laneOk(s0) && !(this._nextCorner > s0 - 1 && this._nextCorner - s0 < 200) && !this.secAt(s0 + 140) && this.biomeIndexAt(s0 + 140) === this.biomeIndexAt(s0) && !(this.chapterAt && !this.level && this.chapterAt(s0).def.set); },      // (a bonus straight never runs into a section, through a portal or into a set chapter's rhythm)
 
   _gen() {
     const s0 = this.genEnd, diff = this._diff(s0), L = this.level;
@@ -979,6 +976,9 @@ Object.assign(Track.prototype, {
     } else if (L && s0 >= L.length) {
       this._finished = true;
       p = this._spec('finish', s0, diff, bNow, true);
+    } else if (bNow !== this._lastBiome) {      // (first: a portal sits right on the biome border, a lane change or bonus waits behind it)
+      this._lastBiome = bNow;
+      p = this._spec('portal', s0, diff, bNow, true);
     } else if ((lw = this._laneDue(s0)) !== 0) {
       const oldN = this.laneN;
       this.laneN = lw > 0 ? (s0 > 6000 && this.rng.chance(0.1) ? 5 : 4) : 3;     // almost always 3 -> 4; 5 very rarely, only after 6 km
@@ -1000,9 +1000,6 @@ Object.assign(Track.prototype, {
       p.len = air ? Math.round(10 + vs * 2.5 + 26) : Math.round(14 + 5 * vs * 0.85 + 8);
       p.s1 = s0 + p.len; p.dYaw = 0;
       this._bonusAt = s0 + p.len + this.rng.range(450, 800);
-    } else if (bNow !== this._lastBiome) {
-      this._lastBiome = bNow;
-      p = this._spec('portal', s0, diff, bNow, true);
     } else {
       if (L && L.boss && !this._bossStarted && s0 >= L.length - 225) {
         this._bossStarted = true;
@@ -1012,19 +1009,22 @@ Object.assign(Track.prototype, {
       while (this._q.length < 3) this._q.push(this._qPick(s0 + 40 * (this._q.length + 1)));
       let kind = this._q.shift();
       const sq = s0 ? this.secAt(s0) : null;      // a set-piece section: its own rhythm, picked at the real start (the queue only guessed s0)
-      if (sq && !ROUND_SET[kind]) kind = sq.k === 'kanyon' ? (this._secPrev === 'split' ? 'straight' : 'split') : sq.k === 'rampa' ? (this._secPrev === 'gapRamp' ? 'straight' : 'gapRamp') : sq.k === 'cam' ? 'slalom' : sq.k === 'gol' ? 'straight' : kind === 'curve' ? 'curve' : 'straight';
+      if (sq && !ROUND_SET[kind]) { if (this._secCur !== sq) { this._secCur = sq; this._secI = 0; } const q = SECS[sq.k].seq; kind = q ? q[this._secI % q.length] : kind === 'curve' ? 'curve' : 'straight'; }
+      const cq = !L && !sq && this.chapterAt ? this.chapterAt(s0) : null, cs = cq && !cq.bonus && cq.def.set;
+      if (cs && !ROUND_SET[kind] && this.allows(cs)) kind = this._since >= (NEEDS_FLAT[cs] ? 1 : 2) && this.chapterAt(s0 + SET_LEN[cs] + 5) === cq ? cs : 'straight';      // a set chapter: its piece, two straights (one + the flattening run-up), its piece ... (~140 m apart), never across its end
       if (s0 === 0) kind = 'straight';
       else if (this._juncDue(s0)) { this._q.unshift(kind); kind = 'junction'; if (HAZARD[this._q[0]]) { if (ROUND_SET[this._q[0]]) this._q.splice(1, 0, this._q[0]); this._q[0] = 'straight'; } }     // (a round piece waits behind one straight after the corner)       // Temple Run junction: scheduled by the corner clock, not by the 3-deep queue
       const pNow = this.PT[this.PT.length - 1];
       const flatNow = Math.abs(pNow - flatOf(kind)) < 2.5 * DEG;
       let flatten = false;
       if (NEEDS_FLAT[kind] && !flatNow) { this._q.unshift(kind); kind = 'straight'; flatten = true; }
+      else if (sq) this._secI++;      // (the section rhythm moves on once its piece is really built)
       p = this._spec(kind, s0, diff, bNow, flatten);
       if (!L && this.chapterAt && kind !== 'junction' && !ROUND_SET[kind] && s0 >= this._nextRound) {
         // round clock: queue a Sonic ring / corkscrew / helix / half-pipe right behind this piece (measured first, then built again so that it ends flat for a ring).
         // A plain piece keeps its length (the ring starts exactly there); any other kind is measured with 30 m of slack.
         const exact = kind === 'straight' || kind === 'curve' || kind === 'slalom', e = s0 + p.len + 2, tol = exact ? 0 : 30, len0 = p.len;
-        if (this._roundOk(e + tol, this.chapterAt(e + tol), SET_LEN.loop) && !this._juncDue(e) && this.biomeIndexAt(e - tol) === this.biomeIndexAt(e + tol + SET_LEN.loop + 10)) {      // (no biome portal inside the ring: it would cut it short)
+        if (this._roundOk(e + tol, this.chapterAt(e + tol), SET_LEN.loop) && !this._juncDue(e) && this.biomeIndexAt(e) === this.biomeIndexAt(e + tol + SET_LEN.loop + 10)) {      // (no biome portal inside the ring: it would cut it short)
           const rk = this._pickRound(e + tol, this.chapterAt(e + tol));
           if (rk) { this._bonusAt = Math.max(this._bonusAt, e + 160); this._wideAt = Math.max(this._wideAt, e + 160); if (this._dbl) { this._dbl = false; this._q.unshift('loop'); } this._q.unshift(rk); this._noBend = true; p = this._spec(kind, s0, diff, bNow, flatten); this._noBend = false; if (exact && p.len !== len0) { p.len = len0; p.s1 = s0 + len0; } }      // (_noBend: no bend variant on a piece whose length is forced back to len0)
         }
@@ -1487,6 +1487,7 @@ Object.assign(Track.prototype, {
   },
   _spec_chasm(p, s0, diff) {
     this._specKicker(p, s0, diff, { lead: 8, rampLen: 14, rampH: 8, land: 12, beyondSwipe: true, drop: this.rng.range(12, 16) });
+    if (p.secK === 'ucurum') p.slowmo = { s0: p.gapS0, s1: p.gapS1, scale: 0.5 };      // UÇURUM GEÇİDİ: the flight over the chasm in slow motion
   },
 
   // ----- 7b. zipline: a long gap crossed only by a rope; the runner lane-locks and hangs the ball -----
@@ -1720,7 +1721,7 @@ Object.assign(Track.prototype, {
     const zk = this.zoneAt(s0);
     if (zk === 'narrow') return false;
     const cj = !this.level && this.chapterAt ? this.chapterAt(s0).def : null;
-    if (cj && cj.nojunc) return false;      // EKSPRES: long straight runs for the trains, no corner windows
+    if (cj && (cj.nojunc || cj.set)) return false;      // EKSPRES: long straight runs for the trains, no corner windows; a set chapter: its own piece, not corners
     const d = this._juncDims(s0), len = d.La + 9 + d.Le, sC = s0 + d.La;
     if (sC < this._nextCorner) return false;
     const L = this.level;

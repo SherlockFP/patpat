@@ -14,13 +14,13 @@ import { BuffSet, BUFFS, rollBuff, BUFF_LEN, DESTRUCTION, destructionTier, RUN_P
 import { music } from './music.js';
 import { RhythmLane } from './rhythm.js';
 import { patchMaterial } from '../shaders.js';
-import { nfBall, nearFade } from './nearfade.js';
+import { nfBall, ncOn, nearFade, nearCut } from './nearfade.js';
 import { ppView, ppOcc } from './ppview.js';
 import { cloneYeti, GLB } from '../glb.js';
-import { isScoreRecord, gustAt, scoreMult, nextGoal, chainBonus, dangerBonus, checkpointReward, goalFor, meltRate, TURN_BUF, turnBuffered, turnGrade, turnReward, comboLevel, flowStateSecs, multStep, yetiFit, yetiSide, recordEqDist, pickMission, missionFrac, missionsLeft, nextMult, missionResultText, postcardLine, deathGoalKind, ChapterPlan, chapterReward, chapterLine, capUpgradeMult, upStartSize, upMeltMul, upMagnet, charStep } from './goals.js';
+import { isScoreRecord, gustAt, scoreMult, nextGoal, chainBonus, dangerBonus, checkpointReward, goalFor, meltRate, TURN_BUF, turnBuffered, turnGrade, turnReward, comboLevel, flowStateSecs, multStep, yetiFit, yetiSide, recordEqDist, pickMission, missionFrac, missionsLeft, nextMult, missionResultText, postcardLine, deathGoalKind, ChapterPlan, chapterBiome, chapterReward, chapterLine, capUpgradeMult, upStartSize, upMeltMul, upMagnet, charStep } from './goals.js';
 import { starProgress } from '../campaign.js';
 import { REC_POP, pbBeats, PB_NAME, PB_ICON, recPops, recMetres, beatHz, RECORD_NEAR } from './ladder.js';
-import { rivalScores, rivalName, nextAbove, weekDay, weekKey } from './rivals.js';
+import { rivalScores, rivalName, nextAbove, weekDay, weekKey, weekInfo } from './rivals.js';
 import { rollWeek, settleRun } from './progress.js';
 import { pickGoal1, goal1Text, mboxRoll, PEN_CAP, PEN_PAY, PEN_FULL, PEN_COIN, PEN_GOAL, penTarget } from './hunt.js';
 
@@ -215,25 +215,7 @@ export function rushDepth(save, bump) {
 }
 export const depthFull = (d) => d >= DEPTH_FULL;
 
-/** HAFTANIN MUTATÖRÜ: one per ISO week (seeded from year+week), normal Rush runs only. Static table = no per-frame allocation. */
-export const MUTATORS = [
-  // (Ters Dünya, mirrored steering, was removed: players read inverted controls as a broken game)
-  { id: 'hiz', name: 'Hız Çılgınlığı', icon: '⚡', score: 1.5, speed: 1.3, desc: '+%30 hız, x1.5 puan' },
-  { id: 'dev', name: 'Dev Kar', icon: '🏔️', score: 1, tier: 3, desc: 'Büyük başla' },
-  { id: 'altin', name: 'Altın Hafta', icon: '🪙', score: 1, coin: 2, desc: 'x2 altın' },
-  { id: 'sis', name: 'Sisli Vadi', icon: '🌫️', score: 1.3, fog: 0.55, desc: 'Yoğun sis, x1.3 puan' },
-  { id: 'yeti', name: 'Yeti Öfkeli', icon: '👹', score: 1.4, yetiMax: 11, desc: 'Yeti yakın, x1.4 puan' },
-  { id: 'mik', name: 'Mıknatıs Haftası', icon: '🧲', score: 1, magnet: true, desc: 'Tüm ganimet sana gelir' },
-];
-export function weekInfo(date = new Date()) {
-  const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
-  const dn = d.getUTCDay() || 7;
-  d.setUTCDate(d.getUTCDate() + 4 - dn);                       // the Thursday decides the ISO year
-  const year = d.getUTCFullYear(), week = Math.ceil(((d - Date.UTC(year, 0, 1)) / 86400000 + 1) / 7);
-  let h = 2166136261; const k = year * 100 + week;
-  h = Math.imul(h ^ k, 16777619); h ^= h >>> 15; h = Math.imul(h, 2246822519); h ^= h >>> 13;
-  return { key: year + '-W' + String(week).padStart(2, '0'), year, week, mut: MUTATORS[(h >>> 0) % MUTATORS.length] };
-}
+export { MUTATORS, weekInfo } from './rivals.js';      // (moved to the chunk-light rivals.js: the menu reads the week without pulling the runner)
 
 // Menu hook: `window.patpatDailyRush()` flags the next runner.start() as the daily run (call it right before main's startEndless()).
 if (typeof window !== 'undefined') window.patpatDailyRush = () => { window.__patpatDailyRush = true; return dailyInfo(); };
@@ -283,7 +265,7 @@ export class Runner {
     Biomes.setBiomeOverride?.(level ? level.biome : null);
     // RUSH BÖLÜMLERİ (goals.js CHAPTERS): a pure plan of (seed, best distance); the track and the obstacles read it through track.chapterAt. A daily uses best 0 so everyone gets the same chapters.
     const chp = this.chapters = !level && !this.tut ? opts.chapterPlan || new ChapterPlan(seed, dly ? 0 : (save.runnerBestDist?.() ?? 0), speedAt) : null;       // (opts.chapterPlan: a hand-made plan for tests)
-    Biomes.setBiomeMap?.(chp ? (s) => { const bm = chp.at(s).def.biome; return bm ? BIO_IX[bm] : -1; } : null);      // a themed chapter (volkan / sakura / neon / uzay) pins its biome: props, music and look follow
+    Biomes.setBiomeMap?.(chp ? (s) => { const bm = chapterBiome(chp, s); return bm ? BIO_IX[bm] : -1; } : null);      // every chapter pins its biome (the bonus keeps the one before): portals only at chapter borders
     this.track = new Track(scene, {
       seed,
       chapterAt: chp ? (s) => chp.at(s) : null,
@@ -561,7 +543,7 @@ export class Runner {
     this.camLa = 12;
     this.camU = 0;
     this.camLookU = 0;
-    this.camRoundK = 0;
+    this.camRoundK = 0; this.camAirK = 0;
     this.camLoopK = 0; this.camLoop = null; this.camLC = new THREE.Vector3(); this.camLS = new THREE.Vector3(); this.camLT = new THREE.Vector3(); this.camCorkK = 0; this.camHi = 0; this.camHiS = 0; this.setPiece = false; this.spLow = 0;     // ring camera: the ring being framed, its smoothed centre, the side the camera sits on
     this.tilt = 0;
     this.leanT = 0;
@@ -815,7 +797,7 @@ export class Runner {
       this._warmW = performance.now();
       const nc = this.chapters?.at(this.b.s + 400);      // the next chapter's sky backdrop: loaded and uploaded before its portal
       if (nc && !nc.bonus) this.env?.preloadBackdrop?.(nc.def.look ? nc.def.look.sky : CH_SKY[nc.id]);
-      const R = this.ctx.fx.renderer; if (R) try { R.compile(this.ctx.scene, this.ctx.camera); this.env?.warmBackdrop?.(R, this.ctx.camera, this.ctx.scene); } catch (e) { /* a failed warm-up never stops the run */ }
+      const R = this.ctx.fx.renderer; if (R) try { if (R.compileAsync) R.compileAsync(this.ctx.scene, this.ctx.camera).catch(() => {}); else R.compile(this.ctx.scene, this.ctx.camera); this.env?.warmBackdrop?.(R, this.ctx.camera, this.ctx.scene); } catch (e) { /* a failed warm-up never stops the run */ }      // (compileAsync: KHR_parallel_shader_compile links off the frame)
     }
     this.track.trim(this.b.s - 70);
     this.obstacles.trim(this.b.s - 70);
@@ -2108,15 +2090,15 @@ export class Runner {
     if (ds > 260 || ds < -25) { if (g) g.visible = false; return; }
     if (!g) {
       g = this.lmGate = new THREE.Group();
-      const m = nearFade(new THREE.MeshLambertMaterial({ color: 0xffffff }));   // (nearFade on all three: the chase camera rides through the gate at 6-8 m up and used to fill the screen with the flat sign)
+      const m = nearCut(new THREE.MeshLambertMaterial({ color: 0xffffff }), 5, 10);   // (nearCut on all three: the chase camera rides through the gate at 6-8 m up and used to fill the screen with the flat sign)
       const pl = new THREE.CylinderGeometry(0.22, 0.22, 8, 6).translate(0, 4, 0);
       g.add(new THREE.Mesh(pl, m));
       this.lmPr = new THREE.Mesh(pl, m); g.add(this.lmPr);
-      this.lmBeam = new THREE.Mesh(new THREE.BoxGeometry(1, 0.5, 0.5).translate(0.5, 8, 0), nearFade(new THREE.MeshLambertMaterial({ color: 0xe8322a })));
+      this.lmBeam = new THREE.Mesh(new THREE.BoxGeometry(1, 0.5, 0.5).translate(0.5, 8, 0), nearCut(new THREE.MeshLambertMaterial({ color: 0xe8322a }), 5, 10));
       g.add(this.lmBeam);
       const cv = this.lmCv = document.createElement('canvas'); cv.width = 256; cv.height = 96;
       this.lmTex = new THREE.CanvasTexture(cv);
-      this.lmBan = new THREE.Mesh(new THREE.PlaneGeometry(5, 1.9).translate(0, 6.9, 0), nearFade(new THREE.MeshBasicMaterial({ map: this.lmTex, side: THREE.DoubleSide }), 3, 9));
+      this.lmBan = new THREE.Mesh(new THREE.PlaneGeometry(5, 1.9).translate(0, 6.9, 0), nearCut(new THREE.MeshBasicMaterial({ map: this.lmTex, side: THREE.DoubleSide }), 8, 16));      // (read from afar; gone before it can cover the ball)
       g.add(this.lmBan);
       this.ctx.scene.add(g);
     }
@@ -4683,7 +4665,7 @@ export class Runner {
       else if (!this.grounded && ds < 12) this.tip('dive', '↓ ÇAK!', false);
     }
     if (on && !this.cring) {
-      this.cring = new THREE.Mesh(new THREE.RingGeometry(0.78, 1, 32), new THREE.MeshBasicMaterial({ color: 0xffe066, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+      this.cring = new THREE.Mesh(new THREE.RingGeometry(0.78, 1, 32), new THREE.MeshBasicMaterial({ color: 0xffe066, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, fog: false }));
       this.cring.renderOrder = 3; this.cring.frustumCulled = false; this.ctx.scene.add(this.cring);
     }
     if (!this.cring) return;
@@ -5039,7 +5021,7 @@ export class Runner {
     if (!k && this.ringT > 0 && this.ringPos) { this.ringT -= dt; const f = Math.max(0, this.ringT / 0.3); k = 0.9 * f; rad = this.rShown * (1.15 + 2.4 * (1 - f)); hot = this.ringGold; }
     const HS = this.cosHop || { shape: 'ring', hot: 0xffe066, cool: 0xe8f6ff };
     if (k > 0 && !this.ring) {
-      this.ring = new THREE.Mesh(hopGeometry(HS.shape), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+      this.ring = new THREE.Mesh(hopGeometry(HS.shape), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, fog: false }));
       this.ring.renderOrder = 3; this.ring.frustumCulled = false; this.ctx.scene.add(this.ring);
     }
     if (this.ring) {
@@ -5226,7 +5208,7 @@ export class Runner {
     const as = gs - 6;
     tr.frame(Math.max(0, as), _f);
     if (as < 0) _f.pos.addScaledVector(_f.tan, as);
-    const nv = av.meshes.length, kv = [0, 0, 0];
+    const nv = av.meshes.length, kv = this._kv || (this._kv = [0, 0, 0]); kv[0] = kv[1] = kv[2] = 0;      // (reused: no per-frame array)
     for (let i = 0; i < av.count; i++) {
       const row = i % 3, vi = ((i / 3) | 0) % nv;
       const col = Math.floor(i / 3);
@@ -5300,6 +5282,7 @@ export class Runner {
     let laT = 11 + 5 * speedK + 2 * this.closeK - 4 * this.cornerK;       // through a sharp corner: look a little shorter, swing a little slower
     if (hk2 > 0.001) { backT += (5.6 + r * 1.8 - backT) * hk2; upT += (Math.min(upT, 2.9 + r * 1.1) - upT) * hk2; laT += (8 - laT) * hk2; }      // (a touch higher and further ahead than before: the turn's track stays in view instead of a green flank)
     if (kind === 'tube') { upT = Math.min(upT, 4.6); backT = Math.min(backT, 7); }   // stay inside the 5.6 m tube (axis 4 m up)
+    ncOn.value = kind === 'tube' ? 0 : 1;      // (nearfade.js nearCut: the tube's walls ARE the view)
     // Sonic ring (11-16 m): from ~1 s before it until ~0.8 s after it the camera leaves the chase rig and watches from the SIDE (see below); the chase framing itself is untouched.
     const pa = tr.pieceAt(b.s + 26), lpC = pc && pc.loop && b.s < pc.loop.s1 + 12 ? pc : null, lp = !dying ? (lpC || (pa && pa.loop ? pa : null)) : null;
     const loopT = lp && b.s > lp.loop.s0 - (lp.loop === this.camLoop || !this.camLoop || lp.loop.s0 - this.camLoop.s1 > 45 ? 26 : 10) && b.s < lp.loop.s1 + 12 ? 1 : 0;      // a ring right behind another one (double loop): the chase rig has the gap, the side view comes back 10 m before the second ring
@@ -5461,6 +5444,15 @@ export class Runner {
       }
     }
 
+    // Airborne: the lens follows half the height (camH) and pitches up so the ball stays low (>= 62% down the screen) and the road ahead stays in view; not in rings, tubes, spirals or on a rope, clamped on a board
+    const airT = playing && !lp && kind !== 'tube' && hk2 < 0.01 && this.camCorkK < 0.01 && this.chaseK < 0.01 && !this.zip && this.introK <= 0 ? clamp((b.h - 0.8) / 2, 0, 1) : 0;
+    this.camAirK += (airT - this.camAirK) * kfil(snap, cdt, 6);
+    if (this.camAirK > 0.001) {
+      cam.updateMatrixWorld(); _v2.copy(this.ctx.ball.group.position).project(cam);
+      const th = Math.tan(cam.fov * 0.00872665), d = Math.atan(_v2.y * th) - Math.atan(-0.24 * th);
+      if (d > 0 && _v2.z < 1) cam.rotateX(Math.min(d, this.rocketT > 0 ? 0.15 : 0.6) * this.camAirK);      // (a rocket / board flight: a gentle clamp, its coin lane is at the ball's height)
+    }
+
     // Lean into lane changes a touch (≤ 3°) and into a committed turn.
     if (this.jnLeanT > 0) this.jnLeanT -= dt;
     const lean = this.jnLeanT > 0 ? this.jnLean * (this.jnLeanT / 0.45) : 0;
@@ -5614,7 +5606,7 @@ function makeYeti(scene, lib, save) {
   scene.add(group);
   // ~3.3 m tall: big next to the ball, but it must not wall off the chase camera.
   const scale = gl ? RCFG.yetiH / 3.34 : def ? RCFG.yetiH / Math.max(0.5, def.height) : RCFG.yetiH / 3.2;
-  return { group, mesh, mat, mixer, runA, roarA, scale, t: 0, u: 0, spr: 0, roar: 0, heat: -1, fit: 1, dispose: () => { mat.dispose(); acc?.dispose(); mixer?.stopAllAction(); if (eyes) { em.dispose(); eg.dispose(); eyes.dispose(); } if (!gl && !def) geo.dispose(); } };
+  return { group, mesh, mat, mixer, runA, roarA, scale, t: 0, u: 0, spr: 0, roar: 0, heat: -1, fit: 1, dispose: () => { mat.dispose(); acc?.dispose(); mixer?.stopAllAction(); if (gl) mesh.traverse((o) => o.isSkinnedMesh && o.skeleton.dispose());      /* (the clone's bone texture: one 8x8 float texture leaked per run) */ if (eyes) { em.dispose(); eg.dispose(); eyes.dispose(); } if (!gl && !def) geo.dispose(); } };
 }
 
 function makeAvalanche(scene) {
