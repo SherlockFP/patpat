@@ -52,6 +52,7 @@ const NC = 2 * NB + NCI + 1;   // columns per row
 const EDGE = 100;              // minimum terrain half-extent (it grows with the slope width)
 const edgeFor = (hw) => Math.max(EDGE, hw * 1.7 + 50);
 const segLen = (gr) => clamp(5 + 3.2 * gr, 9, 320);
+const LAD_W = 0.6;               // KASABA: the ladder layer's share of townVol (the filler crunch gets the rest)
 const MESH_CAP = 700;          // instances per prop type
 const CULL_K = 200;            // a prop farther than CULL_K * radius is under ~7 px tall: not drawn
 const SPARSE_N = 8, SPARSE_D = 95;   // <= 8 instances all farther than 95 m: the type is skipped this frame
@@ -1226,7 +1227,7 @@ export class World {
     // townVol: filler and ladder layers weigh 50/50 (a ball that only rolls the street must not reach TOWN_NEED on the crunch alone)
     let vf = 0, vl = 0;
     for (const p of tw) if (p.lad) vl += p.r * p.r; else vf += p.r * p.r;
-    for (const p of tw) { p.tw = p.r * p.r / (p.lad ? vl : vf) * (vl && vf ? 0.5 : 1); this.townVol += p.tw; }
+    for (const p of tw) { p.tw = p.r * p.r / (p.lad ? vl : vf) * (vl && vf ? (p.lad ? LAD_W : 1 - LAD_W) : 1); this.townVol += p.tw; }
     // life: people / penguins wander the street and run from the ball (updateMovers: p.flee)
     const nw = walk.length ? clamp(Math.round(L / (2.5 * U)), 15, 30) : 0;
     for (let k = 0; k < nw; k++) { const e = walk[k % walk.length], p = this.add(e, Rg.range(-sh, sh) * 0.9, dA + Rg.range(0, L), { s: clamp(Rg.range(0.1, 0.16) * U / lib[e].radius, 0.08, 20), sMin: 0.08, move: MOVE_WANDER }); if (p) p.flee = 1; }

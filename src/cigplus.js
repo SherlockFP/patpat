@@ -3508,7 +3508,7 @@ export class CigGame {
           continue;
         }
         if (p.twn && (this._edible(p) || p.r <= b.r * this._momK() * CFG.smashRatio)) {   // the town: a building you can eat or smash is the point, aim at it
-          if (lat < b.r + p.r * CFG.contactK) s += 4 * (1 + p.r / b.r) / (1 + Math.max(0, dd) * 0.04);
+          if (lat < b.r + p.r * CFG.contactK) s += (p.lad ? 12 : 4) * (1 + p.r / b.r) / (1 + Math.max(0, dd) * 0.04);   // (a ladder building is worth a block of filler: aim at the KULE / corners)
         } else if (this._edible(p)) {
           if (need > have + 0.15) continue;
           const reach = Rs * 0.85 + p.r * 0.4;
