@@ -269,7 +269,7 @@ html, body {
 .hud-vitals .pip.danger { background: #ff8a7a; box-shadow: inset -3px -3px 0 #d84a3a; animation: pipPulse 0.6s infinite alternate; }
 @keyframes pipPulse { to { transform: scale(1.18); } }
 .hud-vitals .growbar { width: 96px; height: 7px; border-radius: 5px; background: rgba(23, 52, 92, 0.35); border: 2px solid var(--ink); overflow: hidden; }
-.hud-vitals .growfill { height: 100%; width: 0; background: linear-gradient(90deg, #fff, #bfe6ff); transition: width 0.2s; }
+.hud-vitals .growfill { height: 100%; width: 100%; transform: scaleX(0); transform-origin: left; background: linear-gradient(90deg, #fff, #bfe6ff); transition: transform 0.2s; }
 .hud-vitals .powers { font-size: 20px; min-height: 22px; filter: drop-shadow(0 2px 0 var(--ink)); }
 .hud-yeti {
   position: absolute; left: 50%; bottom: calc(var(--sab) + 18px); transform: translateX(-50%);
@@ -277,7 +277,7 @@ html, body {
 }
 .hud-yeti .yeti-ico { font-size: 22px; filter: drop-shadow(0 2px 0 var(--ink)); }
 .hud-yeti .yetibar { width: 150px; height: 10px; border-radius: 6px; background: rgba(23, 52, 92, 0.35); border: 2px solid var(--ink); overflow: hidden; }
-.hud-yeti .yetifill { height: 100%; width: 0; background: linear-gradient(90deg, #ff5a4a, #ffb04a); transition: width 0.15s; }
+.hud-yeti .yetifill { height: 100%; width: 100%; transform: scaleX(0); transform-origin: left; background: linear-gradient(90deg, #ff5a4a, #ffb04a); transition: transform 0.15s; }
 .hud-yeti .yeti-lbl { font-weight: 900; font-size: 13px; letter-spacing: 0.04em; color: #fff; white-space: nowrap; text-shadow: 0 2px 0 var(--ink), 1px 1px 0 var(--ink), -1px 1px 0 var(--ink); }
 .hud-yeti.close .yetibar { animation: yetiShake 0.15s infinite; }
 .hud-yeti.close .yeti-lbl { color: #ff8a7a; }
@@ -1623,3 +1623,55 @@ html .fm-main > .fm-best .bk { font-size: 12px; color: #3b5380; }
 #hud.rush .hud-tons.gold1, #hud.rush .hud-tons.gold2, #hud.rush .hud-tons.gold3 { animation-name: scoreGoldRush; }   /* the score flash stays small in Rush so the x badge beside it is never covered */
 
 body:has(.ag-card) #toast-soft { visibility: hidden; }   /* arena result card: no stamp/info toast on top of it */
+
+/* ==== mobile HUD pass (360-412 px phones): no per-frame layout, one slot per thing ==== */
+/* rolling digits (ui.js odo): a column per character, its digit strip moves on a transform (a style recalc, never a layout) */
+.odo-t { display: none; }
+.odo { display: inline-block; height: 1em; line-height: 1; vertical-align: top; font-style: normal; clip-path: inset(-0.1em -0.4em); }
+.odo::before { content: '0\A 1\A 2\A 3\A 4\A 5\A 6\A 7\A 8\A 9'; display: block; white-space: pre; text-align: center; line-height: 1.5; margin-top: -0.25em; transform: translateY(calc(var(--d, 0) * -1.5em)); transition: transform 0.09s ease-out; }
+.odo-s::before { content: attr(data-c); transform: none; }
+.hud-tons, .hud-coins .hc-d { font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: reduce) { .odo::before { transition: none; } }
+/* Rush top: row 1 = pause | score ........ flakes + metres; row 2 = the multiplier pill (decay tag under it) | x-identity | daily word */
+#hud-row2 { display: contents; }
+#hud.rush #hud-row2 { display: flex; align-items: flex-start; gap: 6px; position: absolute; left: 8px; right: 8px; top: calc(var(--sat) + 56px); z-index: 4; pointer-events: none; }
+#hud.rush.rush.rush .hud-tons { left: 58px; top: calc(var(--sat) + 13px); }
+#hud.rush.rush.rush .hud-coins { top: calc(var(--sat) + 8px); right: 8px; z-index: 5; }   /* above row 2 when the record-gap line makes it tall */
+#hud.rush.rush.rush #hud-row2 .cmb, #hud.rush.rush.rush #hud-row2 .cmb:has(small:not(:empty)) { position: relative; order: 0; left: auto; top: auto; flex: none; width: auto; max-width: 112px; text-align: left; transform-origin: left center; }
+#hud.rush #hud-row2 .cmb .ch.k { flex-direction: row; align-items: center; gap: 4px; height: 26px; padding: 0 8px; box-sizing: border-box; border-radius: 13px; background: rgba(8, 22, 48, 0.72); border: 2px solid var(--ink); }
+#hud.rush.rush.rush #hud-row2 .cmb .ch.k em { font-size: 22px; line-height: 1; }
+#hud.rush #hud-row2 .cmb .ch.k em::before { -webkit-text-stroke-width: 4px; }
+#hud.rush #hud-row2 .cmb .ch.k u { margin: 0; padding: 0; background: none; font-size: 11px; }
+#hud.rush #hud-row2 .cmb .ch.k small { position: absolute; left: 4px; top: 100%; margin-top: 3px; padding: 0 6px; border-radius: 8px; line-height: 15px; font-size: 12px; white-space: nowrap; }   /* the ▲ / ▼ step hangs under the pill, clear of the goal line (which starts at x 62) */
+#hud.rush #hud-row2 #hud-ident { position: static; order: 1; flex: none; margin-top: 1px; }
+#hud.rush #hud-row2 #hud-hunt { position: static; order: 2; flex: none; margin-top: 1px; }
+#hud.rush.rush.rush .hud-goal { top: calc(var(--sat) + 84px); }
+#hud.rush.rush.rush .hud-goal { width: min(334px, calc(100vw - 144px)); }   /* starts right of the decay tag at 360 px */
+/* ONE in-run pause control: the same top-left corner in Rush and ÇIĞ, a 44 px hit box around a 36 px disc */
+#hud .hud-top .icon-btn.pause { position: fixed; left: 8px; top: calc(var(--sat) + 8px); z-index: 6; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: none; box-shadow: none; isolation: isolate; font-size: 14px; color: var(--ink); touch-action: manipulation; }
+#hud .hud-top .icon-btn.pause::before { content: ''; position: absolute; inset: 4px; z-index: -1; border-radius: 50%; border: 2.5px solid var(--ink); background: rgba(255, 255, 255, 0.88); box-shadow: 0 2px 0 var(--ink); }
+#hud .hud-top .icon-btn.pause:active::before { transform: translateY(2px); box-shadow: none; }
+#hud .hud-top { padding-left: 58px; padding-right: 10px; }   /* the level pill starts right of the pause disc */
+/* ÇIĞ: one top bar. The town plate under the gauge repeated the house icon; the avalanche is a red zone creeping up behind the ball in that bar */
+#cig-gauge .gt small { display: none; }
+#cig-gauge .gt { font-size: 26px; }
+.cw-mk { position: absolute; inset: 0; z-index: 1; pointer-events: none; opacity: 0; transition: opacity 0.3s; }
+.cw-mk.on { opacity: 1; }
+.cw-mk b { position: absolute; inset: 0; transform-origin: left center; transform: scaleX(0); background: repeating-linear-gradient(-45deg, rgba(255, 74, 58, 0.9) 0 6px, rgba(190, 24, 24, 0.9) 6px 12px); box-shadow: inset -3px 0 0 #fff; transition: transform 0.25s linear; }
+.cw-mk em { position: absolute; left: 6px; top: 50%; transform: translateY(-50%); font: 900 12px/1 system-ui, sans-serif; font-style: normal; color: #fff; -webkit-text-stroke: 3px #7a0b0b; paint-order: stroke fill; white-space: nowrap; }
+.cw-mk em:not(:empty)::before { content: '⚠ '; }
+.cw-mk.near b { animation: chaseNear 0.5s ease-in-out infinite alternate; }
+.cg-bar:has(.cw-mk.near) .cg-tn { visibility: hidden; }   /* endless: the danger number takes the tier name's spot */
+#cig-wave .cw-pill { display: none; }
+/* the town-crush counter: compact, top-left under the town pill; it pops only on a big smash */
+#cig-crush { left: 8px; top: calc(var(--sat) + 84px) !important; transform: none; padding: 2px 10px 3px; border-radius: 12px; background: rgba(8, 22, 48, 0.72); border: 2px solid var(--ink); font-size: 22px; line-height: 1.1; z-index: 5; transform-origin: left center; }   /* (!important: main.js pins an inline top: 30%) */
+#cig-crush.on { transform: none; }
+#cig-crush.pop { animation: crushPop 0.45s cubic-bezier(.2, 1.8, .4, 1); }
+@keyframes crushPop { 35% { transform: scale(1.35); filter: brightness(1.4); } }
+@media (prefers-reduced-motion: reduce) { #cig-crush.pop, .cw-mk.near b { animation: none; } }
+/* ÇIĞ mountains: the combo pill is a compact chip under the gauge (it also carries the KOMBO ÖDÜLÜ coins), clear of the gate choice */
+#hud.cig-lvl .cmb { top: calc(var(--sat) + 84px); left: 8px; width: auto; }
+#hud.cig-lvl .cmb .ch.k em { font-size: 24px; }
+#hud.cig-lvl .cmb .ch.k em::before { -webkit-text-stroke-width: 5px; }
+#hud.cig-lvl .cmb.tierup::after { display: none; }
+#hud.cig-lvl .cmb .ch.k u { font-size: 11px; }

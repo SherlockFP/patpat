@@ -152,6 +152,23 @@ function buffColor(id) {
   for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) % 360;
   return `hsl(${h} 85% 62%)`;
 }
+// HUD writes only when the value changed (a same-value write still costs a mutation + the i18n observer pass)
+const setTxt = (el, s) => { if (el && el._t !== s) { el._t = s; el.textContent = s; } };
+const setTf = (el, v) => { if (el && el._tf !== v) { el._tf = v; el.style.transform = v; } };   // bars scale instead of resizing: no layout
+// Rolling digits: one column per character whose digit strip moves on a CSS transform, so a per-frame score / metre change
+// costs a style recalc, never a layout. The plain text sits in a display:none span (textContent, a11y and smoke read it).
+function odo(el, s) {
+  let o = el._odo;
+  const shape = s.replace(/[0-9]/g, '0');
+  if (!o || o.shape !== shape || el.firstChild !== o.t) {   // (a length / separator change, or someone else wrote the node)
+    el.textContent = '';
+    o = el._odo = { shape, t: document.createElement('span'), c: [] };
+    o.t.className = 'odo-t'; el.appendChild(o.t);
+    for (const ch of s) { const c = document.createElement('i'); c.className = ch >= '0' && ch <= '9' ? 'odo' : 'odo odo-s'; c.dataset.c = ch; el.appendChild(c); o.c.push(c); }
+  }
+  if (o.t.textContent !== s) o.t.textContent = s;
+  for (let i = 0; i < s.length; i++) { const d = s.charCodeAt(i) - 48; if (d >= 0 && d <= 9 && o.c[i]._d !== d) { o.c[i]._d = d; o.c[i].style.setProperty('--d', d); } }
+}
 const fmtClock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 export class UI {
@@ -177,10 +194,8 @@ export class UI {
       st.textContent = [
         '#hud.hc-new .mut-chip,#hud.hc-new .perk-ico{display:none!important}',
         // Rush HUD: the score is the hero (thick outline), the multiplier sits right beside it, the chips form one right-hand stack that fades after 2 s
-        '#hud.rush.rush.rush .hud-tons{font-size:34px;line-height:1;top:calc(var(--sat) + 12px);left:54px;right:auto;text-align:left;-webkit-text-stroke:6px var(--ink);paint-order:stroke fill;transform-origin:left center}',
-        '#hud.rush.rush.rush .cmb,#hud.rush.rush.rush .cmb:has(small:not(:empty)){top:calc(var(--sat) + 2px);left:calc(54px + var(--tw,100px)*1.45);width:auto;text-align:left;transform-origin:left center}',   // (the x badge follows the left-aligned score: --tw = its measured width, x1.45 for the pulse / gold flash)
-        '#hud.rush.rush.rush .cmb .ch.k em{font-size:30px}',
-        '#hud.rush.rush.rush .hud-coins{top:calc(var(--sat) + 14px);right:10px}',   // right column: flakes + metres (the top HUD layout is the block at the end of style.css; smoke asserts the boxes do not touch)
+        '#hud.rush.rush.rush .hud-tons{font-size:34px;line-height:1;top:calc(var(--sat) + 13px);left:58px;right:auto;text-align:left;-webkit-text-stroke:6px var(--ink);paint-order:stroke fill;transform-origin:left center}',
+        '#hud.rush.rush.rush .hud-coins{top:calc(var(--sat) + 8px);right:8px}',   // right column: flakes + metres (the top HUD layout is the block at the end of style.css; smoke asserts the boxes do not touch)
         '#hud.rush.rush.rush .buffs{top:calc(var(--sat) + 60px)}',
         '#hud.rush.rush.rush .perk-ico{top:calc(var(--sat) + 114px);right:8px}',
         '#rcol{top:calc(var(--sat) + 128px)!important}',
@@ -247,6 +262,7 @@ export class UI {
 
   // Clears every v2 HUD widget (buffs, hunger, turn arrow, stomp text, ÇIĞ block, banners, tutor, revive).
   resetHud() {
+    this._crushOn = false; this._cmBonus = '';
     this._sc = this._co = this._di = this._mu = null; this._rg = 0; // HUD number caches: the next frame rewrites everything
     this._prog = -1;
     this.lastVitals = '';
@@ -334,7 +350,7 @@ export class UI {
       h.co = this._co; h.cn.nodeValue = ` ${this._co}`; this._chipsTouch();
       if (up) { const t = performance.now(); if (t - h.pt > 90) { h.pt = t; pop(h.c, 1.22, 170); } }   // a flake stream pops ~10x a second at most
     }
-    if (h.di !== this._di) { h.di = this._di; h.d.textContent = `${this._di} m`; }
+    if (h.di !== this._di) { h.di = this._di; odo(h.d, `${this._di} m`); }
     const rg = this._rg > 0 ? this._rg : 0;
     if (h.rg !== rg) { const flip = !h.rg !== !rg; h.rg = rg; if (flip) this._chipsTouch(); h.g.textContent = rg ? `\nREKOR −${rg} m` : ''; }
   }
@@ -435,14 +451,14 @@ export class UI {
       }
       this.el.pips.innerHTML = html;
     }
-    this.el.grow.style.width = `${Math.round(clamp01(grow) * 100)}%`;
+    setTf(this.el.grow, `scaleX(${gq / 20})`);
     if (yeti || yetiMax) {
       const close = yeti ? clamp01(yeti.frac) : clamp01(1 - gap / yetiMax);
-      this.el.yetiFill.style.width = `${Math.round(close * 100)}%`;
+      setTf(this.el.yetiFill, `scaleX(${Math.round(close * 50) / 50})`);
       this.el.yeti.classList.toggle('close', yeti ? ym === 'stumble' : gap < 14);
-      this.el.yetiLbl.textContent = ym === 'stumble' ? 'YETİ ARKANDA!' : ym === 'hold' ? 'YETİ ENSENDE' : '';
+      setTxt(this.el.yetiLbl, ym === 'stumble' ? 'YETİ ARKANDA!' : ym === 'hold' ? 'YETİ ENSENDE' : '');
     }
-    this.el.powers.textContent = `${sled ? '🛷' : ''}${helmet ? '⛑️' : ''}${magnet ? '🧲' : ''}${rocket ? '🚀' : ''}${x2 ? '✖️+3' : ''}${superjump ? '👟' : ''}`;
+    setTxt(this.el.powers, `${sled ? '🛷' : ''}${helmet ? '⛑️' : ''}${magnet ? '🧲' : ''}${rocket ? '🚀' : ''}${x2 ? '✖️+3' : ''}${superjump ? '👟' : ''}`);
   }
 
   // red tick on the size bar when smashing costs snow
@@ -1053,8 +1069,14 @@ export class UI {
   // ---- the Subway loop on the Rush HUD: x-identity + SET n/3, the daily word, a short centre card (start goal / ceremonies) ----
   _hudEl(id, html) {
     let el = this['_e' + id];
-    if (!el) { el = this['_e' + id] = document.createElement('div'); el.id = id; el.innerHTML = html; this.el.hud.appendChild(el); }
+    if (!el) { el = this['_e' + id] = document.createElement('div'); el.id = id; el.innerHTML = html; (id === 'hud-ident' || id === 'hud-hunt' ? this._row2() : this.el.hud).appendChild(el); }
     return el;
+  }
+  // Rush row 2 under the pause + score: multiplier pill | x-identity | daily word in one flex row (display:contents in the other modes)
+  _row2() {
+    let r = this._r2;
+    if (!r) { r = this._r2 = document.createElement('div'); r.id = 'hud-row2'; this.el.hud.appendChild(r); }
+    return r;
   }
   runnerIdent(mult, done, total, pop) {      // mult = the permanent mission-set multiplier (null hides it)
     if (mult == null) { if (this._eIdent) this._eIdent.classList.add('hidden'); this._idK = ''; return; }
@@ -1229,6 +1251,19 @@ export class UI {
   }
 
   // ÇIĞ swallow combo (external): same counter as the derived Yeti Rush one
+  // ÇIĞ: a combo call-out ('KOMBO x25!' banner / toast, '🪙 +15 KOMBO ÖDÜLÜ') is not a centre message: it lands in the combo pill
+  _comboMsg(t) {
+    const h = this.el.hud;
+    if (!h || h.classList.contains('rush') || h.classList.contains('hidden') || !/KOMBO/.test(t)) return false;
+    if (this._crushOn) return true;   // the town smash owns the screen
+    const m = /KOMBO x(\d+)/.exec(t), b = /\+(\d+) KOMBO/.exec(t);
+    if (b) this._cmBonus = `+${b[1]} 🪙`;
+    if (m && +m[1] > this._cmN) this._comboSet(+m[1], 1600); else this._cmRender();
+    clearTimeout(this._cmMsgT);
+    this._cmMsgT = setTimeout(() => { this._cmBonus = ''; if (this._extCombo) this._cmRender(); else { this._cmN = 0; this._cmT = 0; if (this._cmb) this._cmb.className = 'cmb'; } }, 1800);   // (levels have no live combo feed: the pill folds away again)
+    return true;
+  }
+
   setCombo(n) {
     if (n > 0) this._extCombo = true;
     this._comboSet(n, 3200);
@@ -1249,7 +1284,7 @@ export class UI {
     this._cmK.append(this._cmKs, this._cmKe, this._cmKu);
     this._cmM = document.createElement('b'); this._cmM.className = 'ch m';
     c.firstChild.appendChild(this._cmK); c.firstChild.appendChild(this._cmM);
-    this.el.hud.appendChild(c);
+    this._row2().appendChild(c);
     this._cmb = c; this._cmn = c.firstChild; this._cmbar = c.lastChild.firstChild;
     return c;
   }
@@ -1276,7 +1311,7 @@ export class UI {
     }
     if (!n) { if (c.classList.contains('on')) c.className = 'cmb'; return; }
     // ONE small chip: 'KOMBO x34 · x5' (the multiplier rides inside it, no second chip, no drain bar)
-    this._cmKs.textContent = 'KOMBO'; this._cmKe.textContent = `x${n}`; this._cmKe.dataset.t = `x${n}`; this._cmKu.textContent = mu > 1 ? `x${Math.round(mu * 10) / 10} SKOR` : '';
+    this._cmKs.textContent = 'KOMBO'; this._cmKe.textContent = `x${n}`; this._cmKe.dataset.t = `x${n}`; this._cmKu.textContent = this._cmBonus || (mu > 1 ? `x${Math.round(mu * 10) / 10} SKOR` : '');
     this._cmK.style.display = n ? '' : 'none';
     this._cmM.textContent = '';
     this._cmM.style.display = 'none';
@@ -1325,16 +1360,14 @@ export class UI {
     try { this._bestD = save.runnerBestDist() || 0; } catch { this._bestD = 0; }   // before this run: the result screen shows the improvement
     this._noTick = 0;
     this.el.tons.className = 'hud-tons';
-    this.el.tons.textContent = '0';
-    this._swl = 0; this._sw('0');
-    if (!this._swo && typeof ResizeObserver !== 'undefined') { this._swo = new ResizeObserver(() => this._sw()); this._swo.observe(this.el.tons); } // (the font size changes when the Rush class lands: re-measure so the x badge never sits on the score)
+    this.el.tons.textContent = '0'; this.lastTonsText = '0';
   }
 
   scoreTo(sc) {
     const prev = this._sc < 0 ? 0 : this._tgt;
     this._sc = sc; this._tgt = sc;
     const delta = sc - prev;
-    if (delta < 0) { this._disp = sc; this._shown = sc; this.el.tons.textContent = fmtN(sc); this.lastTonsText = this.el.tons.textContent; this._sw(this.lastTonsText); return; }
+    if (delta < 0) { this._disp = sc; this._shown = sc; this._scoreTxt(fmtN(sc)); return; }
     const big = delta >= 20 && delta > this._rate * 4 + 10;
     if (!big) this._rate = this._rate * 0.9 + delta * 0.1;
     const el = this.el.tons;
@@ -1360,8 +1393,7 @@ export class UI {
     if (!this._sraf) this._sraf = requestAnimationFrame(this._scoreTick || (this._scoreTick = () => this.scoreStep()));
   }
 
-  // the multiplier chip hangs right beside the score: its offset follows the digit count (CSS var, only written when the length changes)
-  _sw() { const w = this.el.tons.offsetWidth; if (w !== this._swl) { this._swl = w; this.el.hud.style.setProperty('--tw', w + 'px'); } }
+  _scoreTxt(s) { if (s !== this.lastTonsText) { this.lastTonsText = s; odo(this.el.tons, s); } }
 
   // the secondary chips (coins, power, perk, weekly) fade after 2 s unless one of them changes
   _chipsTouch() {
@@ -1376,7 +1408,7 @@ export class UI {
     const d = this._tgt - this._disp;
     this._disp = Math.abs(d) < 1.5 ? this._tgt : this._disp + d * 0.2;
     const r = Math.round(this._disp);
-    if (r !== this._shown) { this._shown = r; const s = fmtN(r); this.el.tons.textContent = s; this.lastTonsText = s; this._sw(s); }
+    if (r !== this._shown) { this._shown = r; this._scoreTxt(fmtN(r)); }
     if (this._disp !== this._tgt) this._sraf = requestAnimationFrame(this._scoreTick);
   }
 
@@ -1444,6 +1476,7 @@ export class UI {
   // ms (optional): a short banner (combo milestone ~0.8 s) that is dropped, never queued, when another message is up: it can never show a stale value
   banner(text, level = 1, ms = 0) {
     const t = String(text);
+    if (this._comboMsg(t)) return;
     const count = /^\d+$/.test(t);   // countdown digits replace each other instantly
     this._say('c', {
       text: t, prio: level >= 4 ? 3 : level >= 2 ? 2 : 1, ms: ms || (count ? 900 : 1400), count, drop: !!ms,
@@ -1759,11 +1792,14 @@ export class UI {
       if (!on) return;
       const root = document.createElement('div');
       root.id = 'cig-wave';
-      root.innerHTML = '<div class="cw-dust"></div><div class="cw-wall"><i class="cw-a"></i><i class="cw-b"></i></div><div class="cw-pill"><b>ÇIĞ</b><span class="cw-bar"><i></i></span><em></em></div>';
+      root.innerHTML = '<div class="cw-dust"></div><div class="cw-wall"><i class="cw-a"></i><i class="cw-b"></i></div>';
       this.el.hud.appendChild(root);
-      w = this._cw2 = { root, dust: root.firstChild, wall: root.querySelector('.cw-wall'), bar: root.querySelector('.cw-bar i'), txt: root.querySelector('em'), g: -1, on: false };
+      const mk = document.createElement('i'); mk.className = 'cw-mk'; mk.innerHTML = '<b></b><em></em>';   // the avalanche = a red zone creeping up behind the ball in the top bar (no third bar at the bottom)
+      w = this._cw2 = { root, dust: root.firstChild, wall: root.querySelector('.cw-wall'), mk, bar: mk.firstChild, txt: mk.lastChild, g: -1, on: false };
     }
-    if (on !== w.on) { w.on = on; w.root.classList.toggle('on', on); }
+    const host = document.querySelector('#cig-gauge .gb') || this.el.cgFill?.parentNode;
+    if (host && w.mk.parentNode !== host) host.appendChild(w.mk);
+    if (on !== w.on) { w.on = on; w.root.classList.toggle('on', on); w.mk.classList.toggle('on', on); }
     if (!on) return;
     const g = Math.round(gap);
     if (g === w.g) return;
@@ -1773,9 +1809,9 @@ export class UI {
     const wk = clamp01((170 - gap) / 140);
     w.wall.style.height = (4 + 36 * Math.pow(wk, 1.1)).toFixed(1) + '%';
     w.wall.style.opacity = wk > 0 ? '1' : '0';
-    w.bar.style.setProperty('--f', String(Math.round(100 * clamp01(1 - gap / Math.max(60, max || 150))) / 100));
-    w.txt.textContent = g + ' m';
-    w.root.classList.toggle('near', gap < 45);
+    setTf(w.bar, `scaleX(${Math.round(100 * clamp01(1 - gap / Math.max(60, max || 150))) / 100})`);
+    setTxt(w.txt, gap < 60 ? g + ' m' : '');
+    w.root.classList.toggle('near', gap < 45); w.mk.classList.toggle('near', gap < 45);
   }
 
   // ---- the size ladder: PENGUEN > ARABA > OTOBÜS > EV > KULE > KASABA; every rung up to your tier is lit, the newest pulses for 3 s
@@ -1790,12 +1826,16 @@ export class UI {
     }
     const T = Math.min(Math.max(0, tier | 0), l.kids.length - 1), nw = age < 3;
     if (T === l.t && nw === l.nw) return;
-    l.root.classList.add('show');
+    if (T !== l.t) {   // the ladder is a 2 s tier-up flourish, not a permanent row
+      l.root.classList.add('show');
+      clearTimeout(l.ht); l.ht = setTimeout(() => l.root.classList.remove('show'), 2000);
+    }
     l.t = T; l.nw = nw;
     for (let i = 0; i < l.kids.length; i++) { const c = l.kids[i].classList; c.toggle('on', i <= T); c.toggle('new', nw && i === T); }
   }
 
-  // ---- the town-crush counter: a big ton number while the town falls (tons < 0 hides it)
+  // ---- the town-crush counter: a compact ton count under the town pill while the town falls (tons < 0 hides it);
+  // it pops only on a big smash, and while it runs the centre combo / milestone call-outs stay quiet (the town is the show)
   cigCrush(tons) {
     let c = this._cc2;
     if (!c) {
@@ -1803,13 +1843,18 @@ export class UI {
       const el = document.createElement('div');
       el.id = 'cig-crush';
       this.el.hud.appendChild(el);
-      c = this._cc2 = { el, v: -2 };
+      c = this._cc2 = { el, v: -2, pt: 0 };
     }
     const v = tons < 0 ? -1 : Math.round(tons * 10);
     if (v === c.v) return;
+    const big = c.v > 0 && v - c.v >= Math.max(200, c.v * 0.25);   // a tower / castle-sized chunk (>= 20 t and a quarter of the haul so far)
     c.v = v;
+    this._crushOn = v >= 0;
     c.el.classList.toggle('on', v >= 0);
-    if (v >= 0) c.el.textContent = '+' + fmtTons(tons);
+    if (v < 0) return;
+    odo(c.el, '+' + fmtTons(tons));
+    const now = performance.now();
+    if (big && now - c.pt > 400) { c.pt = now; c.el.classList.remove('pop'); void c.el.offsetWidth; c.el.classList.add('pop'); }
   }
 
   cigReset() {
@@ -1828,6 +1873,7 @@ export class UI {
   // priority danger 3 > milestone 2 > info 1, >=1.2 s between centre messages, identical text deduped for 3 s,
   // info waiting >2 s (milestones >5 s) is dropped, the previous element is fully cleared before the next shows.
   _say(ch, r) {
+    if (this._crushOn && (r.prio || 0) < 3 && !r.count) return;   // town smash: only danger talks over it
     if (ch === 't' && !this.el.hud.classList.contains('hidden')) ch = 'c';   // hyper-casual: while the HUD is up there is ONE transient message at a time (banner and toast share a lane)
     const now = performance.now();
     const D = this._dd || (this._dd = new Map());
@@ -1933,7 +1979,7 @@ export class UI {
 
   // ---- small non-blocking toast (top edge, never in the middle) ----
   toastSoft(text, opts) {
-    if (!text) return;
+    if (!text || this._comboMsg(String(text))) return;
     const prio = (opts && opts.prio) || (/REKOR|GÖREV|ÇARPAN|Yeni damga|YENİ/i.test(text) ? 2 : 1);
     const hot = this.el.hud && this._cmN > 3 && this.el.hud.classList.contains('rush');
     if (prio < 2 && hot) return;   // no info toasts while a combo runs
