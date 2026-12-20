@@ -177,7 +177,7 @@ export const SIG = {
   30: { crate: ['iceWall', 'crateWall'], poolW: { cannon: 3, army: 2 }, obs: ['icicle', 'lake'], look: 'ice' },   // Kış Kralı
   31: { crate: ['iceWall'], poolW: { bridge: 3, patch: 2 }, obs: ['lake', 'crev', 'icicle'], look: 'ice' },   // Buzul Kapısı
   32: { crate: ['crateLine'], poolW: { ramp: 3, mush: 2 }, obs: ['fence', 'logs', 'groomer'] },   // Fırtına Gözü (BOWLİNG)
-  33: { sky: 'sunset', crate: ['crateLine', 'crateWall'], poolW: { golden: 5, mush: 1 }, obs: ['rock', 'groomer'], look: 'gold' },   // Altın Vadi (HAZİNE)
+  33: { sky: 'sunset', crate: ['crateLine', 'crateWall'], poolW: { golden: 5, mush: 1 }, obs: ['logs', 'fence', 'rock'], look: 'gold' },   // Altın Vadi (HAZİNE)
   34: { terrain: 'plateau', crate: ['iceWall', 'crateLine'], poolW: { golden: 2, patch: 2 }, obs: ['icicle', 'crev', 'lake'], look: 'ice' },   // Kristal Zirve
   35: { crate: ['crateWall'], poolW: { army: 4, cannon: 3 }, obs: ['logs', 'rock', 'icicle'], look: 'army' },   // Zirve Bekçisi
   36: { crate: ['crateLine'], poolW: { patch: 3, ramp: 2 }, obs: ['lake', 'fence'], look: 'ice' },   // Kutup Işığı (BOWLİNG)
@@ -289,7 +289,8 @@ function build(n, daily, assist, opts) {
   const ters = !daily && !boss && n >= 7 && n % 7 === 0;   // TERS ÇIĞ: the avalanche runs ahead, you chase it
   const tNom = Math.min(90, Math.round(45 + 1.5 * (n - 1)) + (boss ? 8 : 0));
   const townSecs = boss ? 0 : n >= 3 && !blitz ? 14 : n <= 2 ? 11 : TOWN_SECS;   // (boss mountains end with the PATRON, not a town; DAĞ 3+ get a longer town, the lead on the avalanche decides how much of it you get: cigplus G.townT)
-  const par = blitz ? blitzPar(n) : Math.round(L.parK * (tNom + Math.min(townSecs, 10)));   // (the town clock ends the run early: par counts at most 10 s of it)
+  // par = ~1.3 x the bot's finish time (noise 0.5 / latency 0.3 wins in about 28 + 0.55 n s, flat ~45 s from DAĞ 31 up): the bot lands at 0.7-0.87 of par
+  const par = blitz ? blitzPar(n) : Math.round(1.3 * Math.min(45, 28 + 0.55 * n) * (kabus ? 0.92 : 1));
   const speedK = L.speedK0 + L.speedKStep * (n - 1);
   // (DAG 31+: slower size growth; the world's props / tiers were only ever tuned up to DAG 30's ~33 m radius)
   const rEnd = 1.8 * Math.pow(1.105, Math.min(n, 30) - 1) * (1 + 0.035 * Math.max(0, n - 30));

@@ -56,9 +56,10 @@ function checkPlan(P, tag) {
   stars3[s3.kind] = (stars3[s3.kind] || 0) + 1;
   switch (s3.kind) {
     case 'time': {
-      // ceiling average speed (full momentum, no hits, no stops) must beat the par with a margin of 8 %
+      // a rough ceiling speed (full momentum, no hits; it under-reads the real game: the bot averages ~1.15 x it) must not be far under the par speed.
+      // The real gate is the bot's time on every time-star mountain (ÇIĞ ZORLUK below)
       const v = (CFG.baseSpeed + CFG.sizeSpeed * Math.sqrt(P.rEnd)) * P.speedK * 1.15 * 1.35;
-      assert.ok(P.length / P.par < 0.92 * v, `${tag}: par ${P.par}s for ${P.length} m needs ${(P.length / P.par).toFixed(1)} m/s, ceiling ${v.toFixed(1)}`);
+      assert.ok(P.length / P.par < 1.05 * v, `${tag}: par ${P.par}s for ${P.length} m needs ${(P.length / P.par).toFixed(1)} m/s, ceiling ${v.toFixed(1)}`);
       break;
     }
     case 'chain': assert.ok(s3.mul <= L.chainMax, `${tag}: chain x${s3.mul} above chainMax`); assert.ok(it('crateLine').length + it('crateWall').length + it('fork').length > 0, `${tag}: chain star without crates`); break;
@@ -109,7 +110,7 @@ function checkPlan(P, tag) {
     assert.ok(P.townLen / P.length > 0.08 && P.townLen / P.length < 0.25, `${tag}: town run is ${(P.townLen / P.length * 100).toFixed(0)} % of the course`);
     assert.ok(P.items.some((i) => i.kind === 'townrun' && i.start === T.d0), `${tag}: no townrun item`);
     assert.equal(P.stars[1].kind, 'town', `${tag}: star 2 is the town`);
-    assert.ok(T.need <= 0.7 + 1e-9 && T.need > 0.3, `${tag}: town need ${T.need}`);
+    assert.ok(T.need <= (P.kabus ? 0.85 : 0.7) + 1e-9 && T.need > 0.3, `${tag}: town need ${T.need}`);
     assert.deepEqual(evalStars(P, { finished: true, finalR: 99, townPct: T.need - 0.01, bounces: 9, hits: 9, time: 9999 }), [true, false, false], `${tag}: just under the town need`);
     assert.deepEqual(evalStars(P, { finished: true, finalR: 0, townPct: T.need, bounces: 9, hits: 9, time: 9999 }), [true, true, false], `${tag}: exactly the town need (size no longer counts)`);
     // old size star: r2 >= minR * (1 / gateK-ish); the town R is the gate size, every building <= 1.3 R, so a ball that broke the gate can smash all of it
@@ -352,6 +353,64 @@ assert.ok(ROLL_EVERY >= 1, 'a ball every second at most');
   for (let r = 0.5; r <= 120; r *= 1.07) { const z = camGrowZ(r, 0.85), f = camGrowFov(r, 0.85); assert.ok(z >= pz - 1e-9 && f >= pf - 1e-9, `camera pull-back must grow with the radius (r ${r})`); pz = z; pf = f; }
   assert.ok(camGrowZ(3.4, 0.85) > 1.25 && camGrowFov(3.4, 0.85) > 6, 'camera: a 4x ball must pull the camera back by 25 % and open the FOV by 6 deg');
   console.log(`  polish: 40 mountains won by the bot (slowest ${slow.toFixed(2)} of par), opening edible props >= ${minNear}, wall vis max ${vis}, camera z x${camGrowZ(3.4, 0.85).toFixed(2)} at 4x`);
+}
+
+// ---- ÇIĞ ZORLUK / İÇERİK (wave 2): content density, a few kinds per mountain, the difficulty curve, KABUS plans, the endless start
+{
+  const { MAX_KINDS, kabusPlan, KABUS_TOWN_NEED, evalCrown, cigEndlessStartR, ENDLESS_BANDS } = await import('../src/cigplan.js');
+  // a mountain reads as one idea: at most MAX_KINDS content kinds (crates + pool) besides its signature's featured / kept ones
+  const K = new Set(['ramp', 'mush', 'town', 'golden', 'patch', 'army', 'iceWall', 'rival', 'cannon', 'bridge', 'crateLine', 'crateWall']);
+  for (let n = 11; n <= DAG_COUNT; n++) {
+    const P = dagPlan(n), fk = new Set([P.sig?.featured, ...(P.sig?.keep || [])]);
+    const ks = new Set(P.items.map((i) => i.kind).filter((k) => K.has(k) && !fk.has(k)));
+    assert.ok(ks.size <= MAX_KINDS, `dag${n}: ${ks.size} content kinds (${[...ks].join(', ')}), at most ${MAX_KINDS} + the featured one`);
+    if (P.sig?.featured) assert.ok(P.items.some((i) => i.kind === P.sig.featured), `dag${n}: the signature's featured ${P.sig.featured} is missing`);
+  }
+  // density: around the ball (6 R ahead, 6 R wide, every 2 s) the median prop is >= 0.3 of the ball, so a late mountain is not a field of crumbs
+  const densRows = [];
+  for (const n of [24, 33, 40]) {
+    const all = [], buf = [];
+    let nextT = 0;
+    seedRng(SEED * 1000003 + n * 7919);
+    simMountain(n, { noise: 0.5, latency: 0.3, onFrame: (game, k) => {
+      if (k / 60 < nextT) return; nextT += 2;
+      const b = game.ball;
+      game.world.query(b.x, b.d + 6 * b.r, 6 * b.r, buf);
+      for (const p of buf) if (p.alive) all.push(p.r / b.r);
+    } });
+    const m = median(all); densRows.push(`dag${n} ${m.toFixed(2)}`);
+    assert.ok(m >= 0.3, `dag${n}: the median prop near the ball is ${m.toFixed(2)} of it (want >= 0.3)`);
+  }
+  // the difficulty curve, DAĞ 20+ (TERS mountains chase the wall instead, their gates are not the test): the decent bot wins most runs but its
+  // gate margins stay tight (median 1.15-1.45 = it is never far over a gate), and on a time-star mountain it needs 0.6-0.9 of the par
+  const dRows = [], dRuns = [], margins = [];
+  for (const n of [24, 30, 31, 34, 38, 40]) {
+    const P = dagPlan(n); assert.ok(!P.ters, `dag${n} is a TERS mountain`);
+    const rs = runs(n, { noise: 0.5, latency: 0.3 }, 4);
+    dRuns.push(...rs);
+    const m = rs.flatMap((r) => r.gateLog.map((g) => g.m)); margins.push(...m);
+    const tp = median(rs.filter((r) => r.win).map((r) => r.t / r.par));
+    dRows.push(`dag${n} win ${rs.filter((r) => r.win).length}/${rs.length} margin ${median(m).toFixed(2)} t/par ${tp.toFixed(2)}`);
+    if (P.stars[2].kind === 'time') assert.ok(tp >= 0.6 && tp <= 0.9, `dag${n}: the bot needs ${tp.toFixed(2)} of the par (want 0.6-0.9)`);
+  }
+  const wr = winRate(dRuns), mm = median(margins);
+  assert.ok(wr >= 0.8, `DAĞ 20+: the bot won only ${(100 * wr).toFixed(0)} % (want 85-95 %): ${dRows.join(', ')}`);
+  assert.ok(mm >= 1.15 && mm <= 1.45, `DAĞ 20+: median gate margin ${mm.toFixed(2)} (want 1.15-1.45): ${dRows.join(', ')}`);
+  // KABUS: 40 harder replays, each a valid plan with the crown
+  for (let n = 1; n <= DAG_COUNT; n++) {
+    const P = kabusPlan(n), B = dagPlan(n);
+    assert.ok(P !== B && P.kabus && P.crown && en(P.crown.text) && en(P.label), `kabus${n}: data`);
+    checkPlan(P, `kabus${n}`);
+    if (P.town) assert.ok(P.town.need <= KABUS_TOWN_NEED + 1e-9 && P.town.need >= B.town.need, `kabus${n}: town need ${P.town.need}`);
+    if (P.chase && B.chase) assert.ok(P.chase.k >= B.chase.k, `kabus${n}: chase softer than the normal mountain`);
+    assert.ok(!evalCrown(B, { finished: true, hits: 0 }), `dag${n}: a normal mountain has no crown`);
+  }
+  // ÇIĞ SONSUZ: the earned start grows with the cleared mountains, never below the plain start
+  let pr = 0;
+  for (let c = 0; c <= DAG_COUNT; c++) { const r = cigEndlessStartR({ cigCleared: () => c }); fin(r, 'endless start'); assert.ok(r >= CFG.startR && r >= pr, `endless start r ${r} for ${c} cleared`); pr = r; }
+  assert.equal(cigEndlessStartR(null), CFG.startR, 'endless start without a save');
+  assert.ok(ENDLESS_BANDS.length >= 5 && ENDLESS_BANDS.every((b) => en(b.name)), 'endless bands need names in English');
+  console.log(`  wave 2: density ${densRows.join(', ')}; difficulty ${dRows.join(', ')} -> win ${(100 * wr).toFixed(0)}% margin ${mm.toFixed(2)}; ${DAG_COUNT} KABUS plans; endless start ${pr.toFixed(2)} at ${DAG_COUNT} cleared`);
 }
 
 // ---- MACERA: inspect the actual seeded course, including pickups and obstacles.
