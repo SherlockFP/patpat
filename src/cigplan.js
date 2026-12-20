@@ -51,7 +51,9 @@ const THEME_OF_WORLD = [0, 1, 2, 3, 4, 4, 5, 5];   // worlds 5-6 (DAĞ 26-35, ne
 export const townTheme = (n) => TOWN_THEMES[THEME_OF_WORLD[Math.min(7, Math.floor((n - 1) / 5))]];
 const tNomOf = (n) => Math.min(90, Math.round(45 + 1.5 * (n - 1)));
 export const blitzPar = (n) => Math.round(1.55 * (22 + 0.4 * Math.min(n, 38)) * (1 + TOWN_SECS / tNomOf(n)));
-export const TOWN_NEED = 0.7;   // star 2: destroy this share of the town (mass swallowed or smashed / mass placed)
+export const TOWN_NEED = 0.7;
+// the town's size ladder in plan balls Rb (the ball radius that smashes each rung): KALE stays just under the size cap (CFG.lvl.capK)
+export const TOWN_LAD = { ev: 0.75, otel: 1.1, kule: 1.3, kale: 1.45 };   // star 2: destroy this share of the town (mass swallowed or smashed / mass placed)
 const BOSS_K = 0.94;   // PATRON size vs the final-gate pace requirement (+0.02 per chapter of 10 mountains)
 // one light modifier per 5 mountains (twist = an existing cigplus/main twist; night = darker fog; coinK = coin reward multiplier)
 export const MODS = [
@@ -220,12 +222,12 @@ function build(n, daily, assist, opts) {
   // (DAG 31+: slower size growth; the world's props / tiers were only ever tuned up to DAG 30's ~33 m radius)
   const rEnd = 1.8 * Math.pow(1.105, Math.min(n, 30) - 1) * (1 + 0.035 * Math.max(0, n - 30));
   const r0 = n <= 4 ? CFG.startR : Math.max(CFG.startR, rEnd / 3.2);
-  const rCap = L.capK * rEnd;
+  const rCap = (n <= 5 ? L.capKEarly : L.capK) * rEnd;   // (DAĞ 1-5 teach: growing feels free)
   const base = round10(L.lenK * tNom * speedK * (18 + 6 * Math.sqrt(Math.sqrt(r0 * rEnd))));
   const townLen = townSecs ? round10(townSecs * base / tNom) : 0;
   const length = base + townLen;
   const dF = base - L.finalPad;
-  const gateK = (n === 1 ? 0.72 : n < 6 ? 0.78 + 0.0028 * (n - 2) : Math.min(1.1, 0.9 + 0.004 * (n - 6))) - (assist ? 0.04 : 0);
+  const gateK = (n === 1 ? 0.72 : n < 6 ? 0.78 + 0.0028 * (n - 2) : Math.min(1.2, 1.0 + 0.006 * (n - 6))) - (assist ? 0.04 : 0);
   const star2K = 1 + 0.005 * (n - 1);
   const hw0 = hwFor(r0);
 
@@ -260,7 +262,7 @@ function build(n, daily, assist, opts) {
   // BÜYÜK GEL, ÇOK YIK: the town is a size ladder sized from the plan's end ball Rb (world.placeFinaleTown); each landmark is the ball radius that smashes it (building radius = need x smashRatio)
   if (P.town) P.town.theme = townTheme(n);
   if (P.boss) P.village = { theme: townTheme(n), name: 'PATRON köyü' };   // 8-10 houses round the arena: every mountain ends with something to smash (world.placeBossVillage)
-  if (P.town) { const Rb = P.town.Rb = rEnd * (n <= 2 ? 0.85 : 1); P.town.lmk = [{ icon: '🏠', name: 'EV', r: 0.75 * Rb }, { icon: '🏨', name: 'OTEL', r: 1.15 * Rb }, { icon: '🕰️', name: 'KULE', r: 1.35 * Rb }].concat(n >= 3 ? [{ icon: '🏰', name: 'KALE', r: 1.7 * Rb }] : []); }
+  if (P.town) { const Rb = P.town.Rb = rEnd * (n <= 2 ? 0.85 : 1); P.town.lmk = [{ icon: '🏠', name: 'EV', r: TOWN_LAD.ev * Rb }, { icon: '🏨', name: 'OTEL', r: TOWN_LAD.otel * Rb }, { icon: '🕰️', name: 'KULE', r: TOWN_LAD.kule * Rb }].concat(n >= 3 ? [{ icon: '🏰', name: 'KALE', r: TOWN_LAD.kale * Rb }] : []); }
   // PATRON: a fixed size (radius) from the plan. Ball >= it at contact: swallow it; smaller: crash. It is also the finish barrier's
   // requirement (the boss IS the barrier), so the HUD chip shows it. Fair: a bit under a normal final gate at that distance.
   P.bossNeedR = boss ? Math.round((BOSS_K + 0.02 * Math.floor((n - 1) / 10)) * fg.minR * 20) / 20 : 0;

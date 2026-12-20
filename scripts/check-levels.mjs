@@ -10,7 +10,7 @@ globalThis.localStorage = { getItem: (k) => (k === 'patpat_lang' ? 'en' : null),
 const SEED = +(process.env.SIM_SEED || 1) >>> 0;
 const seedRng = (s) => { let a = s >>> 0; Math.random = () => { a = (a + 0x6D2B79F5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
 seedRng(SEED);   // the game's FX dice feed the bot runs: seeded, so this check is repeatable
-const { dagPlan, DAG_COUNT, validatePlan, evalStars, planBrief, NAMES, BOSS_IDS, MODS, SPECIALS, INTRO, blitzPar, ROLL_EVERY } = await import('../src/cigplan.js');
+const { dagPlan, DAG_COUNT, validatePlan, evalStars, planBrief, NAMES, BOSS_IDS, MODS, SPECIALS, INTRO, blitzPar, ROLL_EVERY, TOWN_LAD } = await import('../src/cigplan.js');
 const { CFG, camGrowZ, camGrowFov } = await import('../src/config.js');
 const { LEVELS, BONUS, evalGoals, starProgress, CAMPAIGN_SIZE } = await import('../src/campaign.js');
 const { t } = await import('../src/i18n.js');
@@ -230,7 +230,7 @@ assert.ok(t(INTRO[1].text) !== INTRO[1].text, 'intro 1 (the town goal) has no En
     // BÜYÜK GEL, ÇOK YIK: the town is a size ladder from the plan's end ball Rb (the KALE needs 1.7 Rb), every rung is reachable under the size cap,
     // and a ball that cracked the final gate three times (0.88 min) still has houses to smash (TERS: the plan ball's R is the scale)
     const SR = CFG.smashRatio, small = Math.min(...tw.filter((p) => p.kind === 'building').map((p) => p.r));
-    assert.ok(big <= 1.7 * SR * T.Rb + 1e-6 && big <= SR * P.rCap + 1e-6, `${tag}: a town prop (${big.toFixed(2)}) is above the KALE rung ${(1.7 * SR * T.Rb).toFixed(2)} or the cap`);
+    assert.ok(big <= TOWN_LAD.kale * SR * T.Rb + 1e-6 && big <= SR * P.rCap + 1e-6, `${tag}: a town prop (${big.toFixed(2)}) is above the KALE rung ${(TOWN_LAD.kale * SR * T.Rb).toFixed(2)} or the cap`);
     if (!P.ters) assert.ok(small <= SR * 0.88 * T.min, `${tag}: no house (smallest ${small.toFixed(2)}) can be smashed by a ball of ${(0.88 * T.min).toFixed(2)}`);
     assert.ok(tw.some((p) => p.kind === 'car') && tw.some((p) => p.kind === 'building'), `${tag}: town needs cars and buildings`);
     for (const p of tw) assert.ok(p.d > T.d0 && p.d < P.length && Math.abs(p.x) <= w.halfWidth(p.d) + 1e-6, `${tag}: town prop out of the course ${p.type} d${p.d.toFixed(0)} x${p.x.toFixed(1)} r${p.r.toFixed(1)} hw${w.halfWidth(p.d).toFixed(1)} d0 ${T.d0} len ${P.length}`);

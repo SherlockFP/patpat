@@ -21,7 +21,7 @@
 //   world.zoneFree(d0, d1, kinds), world.specialQueue (golden snowballs for cigplus), world.dispose()
 import * as THREE from 'three';
 import { CFG, MASS, fallbackMass, tierOf, foodRelAt, expectedRAt, LADDER } from './config.js';
-import { planAt, planSlope, crateRadius, RAMP_AIR_K, TOWN_THEMES } from './cigplan.js';
+import { planAt, planSlope, crateRadius, RAMP_AIR_K, TOWN_THEMES, TOWN_LAD } from './cigplan.js';
 import { makeRng } from './rng.js';
 import { t, getLang } from './i18n.js';
 import { patchMaterial } from './shaders.js';
@@ -171,7 +171,8 @@ export class World {
     if (!this.lvl) return 1;
     const L = CFG.lvl;
     const k = ((L.feed * (this.lvl.feedMul || 1) * 3 * planSlope(this.lvl, d)) / Math.max(1e-4, foodRelAt(gr))) * (this.lvl.n >= 6 ? 0.8 : 1);
-    return k < L.feedMin ? L.feedMin : k > L.feedMax ? L.feedMax : k;
+    const hi = this.lvl.n <= 5 ? L.feedMaxEarly : L.feedMax;   // (DAĞ 1-5 teach: an idle ball must still reach the town)
+    return k < L.feedMin ? L.feedMin : k > hi ? hi : k;
   }
 
   // ===================================================================== terrain shape
@@ -1182,7 +1183,7 @@ export class World {
     const face = (x) => (x > 0 ? -Math.PI / 2 : Math.PI / 2);
     // ---- ladder: KALE at the far end, KULE in the plaza, EV / OTEL on street corners
     let dB = d1 - 4;
-    if (P.n >= 3) { const kr = 1.7 * SR * Rb, k = put(has(th.kale) ? th.kale : 'clocktower', kr, 0, Math.max(d0 + it.len * 0.7, d1 - Math.max(20, kr * 0.6)), 0, 1); if (k) { k.kale = 1; dB = k.d - k.r * 0.75; } }
+    if (P.n >= 3) { const kr = TOWN_LAD.kale * SR * Rb, k = put(has(th.kale) ? th.kale : 'clocktower', kr, 0, Math.max(d0 + it.len * 0.7, d1 - Math.max(20, kr * 0.6)), 0, 1); if (k) { k.kale = 1; dB = k.d - k.r * 0.75; } }
     const dA = d0 + 0.8 * U, L = Math.max(20, dB - dA), kuleT = has(th.kule) ? th.kule : 'clocktower';
     // the plan for a number of rows: blocks of 3-4 house rows, then a cross street row; the block round the middle is the plaza with the KULE
     const plan = (rows) => {
@@ -1192,10 +1193,10 @@ export class World {
       for (let i = mid - 1; i <= mid + 1; i++) if (i > 0 && i < rows - 1) kind[i] = 'p';
       for (let i = 0; i < rows; i++) if (kind[i] === 'x') crossD.push(dA + (i + 0.5) * pitch);
       const free = (x, d, r) => { for (const q of lad) if (Math.hypot(q[2] - x, q[3] - d) < q[1] * 0.8 + r * 0.7) return false; return true; };
-      lad.push([kuleT, 1.35 * SR * Rb, 0, plazaD, 0, 'kule']);
+      lad.push([kuleT, TOWN_LAD.kule * SR * Rb, 0, plazaD, 0, 'kule']);
       for (let j = 0; j < crossD.length && lad.length < 19; j++) for (const side of [-1, 1]) {   // corner buildings at the crossings, EV and OTEL alternating
         if ((j + (side > 0 ? 1 : 0)) % 2 && crossD.length > 9) continue;   // (a long town: one corner per crossing)
-        const otel = (j + (side > 0 ? 1 : 0)) % 4 >= 2, tr = (otel ? Rg.range(0.9, 1.15) : Rg.range(0.5, 0.75)) * SR * Rb;
+        const otel = (j + (side > 0 ? 1 : 0)) % 4 >= 2, tr = (otel ? Rg.range(0.8, 1) * TOWN_LAD.otel : Rg.range(0.67, 1) * TOWN_LAD.ev) * SR * Rb;
         lad.push([otel && has(th.otel) ? th.otel : houses[Rg.int(0, houses.length - 1)], tr, side * Math.min(hw - tr * 0.8, sh + 0.2 * U + tr * 0.75), crossD[j] + 0.5 * pitch + tr * 0.8, face(side), 'lad']);
       }
       // filler: houses in the blocks, never the same type next to a neighbour; parked cars on the curb, dressing on the sidewalk

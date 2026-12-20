@@ -1526,7 +1526,7 @@ export class CigGame {
 
   // ---- ÇIĞ DAĞLAR helpers
   _eff() { return this.ball.r * (this.G.stripT > 0 ? 1 + CFG.lvl.stripRam : 1); }   // effective size at a barrier (a strip = a harder hit)
-  _band() { return this.L ? bandRel(this.world.expectAt(this.ball.d), this.ball.r) : bandAt(this.ball.r, this.ball.d); }
+  _band() { return this.L ? bandRel(this.world.expectAt(this.ball.d) * Math.max(1, this.L.gateK), this.ball.r, this.L.n >= 6 ? CFG.lvl.bandUp : CFG.bandUp) : bandAt(this.ball.r, this.ball.d); }
   // all growth goes through here: a mountain has a hard size cap (rCap)
   _grow(r3) {
     const b = this.ball, L = this.L;

@@ -129,8 +129,10 @@ export const CFG = {
     bounceBack: [12, 24],                  // metres the ball is thrown back
     bounceDur: 0.5,
     supplyTo: 0.92, supplyMax: 2,          // the first 2 bounces drop snow chunks up to 0.92 * need
-    capK: 2.0,                             // size cap = capK x rEnd (growth above rEnd counts half: cigplus _grow)
-    feed: 1.5, feedMin: 0.45, feedMax: 1.6, // food potential vs. the plan's growth
+    bandUp: 6,                             // DAĞ 6+: growth throttle when ahead of the plan x gateK (DAĞ 1-5 / endless: CFG.bandUp); keeps gate margins at 1.15-1.4
+    capKEarly: 2.0,
+    capK: 1.5,                             // size cap = capK x rEnd (growth above rEnd counts half: cigplus _grow)
+    feed: 1.5, feedMin: 0.45, feedMax: 1.35, feedMaxEarly: 1.6, // food potential vs. the plan's growth
     speedK0: 0.92, speedKStep: 0.012,
     surgeT: 1.2, surgeMul: 0.12,           // tier-up speed wave
     stripT: 2.0, stripMul: 1.3, stripRam: 0.12,
@@ -178,9 +180,9 @@ export function expectedRAt(d) {
 }
 
 // Growth multiplier for a (non-chunk) bite, given the expected radius `exp` there (endless: expectedRAt, levels: the plan).
-export function bandRel(exp, r) {
+export function bandRel(exp, r, up = CFG.bandUp) {
   const k = exp / Math.max(0.2, r);
-  return Math.min(CFG.bandMax, Math.max(CFG.bandMin, Math.pow(k, k < 1 ? CFG.bandUp : CFG.bandDown)));
+  return Math.min(CFG.bandMax, Math.max(CFG.bandMin, Math.pow(k, k < 1 ? up : CFG.bandDown)));
 }
 export function bandAt(r, d) {
   return bandRel(expectedRAt(d), r);
