@@ -1228,7 +1228,7 @@ export class World {
     const cars = avail(th.cars, late ? 2 : 3), dress = avail(th.dress, late ? 1 : 2), plaza = avail(th.plaza, late ? 1 : 2), walk = avail(['person', 'penguin', 'skier'], late ? 1 : 2);
     let hw = 1e9; for (let d = d0 + (P.n >= 30 ? 0.2 * (d1 - d0) : 0); d <= d1; d += 8) hw = Math.min(hw, this.halfWidth(d));   // (DAĞ 30+: the valley is still opening at the town gate, cigplan)
     const city = P.n >= 30;   // DAĞ 30+: a skyline, not a village: fewer, wider columns of tall blocks (the slope is only ~4 balls wide there)
-    const sh = 1.2 * U, col = clamp((hw - 1 - sh - 0.2 * U) / (city ? 2.4 : 3.3), 0.35 * U, 1.0 * U), x0 = sh + 0.1 * U + 0.5 * col;   // main street half width, house column pitch (3+ columns a side when the slope allows), first column
+    const sh = 1.2 * U, col = clamp((hw - 1 - sh - 0.2 * U) / (city ? 2.4 : 3.3), 0.35 * U, (city ? 0.8 : 1.0) * U), x0 = sh + 0.1 * U + 0.5 * col;   // main street half width, house column pitch (3+ columns a side when the slope allows), first column
     const nc = clamp(Math.floor((hw - 1 - x0 - 0.5 * col) / col) + 1, 1, P.n <= 2 ? 3 : 4), Wt = Math.min(hw - 0.3, x0 + (nc - 0.3) * col);
     this.zones.push({ d0: d0 - 6, d1: d1 + 6, kind: 'town' });
     const tw = [], night = this.townLook && this.townLook.night;
@@ -1289,7 +1289,7 @@ export class World {
     // rows: about a house per 0.95 ball radii, then 140-200 filler houses whatever the ball (the big corner buildings eat cells: re-plan once)
     let rows = Math.max(6, Math.round(L / (0.95 * U))), pl = plan(rows);
     const nfLo = city ? 80 : 140, nfHi = city ? 120 : 200;
-    if (pl.nf < nfLo || pl.nf > nfHi) { rows = Math.max(6, Math.min(Math.round(L / (0.6 * col)), Math.round(rows * clamp((nfLo + nfHi) / 2 / Math.max(1, pl.nf), 0.3, 4)))); pl = plan(rows); }
+    if (pl.nf < nfLo || pl.nf > nfHi) { rows = Math.max(6, Math.min(Math.round(L / ((city ? 0.42 : 0.6) * col)), Math.round(rows * clamp((nfLo + nfHi) / 2 / Math.max(1, pl.nf), 0.3, 4)))); pl = plan(rows); }
     const { pitch, crossD, plazaD } = pl;
     let ku = null;
     for (const q of pl.out) { const p = put(q[0], q[1], q[2], q[3], q[4], q[5]); if (p && q[5] === 'kule') { p.kule = 1; ku = p; } }

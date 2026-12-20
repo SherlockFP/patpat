@@ -3107,7 +3107,7 @@ export class CigGame {
     W.t += dt;
     // pressure gap: the wanted gap shrinks from gap0 to gapEnd over the run; above it the wall speeds up, so clean play holds it there and a hit puts it on your neck
     const want = C.gapEnd ? lerp(C.gap0, C.gapEnd, clamp(b.d / this.L.dF, 0, 1)) : C.gap0 * C.clamp;
-    const k = C.gapEnd && b.d - W.d > 1.5 * want ? k0 + 0.5 * clamp((b.d - W.d - 1.5 * want) / 30, 0, 1) : k0;
+    const k = C.gapEnd && b.d - W.d > 1.9 * want ? k0 + 0.5 * clamp((b.d - W.d - 1.9 * want) / 30, 0, 1) : k0;   // (1.9: a hungry ball keeps a 110 m+ lead into the town, check-town)
     W.v += (k * vp - W.v) * Math.min(1, dt * 2);
     W.d += W.v * dt;
     const maxGap = C.gapEnd ? C.gap0 * 1.6 : want;   // (blitz keeps its old gap0 * clamp leash)
