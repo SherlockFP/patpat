@@ -97,10 +97,17 @@ assert.ok(thrones > 0, 'no throne found to check');
 console.log(`check-restarts OK: 31 restarts, materials ${base.mat} / textures ${base.tex} stay constant, heap ${h10.toFixed(1)} -> ${h30.toFixed(1)} MB`);
 
 // ---- browser GL gate (only when run directly, not from check-levels): `node scripts/check-restarts.mjs` builds dist/ and plays 4 enter/quit cycles of
-// Rush, ÇIĞ and Arena in headless Chromium (SwiftShader). WebGL2 create*/delete* are counted: live buffers / textures may not grow by more than 10
-// between cycle 2 and cycle 4 of a mode (a leak grows every visit). Draw calls per frame (all passes) are recorded; Arena p95 must stay under 60.
-// GL_SKIP=1 skips it, GL_MODES=arena,rush picks modes. Needs Playwright (global install is fine).
+// Rush, ÇIĞ and Arena in headless Chromium (SwiftShader). WebGL2 create*/delete* are counted: live buffers / textures between cycle 2 and cycle 4 of a
+// mode may grow by at most LEAK[mode] (a leak grows every visit). PERF BUDGETS per mode (BUDGET below; the post-merge sweep measured the merged build,
+// then tightened): draw calls per frame p95 (all passes, menu too), Rush style layouts per frame (CDP LayoutCount), sampled JS allocation per frame
+// (CDP sampling heap profiler, collected objects included, in cycle 2). SwiftShader: fps and ms mean nothing here, counts and bytes do.
+// GL_SKIP=1 skips it, GL_MODES=arena,rush picks modes, GL_PORT sets the preview port. Needs Playwright (global install is fine).
 import { fileURLToPath, pathToFileURL } from 'node:url';
+// draw: p95 draw calls per frame; lay: style layouts per frame; kb: sampled allocation per frame (KB). LEAK: [buffers, textures] growth allowed from cycle 2 to 4.
+// Set at the merged build's measured max + ~20% (SwiftShader runs vary): menu 54, rush 52 / 0.32 lay / 170 KB, cig 80 / 96 KB, arena 48 / 324 KB.
+// Rush may make up to 4 buffers lazily on a later run (one time, not per visit), so its leak allowance is 6.
+const BUDGET = { menu: { draw: 60 }, rush: { draw: 60, lay: 0.4, kb: 200 }, cig: { draw: 100, kb: 120 }, arena: { draw: 60, kb: 390 } };
+const LEAK = { rush: [6, 0], cig: [10, 0], arena: [20, 0] };
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href && !process.env.GL_SKIP) await glGate();
 
 async function glGate() {
@@ -130,6 +137,11 @@ try{localStorage.setItem('patpat.ftue','1')}catch(e){}})()`;
     const until = async (s, ms = 15000) => { const t0 = Date.now(); while (!(await ev(s).catch(() => false))) { if (Date.now() - t0 > ms) throw new Error('timeout: ' + s); await sleep(200); } };
     for (let i = 0; ; i++) { try { await p.goto(`http://127.0.0.1:${PORT}/?debug`); break; } catch (e) { if (i > 20) throw e; await sleep(500); } }
     await until(`window.cig&&cig.G.state==='menu'`, 30000); await sleep(1500);
+    await p.addStyleTag({ content: '#debug{display:none!important}' });      // (the ?debug overlay rewrites its text every frame: a layout the shipped game never does)
+    const cdp = await ctx.newCDPSession(p); await cdp.send('Performance.enable'); await cdp.send('HeapProfiler.enable');
+    const metric = async (name) => (await cdp.send('Performance.getMetrics')).metrics.find((x) => x.name === name)?.value || 0;
+    { await ev('window.__gl.frames.length=0'); await sleep(2500); const f = (await ev('window.__gl.frames.slice()')).sort((a, b) => a - b), p95 = f[Math.floor(f.length * 0.95)] || 0;
+      rows.push(`menu  draw p95 ${p95} (${f.length} frames)`); if (p95 > BUDGET.menu.draw) fails.push(`menu: draw calls p95 ${p95} > ${BUDGET.menu.draw}`); }
     const quit = `document.getElementById('btn-quit').click()`;
     const modes = {
       rush: { enter: `cig.skipTutorial();cig.endless()`, ready: `cig.G.mode==='runner'`, quit },
@@ -138,21 +150,29 @@ try{localStorage.setItem('patpat.ftue','1')}catch(e){}})()`;
     };
     for (const [k, m] of Object.entries(modes)) {
       if (process.env.GL_MODES && !process.env.GL_MODES.split(',').includes(k)) continue;
-      const live = [], draws = [];
+      const live = [], draws = [], perf = { lay: 0, kb: 0 };
       for (let c = 0; c < 4; c++) {
         await ev(m.enter); await until(m.ready);
         if (m.go) { await ev(m.go); await until(m.play); }
-        await sleep(1500); await ev('window.__gl.frames.length=0'); await sleep(3500);
+        await sleep(1500); await ev('window.__gl.frames.length=0');
+        if (c === 1) {      // cycle 2: layouts and sampled allocation over the same 3.5 s window
+          const l0 = await metric('LayoutCount'); await cdp.send('HeapProfiler.startSampling', { samplingInterval: 4096, includeObjectsCollectedByMajorGC: true, includeObjectsCollectedByMinorGC: true });
+          await sleep(3500);
+          const { profile } = await cdp.send('HeapProfiler.stopSampling'), n = Math.max(1, await ev('window.__gl.frames.length')), sum = (q) => q.selfSize + (q.children || []).reduce((a, x) => a + sum(x), 0);
+          perf.lay = ((await metric('LayoutCount')) - l0) / n; perf.kb = sum(profile.head) / n / 1024;
+        } else await sleep(3500);
         draws.push(...await ev('window.__gl.frames.slice()'));
         await ev(m.quit); await until(`cig.G.state==='menu'`); await sleep(1200);
         live.push(await ev('({...window.__gl.res})'));
       }
       draws.sort((a, b) => a - b);
-      const p95 = draws[Math.floor(draws.length * 0.95)] || 0, db = live[3].buf - live[1].buf, dt = live[3].tex - live[1].tex;
-      rows.push(`${k.padEnd(5)} draw p95 ${p95} (${draws.length} frames)  live buf ${live.map((x) => x.buf).join(' ')}  tex ${live.map((x) => x.tex).join(' ')}`);
-      if (db > 10) fails.push(`${k}: live GL buffers grew ${db} between cycle 2 and 4`);
-      if (dt > 10) fails.push(`${k}: live GL textures grew ${dt} between cycle 2 and 4`);
-      if (k === 'arena' && p95 >= 60) fails.push(`arena draw calls p95 ${p95} >= 60`);
+      const p95 = draws[Math.floor(draws.length * 0.95)] || 0, db = live[3].buf - live[1].buf, dt = live[3].tex - live[1].tex, B = BUDGET[k], L = LEAK[k];
+      rows.push(`${k.padEnd(5)} draw p95 ${p95} (${draws.length} frames)  layouts/frame ${perf.lay.toFixed(2)}  alloc ${perf.kb.toFixed(0)} KB/frame  live buf ${live.map((x) => x.buf).join(' ')}  tex ${live.map((x) => x.tex).join(' ')}`);
+      if (db > L[0]) fails.push(`${k}: live GL buffers grew ${db} between cycle 2 and 4 (budget ${L[0]})`);
+      if (dt > L[1]) fails.push(`${k}: live GL textures grew ${dt} between cycle 2 and 4 (budget ${L[1]})`);
+      if (p95 > B.draw) fails.push(`${k}: draw calls p95 ${p95} > ${B.draw}`);
+      if (B.lay != null && perf.lay > B.lay) fails.push(`${k}: ${perf.lay.toFixed(2)} style layouts per frame > ${B.lay}`);
+      if (perf.kb > B.kb) fails.push(`${k}: ${perf.kb.toFixed(0)} KB/frame sampled allocation > ${B.kb}`);
     }
     if (errs.length) fails.push('page errors: ' + errs.slice(0, 3).join(' | '));
   } finally { await b.close(); try { process.kill(-srv.pid); } catch { srv.kill(); } }

@@ -807,8 +807,9 @@ export class Obstacles {
 
   dispose() {
     this.critters.dispose();
-    for (const key in this.pool) { this.group.remove(this.pool[key].m); this.pool[key].m.dispose(); }
-    for (const k in this.G) if (this.G[k] && this.G[k].dispose) this.G[k].dispose();
+    const geos = new Set(Object.values(this.G));      // (+ the letter pools' rebuilt glyphs: setNextLetter / setHunt swap them in, G keeps the first one)
+    for (const key in this.pool) { const m = this.pool[key].m; this.group.remove(m); geos.add(m.geometry); m.dispose(); }
+    for (const g of geos) g?.dispose?.();
     for (const k in this.mats) this.mats[k].dispose();
     if (this.group.parent) this.group.parent.remove(this.group);
     this.obs.length = 0; this.picks.length = 0; this.pending.length = 0; this.byId.clear();
