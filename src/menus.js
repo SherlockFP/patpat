@@ -2561,6 +2561,10 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
     r.play = button('fm-play', 'OYNA', () => { sfx('confirm'); playMode('endless'); }, 'Oyna: Yeti Rush');
     r.play.appendChild(el('small', '', 'YETİ RUSH'));
     add(bot, add(el('div', 'fm-playw'), r.play));
+    // BÖLÜM N'DEN BAŞLA: a paid late start under PLAY (cb.chapterOpts = Runner.startChapterOptions, null until the runner chunk loaded)
+    r.chap = button('fm-chap', '', () => { const o = cb.chapterOpts?.(); if (!o || !o.ok) { shake(r.chap); return; } sfx('confirm'); if (cb.onEndless) cb.onEndless({ startChapter: o.n }); }, 'Bölümden başla');
+    r.chap.style.display = 'none';
+    bot.appendChild(r.chap);
     bot.appendChild(r.sgoal);   // the ONE next goal sits right under PLAY
     // MACERA + ÇIĞ: the two big entries under OYNA (the new-player gate shows each by run count, see applyFtue)
     const modeBtn = (cls, ic, name, fn, aria) => {
@@ -2688,6 +2692,12 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
       const c = campInfo();
       r.mapSub.textContent = `Bölüm ${c.current} · ⭐ ${c.totalStars}/${c.maxStars}`;   // always where you are + the star total
       r.cigSub.textContent = `Kasabayı yık · ${save.cigCleared() | 0}/${DAG_COUNT}`;
+    } catch { /* ignore */ }
+
+    try {
+      const o = cb.chapterOpts?.();
+      r.chap.style.display = o ? '' : 'none';
+      if (o) { r.chap.textContent = o.label + ' · ❄️ ' + o.price; r.chap.disabled = !o.ok; }
     } catch { /* ignore */ }
 
     const mult = meta.multiplier();

@@ -42,6 +42,7 @@ async function loadEndless() {
   const [r, mu, sz] = await Promise.all([import('./runner/runner.js'), import('./runner/music.js'), import('./runner/secretzones.js')]);
   if (!zones) zones = new sz.SecretZones({ renderer, scene, camera, post, gov });      // GİZLİ BÖLGE: rare look-only secret zones in YETİ RUSH (only matters once a run exists)
   Runner = r.Runner;
+  try { menus.refresh?.(); } catch { /* menus not built yet */ }   // BÖLÜM N'DEN BAŞLA needs the runner's static helper
   music = mu.music;
   syncMusicMute();
 }
@@ -287,7 +288,8 @@ const menus = createMenus({
   root: document.getElementById('app'),
   callbacks: {
     // OYNA = YETİ RUSH straight away; ÇIĞ SONSUZ and MACERA are small buttons.
-    onEndless: () => startEndless(),
+    onEndless: (o) => startEndless(null, o || {}),
+    chapterOpts: () => Runner?.startChapterOptions(save) ?? null,   // (null until the runner chunk is in: the lobby refreshes then)
     onDailyRush: () => { window.patpatDailyRush?.(); startEndless(); },  // GÜNÜN RUSH'I (seeded by date)
     onCigEndless: () => afterModels(() => startCigEndless()),    // (the menu only offers it once DAĞ 10 is cleared)
     onCigLevel: (n, o) => afterModels(() => startCigLevel(n, o)),
@@ -600,7 +602,7 @@ async function startEndless(level = null, opts = {}) {
   runner.onFail = level ? (cause, stats) => levelFailed(level, cause, stats) : null;
   refreshSkin();
   zones?.tick(null, 0);      // GİZLİ BÖLGE: a retry mid-zone restores before start() disposes the old run
-  runner.start(undefined, level, { retry: !!opts.retry });
+  runner.start(undefined, level, { retry: !!opts.retry, startChapter: opts.startChapter | 0 });
   if (!prewarmed) { prewarmed = true; fx.prewarm?.(renderer, scene, camera); }   // compile the streak shader before the first fast frame (the 383 ms hitch)
 }
 let prewarmed = false;

@@ -17,6 +17,8 @@
 }
 .fm-main *, .fm-ov *, .fm-modal *, .fm-toasts *, .fm-fx *, .fm-boxov *, .fm-plov *, .fm-resov * { box-sizing: border-box; }
 .fm-lastc { display: block; margin: 0 auto 6px; padding: 5px 14px; border-radius: 12px; border: 2px solid rgba(255, 255, 255, 0.5); background: rgba(13, 31, 60, 0.55); color: #fff; font-size: 12.5px; letter-spacing: 0.03em; text-shadow: none; cursor: pointer; }
+.fm-chap { display: block; margin: 8px auto 0; min-height: 44px; padding: 6px 16px; border-radius: 14px; border: 2px solid #ffd45a; background: rgba(13, 31, 60, 0.7); color: #ffe9a8; font-size: 14px; font-weight: 800; letter-spacing: 0.04em; cursor: pointer; }
+.fm-chap:disabled { opacity: 0.5; border-color: rgba(255, 255, 255, 0.4); color: #cfd8e6; cursor: default; }
 .fm-lastc:empty { display: none; }
 /* button reset at ZERO class specificity (:where) so every class rule (.fm-tchip { color }, .fm-lastc { margin }, ...) wins over it */
 :where(.fm-main, .fm-ov, .fm-modal, .fm-boxov, .fm-plov, .fm-resov, .fm-wheel) button {
