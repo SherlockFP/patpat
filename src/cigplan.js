@@ -344,14 +344,14 @@ function build(n, daily, assist, opts) {
   // ---- pace: chase, twist, mechanics, intro
   if (ters) P.chase = { ters: true, t0: 3, gap0: 55, k: 0.82, clamp: 1 };
   else if (n >= 3) {
-    let k = Math.min(0.78, 0.42 + 0.012 * (n - 3)), gap0 = Math.max(70, 120 - 1.5 * (n - 3));
+    let k = Math.min(0.78, 0.42 + 0.012 * (n - 3)), gap0 = Math.max(70, 120 - 1.5 * (n - 3)) + (n <= 5 ? 15 : 0);   // (DAĞ 3-5: a ball that only rolls still reaches its town ~55 m ahead)
     if (n >= 26) { k += 0.04; gap0 -= 10; }   // (was +0.08 / -15 before the hazards: a stumble now eats ground too)
     if (assist) gap0 += 20;
     if (kabus) { k = Math.min(0.9, k + 0.04); gap0 -= 10; }
     if (blitz) { k = Math.min(0.9, k + 0.1); gap0 = Math.max(60, gap0 - 15); }
     const gapEnd = blitz ? 0 : n >= 26 ? 52 : n >= 10 ? 60 : 70;   // pressure gap: the wall closes in to ~gapEnd m by the town and stays in view (not in blitz: its k is already 0.9, the extra pull made the bot lose dag37)
     // pace (not blitz): the wall runs at pace x the PLAN ball's speed (cigplus _chase); a real ball rolls 1.1-1.45x faster (idle .. greedy, sim), so a ball that only rolls loses ~50 m of its lead by the town, a hungry one keeps it
-    P.chase = { t0: 6, gap0, gapEnd, k, clamp: 1.35, pace: n <= 15 ? Math.min(1.45, 1.15 + 0.025 * n) : 1.15 };   // (DAĞ 16+: a smaller gap0, more hazards and no free second chance already press; 1.45 there lost the perfect bot one late hit)
+    P.chase = { t0: 6, gap0, gapEnd, k, clamp: 1.35, pace: n <= 5 ? 1.15 + 0.025 * n : n <= 15 ? Math.min(1.4, 1.1 + 0.02 * n) : 1.15 };   // (DAĞ 16+: a smaller gap0, more hazards and no free second chance already press; 1.45 there lost the perfect bot one late hit)
   }
   // modifier twist: not on boss mountains (they stay a clean size duel) except the existing late-game rush
   P.twist = mod && mod.twist && !boss ? mod.twist : n >= 26 ? 'rush' : null;
@@ -699,22 +699,22 @@ function build(n, daily, assist, opts) {
   return P;
 }
 
-// landforms (DAĞ 3+): a drop before some gates (airtime into the hit), and 1-2 of plateau / bowl / canyon inside the stages, the signature's first.
+// landforms (DAĞ 5+): a drop before some gates (airtime into the hit), and 1-2 of plateau / bowl / canyon inside the stages, the signature's first.
 // Own random stream, so the rest of the plan does not move. A canyon narrows the slope to 0.7 for 80-150 m (two P.widths transitions).
 function makeTerrain(P, n, seed, daily, boss) {
-  if (n < 3) return;
+  if (n < 5) return;   // (DAĞ 1-4 teach on the plain chute: a shelf there costs a beginner the lead on the avalanche)
   const R = makeRng((seed ^ 0x7e44a1) >>> 0), T = [], sig = !daily && SIG[n], L = CFG.lvl;
   const free = (a, b) => !T.some((t) => a < t.d1 + 30 && t.d0 < b + 30) && !P.widths.some((w) => a < w.d1 + 10 && w.d0 < b + 10);
   // drops: the last 100..60 m before a gate (between the stage's content and the gate's approach), on every other gate from DAĞ 5
   for (const g of P.gates) {
-    if (g.kind === 'boss' || (n < 5 && g.i) || (g.i + n) % 2) continue;
+    if (g.kind === 'boss' || (n < 5 && g.i) || (g.i + n) % 2 || (P.mod && P.mod.id === 'bowling')) continue;   // (BOWLİNG: the balls roll the plain slope)
     const d0 = g.d - L.gatePre - 30, d1 = d0 + 40, h = clamp(1.6 * planAt(P, d0), 5, 40);
     if (d0 > 150 && free(d0, d1)) T.push({ type: 'drop', d0, d1, h: +h.toFixed(2) });
   }
   const calm = P.mod && P.mod.special, kinds = calm ? ['plateau'] : ['plateau', 'bowl', 'canyon'], want = [];   // (set pieces stay on open ground: rolling balls or a blitz clock in a canyon is a coin flip)
   if (sig && sig.terrain && !calm) want.push(sig.terrain);
   if (sig && sig.terrain === 'drop') want.length = 0;
-  for (let k = 0; k < (n >= 12 ? 2 : 1); k++) want.push(kinds[R.int(0, kinds.length - 1)]);
+  for (let k = 0; k < (n >= 12 ? 2 : n >= 8 ? 1 : 0); k++) want.push(kinds[R.int(0, kinds.length - 1)]);
   for (const type of want) {
     if (type === 'drop') continue;
     const len = type === 'canyon' ? R.int(80, 150) : type === 'bowl' ? R.int(60, 100) : R.int(80, 140);
@@ -795,7 +795,7 @@ function makeStars(P, n, daily, boss, items) {
     case 'rival': s3.text = 'Rakip kartopunu yut'; break;
     case 'throne': s3.text = 'KARDAN ADAM TAHTINI yık'; break;
     case 'secret': s3.text = 'GİZLİ YOLU bul'; break;
-    case 'rolls': s3.count = Math.max(2, Math.floor((n < 24 ? 0.4 : 0.6) * P.rollWhites)); s3.text = `Yuvarlanan ${s3.count} topu yut`; break;
+    case 'rolls': s3.count = Math.max(2, Math.floor((n < 24 ? 0.4 : 0.5) * P.rollWhites)); s3.text = `Yuvarlanan ${s3.count} topu yut`; break;   // (0.5 late: the ball rides closer to the plan now and catches fewer rollers)
     case 'statues': s3.count = P.hasStatues; s3.text = `HEYKEL SERİSİ: ${s3.count} heykelin hepsini yık`; break;
     default: s3.text = 'Dağı bitir';
   }

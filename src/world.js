@@ -1292,7 +1292,7 @@ export class World {
     for (const q of pl.out) { const p = put(q[0], q[1], q[2], q[3], q[4], q[5]); if (p && q[5] === 'kule') { p.kule = 1; ku = p; } }
     // townVol: the ladder layer weighs LAD_W, the filler the rest (a ball that only rolls the street must not reach TOWN_NEED on the crunch alone)
     let vf = 0, vl = 0;
-    const lw = P.n <= 2 ? 0.5 : LAD_W;   // (DAĞ 1-2: no KALE, a first town should be won by rolling it)
+    const lw = P.n <= 2 ? 0.5 : P.n <= 5 ? 0.45 : LAD_W;   // (DAĞ 1-2: no KALE, a first town should be won by rolling it; 3-5 still lean on the crunch)
     for (const p of tw) if (p.lad) vl += p.r * p.r; else vf += p.r * p.r;
     for (const p of tw) { p.tw = p.r * p.r / (p.lad ? vl : vf) * (vl && vf ? (p.lad ? lw : 1 - lw) : 1); this.townVol += p.tw; }
     // life: people / penguins wander the street and run from the ball (updateMovers: p.flee)
@@ -1365,18 +1365,25 @@ export class World {
   }
 
   // PATRON köyü: 8-10 small houses round the boss arena (DAĞ 5, 10, ...): a boss mountain still ends with something to smash. Not part of any town %.
+  // Two rows of bigger houses flank the boss's run-up (the outer row half a ball taller), a tower at each side of the arena and warm lit
+  // windows: from far up the slope it reads as a village the boss is guarding, not a few specks on the edge.
   placeBossVillage() {
-    const P = this.lvl, V = P.village, Rg = makeRng((this.seed ^ 0x5b0a7) >>> 0), lib = this.lib;
-    const houses = V.theme.houses.filter((n) => lib[n] && lib[n].geometry).slice(0, 6);
+    const P = this.lvl, V = P.village, Rg = makeRng((this.seed ^ 0x5b0a7) >>> 0), lib = this.lib, has = (n) => lib[n] && lib[n].geometry;
+    const houses = V.theme.houses.filter(has).slice(0, 6);
     if (!houses.length) return;
-    const n = Rg.int(8, 10);
-    for (let k = 0; k < n; k++) {
-      const d = P.dF - 110 + k * 13 + Rg.range(-3, 3), hw = this.halfWidth(d), side = k % 2 ? 1 : -1, e = houses[k % houses.length];
-      const tr = Rg.range(0.3, 0.45) * P.rEnd;
-      this.add(e, side * Math.max(hw * 0.35, hw - tr * 1.4 - 1), d, { phase: Rg.range(0, 6.28), s: clamp(tr / lib[e].radius, 0.08, 24), sMin: 0.08, rot: side > 0 ? -Math.PI / 2 : Math.PI / 2, tonK: 1.5 });
+    const tint = [this.pt0 * 1.25, this.pt1 * 1.08, this.pt2 * 0.8], rE = P.rEnd, d0 = P.dF - 160, d1 = P.dF - 40;
+    const put = (e, x, d, tr, rot) => { const p = this.add(e, x, d, { phase: Rg.range(0, 6.28), s: clamp(tr / lib[e].radius, 0.08, 24), sMin: 0.08, rot, tonK: 1.5 }); if (p) p.tint = tint; return p; };
+    for (let d = d0, k = 0; d < d1; d += 0.95 * rE + 6, k++) for (const side of [-1, 1]) {
+      const hw = this.halfWidth(d), rot = side > 0 ? -Math.PI / 2 : Math.PI / 2;
+      for (let row = 0; row < 2; row++) {
+        const e = houses[(k * 2 + row + (side > 0 ? 1 : 0)) % houses.length], tr = Rg.range(0.42, 0.6) * rE * (row ? 1.3 : 1);
+        put(e, side * clamp(hw * (row ? 0.86 : 0.58), hw * 0.4, hw - tr * 0.6), d + Rg.range(-2, 2), tr, rot);
+      }
     }
+    const kule = has(V.theme.kule) ? V.theme.kule : has('clocktower') ? 'clocktower' : null;
+    if (kule) for (const side of [-1, 1]) put(kule, side * this.halfWidth(d1) * 0.8, d1 + 10, 0.95 * rE, 0);
     const l = this.makeLabel('🏚️ ' + V.name, '#ff8a5a');
-    if (l) { const lw = clamp(P.rEnd * 2.5, 10, 30); l.scale.set(lw, lw * 0.3, 1); l.position.set(0, this.groundY(0, P.dF - 115) + 2 * P.rEnd + lw * 0.3, -(P.dF - 115)); this.group.add(l); this.villageSign = l; }
+    if (l) { const lw = clamp(rE * 3, 12, 40); l.scale.set(lw, lw * 0.3, 1); l.position.set(0, this.groundY(0, d0) + 2.4 * rE + lw * 0.3, -d0); this.group.add(l); this.villageSign = l; }
   }
 
   // the finale town, sized from the ball that comes to the final gate (clamp: a tiny ball still gets a town, a capped one not a city of specks)
