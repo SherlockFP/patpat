@@ -52,7 +52,7 @@ const NC = 2 * NB + NCI + 1;   // columns per row
 const EDGE = 100;              // minimum terrain half-extent (it grows with the slope width)
 const edgeFor = (hw) => Math.max(EDGE, hw * 1.7 + 50);
 const segLen = (gr) => clamp(5 + 3.2 * gr, 9, 320);
-const LAD_W = 0.6;               // KASABA: the ladder layer's share of townVol (the filler crunch gets the rest)
+const LAD_W = 0.55;              // KASABA: the ladder layer's share of townVol (the filler crunch gets the rest)
 const MESH_CAP = 700;          // instances per prop type
 const CULL_K = 200;            // a prop farther than CULL_K * radius is under ~7 px tall: not drawn
 const SPARSE_N = 8, SPARSE_D = 95;   // <= 8 instances all farther than 95 m: the type is skipped this frame
@@ -416,7 +416,7 @@ export class World {
       decor: !!opts.decor,
       move: opts.move ?? MOVE_NONE,
       m: null,
-      ox: x, od: d, vx: opts.vx ?? 0, vd: opts.vd ?? 0, phase: Math.random() * 6.28,
+      ox: x, od: d, vx: opts.vx ?? 0, vd: opts.vd ?? 0, phase: opts.phase ?? Math.random() * 6.28,
       tonK: opts.tonK ?? 1,
       id: 0,
     };
@@ -1163,14 +1163,14 @@ export class World {
     if (houses.length < 3) houses = avail(this.townHouses.map((e) => e.type), 7);
     const cars = avail(th.cars, 3), dress = avail(th.dress, 3), plaza = avail(th.plaza), walk = avail(['person', 'penguin', 'skier'], 2);
     let hw = 1e9; for (let d = d0; d <= d1; d += 8) hw = Math.min(hw, this.halfWidth(d));
-    const sh = 1.2 * U, col = clamp((hw - 1 - sh - 0.2 * U) / 3.3, 0.35 * U, 1.0 * U), x0 = sh + 0.2 * U + 0.5 * col;   // main street half width, house column pitch (3+ columns a side when the slope allows), first column
+    const sh = 1.2 * U, col = clamp((hw - 1 - sh - 0.2 * U) / 3.3, 0.35 * U, 1.0 * U), x0 = sh + 0.1 * U + 0.5 * col;   // main street half width, house column pitch (3+ columns a side when the slope allows), first column
     const nc = clamp(Math.floor((hw - 1 - x0 - 0.5 * col) / col) + 1, 1, P.n <= 2 ? 3 : 4), Wt = Math.min(hw - 0.3, x0 + (nc - 0.3) * col);
     this.zones.push({ d0: d0 - 6, d1: d1 + 6, kind: 'town' });
     const tw = [], night = this.townLook && this.townLook.night;
     const put = (type, tr, x, d, rot, lad) => {
       const def = lib[type];
       if (!def) return null;
-      const p = this.add(type, clamp(x, -hw + 0.5, hw - 0.5), d, { s: clamp(tr / def.radius, 0.08, 24), sMin: 0.08, rot, tonK: 1.5 });
+      const p = this.add(type, clamp(x, -hw + 0.5, hw - 0.5), d, { s: clamp(tr / def.radius, 0.08, 24), sMin: 0.08, rot, tonK: 1.5, phase: Rg.range(0, 6.28) });   // (no Math.random: the late build must not shift the run's random stream)
       if (!p) return null;
       p.twn = 1; p.lad = lad ? 1 : 0;
       if (!lad && night && p.kind === 'building') p.tint = [this.pt0 * 1.3, this.pt1 * 1.1, this.pt2 * 0.78];   // dusk / night: warm lit windows
@@ -1191,8 +1191,8 @@ export class World {
       for (let i = 0; i < rows; i++) if (kind[i] === 'x') crossD.push(dA + (i + 0.5) * pitch);
       const free = (x, d, r) => { for (const q of lad) if (Math.hypot(q[2] - x, q[3] - d) < q[1] * 0.8 + r * 0.7) return false; return true; };
       lad.push([kuleT, 1.35 * SR * Rb, 0, plazaD, 0, 'kule']);
-      for (let j = 0; j < crossD.length && lad.length < 15; j++) for (const side of [-1, 1]) {   // corner buildings at the crossings, EV and OTEL alternating
-        if ((j + (side > 0 ? 1 : 0)) % 2 && crossD.length > 7) continue;   // (a long town: one corner per crossing)
+      for (let j = 0; j < crossD.length && lad.length < 19; j++) for (const side of [-1, 1]) {   // corner buildings at the crossings, EV and OTEL alternating
+        if ((j + (side > 0 ? 1 : 0)) % 2 && crossD.length > 9) continue;   // (a long town: one corner per crossing)
         const otel = (j + (side > 0 ? 1 : 0)) % 4 >= 2, tr = (otel ? Rg.range(0.9, 1.15) : Rg.range(0.5, 0.75)) * SR * Rb;
         lad.push([otel && has(th.otel) ? th.otel : houses[Rg.int(0, houses.length - 1)], tr, side * Math.min(hw - tr * 0.8, sh + 0.2 * U + tr * 0.75), crossD[j] + 0.5 * pitch + tr * 0.8, face(side), 'lad']);
       }
@@ -1234,8 +1234,8 @@ export class World {
     for (const p of tw) { p.tw = p.r * p.r / (p.lad ? vl : vf) * (vl && vf ? (p.lad ? lw : 1 - lw) : 1); this.townVol += p.tw; }
     // life: people / penguins wander the street and run from the ball (updateMovers: p.flee)
     const nw = walk.length ? clamp(Math.round(L / (2.5 * U)), 15, 30) : 0;
-    for (let k = 0; k < nw; k++) { const e = walk[k % walk.length], p = this.add(e, Rg.range(-sh, sh) * 0.9, dA + Rg.range(0, L), { s: clamp(Rg.range(0.1, 0.16) * U / lib[e].radius, 0.08, 20), sMin: 0.08, move: MOVE_WANDER }); if (p) p.flee = 1; }
-    this.town = { d0, d1, sh, Wt, U, theme: th.id, n: tw.length };
+    for (let k = 0; k < nw; k++) { const e = walk[k % walk.length], p = this.add(e, Rg.range(-sh, sh) * 0.9, dA + Rg.range(0, L), { s: clamp(Rg.range(0.1, 0.16) * U / lib[e].radius, 0.08, 20), sMin: 0.08, move: MOVE_WANDER, phase: Rg.range(0, 6.28) }); if (p) p.flee = 1; }
+    this.townInfo = { d0, d1, sh, Wt, U, theme: th.id, n: tw.length };
     this.buildTownGround(d0, d1, sh, Wt, crossD, pitch, plazaD, ku ? ku.r + 0.9 * U : 0, th);
     this.rng = r0;
     const l = this.makeLabel('🏘️ ' + T.name, '#ffb347');
@@ -1253,7 +1253,7 @@ export class World {
   // Both follow the terrain (groundY on a grid), vertex coloured, polygon offset over the slope: 2 draw calls.
   buildTownGround(d0, d1, sh, Wt, crossD, pitch, plazaD, plazaR, th) {
     const pos = [], col = [], c = new THREE.Color(), lt = this.townLook && this.townLook.tint;
-    const U = this.town ? this.town.U : 1;
+    const U = this.townInfo ? this.townInfo.U : 1;
     const quad = (xa, xb, da, db, hex, lift, k) => {   // vertices on the terrain grid lines (rows every ROW, the track's NCI columns), heights from terrY: no slope poking through
       c.setHex(hex); if (lt) { c.r *= lt[0]; c.g *= lt[1]; c.b *= lt[2]; }
       lift += 0.004 * U;
@@ -1308,7 +1308,7 @@ export class World {
     for (let k = 0; k < n; k++) {
       const d = P.dF - 110 + k * 13 + Rg.range(-3, 3), hw = this.halfWidth(d), side = k % 2 ? 1 : -1, e = houses[k % houses.length];
       const tr = Rg.range(0.3, 0.45) * P.rEnd;
-      this.add(e, side * Math.max(hw * 0.35, hw - tr * 1.4 - 1), d, { s: clamp(tr / lib[e].radius, 0.08, 24), sMin: 0.08, rot: side > 0 ? -Math.PI / 2 : Math.PI / 2, tonK: 1.5 });
+      this.add(e, side * Math.max(hw * 0.35, hw - tr * 1.4 - 1), d, { phase: Rg.range(0, 6.28), s: clamp(tr / lib[e].radius, 0.08, 24), sMin: 0.08, rot: side > 0 ? -Math.PI / 2 : Math.PI / 2, tonK: 1.5 });
     }
     const l = this.makeLabel('🏚️ ' + V.name, '#ff8a5a');
     if (l) { const lw = clamp(P.rEnd * 2.5, 10, 30); l.scale.set(lw, lw * 0.3, 1); l.position.set(0, this.groundY(0, P.dF - 115) + 2 * P.rEnd + lw * 0.3, -(P.dF - 115)); this.group.add(l); this.villageSign = l; }
@@ -1859,7 +1859,7 @@ export class World {
       const s = clamp(tr / e.r * R.range(0.92, 1.18), 0.3, 8);
       const x = side * (hw + off + e.r * s * 0.4 + 1.2);
       if (Math.abs(x) > edgeFor(hw) - 4) continue;
-      this.add(e.type, x, d + R.range(-1, 1) * step * 0.4, { s, decor: true });
+      this.add(e.type, x, d + R.range(-1, 1) * step * 0.4, { s, decor: true, phase: R.range(0, 6.28) });   // (phase off rngD: bank decor must not shift the run's Math.random stream)
     }
   }
 
