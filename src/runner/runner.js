@@ -17,7 +17,7 @@ import { patchMaterial } from '../shaders.js';
 import { nfBall, nearFade } from './nearfade.js';
 import { ppView, ppOcc } from './ppview.js';
 import { cloneYeti, GLB } from '../glb.js';
-import { isScoreRecord, gustAt, scoreMult, nextGoal, chainBonus, dangerBonus, checkpointReward, goalFor, meltRate, TURN_BUF, turnBuffered, turnGrade, turnReward, comboLevel, flowStateSecs, multStep, yetiFit, yetiSide, recordEqDist, pickMission, missionFrac, missionsLeft, nextMult, missionResultText, postcardLine, deathGoalKind, ChapterPlan, chapterReward, chapterLine, capUpgradeMult, upStartSize, upMeltMul, upMagnet, charStep } from './goals.js';
+import { isScoreRecord, gustAt, scoreMult, nextGoal, chainBonus, dangerBonus, checkpointReward, goalFor, meltRate, TURN_BUF, turnBuffered, turnGrade, turnReward, comboLevel, flowStateSecs, multStep, yetiFit, yetiSide, recordEqDist, pickMission, missionFrac, missionsLeft, nextMult, missionResultText, postcardLine, deathGoalKind, ChapterPlan, chapterBiome, chapterReward, chapterLine, capUpgradeMult, upStartSize, upMeltMul, upMagnet, charStep } from './goals.js';
 import { starProgress } from '../campaign.js';
 import { REC_POP, pbBeats, PB_NAME, PB_ICON, recPops, recMetres, beatHz, RECORD_NEAR } from './ladder.js';
 import { rivalScores, rivalName, nextAbove, weekDay, weekKey } from './rivals.js';
@@ -283,7 +283,7 @@ export class Runner {
     Biomes.setBiomeOverride?.(level ? level.biome : null);
     // RUSH BÖLÜMLERİ (goals.js CHAPTERS): a pure plan of (seed, best distance); the track and the obstacles read it through track.chapterAt. A daily uses best 0 so everyone gets the same chapters.
     const chp = this.chapters = !level && !this.tut ? opts.chapterPlan || new ChapterPlan(seed, dly ? 0 : (save.runnerBestDist?.() ?? 0), speedAt) : null;       // (opts.chapterPlan: a hand-made plan for tests)
-    Biomes.setBiomeMap?.(chp ? (s) => { const bm = chp.at(s).def.biome; return bm ? BIO_IX[bm] : -1; } : null);      // a themed chapter (volkan / sakura / neon / uzay) pins its biome: props, music and look follow
+    Biomes.setBiomeMap?.(chp ? (s) => { const bm = chapterBiome(chp, s); return bm ? BIO_IX[bm] : -1; } : null);      // every chapter pins its biome (the bonus keeps the one before): portals only at chapter borders
     this.track = new Track(scene, {
       seed,
       chapterAt: chp ? (s) => chp.at(s) : null,

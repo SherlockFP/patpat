@@ -174,29 +174,29 @@ export function deathGoalKind(ng, score, best, row) {
 // (first 8 are fixed: Yamaç, Orman, Sakura, Buz Tüneli, Volkan, Ray, Çığ, Düello)
 // Replaced by a chapter of existing pieces (a whole new system each): "Gece Koşusu" (no night grade) -> YAY TARLASI, "Kızak" (rideable sled) -> BUZ KAYDIRAĞI.
 export const CHAPTERS = [
-  { id: 'yamac', name: 'YAMAÇ', unlock: 0, intro: 'Zıpla, eğil, şerit değiştir.' },
-  { id: 'orman', name: 'ORMAN SLALOMU', unlock: 0, intro: 'Ağaç kapılarından sağa sola kay.', slalom: 1, gates: 0.95, pat: { phrase: 2.2, single: 1.2, _: 0.6 } },
-  { id: 'tunel', name: 'BUZ TÜNELİ', unlock: 600, intro: 'Tünelde duvarlara tırman, sarkıtlardan eğil.', set: 'tube', plain: 1 },
-  { id: 'ray', name: 'RAY HATTI', unlock: 1200, ground: { tileA: 0x9aa4b0, tileB: 0x808a98, edge: 0xd8e0ea, glow: 0xffd23f, under: 0x333a44 }, intro: 'Raylara bin, raydan raya atla.', pat: { rail: 8, _: 0.4 }, own: ['rail'], gap: 0.3 },
-  { id: 'cig', name: 'ÇIĞ KAÇIŞI', unlock: 1800, intro: 'Çığ arkanda: durma, engel az.', plain: 1, dens: 0.55, spd: 1.1, pin: 6.5 },
-  { id: 'duello', name: 'YETİ DÜELLOSU', unlock: 2400, ground: { tileA: 0x6a5a8a, tileB: 0x57487a, edge: 0xc8a8ff, glow: 0xe0c8ff, under: 0x261c40 }, intro: 'Yeti kaya atıyor: 3 kıl payı onu sersemletir.', plain: 1, dens: 0.6, duel: 1, len: 680 },
+  { id: 'yamac', name: 'YAMAÇ', unlock: 0, biome: 'snow', intro: 'Zıpla, eğil, şerit değiştir.' },
+  { id: 'orman', name: 'ORMAN SLALOMU', unlock: 0, biome: 'forest', intro: 'Ağaç kapılarından sağa sola kay.', slalom: 1, gates: 0.95, pat: { phrase: 2.2, single: 1.2, _: 0.6 } },
+  { id: 'tunel', name: 'BUZ TÜNELİ', unlock: 600, biome: 'icecave', intro: 'Tünelde duvarlara tırman, sarkıtlardan eğil.', set: 'tube', plain: 1 },
+  { id: 'ray', name: 'RAY HATTI', unlock: 1200, biome: 'town', ground: { tileA: 0x9aa4b0, tileB: 0x808a98, edge: 0xd8e0ea, glow: 0xffd23f, under: 0x333a44 }, intro: 'Raylara bin, raydan raya atla.', pat: { rail: 8, _: 0.4 }, own: ['rail'], gap: 0.3 },
+  { id: 'cig', name: 'ÇIĞ KAÇIŞI', unlock: 1800, biome: 'snow', intro: 'Çığ arkanda: durma, engel az.', plain: 1, dens: 0.55, spd: 1.1, pin: 6.5 },
+  { id: 'duello', name: 'YETİ DÜELLOSU', unlock: 2400, biome: 'aurora', ground: { tileA: 0x6a5a8a, tileB: 0x57487a, edge: 0xc8a8ff, glow: 0xe0c8ff, under: 0x261c40 }, intro: 'Yeti kaya atıyor: 3 kıl payı onu sersemletir.', plain: 1, dens: 0.6, duel: 1, len: 680 },
   { id: 'damar', name: 'ALTIN DAMAR', unlock: 0, intro: 'Engel yok: kar tanesi yağıyor!', plain: 1, bonus: 1 },
-  { id: 'sis', name: 'SİS VADİSİ', unlock: 3000, ground: { tileA: 0xb4b8c8, tileB: 0x9a9eb4, edge: 0xe6e8f4, glow: 0xffffff, under: 0x3c4056 }, intro: 'Görüş kısa: kenardaki ışıkları izle.', plain: 1, fog: 0.9, lights: 1 },
-  { id: 'rampa', name: 'KAYAK RAMPALARI', unlock: 3600, intro: 'Art arda rampalar: havada kal, bonus kap.', set: 'skiJump', plain: 1 },
-  { id: 'ruzgar', name: 'TERS RÜZGÂR', unlock: 4200, intro: 'Rüzgâr seni yana iter: şeridini tut.', plain: 1, wind: 0.9 },
-  { id: 'yay', name: 'YAY TARLASI', unlock: 5000, intro: 'Yaylara bas, havadaki kar tanelerini topla.', plain: 1, pads: 0.9 },
-  { id: 'kaydirak', name: 'BUZ KAYDIRAĞI', unlock: 6000, ground: { tileA: 0xb6e6ff, tileB: 0x92d2f6, edge: 0xffffff, glow: 0xe8faff, under: 0x3a78b0 }, intro: 'Buzda hızlan: dönüşler genişler.', plain: 1, dens: 0.7, slide: 1 },
+  { id: 'sis', name: 'SİS VADİSİ', unlock: 3000, biome: 'bamboo', ground: { tileA: 0xb4b8c8, tileB: 0x9a9eb4, edge: 0xe6e8f4, glow: 0xffffff, under: 0x3c4056 }, intro: 'Görüş kısa: kenardaki ışıkları izle.', plain: 1, fog: 0.9, lights: 1 },
+  { id: 'rampa', name: 'KAYAK RAMPALARI', unlock: 3600, biome: 'snow', intro: 'Art arda rampalar: havada kal, bonus kap.', set: 'skiJump', plain: 1 },
+  { id: 'ruzgar', name: 'TERS RÜZGÂR', unlock: 4200, biome: 'istanbul', intro: 'Rüzgâr seni yana iter: şeridini tut.', plain: 1, wind: 0.9 },
+  { id: 'yay', name: 'YAY TARLASI', unlock: 5000, biome: 'pirate', intro: 'Yaylara bas, havadaki kar tanelerini topla.', plain: 1, pads: 0.9 },
+  { id: 'kaydirak', name: 'BUZ KAYDIRAĞI', unlock: 6000, biome: 'glacier', ground: { tileA: 0xb6e6ff, tileB: 0x92d2f6, edge: 0xffffff, glow: 0xe8faff, under: 0x3a78b0 }, intro: 'Buzda hızlan: dönüşler genişler.', plain: 1, dens: 0.7, slide: 1 },
   // ground: the track colours of a chapter (tileA / tileB top, edge, glow, under; runner.js groundPal over the biome's palette): consecutive chapters differ underfoot, not only in the sky.
   // Chapters 7+ (TOUR): each brings one NEW rule. word = the one-word label shown the first time per run; look = sky backdrop (public/sky) + radio tint (colour, strength).
   // zone: the track.zoneAt rule of a whole chapter (lasers / missiles / movers); lowg: half gravity; rain: boulders fall with a landing disc; boost: chance of a speed strip per plain piece.
-  { id: 'ay', name: 'AY ZIPLAMASI', unlock: 0, ground: { tileA: 0xcfd3ee, tileB: 0xaeb4dc, edge: 0x9fb0ff, glow: 0xdfe6ff, under: 0x2a3258 }, intro: 'Yerçekimi yarıya indi: uzun uç, bol yay.', plain: 1, pads: 0.9, dens: 0.6, lowg: 1, word: 'AY!', look: { sky: 'night', tint: 0x8fb4ff, tk: 0.25 } },
-  { id: 'ekspres', name: 'EKSPRES', unlock: 0, ground: { tileA: 0xbfa387, tileB: 0xa08566, edge: 0xffb27a, glow: 0xffd2a0, under: 0x4a3626 }, intro: 'Karşıdan tren geliyor: boş şeride geç ya da çatısına zıpla.', plain: 1, nojunc: 1, pat: { oncoming: 8, train: 3, _: 0.4 }, own: ['oncoming'], sig: 'oncoming', word: 'TREN!', look: { sky: 'canyon', tint: 0xff9a6a, tk: 0.18 } },
-  { id: 'kopru', name: 'ÇÖKEN KÖPRÜ', unlock: 0, ground: { tileA: 0xd6efff, tileB: 0xb0d8f4, edge: 0x6fc8ff, glow: 0xbff0ff, under: 0x3a6ca4 }, intro: 'Köprü çatlıyor: durma, boşlukta zıpla.', set: 'iceBridge', gap: 0.35, plain: 1, dens: 0.5, word: 'ÇÖKÜYOR!', look: { sky: 'dawn', tint: 0xbfe3ff, tk: 0.2 } },
-  { id: 'lazer', name: 'BUZ LAZERLERİ', unlock: 0, ground: { tileA: 0x6a4896, tileB: 0x56387c, edge: 0xff2a6a, glow: 0xff5a8a, under: 0x1a0e2c }, intro: 'Lazer kapıları: açık aralıktan geç.', plain: 1, zone: 'lasers', sig: 'laser', word: 'LAZER!', look: { sky: 'night', tint: 0xff2a6a, tk: 0.3 } },
-  { id: 'fuze', name: 'FÜZE YAĞMURU', unlock: 0, ground: { tileA: 0x5c3030, tileB: 0x482222, edge: 0xff6a3a, glow: 0xffa060, under: 0x241010 }, intro: 'Füzeler şeritlere iniyor: kırmızı işarete dikkat.', plain: 1, dens: 0.8, zone: 'missiles', sig: 'missile', word: 'FÜZE!', look: { sky: 'canyon', tint: 0xff5a3a, tk: 0.22 } },
-  { id: 'hareket', name: 'HAREKETLİ ENGELLER', unlock: 0, ground: { tileA: 0xeed89c, tileB: 0xd8bf80, edge: 0xffd36a, glow: 0xfff0b0, under: 0x7a6038 }, intro: 'Engeller yana kayıyor: boşluğu kolla.', plain: 1, zone: 'movers', sig: 'mover', word: 'KAY!', look: { sky: 'dawn', tint: 0xffd36a, tk: 0.2 } },
-  { id: 'heyelan', name: 'HEYELAN', unlock: 0, ground: { tileA: 0x92929c, tileB: 0x777782, edge: 0xd8d8e4, glow: 0xffd8a8, under: 0x34343e }, intro: 'Kayalar yağıyor: kırmızı daireden uzak dur.', plain: 1, dens: 0.5, rain: 1, word: 'KAYA!', look: { sky: 'canyon', tint: 0x8a6a50, tk: 0.3 } },
-  { id: 'turbo', name: 'HIZ ŞERİDİ', unlock: 0, ground: { tileA: 0x2ab4d6, tileB: 0x1c98c0, edge: 0xffffff, glow: 0x7af4ff, under: 0x0e4a6a }, intro: 'Hız şeritleri: hızlan, ama engellere dikkat.', plain: 1, spd: 1.12, pads: 0.5, dens: 0.8, boost: 0.8, word: 'HIZ!', look: { sky: 'night', tint: 0x00e5ff, tk: 0.25 } },
+  { id: 'ay', name: 'AY ZIPLAMASI', unlock: 0, biome: 'moon', ground: { tileA: 0xcfd3ee, tileB: 0xaeb4dc, edge: 0x9fb0ff, glow: 0xdfe6ff, under: 0x2a3258 }, intro: 'Yerçekimi yarıya indi: uzun uç, bol yay.', plain: 1, pads: 0.9, dens: 0.6, lowg: 1, word: 'AY!', look: { sky: 'night', tint: 0x8fb4ff, tk: 0.25 } },
+  { id: 'ekspres', name: 'EKSPRES', unlock: 0, biome: 'kapadokya', ground: { tileA: 0xbfa387, tileB: 0xa08566, edge: 0xffb27a, glow: 0xffd2a0, under: 0x4a3626 }, intro: 'Karşıdan tren geliyor: boş şeride geç ya da çatısına zıpla.', plain: 1, nojunc: 1, pat: { oncoming: 8, train: 3, _: 0.4 }, own: ['oncoming'], sig: 'oncoming', word: 'TREN!', look: { sky: 'canyon', tint: 0xff9a6a, tk: 0.18 } },
+  { id: 'kopru', name: 'ÇÖKEN KÖPRÜ', unlock: 0, biome: 'glacier', ground: { tileA: 0xd6efff, tileB: 0xb0d8f4, edge: 0x6fc8ff, glow: 0xbff0ff, under: 0x3a6ca4 }, intro: 'Köprü çatlıyor: durma, boşlukta zıpla.', set: 'iceBridge', gap: 0.35, plain: 1, dens: 0.5, word: 'ÇÖKÜYOR!', look: { sky: 'dawn', tint: 0xbfe3ff, tk: 0.2 } },
+  { id: 'lazer', name: 'BUZ LAZERLERİ', unlock: 0, biome: 'neon', ground: { tileA: 0x6a4896, tileB: 0x56387c, edge: 0xff2a6a, glow: 0xff5a8a, under: 0x1a0e2c }, intro: 'Lazer kapıları: açık aralıktan geç.', plain: 1, zone: 'lasers', sig: 'laser', word: 'LAZER!', look: { sky: 'night', tint: 0xff2a6a, tk: 0.3 } },
+  { id: 'fuze', name: 'FÜZE YAĞMURU', unlock: 0, biome: 'volcano', ground: { tileA: 0x5c3030, tileB: 0x482222, edge: 0xff6a3a, glow: 0xffa060, under: 0x241010 }, intro: 'Füzeler şeritlere iniyor: kırmızı işarete dikkat.', plain: 1, dens: 0.8, zone: 'missiles', sig: 'missile', word: 'FÜZE!', look: { sky: 'canyon', tint: 0xff5a3a, tk: 0.22 } },
+  { id: 'hareket', name: 'HAREKETLİ ENGELLER', unlock: 0, biome: 'istanbul', ground: { tileA: 0xeed89c, tileB: 0xd8bf80, edge: 0xffd36a, glow: 0xfff0b0, under: 0x7a6038 }, intro: 'Engeller yana kayıyor: boşluğu kolla.', plain: 1, zone: 'movers', sig: 'mover', word: 'KAY!', look: { sky: 'dawn', tint: 0xffd36a, tk: 0.2 } },
+  { id: 'heyelan', name: 'HEYELAN', unlock: 0, biome: 'kapadokya', ground: { tileA: 0x92929c, tileB: 0x777782, edge: 0xd8d8e4, glow: 0xffd8a8, under: 0x34343e }, intro: 'Kayalar yağıyor: kırmızı daireden uzak dur.', plain: 1, dens: 0.5, rain: 1, word: 'KAYA!', look: { sky: 'canyon', tint: 0x8a6a50, tk: 0.3 } },
+  { id: 'turbo', name: 'HIZ ŞERİDİ', unlock: 0, biome: 'carnival', ground: { tileA: 0x2ab4d6, tileB: 0x1c98c0, edge: 0xffffff, glow: 0x7af4ff, under: 0x0e4a6a }, intro: 'Hız şeritleri: hızlan, ama engellere dikkat.', plain: 1, spd: 1.12, pads: 0.5, dens: 0.8, boost: 0.8, word: 'HIZ!', look: { sky: 'night', tint: 0x00e5ff, tk: 0.25 } },
   // Themed chapters: `biome` pins the track biome (props, music, look) for the chapter; the sky backdrop is one of the AI panoramas in public/sky.
   // VOLKAN: lava cracks (gap pieces) to jump + falling embers (the rain hook), red-black track.  SAKURA: calm fast flow, spring pads and long flake arcs to hop along (hops).
   // NEON ŞEHİR: dense traffic (oncoming trains in neon colours) + speed strips.  UZAY: half gravity, long jumps over gaps (floating platforms), dark track with bright edges.
@@ -206,12 +206,12 @@ export const CHAPTERS = [
   { id: 'uzay', name: 'UZAY', unlock: 0, biome: 'moon', ground: { tileA: 0x1a1c34, tileB: 0x12142a, edge: 0x7af4ff, glow: 0xb89bff, under: 0x04050c }, intro: 'Düşük yerçekimi: uzun uçuşlar, yüzen platformlar arası boşluklar.', plain: 1, lowg: 1, gap: 0.3, pads: 0.5, dens: 0.6, len: 450, word: 'UZAY!', look: { sky: 'space', tint: 0x8a6aff, tk: 0.22 } },
   // Rush pass: six chapters built on mechanics borrowed from other games. dash: the panel -> spring -> panel chain (Sonic); curves: bends everywhere (drift); board: a hoverboard flight at the start (Subway Surfers);
   // chase: a boulder chase opens the chapter (Crash Bandicoot); crowd: critters swallowed, not stomped (Katamari).
-  { id: 'gp', name: 'BUZ PİSTİ', unlock: 0, ground: { tileA: 0xdadae6, tileB: 0x4a4a5c, edge: 0xff3a3a, glow: 0xffd23f, under: 0x22222e }, intro: 'Virajda parmağını basılı tut, bırak: drift hızlanması!', plain: 1, curves: 1, dash: 1, pads: 0.3, boost: 0.5, dens: 0.7, spd: 1.08, len: 520, word: 'DRİFT!', look: { sky: 'canyon', tint: 0xff9a3a, tk: 0.22 } },
-  { id: 'halka', name: 'HALKA ADASI', unlock: 0, ground: { tileA: 0xf2d88a, tileB: 0xe0c070, edge: 0x6adf7a, glow: 0xffe27a, under: 0x6a5a22 }, intro: 'Çarpsan kar taneleri saçılır: topla! Halkalar, pedler, yaylar.', plain: 1, dash: 1, pads: 0.3, boost: 0.7, dens: 0.7, spd: 1.1, len: 560, word: 'HALKA!', look: { sky: 'dawn', tint: 0xffe27a, tk: 0.25 } },
-  { id: 'gokyuzu', name: 'GÖKYÜZÜ OTOBANI', unlock: 0, ground: { tileA: 0x9ad8ff, tileB: 0x6fb4ee, edge: 0xffffff, glow: 0xb8f0ff, under: 0x0e1a44 }, intro: 'Hoverboard ile havalan: kar tanelerini topla, boşluklara dikkat.', plain: 1, board: 1, gap: 0.4, pads: 0.4, dens: 0.6, len: 520, word: 'GÖKYÜZÜ!', look: { sky: 'neon', tint: 0x6af0ff, tk: 0.3 } },
-  { id: 'tapinak', name: 'TAPINAK KAÇIŞI', unlock: 0, ground: { tileA: 0xc89a5a, tileB: 0xae8044, edge: 0xffb050, glow: 0xffd080, under: 0x4a2c14 }, intro: 'Dev kaya arkandan geliyor: durma, engellere tek zıpla!', plain: 1, chase: 1, nojunc: 1, dens: 0.85, len: 600, pat: { low: 2, single: 1.4, _: 0.5 }, word: 'KAÇ!', look: { sky: 'volcano', tint: 0xff7a3a, tk: 0.25 } },
-  { id: 'magara', name: 'MAĞARA TIRMANIŞI', unlock: 0, ground: { tileA: 0x4a5a88, tileB: 0x384670, edge: 0x9ae8ff, glow: 0xb8c8ff, under: 0x0a1030 }, intro: 'Düşük yerçekimi: yaydan yaya zıpla, yüksel!', plain: 1, lowg: 1, pads: 0.9, gap: 0.4, dens: 0.6, len: 500, word: 'YÜKSEL!', look: { sky: 'space', tint: 0x9ab0ff, tk: 0.28 } },
-  { id: 'kalabalik', name: 'KALABALIK TOPU', unlock: 0, ground: { tileA: 0xf8d0e0, tileB: 0xeeb8d0, edge: 0xffffff, glow: 0xffe6f2, under: 0x9a4a70 }, intro: 'Yaratıkların üstünden geç: topa yapışırlar, top büyür!', plain: 1, crowd: 1, dens: 0.4, len: 520, word: 'YAPIŞTI!', look: { sky: 'sakura', tint: 0xffc0dc, tk: 0.2 } },
+  { id: 'gp', name: 'BUZ PİSTİ', unlock: 0, biome: 'glacier', ground: { tileA: 0xdadae6, tileB: 0x4a4a5c, edge: 0xff3a3a, glow: 0xffd23f, under: 0x22222e }, intro: 'Virajda parmağını basılı tut, bırak: drift hızlanması!', plain: 1, curves: 1, dash: 1, pads: 0.3, boost: 0.5, dens: 0.7, spd: 1.08, len: 520, word: 'DRİFT!', look: { sky: 'canyon', tint: 0xff9a3a, tk: 0.22 } },
+  { id: 'halka', name: 'HALKA ADASI', unlock: 0, biome: 'greenhill', ground: { tileA: 0xf2d88a, tileB: 0xe0c070, edge: 0x6adf7a, glow: 0xffe27a, under: 0x6a5a22 }, intro: 'Çarpsan kar taneleri saçılır: topla! Halkalar, pedler, yaylar.', plain: 1, dash: 1, pads: 0.3, boost: 0.7, dens: 0.7, spd: 1.1, len: 560, word: 'HALKA!', look: { sky: 'dawn', tint: 0xffe27a, tk: 0.25 } },
+  { id: 'gokyuzu', name: 'GÖKYÜZÜ OTOBANI', unlock: 0, biome: 'carnival', ground: { tileA: 0x9ad8ff, tileB: 0x6fb4ee, edge: 0xffffff, glow: 0xb8f0ff, under: 0x0e1a44 }, intro: 'Hoverboard ile havalan: kar tanelerini topla, boşluklara dikkat.', plain: 1, board: 1, gap: 0.4, pads: 0.4, dens: 0.6, len: 520, word: 'GÖKYÜZÜ!', look: { sky: 'neon', tint: 0x6af0ff, tk: 0.3 } },
+  { id: 'tapinak', name: 'TAPINAK KAÇIŞI', unlock: 0, biome: 'desert', ground: { tileA: 0xc89a5a, tileB: 0xae8044, edge: 0xffb050, glow: 0xffd080, under: 0x4a2c14 }, intro: 'Dev kaya arkandan geliyor: durma, engellere tek zıpla!', plain: 1, chase: 1, nojunc: 1, dens: 0.85, len: 600, pat: { low: 2, single: 1.4, _: 0.5 }, word: 'KAÇ!', look: { sky: 'volcano', tint: 0xff7a3a, tk: 0.25 } },
+  { id: 'magara', name: 'MAĞARA TIRMANIŞI', unlock: 0, biome: 'icecave', ground: { tileA: 0x4a5a88, tileB: 0x384670, edge: 0x9ae8ff, glow: 0xb8c8ff, under: 0x0a1030 }, intro: 'Düşük yerçekimi: yaydan yaya zıpla, yüksel!', plain: 1, lowg: 1, pads: 0.9, gap: 0.4, dens: 0.6, len: 500, word: 'YÜKSEL!', look: { sky: 'space', tint: 0x9ab0ff, tk: 0.28 } },
+  { id: 'kalabalik', name: 'KALABALIK TOPU', unlock: 0, biome: 'candy', ground: { tileA: 0xf8d0e0, tileB: 0xeeb8d0, edge: 0xffffff, glow: 0xffe6f2, under: 0x9a4a70 }, intro: 'Yaratıkların üstünden geç: topa yapışırlar, top büyür!', plain: 1, crowd: 1, dens: 0.4, len: 520, word: 'YAPIŞTI!', look: { sky: 'sakura', tint: 0xffc0dc, tk: 0.2 } },
 ];
 export const CHAPTER_BY_ID = Object.fromEntries(CHAPTERS.map((c) => [c.id, c]));
 export const CHAPTER_FIXED = ['yamac', 'orman', 'sakura', 'tunel', 'volkan', 'ray', 'cig', 'duello'];
@@ -238,7 +238,7 @@ export class ChapterPlan {
     let A = CHAPTER_BY_ID[P[i]], B = CHAPTER_BY_ID[P[j]];
     if (B.id === prevId) [A, B] = [B, A];      // never the same look / word as the chapter before
     const k = n - TOUR.length;
-    return Object.assign({}, A, B, { id: A.id + '+' + B.id, name: A.name + ' × ' + B.name, parts: [A.name, B.name], spd: Math.min(1.25, (B.spd || 1) * (1 + 0.015 * k)), len: 0 });
+    return Object.assign({}, A, B, { biome: A.biome, id: A.id + '+' + B.id, name: A.name + ' × ' + B.name, parts: [A.name, B.name], spd: Math.min(1.25, (B.spd || 1) * (1 + 0.015 * k)), len: 0 });
   }
 
   _grow() {
@@ -267,6 +267,9 @@ export class ChapterPlan {
     return S[i];
   }
 }
+
+/** The biome id a chapter run shows at s: every chapter pins one (CHAPTERS biome), the bonus interlude keeps the one before it. */
+export const chapterBiome = (plan, s) => { const c = plan.at(s); return (c.bonus && c.i ? plan.segs[c.i - 1] : c).def.biome || null; };
 
 /** Chapter-end pay: coins and XP grow with the chapter number (capped); a clean chapter (no crash) pays double. */
 export const chapterReward = (n, clean) => { const k = clean ? 2 : 1, m = Math.min(8, Math.max(1, n | 0)); return { coins: 30 * m * k, xp: (12 + 4 * m) * k }; };
