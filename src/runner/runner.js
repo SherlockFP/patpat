@@ -17,7 +17,7 @@ import { patchMaterial } from '../shaders.js';
 import { nfBall, ncOn, nearFade, nearCut } from './nearfade.js';
 import { ppView, ppOcc } from './ppview.js';
 import { cloneYeti, GLB } from '../glb.js';
-import { isScoreRecord, gustAt, scoreMult, nextGoal, chainBonus, dangerBonus, checkpointReward, goalFor, meltRate, TURN_BUF, turnBuffered, turnGrade, turnReward, comboLevel, flowStateSecs, multStep, yetiFit, yetiSide, recordEqDist, pickMission, missionFrac, missionsLeft, nextMult, missionResultText, postcardLine, deathGoalKind, ChapterPlan, chapterBiome, chapterReward, chapterLine, capUpgradeMult, upStartSize, upMeltMul, upMagnet, charStep } from './goals.js';
+import { isScoreRecord, gustAt, scoreMult, nextGoal, chainBonus, dangerBonus, checkpointReward, goalFor, meltRate, TURN_BUF, turnBuffered, turnGrade, turnReward, comboLevel, flowStateSecs, multStep, yetiFit, yetiSide, recordEqDist, pickMission, missionFrac, missionsLeft, nextMult, missionResultText, postcardLine, deathGoalKind, ChapterPlan, chapterStartS, startChapterPrice, chapterBiome, chapterReward, chapterLine, capUpgradeMult, upStartSize, upMeltMul, upMagnet, charStep } from './goals.js';
 import { starProgress } from '../campaign.js';
 import { REC_POP, pbBeats, PB_NAME, PB_ICON, recPops, recMetres, beatHz, RECORD_NEAR } from './ladder.js';
 import { rivalScores, rivalName, nextAbove, weekDay, weekKey, weekInfo } from './rivals.js';
@@ -264,7 +264,12 @@ export class Runner {
     this.mutYMax = this.mut?.yetiMax || RCFG.yetiMax;
     Biomes.setBiomeOverride?.(level ? level.biome : null);
     // RUSH BÖLÜMLERİ (goals.js CHAPTERS): a pure plan of (seed, best distance); the track and the obstacles read it through track.chapterAt. A daily uses best 0 so everyone gets the same chapters.
-    const chp = this.chapters = !level && !this.tut ? opts.chapterPlan || new ChapterPlan(seed, dly ? 0 : (save.runnerBestDist?.() ?? 0), speedAt) : null;       // (opts.chapterPlan: a hand-made plan for tests)
+    // TOUR REMIX: after 3 runs chapters 3+ shuffle by seed (the daily and sims pass runs 0: same tour for everyone). BÖLÜM N'DEN BAŞLA (opts.startChapter, paid in startChapterOptions):
+    // the plan opens at chapter N and the pace runs sOff metres ahead (the speed that chapter would have in a full run).
+    const best = dly ? 0 : (save.runnerBestDist?.() ?? 0), runs = dly || this.ctx.noMut ? 0 : (save.rushRuns?.() ?? 0), sc = !level && !this.tut && !dly && opts.startChapter > 1 && !opts.retry && save.spend?.(startChapterPrice(opts.startChapter | 0)) ? opts.startChapter | 0 : 1;      // (paid here, once: no coins = a normal run)
+    this.sOff = sc > 1 ? chapterStartS(seed, best, runs, sc, speedAt) : 0; this.startCh = sc;
+    const spd = this.sOff ? (s) => speedAt(s + this.sOff) : speedAt; this.spd = spd;
+    const chp = this.chapters = !level && !this.tut ? opts.chapterPlan || new ChapterPlan(seed, best, spd, runs, sc) : null;       // (opts.chapterPlan: a hand-made plan for tests)
     Biomes.setBiomeMap?.(chp ? (s) => { const bm = chapterBiome(chp, s); return bm ? BIO_IX[bm] : -1; } : null);      // every chapter pins its biome (the bonus keeps the one before): portals only at chapter borders
     this.track = new Track(scene, {
       seed,
@@ -274,7 +279,7 @@ export class Runner {
       speedAt,
       bpmAt,
       biomeIndexAt: (s) => biomeAt(s, _bi).index,
-      vGen: (s) => 1.1 * speedAt(s),
+      vGen: (s) => 1.1 * spd(s),
       juncWinAt,
       junctionOk: (s) => Biomes.junctionOkAt?.(s) ?? true,
       tutorial: this.tut,
@@ -282,7 +287,7 @@ export class Runner {
     this.rhythm?.dispose();
     if (typeof document !== 'undefined') document.getElementById('hud')?.classList.remove('goal-intro');
     this.rhythm = new RhythmLane(this);
-    this.obstacles = new Obstacles(scene, this.track, { seed: seed ^ 0x9e3779b9, jumpPadV: RCFG.jumpPadV, vGen: (s) => 1.1 * speedAt(s), tutorial: this.tut, endless: !level, scarves: !level && !this.tut });
+    this.obstacles = new Obstacles(scene, this.track, { seed: seed ^ 0x9e3779b9, jumpPadV: RCFG.jumpPadV, vGen: (s) => 1.1 * spd(s), tutorial: this.tut, endless: !level, scarves: !level && !this.tut });
     // SÜRÜ SEFERİ: penguin chicks only in chapter runs (not the tutorial / Macera levels, which have no chapters, nor the daily: its seed stays comparable). Set before the first ensure() lays pieces.
     this.penOn = !!(chp && !dly);
     { let nr = 0; try { nr = this.ctx.meta?.stats?.().runs || 0; } catch (e) { nr = 0; } this.obstacles.setPens(this.penOn, nr < 3); }
@@ -909,7 +914,7 @@ export class Runner {
     this.duckT -= dt;
 
     // ---- speed: downhill pace + size bonus; rocket overrides ----
-    const top0 = speedAt(b.s) * this.mutSpd * (1 + this.tier * RCFG.sizeSpeed) * (this.rocketT > 0 ? (this.boardOn ? 1.05 : 1.35) : 1) * (this.riskT > 0 ? 1.45 : 1) * (this.cardRiskT > 0 ? 1.04 : 1) * (this.slideT > 0 ? (this.abil === 'buzejder' ? 1.4 + 0.05 * this.cs : 1.2) : 1) * (this.rhythm ? this.rhythm.speedK : 1) * this.chapSpd;
+    const top0 = (this.spd || speedAt)(b.s) * this.mutSpd * (1 + this.tier * RCFG.sizeSpeed) * (this.rocketT > 0 ? (this.boardOn ? 1.05 : 1.35) : 1) * (this.riskT > 0 ? 1.45 : 1) * (this.cardRiskT > 0 ? 1.04 : 1) * (this.slideT > 0 ? (this.abil === 'buzejder' ? 1.4 + 0.05 * this.cs : 1.2) : 1) * (this.rhythm ? this.rhythm.speedK : 1) * this.chapSpd;
     // momentum (+15% at a full meter), BLAST (+30%) and the hop chain only ADD to the pace; the Yeti logic keeps reading the plain pace (top0), so a surge never reads as a stumble
     const top = this.level ? top0 : (top0 * (this.blastT > 0 ? 1.3 : 1 + 0.15 * this.mom) + this.hopV + (this.dashT > 0 ? 0.18 * top0 : 0) + (this.driftT > 0 ? this.driftK * top0 : 0));
     this.topV = top;
@@ -2611,6 +2616,16 @@ export class Runner {
     this._hud = this._hud || { chapter: 0, chapterId: '', chapterName: '', chapterFrac: 0, chapterLeft: 0, chapterBonus: false, chapterClean: true, bestChapter: 0, duelNear: 0, goalKind: '', goalText: '', goalFrac: 0, mission: null };
     this._hud.chapter = 0; this._hud.chapterId = ''; this._hud.bestChapter = this.bestChapter;
   }
+
+  /** BÖLÜM N'DEN BAŞLA for the menu: { n, price, ok } or null (n = best chapter - 2, offered from chapter 3; price grows with n). start(seed, null, { startChapter: n }) charges it. */
+  static startChapterOptions(save) {
+    let best = 0; try { best = save?.runnerBestChapter?.() | 0; } catch (e) { best = 0; }
+    const n = Math.max(1, best - 2);
+    if (n < 3) return null;
+    const price = startChapterPrice(n);
+    return { n, price, ok: (save?.coins | 0) >= price };
+  }
+  startChapterOptions(save = this.ctx.save) { return Runner.startChapterOptions(save); }
 
   readBestChapter() {
     let n = 0;

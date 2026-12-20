@@ -222,22 +222,43 @@ export const BONUS_EVERY = 4;       // an ALTIN DAMAR interlude after every 4th 
 export const BONUS_SECS = 10;
 const ch1 = (a, b) => { const x = Math.sin(a * 127.1 + b * 311.7 + 7.7) * 43758.5453; return x - Math.floor(x); };
 
+// TOUR REMIX: after the first 3 runs chapters 3+ are a seeded shuffle of the tour types the best distance has unlocked (still-locked ones follow in tour
+// order, so the tour keeps every type once). Never the same biome twice in a row, themed (look) chapters at least 2 apart where the deck allows it.
+export const TOUR_FIXED_RUNS = 3;
+export function tourRemix(seed, best) {
+  const rest = TOUR.slice(2), deck = rest.filter((id) => CHAPTER_BY_ID[id].unlock <= best), locked = rest.filter((id) => CHAPTER_BY_ID[id].unlock > best);
+  for (let i = deck.length - 1; i > 0; i--) { const j = Math.floor(ch1(seed % 8191, i + 300) * (i + 1)) % (i + 1); [deck[i], deck[j]] = [deck[j], deck[i]]; }
+  const out = TOUR.slice(0, 2), THEMED = new Set(['volkan', 'sakura', 'neon', 'uzay']);
+  let lastT = -9;
+  while (deck.length) {
+    const prevB = CHAPTER_BY_ID[out[out.length - 1]].biome, okB = (id) => CHAPTER_BY_ID[id].biome !== prevB, okT = (id) => !THEMED.has(id) || out.length - lastT > 2;
+    let k = deck.findIndex((id) => okB(id) && okT(id)); if (k < 0) k = deck.findIndex(okB); if (k < 0) k = 0;
+    if (THEMED.has(deck[k])) lastT = out.length;
+    out.push(deck.splice(k, 1)[0]);
+  }
+  return out.concat(locked);
+}
+
 /**
  * The chapter plan of one run. at(s) returns a shared segment { n, id, def, s0, s1, bonus, i } (n = chapter number, the bonus interlude keeps the number of the
  * chapter before it), extending the plan lazily; nothing is allocated per call once the segment exists. speedFn(s) sizes the 10 s bonus.
  * Types unlock by the best distance (or the distance the run has reached: a chapter that starts at s can use every type unlocked <= max(best, s)).
  */
 export class ChapterPlan {
-  constructor(seed = 1, best = 0, speedFn = () => 20) { this.seed = seed >>> 0; this.best = Math.max(0, +best || 0); this.speedFn = speedFn; this.segs = []; this._c = 0; this._n = 0; this._i = 0; }
+  /** runs: finished Rush runs (0 for the daily and sims). first: the chapter a BÖLÜM N'DEN BAŞLA run opens with (its number, rules and length; the run still starts at s = 0). */
+  constructor(seed = 1, best = 0, speedFn = () => 20, runs = 0, first = 1) {
+    this.seed = seed >>> 0; this.best = Math.max(0, +best || 0); this.speedFn = speedFn; this.segs = []; this._c = 0; this._n = 0; this._i = 0; this.first = Math.max(1, first | 0);
+    this.order = runs > TOUR_FIXED_RUNS ? tourRemix(this.seed, this.best) : TOUR;
+  }
 
   /** chapter def for number n: the tour, then seeded A x B remixes (merged once here, cached in the segment; one zone / set at most: B's wins). */
   _def(n, prevId) {
-    if (n <= TOUR.length) return CHAPTER_BY_ID[TOUR[n - 1]];
+    if (n <= this.order.length) return CHAPTER_BY_ID[this.order[n - 1]];
     const P = REMIX_POOL, i = Math.floor(ch1(this.seed % 9973, n) * P.length) % P.length;
     let j = Math.floor(ch1(this.seed % 7907, n + 9) * (P.length - 1)) % (P.length - 1); if (j >= i) j++;
     let A = CHAPTER_BY_ID[P[i]], B = CHAPTER_BY_ID[P[j]];
     if (B.id === prevId) [A, B] = [B, A];      // never the same look / word as the chapter before
-    const k = n - TOUR.length;
+    const k = n - this.order.length;
     return Object.assign({}, A, B, { biome: A.biome, id: A.id + '+' + B.id, name: A.name + ' × ' + B.name, parts: [A.name, B.name], spd: Math.min(1.25, (B.spd || 1) * (1 + 0.015 * k)), len: 0 });
   }
 
@@ -247,7 +268,7 @@ export class ChapterPlan {
     if (last && !last.bonus && last.n % BONUS_EVERY === 0) {
       seg = { n: last.n, id: 'damar', def: CHAPTER_BY_ID.damar, s0, s1: s0 + Math.round(BONUS_SECS * this.speedFn(s0 + 60)), bonus: true, i: this.segs.length };
     } else {
-      const n = last ? last.n + 1 : 1, prev = last ? this.segs[this.segs.length - (last.bonus ? 2 : 1)] : null;
+      const n = last ? last.n + 1 : this.first, prev = last ? this.segs[this.segs.length - (last.bonus ? 2 : 1)] : null;
       const def = this._def(n, prev ? prev.id : ''), id = def.id;
       // 1-2: 350 m, 3-6: 500-700 m, 7+: about 16-22 s of play (450-750 m: something new at least every ~800 m, a bonus counts)
       const len = def.len || (n <= 2 ? 350 : n <= 6 ? 500 + Math.floor(ch1(this.seed % 7919, n + 50) * 200) : Math.max(450, Math.min(750, Math.round((16 + ch1(this.seed % 7919, n + 50) * 6) * this.speedFn(s0 + 60)))));
@@ -267,6 +288,10 @@ export class ChapterPlan {
     return S[i];
   }
 }
+
+/** BÖLÜM N'DEN BAŞLA: where chapter n starts in a full run of this plan (the head start's pace offset), and its coin price. */
+export const chapterStartS = (seed, best, runs, n, speedFn = (s) => 20) => { const p = new ChapterPlan(seed, best, speedFn, runs); let c = p.at(0); while (c.n < n || c.bonus) c = p.at(c.s1); return c.s0; };
+export const startChapterPrice = (n) => 100 * Math.max(0, (n | 0) - 1);
 
 /** The biome id a chapter run shows at s: every chapter pins one (CHAPTERS biome), the bonus interlude keeps the one before it. */
 export const chapterBiome = (plan, s) => { const c = plan.at(s); return (c.bonus && c.i ? plan.segs[c.i - 1] : c).def.biome || null; };

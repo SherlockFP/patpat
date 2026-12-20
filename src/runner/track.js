@@ -268,14 +268,15 @@ export class Track {
     if (c.bonus || !(c.n >= 3) || !c.def || c.def.set) return a;      // chapter 1 (onboarding), chapter 2 (350 m ORMAN SLALOMU: it hosts the first ring), the coin-rain interlude and a set chapter (its own piece) stay as they are
     const d = c.def; let was = '';      // never the same section twice in a row, across the border too (an empty chapter in between: look further back)
     for (let q = c, i = 0; i < 4 && !was && q.s0 > 0; i++) { const pq = this.chapterAt(q.s0 - 1); if (pq === q) break; q = pq; const pa = q._secS === this.seed ? q._sec : this._secPlan(q); if (pa.length) was = pa[pa.length - 1].k; }
-    const st = c.s0 + 40 + (d.sig || d.chase || d.board ? 80 : 0), av = c.s1 - 30 - st;      // (the chapter's own signature / chase / board opening keeps its first 120 m)
+    const e1 = this.level || !this.allows('skiJump') ? c.s1 - 30 : Math.min(c.s1 - 30, this._lmStart(c) - 15);      // (it ends before the chapter-end landmark's run-up)
+    const st = c.s0 + 40 + (d.sig || d.chase || d.board ? 80 : 0), av = e1 - st;      // (the chapter's own signature / chase / board opening keeps its first 120 m)
     const L = Math.min(180, av - (this._roundDef(c) ? 380 : 60));      // ONE section, closing the chapter: the chapter rule owns most of it (a ring-able chapter keeps ~350 m for the round clock)
     if (L < 110) return a;
     const n = SEC_K.length, ord = SEC_K.slice().sort((x, y) => h1(this.seed % 9973, SEC_K.indexOf(x)) - h1(this.seed % 9973, SEC_K.indexOf(y)));      // seeded deck, walked one per chapter
     for (let t = 0, j = c.n; t < n; t++, j++) {
       const q = ord[j % n], S = SECS[q];
       if (q === was || S.no(d) || (S.bio && !S.bio.includes(d.biome))) continue;
-      a.push({ k: q, name: (S.names && S.names[d.biome]) || S.name, def: Object.assign({}, d, S.def), s0: c.s1 - 30 - L, s1: c.s1 - 30 }); break;
+      a.push({ k: q, name: (S.names && S.names[d.biome]) || S.name, def: Object.assign({}, d, S.def), s0: e1 - L, s1: e1 }); break;
     }
     return a;
   }
@@ -559,6 +560,8 @@ export class Track {
 // Generation: piece selection, specs, path integration
 // ---------------------------------------------------------------------------
 // set pieces: unlock distance, weight, rough length (for spacing); at most one every ~250-400 m
+const LM_CHASM = { volcano: 1, desert: 1, kapadokya: 1, moon: 1, pirate: 1, neon: 1 };      // these landmarks fly over a chasm (a deeper dive), the rest off a ski jump
+const LM_KICK = { lead: 14, rampLen: 16, rampH: 7, land: 14, frac: 0.52, drop: 22 }, LM_PAD = 6;      // the chapter-end landmark kicker (fixed: no rng in its length)
 const SET = { waves: 250, helix: 350, skiJump: 450, iceBridge: 400, halfpipe: 500, chasm: 650, tube: 700, zipline: 800, corkscrew: 500, loop: 300 };
 const SET_W = { waves: 1.2, helix: 1.0, skiJump: 1.0, iceBridge: 0.9, halfpipe: 1.0, chasm: 0.8, tube: 0.8, zipline: 0.7, corkscrew: 0.7, loop: 1.6 };
 const SET_LEN = { waves: 90, helix: 200, skiJump: 60, iceBridge: 60, halfpipe: 60, chasm: 55, tube: 60, zipline: 70, corkscrew: 50, loop: 125 };
@@ -579,7 +582,7 @@ export const SECS = {
   rampa: { name: 'RAMPA ZİNCİRİ', bio: null, seq: ['gapRamp', 'straight'], def: { pads: 0.9 }, no: (d) => d.set === 'skiJump' || d.board || d.chase },      // ramp jump, pad straight, ramp jump ... flake arcs in the air
   firtina: { name: 'KAR FIRTINASI', bio: COLD, seq: null, ring: 1, def: { fog: 0.9, wind: 0.9, lights: 1 }, no: (d) => d.fog || d.wind || d.duel || d.chase },      // fog + side gusts, edge lights show the kerbs
   ucurum: { name: 'UÇURUM GEÇİDİ', bio: OPEN, seq: ['zipline', 'straight', 'chasm', 'straight'], def: { dens: 0.5 }, no: (d) => d.board || d.chase || d.duel || d.set },      // a rope across one gap, then a kicker over the next in slow motion
-  merdiven: { name: 'KAR MERDİVENİ', bio: [...COLD, 'forest'], seq: ['stairs', 'narrow', 'straight'], def: { dens: 0.7 }, no: (d) => d.board || d.chase || d.slide || d.duel },      // snow-block steps, then a narrow bridge
+  merdiven: { name: 'KAR MERDİVENİ', bio: [...COLD, 'forest', 'town'], names: { town: 'TAŞ MERDİVEN' }, seq: ['stairs', 'narrow', 'straight'], def: { dens: 0.7 }, no: (d) => d.board || d.chase || d.slide || d.duel },      // snow-block steps, then a narrow bridge
   bosluk: { name: 'BOŞLUK ATLAMA', bio: OPEN, seq: ['gapJump', 'straight'], def: { dens: 0.6 }, no: (d) => d.board || d.chase || d.gap || d.duel },      // a chain of gaps to jump
   zaman: { name: 'ZAMAN RAMPASI', bio: OPEN, seq: ['skiJump', 'straight'], def: { pads: 0.5 }, no: (d) => d.board || d.chase || d.set },      // the long kicker, slow motion over the vista
 };
@@ -638,7 +641,7 @@ Object.assign(Track.prototype, {
   _secRingOk(s) { const q = this.secAt(s); return !q || !!SECS[q.k].ring; },      // a ring may interrupt a lake / slalom / storm section (plain pieces), never a canyon (icicles), a ramp chain or a set-piece rhythm
   _roundDef(seg) { const d = seg.def; return !seg.bonus && !(d.set || d.sig || d.zone || d.rain || d.duel || d.fog || d.wind || d.bonus); },
   _roundOk(sEst, seg, len) {
-    return this._roundDef(seg) && sEst >= seg.s0 + 8 && sEst + len + 25 <= seg.s1 && !this.zoneAt(sEst) && !this.zoneAt(sEst + len) && this._secRingOk(sEst) && this._secRingOk(sEst + len / 2) && this._secRingOk(sEst + len);
+    return this._roundDef(seg) && sEst >= seg.s0 + 8 && sEst + len + 25 <= Math.min(seg.s1, this._lmAt(sEst)?.at ?? Infinity) && !this.zoneAt(sEst) && !this.zoneAt(sEst + len) && this._secRingOk(sEst) && this._secRingOk(sEst + len / 2) && this._secRingOk(sEst + len);
   },
 
   /** the round clock fired: the first one is always a loop (a new player meets it in the first minute); later ones rotate through loop / corkscrew / helix / half-pipe (every kind once before one repeats, never the same twice in a row); a double loop is rare (>= 3 km in, >= 5 km apart) */
@@ -967,7 +970,7 @@ Object.assign(Track.prototype, {
 
   _gen() {
     const s0 = this.genEnd, diff = this._diff(s0), L = this.level;
-    const bNow = this.biomeIndexAt(s0);
+    const bNow = this.biomeIndexAt(s0), lm = this._lmAt(s0), lmNear = lm && s0 + 130 > lm.at;      // (near the landmark: no lane change / bonus straight that could run over its start)
     let p, lw = 0;
     if (L && this._finished) {
       // after the finish: empty straights so the ball can coast
@@ -979,7 +982,11 @@ Object.assign(Track.prototype, {
     } else if (bNow !== this._lastBiome) {      // (first: a portal sits right on the biome border, a lane change or bonus waits behind it)
       this._lastBiome = bNow;
       p = this._spec('portal', s0, diff, bNow, true);
-    } else if ((lw = this._laneDue(s0)) !== 0) {
+    } else if (lm && s0 >= lm.at - 8) {      // CHAPTER-END LANDMARK: exactly one per chapter, right before the border portal
+      this._lmSeg = lm.seg; this._lmNow = lm.seg.def.biome || 'snow';
+      p = this._spec(LM_CHASM[this._lmNow] && this.allows('chasm') ? 'chasm' : 'skiJump', s0, diff, bNow, false);
+      this._lmNow = null;
+    } else if (!lmNear && (lw = this._laneDue(s0)) !== 0) {
       const oldN = this.laneN;
       this.laneN = lw > 0 ? (s0 > 6000 && this.rng.chance(0.1) ? 5 : 4) : 3;     // almost always 3 -> 4; 5 very rarely, only after 6 km
       p = this._spec('straight', s0, diff, bNow, false);
@@ -993,7 +1000,7 @@ Object.assign(Track.prototype, {
         p.len = 56; p.s1 = s0 + 56; p.n = oldN; p.narrow = oldN; p.hw = hA; p.halfWidth = hA; p.hwAt = (s) => hA + (hB - hA) * smooth((s - p.s0 - 14) / 34);
         this._wideAt = s0 + 56 + this.rng.range(3000, 4000);    // extremely rare: at most one wide burst per ~3-4 km
       }
-    } else if (this._bonusDue(s0) && !this.secAt(s0)) {      // (a bonus piece waits until a set-piece section ends)
+    } else if (!lmNear && this._bonusDue(s0) && !this.secAt(s0)) {      // (a bonus piece waits until a set-piece section ends)
       const air = this._bonusN++ % 3 === 1, vs = this.speedAt(s0 + 40);
       p = this._spec('straight', s0, diff, bNow, false);
       p.bonus = air ? 'air' : 'slalom';
@@ -1038,6 +1045,12 @@ Object.assign(Track.prototype, {
         // an estimate in _qPick put a round piece across a chapter border / into a signature-hazard chapter: a plain straight instead, the round clock tries again
         p = this._spec('straight', s0, diff, bNow, true);
         this._roundLost(s0); this._dbl = false;
+      } else if (lm && p.s1 > lm.at - 4) {
+        // would run over the chapter's landmark start: a straight that ends on it (a lost round piece tries again in the next chapter)
+        if (ROUND_SET[p.kind]) { this._roundLost(s0); this._dbl = false; }
+        p = this._spec('straight', s0, diff, bNow, true);
+        p.len = Math.max(4, lm.at - s0); p.s1 = s0 + p.len; p.dYaw = 0;
+        if (p.len < 24) p.pitch1 = p.pitch0;
       } else if (this.biomeIndexAt(p.s1) !== bNow) {
         // biome boundary inside this piece: end it exactly at the boundary (portal follows)
         let lo = s0, hi = p.s1;
@@ -1465,7 +1478,7 @@ Object.assign(Track.prototype, {
     if (c.beyondSwipe) {   // too long for a plain swipe-jump, so only the ramp gets you across
       const lo = Math.ceil(1.05 * vs * ((2 * T.JUMP_VH) / g)), hi = Math.floor(0.66 * fl);
       gap = hi >= lo ? rng.int(lo, hi) : hi;
-    } else gap = Math.floor(fl * rng.range(c.lo, c.hi));
+    } else gap = Math.floor(fl * (c.frac || rng.range(c.lo, c.hi)));
     gap = Math.max(5, gap);
     Object.assign(p, { rampS0: s0 + c.lead, rampS1: lipS, rampH: c.rampH, rampSlope: slope, gapS0: lipS, gapS1: lipS + gap, gap, flight: fl, launchVh: vh });
     p.len = c.lead + c.rampLen + gap + c.land;
@@ -1482,10 +1495,27 @@ Object.assign(Track.prototype, {
     };
   },
   _spec_skiJump(p, s0, diff) {
+    if (this._lmNow) {      // CHAPTER-END LANDMARK: a fixed kicker (its length is known ahead: _lmAt), a long slow flight towards the biome's hero prop (biomes.js HERO)
+      this._specKicker(p, s0, diff, LM_KICK);
+      p.landmark = this._lmNow; p.slowmo = { s0: p.gapS0, s1: p.gapS1, scale: 0.3, lm: this._lmNow };
+      return;
+    }
     this._specKicker(p, s0, diff, { lead: 14, rampLen: 16, rampH: 6, land: 14, lo: 0.45, hi: 0.6, drop: this.rng.range(20, 26) });
     p.slowmo = { s0: p.gapS0, s1: p.gapS1, scale: 0.4 };
   },
+  /** where this chapter's landmark kicker starts: { seg, at } (it ends LM_PAD m before the border portal), or null (bonus / campaign / already built) */
+  _lmAt(s0) {
+    if (this.level || !this.chapterAt || !this.allows('skiJump')) return null;
+    const seg = this.chapterAt(s0);
+    return seg.bonus || this._lmSeg === seg ? null : { seg, at: this._lmStart(seg) };
+  },
+  _lmStart(seg) {
+    const L = LM_KICK, sl = seg.s1 - 90, lip = sl + L.lead + L.rampLen, vs = this.speedAt(lip), vh = Math.max(T.RAMP_MIN_VH, vs * (L.rampH / L.rampLen) * T.RAMP_BOOST);
+    const len = L.lead + L.rampLen + Math.max(5, Math.floor(flightDist(vs, vh, L.rampH, this.gravity(lip)) * L.frac)) + L.land;
+    return Math.max(seg.s0 + 20, seg.s1 - LM_PAD - len);
+  },
   _spec_chasm(p, s0, diff) {
+    if (this._lmNow) return this._spec_skiJump(p, s0, diff);
     this._specKicker(p, s0, diff, { lead: 8, rampLen: 14, rampH: 8, land: 12, beyondSwipe: true, drop: this.rng.range(12, 16) });
     if (p.secK === 'ucurum') p.slowmo = { s0: p.gapS0, s1: p.gapS1, scale: 0.5 };      // UÇURUM GEÇİDİ: the flight over the chasm in slow motion
   },
