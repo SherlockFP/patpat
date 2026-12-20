@@ -341,13 +341,13 @@ export class UI {
     if (!h || h.p !== el) {
       const mk = (c) => { const s = document.createElement('span'); s.className = c; return s; };
       el.textContent = '';
-      h = this._hc = { p: el, c: mk('hc-c'), cn: document.createTextNode(''), d: mk('hc-d'), g: mk('rec-gap'), co: null, di: null, rg: -1, pt: 0 };
+      h = this._hc = { p: el, c: mk('hc-c'), cn: mk('hc-n'), d: mk('hc-d'), g: mk('rec-gap'), co: null, di: null, rg: -1, pt: 0 };
       h.c.append(uiImg('❄️') || '❄️', h.cn);
       el.append(h.c, '\n', h.d, h.g);
     }
     if (h.co !== this._co) {
       const up = h.co !== null && this._co > h.co;
-      h.co = this._co; h.cn.nodeValue = ` ${this._co}`; this._chipsTouch();
+      h.co = this._co; odo(h.cn, String(this._co)); this._chipsTouch();
       if (up) { const t = performance.now(); if (t - h.pt > 90) { h.pt = t; pop(h.c, 1.22, 170); } }   // a flake stream pops ~10x a second at most
     }
     if (h.di !== this._di) { h.di = this._di; odo(h.d, `${this._di} m`); }
@@ -362,7 +362,7 @@ export class UI {
     if (coins !== this._co || dist !== this._di) { this._co = coins; this._di = dist; this._coinsRender(); }
     if (biomeName && biomeName !== this.lastBiome) { this.el.level.textContent = UP(biomeName); this.lastBiome = biomeName; }
     const mm = mult > 1 ? mult : 0;
-    if (mm !== (this._mu || 0) || (!this._mSh && this.el.hud.classList.contains('rush'))) { const up = Math.floor(mm) > Math.floor(this._mu || 0); this._mu = mm; this._cmRender(); if (up) { pop(this._cmK, 1.35, 300); const el = this.el.tons; el.classList.remove('gold1', 'gold2', 'gold3'); void el.offsetWidth; el.classList.add('gold1'); } }   // pop when the multiplier reaches a new whole step (x2 -> x3 ...)
+    if (mm !== (this._mu || 0) || (!this._mSh && this.el.hud.classList.contains('rush'))) { const up = Math.floor(mm) > Math.floor(this._mu || 0); this._mu = mm; this._cmRender(); if (up) { pop(this._cmK, 1.35, 300); this._gold(1000); } }   // pop when the multiplier reaches a new whole step (x2 -> x3 ...)
     if (dist >= MILESTONE_STEP) {
       const k = milestoneIdx(dist, this._ms);
       if (k) { this._ms = k; if (!/^\d+-\d+ · /.test(this.lastBiome || '')) this.runnerMilestone(k); }   // campaign levels have their own finish line
@@ -1118,8 +1118,7 @@ export class UI {
   runnerGoalPop() {
     const g = this.el.goal;
     g.classList.remove('pop');
-    void g.offsetWidth; // restart the animation
-    g.classList.add('pop');
+    requestAnimationFrame(() => g.classList.add('pop'));   // restart the animation one frame later (no forced reflow mid-frame)
     clearTimeout(this.popT);
     this.popT = setTimeout(() => g.classList.remove('pop'), 650); // so the rage / record pulse can take over again
   }
@@ -1176,9 +1175,9 @@ export class UI {
 
   speedLines(k) {
     const el = this.speedEl || (this.speedEl = document.getElementById('speedlines'));
-    const v = Math.max(0, Math.min(1, k));
+    const v = Math.max(0, Math.min(1, (k - 0.6) / 0.4));   // only near top speed / under a boost, and never more than a 0.25 veil
     const q = Math.round(v * 10) / 10;
-    if (q !== this.lastSpeed) { this.lastSpeed = q; el.style.opacity = String(q * 0.4); }
+    if (q !== this.lastSpeed) { this.lastSpeed = q; el.style.opacity = String(q * 0.25); el.classList.toggle('on', q > 0); }
   }
 
   // No full-screen white flash: every kind is a soft edge vignette ('hit' red, 'gold' gold, the rest barely-there white).
@@ -1301,7 +1300,7 @@ export class UI {
       this._mSh = m;
       if (!pm && m > 1) { this._mFirst = true; clearTimeout(this._mFT); this._mFT = setTimeout(() => { this._mFirst = false; this._cmRender(); }, 4000); }   // the first multiplier of a run is named for 4 s (x2 SCORE)
       if (pm && m !== pm) { /* (a slow decay tick of 0.1 stays a bare arrow) */ this._mLbV = Math.abs(m - pm) >= 0.3 ? (m > pm ? '+' : '') + (Math.round((m - pm) * 10) / 10) : ''; this._mLb = m > pm ? 1 : 2; clearTimeout(this._mLbT); this._mLbT = setTimeout(() => { this._mLb = 0; this._cmRender(); }, 1600); }   // a green up / red down arrow tab for 1.6 s: one chip, no label
-      this._cmKs.textContent = this._mLb === 1 ? '▲ ' + this._mLbV : this._mLb === 2 ? '▼ ' + this._mLbV : ''; this._cmKs.style.color = this._mLb === 1 ? '#6dff8f' : '#ff7a7a'; this._cmKe.textContent = `x${m}`; this._cmKe.dataset.t = `x${m}`; this._cmKu.textContent = !this._mLb && this._mFirst ? tr('SKOR') : '';   // (the green ▲ / red ▼ number says it; the words BONUS UP / DOWN named no cause)
+      setTxt(this._cmKs, this._mLb === 1 ? '▲ ' + this._mLbV : this._mLb === 2 ? '▼ ' + this._mLbV : ''); this._cmKs.style.color = this._mLb === 1 ? '#6dff8f' : '#ff7a7a'; if (this._cmKe._t !== `x${m}`) { setTxt(this._cmKe, `x${m}`); this._cmKe.dataset.t = `x${m}`; } setTxt(this._cmKu, !this._mLb && this._mFirst ? tr('SKOR') : '');   // (the green ▲ / red ▼ number says it; the words BONUS UP / DOWN named no cause)
       this._cmK.style.display = ''; this._cmM.style.display = 'none';
       const ts = `t${Math.min(4, Math.max(1, Math.floor(m) - 1))}`;   // tinted by whole step: x2 yellow, x3 orange, x4 pink, x5+ purple
       if (!c.classList.contains('on') || !c.classList.contains(ts)) { c.classList.remove('t0', 't1', 't2', 't3', 't4'); c.classList.add('on', 'nobar', ts); }
@@ -1311,9 +1310,9 @@ export class UI {
     }
     if (!n) { if (c.classList.contains('on')) c.className = 'cmb'; return; }
     // ONE small chip: 'KOMBO x34 · x5' (the multiplier rides inside it, no second chip, no drain bar)
-    this._cmKs.textContent = 'KOMBO'; this._cmKe.textContent = `x${n}`; this._cmKe.dataset.t = `x${n}`; this._cmKu.textContent = this._cmBonus || (mu > 1 ? `x${Math.round(mu * 10) / 10} SKOR` : '');
+    setTxt(this._cmKs, 'KOMBO'); setTxt(this._cmKe, `x${n}`); this._cmKe.dataset.t = `x${n}`; setTxt(this._cmKu, this._cmBonus || (mu > 1 ? `x${Math.round(mu * 10) / 10} SKOR` : ''));
     this._cmK.style.display = n ? '' : 'none';
-    this._cmM.textContent = '';
+    setTxt(this._cmM, '');
     this._cmM.style.display = 'none';
     this._cmM.className = `ch m m${Math.min(4, Math.max(0, Math.floor(mu) - 1))}`;
     if (!n) { const lv = mu >= 6 ? 3 : mu >= 4 ? 2 : mu >= 3 ? 1 : 0; c.className = `cmb on t${lv} nobar`; }
@@ -1329,6 +1328,7 @@ export class UI {
       const t = n >= 50 ? 4 : n >= 20 ? 3 : n >= 10 ? 2 : n >= 5 ? 1 : 0;
       const tierUp = t > (this._cmT || 0);
       this._cmT = t;
+      if (this.el.hud.classList.contains('rush')) { this._cmRender(); try { c.animate([{ filter: 'drop-shadow(0 0 6px #ffae00) brightness(1.35)' }, { filter: 'none' }], { duration: 380, easing: 'ease-out' }); } catch { /* optional */ } return; }   // (Rush: the multiplier chip glows; no class flip + reflow per hit)
       c.className = `cmb on t${t}`;
       this._cmRender();
       void c.offsetWidth;
@@ -1343,7 +1343,7 @@ export class UI {
     } else if (this._cmN >= 3) {
       this._cmN = 0; this._cmT = 0;
       if (this.el.hud.classList.contains('rush')) { this._cmRender(); return; }   // (no "combo broke" message in Rush: the multiplier chip just updates)
-      this._cmKs.textContent = ''; this._cmKe.textContent = 'KOMBO KIRILDI'; this._cmKe.dataset.t = ''; this._cmKu.textContent = ''; this._cmK.style.display = ''; this._cmM.style.display = 'none';
+      setTxt(this._cmKs, ''); setTxt(this._cmKe, 'KOMBO KIRILDI'); this._cmKe.dataset.t = ''; setTxt(this._cmKu, ''); this._cmK.style.display = ''; this._cmM.style.display = 'none';
       c.className = 'cmb broke';
       clearTimeout(this._cmBk);
       this._cmBk = setTimeout(() => { if (c.classList.contains('broke')) { c.className = 'cmb'; this._cmRender(); } }, 1150);
@@ -1360,7 +1360,7 @@ export class UI {
     try { this._bestD = save.runnerBestDist() || 0; } catch { this._bestD = 0; }   // before this run: the result screen shows the improvement
     this._noTick = 0;
     this.el.tons.className = 'hud-tons';
-    this.el.tons.textContent = '0'; this.lastTonsText = '0';
+    this.el.tons.textContent = '0'; this.lastTonsText = '0'; this._tonsR = null;
   }
 
   scoreTo(sc) {
@@ -1386,7 +1386,7 @@ export class UI {
     if (m(sc, 1000) > m(prev, 1000)) {
       const ms = m(sc, 10000) > m(prev, 10000) ? 3 : m(sc, 5000) > m(prev, 5000) ? 2 : 1;
       this._noTick = now + (ms === 3 ? 1900 : ms === 2 ? 1400 : 1000);   // the gold flourish owns the transform meanwhile
-      el.classList.remove('gold1', 'gold2', 'gold3'); void el.offsetWidth; el.classList.add(`gold${ms}`);
+      this._gold(ms === 3 ? 1900 : ms === 2 ? 1400 : 1000);
       snd('chime');
     }
     if (!this._recShown && isScoreRecord(sc, this._best)) { this._recShown = true; this.recRibbon(); }
@@ -1412,18 +1412,26 @@ export class UI {
     if (this._disp !== this._tgt) this._sraf = requestAnimationFrame(this._scoreTick);
   }
 
+  // the score's gold flash (milestone / a new whole multiplier step): a WAAPI colour + glow pulse, no class flip + forced reflow
+  _gold(ms) {
+    if (reduceMotion()) return;
+    try { this.el.tons.animate([{ color: '#fff' }, { color: '#fff3a8', filter: 'drop-shadow(0 0 10px #ffcf3a)', offset: 0.15 }, { color: '#ffd23a', filter: 'drop-shadow(0 0 6px #ffcf3a)', offset: 0.6 }, { color: '#fff', filter: 'none' }], { duration: ms, easing: 'ease-out' }); } catch { /* optional */ }
+  }
+
   scorePop(delta) {
-    if (this._pops >= (this.el.hud.classList.contains('rush') ? 1 : 3) || typeof document === 'undefined' || reduceMotion()) return;
-    this._pops++;
-    const d = document.createElement('div');
-    d.className = 'score-pop';
-    d.textContent = `+${fmtN(delta)}`;
-    const top = this.el.hud.classList.contains('rush') ? 0.18 : 0.3; d.style.top = top * 100 + '%'; // Rush: starts high, clear of the ball (loops shrink it to r9 around 34%)
-    this.el.hud.appendChild(d);
+    const rush = this.el.hud.classList.contains('rush'), now = performance.now();
+    if (this._pops >= (rush ? 1 : 3) || (rush && now - (this._popAt || 0) < 1400) || typeof document === 'undefined' || reduceMotion()) return;   // (Rush: one flying number at a time, at most every 1.4 s)
+    this._pops++; this._popAt = now;
+    const top = rush ? 0.18 : 0.3; // Rush: starts high, clear of the ball (loops shrink it to r9 around 34%)
     let dx = 0, dy = -90;
     const W = window.innerWidth || 390, H = window.innerHeight || 800;
-    try { const r = this.el.tons.getBoundingClientRect(); dx = r.left + r.width / 2 - W / 2; dy = r.top + r.height / 2 - H * top; } catch { /* default */ }
-    const done = () => { d.remove(); this._pops--; };
+    try { const r = this._tonsR || (this._tonsR = this.el.tons.getBoundingClientRect()); dx = r.left + r.width / 2 - W / 2; dy = r.top + r.height / 2 - H * top; } catch { /* default */ }   // (the score does not move during a run: measured once, not a forced layout per pop)
+    const P = this._popPool || (this._popPool = []);
+    let d = P.pop();   // pooled: a pop is a text + transform change, not a node insert + removal
+    if (!d || d.parentNode !== this.el.hud) { d = document.createElement('div'); d.className = 'score-pop'; this.el.hud.appendChild(d); }
+    d.textContent = `+${fmtN(delta)}`;
+    d.style.top = top * 100 + '%'; d.style.visibility = '';
+    const done = () => { d.style.visibility = 'hidden'; P.push(d); this._pops--; };
     try {
       const a = d.animate([{ transform: 'translate(-50%,0) scale(0.6)', opacity: 0 }, { transform: 'translate(-50%,0) scale(1.35)', opacity: 1, offset: 0.2 }, { transform: 'translate(-50%,0) scale(1.2)', opacity: 1, offset: 0.4 }, { transform: `translate(calc(-50% + ${dx}px),${dy}px) scale(0.45)`, opacity: 0.1 }], { duration: 750, easing: 'ease-in' });
       a.onfinish = done;

@@ -859,7 +859,7 @@ const CSS = `
   position: absolute; inset: 0; z-index: 85; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: calc(var(--sat, env(safe-area-inset-top, 0px)) + 24px) 16px calc(var(--sab, env(safe-area-inset-bottom, 0px)) + 16px);
   background: radial-gradient(ellipse at 50% 38%, rgba(30, 70, 140, 0.8), rgba(8, 18, 40, 0.94)); animation: fmFade 0.25s; overflow-y: auto; touch-action: pan-y;
 }
-.fm-resov { background: radial-gradient(ellipse at 50% 38%, rgba(20, 50, 105, 0.9), rgba(5, 12, 28, 0.97)); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+.fm-resov { background: radial-gradient(ellipse at 50% 38%, rgba(20, 50, 105, 0.92), rgba(5, 12, 28, 0.97)); }
 .fm-goal { width: min(320px, 100%); display: flex; flex-direction: column; gap: 5px; padding: 8px 12px 9px; border-radius: 12px; border: 2px solid rgba(255, 207, 58, 0.6); background: rgba(23, 52, 92, 0.6); color: #fff; font-weight: 800; }
 .fm-goal .gh { font-size: 11px; letter-spacing: 0.14em; color: var(--gold); }
 .fm-goal .gt { font-size: 15px; text-shadow: 0 2px 0 var(--ink); } .fm-goal .gt b { color: var(--gold); }
