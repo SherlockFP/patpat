@@ -8,6 +8,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mulberry } from './terrain.js';
 import { CFG, MASS, fallbackMass } from '../config.js';
 
+const hyp = (x, z) => Math.sqrt(x * x + z * z); // Math.hypot boxed its result in the hot loops
 export const SK = 2.7; // arena metres per CIG metre (an arena start ball r=1.47 is a CIG start ball r=0.55)
 export const TIER_NAMES = CFG.tierNames;
 // CIG ball radius edges -> arena mass thresholds (mass = (r / 0.3)^2)
@@ -261,7 +262,7 @@ export class ArenaProps {
         const cx = (b.min.x + b.max.x) * 0.5, cz = (b.min.z + b.max.z) * 0.5, hx = (b.max.x - b.min.x) * 0.5, hz = (b.max.z - b.min.z) * 0.5;
         this.tbx0[t] = cx - hx * 0.9; this.tbx1[t] = cx + hx * 0.9; this.tbz0[t] = cz - hz * 0.9; this.tbz1[t] = cz + hz * 0.9;
         this.tround[t] = ROUND.test(NAMES[t]) ? 1 : 0; this.tcx[t] = cx; this.tcz[t] = cz; this.trr[t] = Math.min(hx, hz) * 0.8;
-        this.tdiag[t] = Math.hypot(Math.max(Math.abs(b.min.x), Math.abs(b.max.x)), Math.max(Math.abs(b.min.z), Math.abs(b.max.z)));
+        this.tdiag[t] = hyp(Math.max(Math.abs(b.min.x), Math.abs(b.max.x)), Math.max(Math.abs(b.min.z), Math.abs(b.max.z)));
         this.maxExt = Math.max(this.maxExt, this.tdiag[t] * SK * 1.7);
       }
       const m = MASS[NAMES[t]] !== undefined ? MASS[NAMES[t]] : WIN_MASS[NAMES[t]];
@@ -387,7 +388,7 @@ export class ArenaProps {
         const x = Math.cos(a) * d, z = Math.sin(a) * d;
         if (d + ext > R - 35) continue;
         let ok = true;
-        for (let k = 0; k < centers.length; k++) { const c = centers[k]; if (Math.hypot(c.x - x, c.z - z) < c.e + ext + 40) { ok = false; break; } }
+        for (let k = 0; k < centers.length; k++) { const c = centers[k]; if (hyp(c.x - x, c.z - z) < c.e + ext + 40) { ok = false; break; } }
         if (!ok) continue;
         const c = { x, z, e: ext };
         centers.push(c);
@@ -623,7 +624,7 @@ export class ArenaProps {
           const cs = this.pcs[i], sn = this.psn[i], lx = (cs * -dx - sn * -dz) / S, lz = (sn * -dx + cs * -dz) / S; // ball centre in model units
           let nlx = 1, nlz = 0, ov;
           if (this.tround[t]) {
-            const qx = lx - this.tcx[t], qz = lz - this.tcz[t], dd = Math.hypot(qx, qz);
+            const qx = lx - this.tcx[t], qz = lz - this.tcz[t], dd = hyp(qx, qz);
             ov = cr - (dd - this.trr[t]) * S;
             if (ov <= 0) continue;
             if (dd > 1e-5) { nlx = qx / dd; nlz = qz / dd; }
@@ -668,7 +669,7 @@ export class ArenaProps {
     for (let gx = gx0; gx <= gx1; gx++) for (let gz = gz0; gz <= gz1; gz++) {
       for (let i = this.phead[gx * PGN + gz]; i !== -1; i = this.pnext[i]) {
         if (!this.pra[i] || this.pre[i] > maxR * 0.9) continue;
-        const d = Math.hypot(this.prx[i] - cx, this.prz[i] - cz);
+        const d = hyp(this.prx[i] - cx, this.prz[i] - cz);
         const s = this.gainFor(i, maxM) / (d + 10);
         if (s > bs) { bs = s; best = i; out.d = d; out.g = this.gainFor(i, maxM); }
       }
@@ -686,7 +687,7 @@ export class ArenaProps {
     for (let gx = gx0; gx <= gx1; gx++) for (let gz = gz0; gz <= gz1; gz++) {
       for (let i = this.phead[gx * PGN + gz]; i !== -1; i = this.pnext[i]) {
         if (!this.pra[i] || this.pre[i] <= r * 1.55 || this.prc[i] <= 0) continue;
-        const dx = cx - this.prx[i], dz = cz - this.prz[i], d = Math.hypot(dx, dz) + 0.01, lim = r + this.prc[i] + 12;
+        const dx = cx - this.prx[i], dz = cz - this.prz[i], d = hyp(dx, dz) + 0.01, lim = r + this.prc[i] + 12;
         if (d < lim) { const k = (1 - d / lim) * 1.6 / d; out.x += dx * k; out.z += dz * k; }
       }
     }
@@ -698,7 +699,7 @@ export class ArenaProps {
     const g = this.g, c = g.cells[ci], t = this.prt[i];
     if (!this.tmesh[t]) return false;
     const k = this.npl++;
-    const dist = Math.hypot(this.prx[i] - c.x, this.prz[i] - c.z);
+    const dist = hyp(this.prx[i] - c.x, this.prz[i] - c.z);
     this.plProp[k] = i; this.plT[k] = t; this.plCell[k] = ci; this.plOwn[k] = c.o;
     this.plX[k] = this.prx[i]; this.plZ[k] = this.prz[i]; this.plY[k] = this.th[t] * this.prs[i] * 0.3; this.plS[k] = this.prs[i];
     this.plYaw[k] = Math.atan2(this.psn[i], this.pcs[i]);
@@ -767,7 +768,7 @@ export class ArenaProps {
     }
     // direction from the ball to where the prop came from, biased to the top / camera side so every pickup is seen (as in the CIG ball)
     let vx = fx - c.x, vz = fz - c.z;
-    const dl = Math.hypot(vx, vz) || 1;
+    const dl = hyp(vx, vz) || 1;
     vx /= dl; vz /= dl;
     let wx = vx + (Math.random() - 0.5) * 0.6, wy = 0.35 + Math.random() * 0.3, wz = Math.abs(vz) * 0.5 + 0.3;
     const wl = Math.hypot(wx, wy, wz);
@@ -832,7 +833,7 @@ export class ArenaProps {
       if (!c || !c.on) continue;
       const u = clampN(this.plTime[k] / this.plDur[k], 0, 1), e = u * u * (1.7 - 0.7 * u), sn = Math.sin(u * Math.PI);
       let dx = this.plX[k] - c.x, dz = this.plZ[k] - c.z;
-      const dl = Math.hypot(dx, dz) || 1;
+      const dl = hyp(dx, dz) || 1;
       dx /= dl; dz /= dl;
       const tx = c.x + dx * c.r * 0.55, tz = c.z + dz * c.r * 0.55, ty = c.r * 0.9;
       const x = this.plX[k] + (tx - this.plX[k]) * e + -dz * this.plArc[k] * Math.min(dl, 30) * 0.2 * sn;

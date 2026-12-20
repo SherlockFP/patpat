@@ -72,14 +72,14 @@ export class Trails {
       if (total < 2 || nv + total * NV > this.maxv) continue;
       const base = nv;
       for (let k = 0; k < total; k++) {
-        let x, z, r, age;
+        let x = 0, z = 0, r = 0, age = 0;
         if (k < m2) { const q = b + (start + first + k) % P; x = this.px[q]; z = this.pz[q]; r = this.pr[q]; age = (time - this.pt[q]) / LIFE; }
         else { x = c.x; z = c.z; r = c.r; age = 0; }
         // tangent from neighbours
-        let ax, az, bx, bz;
+        let ax = 0, az = 0, bx = 0, bz = 0;
         if (k > 0) { if (k - 1 < m2) { const q = b + (start + first + k - 1) % P; ax = this.px[q]; az = this.pz[q]; } else { ax = c.x; az = c.z; } } else { ax = x; az = z; }
         if (k < total - 1) { if (k + 1 < m2) { const q = b + (start + first + k + 1) % P; bx = this.px[q]; bz = this.pz[q]; } else { bx = c.x; bz = c.z; } } else { bx = x; bz = z; }
-        let tx = bx - ax, tz = bz - az; const tl = Math.hypot(tx, tz) || 1; tx /= tl; tz /= tl;
+        let tx = bx - ax, tz = bz - az; const tl = Math.sqrt(tx * tx + tz * tz) || 1; tx /= tl; tz /= tl;
         const nx = -tz, nz = tx;
         const hw = r * 0.9;
         if (age < 0) age = 0; if (age > 1) age = 1;
