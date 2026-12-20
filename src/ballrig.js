@@ -131,7 +131,7 @@ function makeRing(spec) {
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setIndex(idx);
-  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, opacity: spec.op || 0.7, fog: false }));
+  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, blending: THREE.AdditiveBlending, opacity: spec.op || 0.7, fog: false }));
   m.frustumCulled = false; m.renderOrder = 3; m.rotation.x = spec.face ? Math.PI / 2 : spec.tilt || 0; m.userData.spec = spec;
   return m;
 }

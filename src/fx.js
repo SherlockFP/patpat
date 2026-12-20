@@ -135,7 +135,7 @@ export class Fx {
     tg.setIndex(idx);
     this.trail = new THREE.Mesh(tg, new THREE.MeshBasicMaterial({
       color: 0xbcd3ee, transparent: true, opacity: 0.75, depthWrite: false,
-      polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, side: THREE.DoubleSide,
+      polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, side: THREE.DoubleSide, forceSinglePass: true,
     }));
     this.trail.frustumCulled = false;
     scene.add(this.trail);
@@ -246,7 +246,7 @@ export class Fx {
         uDir: { value: new THREE.Vector3(0, 0, -1) }, uLen: { value: 2 }, uBox: { value: 24 }, uHalfW: { value: 0.002 }, uAspect: { value: 0.5 },
         uK: { value: 0 }, uBall: { value: new THREE.Vector3() }, uBallR: { value: 1 }, uTint: { value: new THREE.Color(1, 1, 1) },
       },
-      transparent: true, depthWrite: false, side: THREE.DoubleSide,
+      transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true,
     }));
     m.frustumCulled = false;
     m.renderOrder = 4;

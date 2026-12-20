@@ -28,6 +28,8 @@ export class Trails {
 
   setCap(v) { this.maxv = Math.min(MAXV, v); }
 
+  dispose() { this.mesh.geometry.dispose(); this.mesh.material.dispose(); }
+
   clear() { this.cnt.fill(0); this.head.fill(0); this.mesh.geometry.setDrawRange(0, 0); }
 
   /** record a centreline point for cell slot i when it moved far enough (only call for visible cells) */
@@ -141,6 +143,8 @@ export class Snowfall {
   }
 
   setCap(n) { this.cap = Math.min(this.N, n); }
+
+  dispose() { this.tex.dispose(); this.pts.geometry.dispose(); this.pts.material.dispose(); }
 
   /** heavy: 0..1 extra intensity (storm). H = camera height, asp = viewport aspect, pxH = viewport pixel height */
   update(dt, time, camX, camZ, H, asp, fov, pxH, heavy) {

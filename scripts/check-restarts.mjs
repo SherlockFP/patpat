@@ -99,7 +99,7 @@ console.log(`check-restarts OK: 31 restarts, materials ${base.mat} / textures ${
 // ---- browser GL gate (only when run directly, not from check-levels): `node scripts/check-restarts.mjs` builds dist/ and plays 4 enter/quit cycles of
 // Rush, ÇIĞ and Arena in headless Chromium (SwiftShader). WebGL2 create*/delete* are counted: live buffers / textures may not grow by more than 10
 // between cycle 2 and cycle 4 of a mode (a leak grows every visit). Draw calls per frame (all passes) are recorded; Arena p95 must stay under 60.
-// GL_SKIP=1 skips it. Needs Playwright (global install is fine).
+// GL_SKIP=1 skips it, GL_MODES=arena,rush picks modes. Needs Playwright (global install is fine).
 import { fileURLToPath, pathToFileURL } from 'node:url';
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href && !process.env.GL_SKIP) await glGate();
 
@@ -136,6 +136,7 @@ try{localStorage.setItem('patpat.ftue','1')}catch(e){}})()`;
       arena: { enter: `cig.agar()`, ready: `!!document.querySelector('.ag-btn.go')`, go: `document.querySelector('.ag-btn.go').click()`, play: `cig.agarMode&&cig.agarMode.state==='play'`, quit: `cig.agarMode.exit()` },
     };
     for (const [k, m] of Object.entries(modes)) {
+      if (process.env.GL_MODES && !process.env.GL_MODES.split(',').includes(k)) continue;
       const live = [], draws = [];
       for (let c = 0; c < 4; c++) {
         await ev(m.enter); await until(m.ready);

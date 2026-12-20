@@ -271,6 +271,14 @@ export class ArenaProps {
     return any;
   }
 
+  /** upload every prop model once at arena start: no upload hitch when a new type first scrolls into view, and a flat GL buffer count per visit */
+  prewarm(renderer, camera) {
+    const sc = new THREE.Scene(), m = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, depthTest: false });
+    for (const d of this.tdef) if (d) { const o = new THREE.Mesh(d.geometry, m); o.frustumCulled = false; o.scale.setScalar(1e-4); sc.add(o); }
+    try { renderer.render(sc, camera); } catch (e) { /* headless / lost context */ }
+    m.dispose();
+  }
+
   /** (re)compute the per prop numbers of one type and create its instanced mesh */
   setupType(t) {
     const cap = this.tcount[t] + EXTRA;
