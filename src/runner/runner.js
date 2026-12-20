@@ -17,7 +17,7 @@ import { patchMaterial } from '../shaders.js';
 import { nfBall, ncOn, nearFade, nearCut } from './nearfade.js';
 import { ppView, ppOcc } from './ppview.js';
 import { cloneYeti, GLB } from '../glb.js';
-import { isScoreRecord, gustAt, scoreMult, nextGoal, chainBonus, dangerBonus, checkpointReward, goalFor, meltRate, TURN_BUF, turnBuffered, turnGrade, turnReward, comboLevel, flowStateSecs, multStep, yetiFit, yetiSide, recordEqDist, pickMission, missionFrac, missionsLeft, nextMult, missionResultText, postcardLine, deathGoalKind, ChapterPlan, chapterStartS, startChapterPrice, chapterBiome, chapterReward, chapterLine, capUpgradeMult, upStartSize, upMeltMul, upMagnet, charStep } from './goals.js';
+import { isScoreRecord, gustAt, scoreMult, nextGoal, chainBonus, dangerBonus, checkpointReward, goalFor, meltRate, TURN_BUF, turnBuffered, turnGrade, turnReward, comboLevel, flowStateSecs, multStep, yetiFit, yetiSide, recordEqDist, pickMission, missionFrac, missionsLeft, nextMult, missionResultText, postcardLine, deathGoalKind, ChapterPlan, chapterStartS, startChapterPrice, startChapterLabel, chapterBiome, chapterReward, chapterLine, capUpgradeMult, upStartSize, upMeltMul, upMagnet, charStep } from './goals.js';
 import { starProgress } from '../campaign.js';
 import { REC_POP, pbBeats, PB_NAME, PB_ICON, recPops, recMetres, beatHz, RECORD_NEAR } from './ladder.js';
 import { rivalScores, rivalName, nextAbove, weekDay, weekKey, weekInfo } from './rivals.js';
@@ -362,7 +362,7 @@ export class Runner {
     this.lastSafe = { s: RUN_START, u: 0 };
     this.safeT = 0;
     this.timeScale = 1;
-    this.slowUntil = -1;
+    this.slowUntil = -1; this._lmP = null; this.lmK = 0;
     this.slowScale = 1;
     this.warpT = 0;
     // ---- Sonic layer (Rush only): bunny-hop chain, momentum -> BLAST, dive bounce, hold jump, Yeti lunge, opening shot ----
@@ -2617,13 +2617,13 @@ export class Runner {
     this._hud.chapter = 0; this._hud.chapterId = ''; this._hud.bestChapter = this.bestChapter;
   }
 
-  /** BÖLÜM N'DEN BAŞLA for the menu: { n, price, ok } or null (n = best chapter - 2, offered from chapter 3; price grows with n). start(seed, null, { startChapter: n }) charges it. */
+  /** BÖLÜM N'DEN BAŞLA for the menu: { n, price, ok, label } or null (n = best chapter - 2, offered from chapter 3; price grows with n). start(seed, null, { startChapter: n }) charges it. */
   static startChapterOptions(save) {
     let best = 0; try { best = save?.runnerBestChapter?.() | 0; } catch (e) { best = 0; }
     const n = Math.max(1, best - 2);
     if (n < 3) return null;
     const price = startChapterPrice(n);
-    return { n, price, ok: (save?.coins | 0) >= price };
+    return { n, price, ok: (save?.coins | 0) >= price, label: startChapterLabel(n, getLang() === 'en') };
   }
   startChapterOptions(save = this.ctx.save) { return Runner.startChapterOptions(save); }
 
@@ -3640,7 +3640,12 @@ export class Runner {
         if (this.slowUntil < e.s1) {
           this.slowUntil = e.s1;
           this.slowScale = e.scale || 0.4;
-          this.float('ZAMAN RAMPASI!', 'big');
+          const c = e.lm && this.chap;
+          this._lmP = e.lm ? this.track.pieceAt(e.s0) : null;
+          if (c && !c.bonus) {      // CHAPTER-END LANDMARK (first runs too: a name, no jargon): the postcard card names the hero ahead (the card sits in the sky band, clear of the ball and the road)
+            const d = c.def;
+            this.ctx.ui.runnerCard?.(chapterLine(c.n, d.parts ? d.parts.map(t).join(' × ') : d.name, d.parts ? (x) => x : t, getLang() === 'en'), t(Biomes.heroName(e.lm)), 'lm', 2600, t('BÖLÜM SONU'));      // (the plain navy card: the gold ceremony one is too big for a view moment)
+          } else this.float('ZAMAN RAMPASI!', 'big');
         }
         break;
       case 'zip':
@@ -5403,6 +5408,14 @@ export class Runner {
       _look.copy(this.ctx.ball.group.position);
       if (this.cause === 'yeti' && this.yeti?.group?.visible) _look.lerp(_yp, 0.3 * clamp(this.deadT / 0.6, 0, 1));
     }
+    // CHAPTER-END LANDMARK: during its slow-mo flight the view turns half way to the hero (biomes.js _heroTick sets p._heroAt), so the ball and the postcard share the frame
+    const lmP = this._lmP, lmOn = !!(lmP && lmP._heroAt && playing && b.s < lmP.gapS1 + 20);
+    this.lmK = (this.lmK || 0) + ((lmOn ? 1 : 0) - (this.lmK || 0)) * Math.min(1, cdt * (lmOn ? 2.2 : 1.4));
+    if (this.lmK > 0.001 && lmP && lmP._heroAt && !dying) {
+      _ax.copy(_look).sub(_v); const ll = _ax.length();
+      _tp.copy(lmP._heroAt).sub(_v).normalize();
+      if (ll > 1e-3) { _ax.multiplyScalar(1 / ll).addScaledVector(_tp, this.lmK).normalize(); _look.copy(_v).addScaledVector(_ax, ll); }
+    } else if (!lmOn) this._lmP = null;
     if (!dying && lk < 0.5 && this.chaseK < 0.5) {
       // The look direction never swings more than 25 deg off the track's forward direction at the ball (limits pitch and yaw).
       tr.frame(b.s, _f2);

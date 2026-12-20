@@ -292,6 +292,13 @@ export class ChapterPlan {
 /** BÖLÜM N'DEN BAŞLA: where chapter n starts in a full run of this plan (the head start's pace offset), and its coin price. */
 export const chapterStartS = (seed, best, runs, n, speedFn = (s) => 20) => { const p = new ChapterPlan(seed, best, speedFn, runs); let c = p.at(0); while (c.n < n || c.bonus) c = p.at(c.s1); return c.s0; };
 export const startChapterPrice = (n) => 100 * Math.max(0, (n | 0) - 1);
+/** "BÖLÜM 5'TEN BAŞLA" / "START AT CHAPTER 5" (the Turkish ablative follows the spoken number: 3'ten, 6'dan, 7'den, 40'tan ...) */
+export function startChapterLabel(n, en = false) {
+  if (en) return `START AT CHAPTER ${n}`;
+  const d = n % 10, t = (n / 10 | 0) % 10, k = d ? d : t ? t : 1;      // the last spoken word: the units digit, else the tens, else yüz / bin
+  const sfx = d ? ["'den", "'den", "'ten", "'ten", "'ten", "'dan", "'den", "'den", "'dan"][d - 1] : ["'dan", "'den", "'dan", "'tan", "'den", "'tan", "'ten", "'den", "'dan"][k - 1];
+  return `BÖLÜM ${n}${(n % 100 === 0 ? "'den" : sfx).toUpperCase()} BAŞLA`;
+}
 
 /** The biome id a chapter run shows at s: every chapter pins one (CHAPTERS biome), the bonus interlude keeps the one before it. */
 export const chapterBiome = (plan, s) => { const c = plan.at(s); return (c.bonus && c.i ? plan.segs[c.i - 1] : c).def.biome || null; };

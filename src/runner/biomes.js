@@ -892,6 +892,26 @@ BUILD.volcano = () => {
   return m.build();
 };
 
+BUILD.eruption = () => { // the PÜSKÜREN KRATER landmark: the volcano cone with a lava lake, lava rivers and a fountain of glowing bombs (over-bright = unlit look)
+  const m = new Mesher();
+  const g = CYL(0.24, 1, 1, 11, 5, true);
+  g.translate(0, 0.5, 0);
+  jit(g, 0.1, 7, true);
+  m.add(g, (nx, ny, nz, cx, cy, cz) => {
+    const h = ihash(Math.round(cx * 22), Math.round(cy * 22), Math.round(cz * 22)), a = Math.atan2(cz, cx);
+    if (Math.abs(Math.sin(a * 2.5 + cy * 2)) < 0.16 + 0.12 * cy) return [2.8, 0.75 + 0.5 * h, 0.08]; // lava rivers down the flanks
+    const k = 0.65 + 0.45 * h;
+    return [0.24 * k, 0.16 * k, 0.13 * k];
+  });
+  m.add(new THREE.CircleGeometry(0.24, 11).rotateX(-Math.PI / 2), [3.2, 1.4, 0.2], { y: 0.95 });
+  const R = makeRng(17);
+  for (let i = 0; i < 24; i++) { // the fountain: bombs on rising arcs, hotter near the vent
+    const a = R.next() * 6.283, r = 0.05 + R.next() * 0.45, y = 1.05 + R.next() * 0.9, hot = 1.2 - 0.4 * (y - 1);
+    m.add(jit(ICO(1, 0), 0.2, i), [2.6 * hot, 0.7 * hot, 0.08], { x: Math.cos(a) * r, y, z: Math.sin(a) * r, s: 0.035 + 0.04 * R.next() });
+  }
+  return m.build();
+};
+
 BUILD.spire = () => {
   const m = new Mesher();
   const col = (nx, ny, nz, cx, cy, cz) => gray((ny > 0.6 ? 0.34 : 0.17) + 0.06 * ihash(Math.round(cx * 9), Math.round(cy * 9), Math.round(cz * 9)));
@@ -1154,6 +1174,17 @@ BUILD.galata = () => { // Galata Tower
   m.add(CYL(0.04, 0.06, 0.7, 5), 0x8a8a8a, { y: 8.1 });
   for (const a of [0, 1.6, 3.1, 4.7]) m.add(BOX(0.16, 0.45, 0.1), 0x2a2420, { x: Math.sin(a) * 0.98, z: Math.cos(a) * 0.98, y: 5.7, ry: a });
   for (const y of [1.6, 3.0, 4.2]) m.add(BOX(0.16, 0.4, 0.1), 0x2a2420, { y, z: 1.05 - y * 0.03 });
+  return m.build();
+};
+
+BUILD.minaret = () => { // Ottoman minaret: slim shaft, two balconies, lead cone (the Istanbul landmark's skyline)
+  const m = new Mesher(), st = 0xe8e0d0, lead = 0x6a7a88;
+  m.add(CYL(0.55, 0.62, 1.2, 10), 0xd8cfbe, { y: 0.6 });
+  m.add(CYL(0.32, 0.38, 7.2, 10), st, { y: 4.8 });
+  for (const y of [5.6, 7.6]) { m.add(CYL(0.55, 0.42, 0.22, 10), 0xcabfa8, { y }); m.add(CYL(0.5, 0.5, 0.3, 10, 1, true), 0xb8ad96, { y: y + 0.26 }); }
+  m.add(CYL(0.26, 0.3, 1.3, 10), st, { y: 9.0 });
+  m.add(new THREE.ConeGeometry(0.34, 1.9, 10), lead, { y: 10.6 });
+  m.add(CYL(0.025, 0.025, 0.6, 4), 0xd8b040, { y: 11.8 });
   return m.build();
 };
 
@@ -1444,6 +1475,7 @@ const TDEF = {
   gull: { make: BUILD.gull, cap: 90 },
   galata: { make: BUILD.galata, cap: 14, sink: 0.5 },
   kiz: { make: BUILD.kiz, cap: 14 },
+  minaret: { make: BUILD.minaret, cap: 8 },
   stall: { make: BUILD.stall, cap: 60 },
   susp: { make: BUILD.susp, cap: 6 },
   crater: { make: BUILD.crater, cap: 130 },
@@ -1462,6 +1494,7 @@ const TDEF = {
   tower: { make: BUILD.tower, cap: 90, glow: true },
   ring: { make: BUILD.ring, cap: 24, glow: true },
   volcano: { make: BUILD.volcano, cap: 14 },
+  eruption: { make: BUILD.eruption, cap: 2 },
   spire: { make: BUILD.spire, cap: 50 },
   road: { make: BUILD.road, cap: 320 },
   hut: { make: BUILD.hut, cap: 200 },
@@ -2012,6 +2045,32 @@ const riverU = (s) => 46 * Math.sin(s / 165 + 1.1) + 18 * Math.sin(s / 61);
 const riverSlope = (s) => (46 / 165) * Math.cos(s / 165 + 1.1) + (18 / 61) * Math.cos(s / 61);
 const lavaU = (s) => 52 * Math.sin(s / 150 + 2.4) + 16 * Math.sin(s / 53 + 1);
 const lavaSlope = (s) => (52 / 150) * Math.cos(s / 150 + 2.4) + (16 / 53) * Math.cos(s / 53 + 1);
+
+// CHAPTER-END LANDMARKS (track.js: the last kicker of a chapter flies in slow motion towards one hero prop of the chapter's biome, the runner names it on a card).
+// d / u: metres ahead of the lip along its heading and to the side (+ = the hero's side); parts: [type, ahead, side, lift, scale, yaw] from that anchor. Existing decor
+// types where the biome already draws them (no extra draw call), a few at hero scale; the corridor rule (_clear) still holds, else the other side is tried.
+export const HERO = {
+  kapadokya: { name: 'KAPADOKYA BALONLARI', d: 120, u: 14, parts: [['balloon', 0, 0, 26, 7], ['balloon', -30, -22, 44, 5.5], ['balloon', 25, 18, 14, 6], ['balloon', 55, -14, 58, 7.5], ['balloon', -45, 30, 34, 4.5], ['balloon', 10, -40, 22, 5], ['balloon', 80, 26, 40, 6], ['chimney', 10, 30, 0, 13]] },
+  istanbul: { name: 'GALATA KULESİ', d: 150, u: 24, parts: [['galata', 0, 0, 0, 11, 'face'], ['minaret', -28, 26, 0, 6.5], ['minaret', -28, -22, 0, 6.5], ['minaret', 30, 34, 0, 5.5]] },
+  pirate: { name: 'KORSAN KALYONU', d: 120, u: 30, parts: [['ship', 0, 0, 0, 9, 'right'], ['lighthouse', 70, 40, 0, 4.5]] },
+  volcano: { name: 'PÜSKÜREN KRATER', d: 150, u: 0, parts: [['eruption', 0, 0, 0, 48], ['lava', -24, -16, 0.5, 16]] },
+  carnival: { name: 'DEV DÖNME DOLAP', d: 120, u: 22, parts: [['ferris', 0, 0, 0, 14, 'face'], ['tent', -18, 22, 0, 5], ['tent', 22, -16, 0, 4.5], ['balloon', -10, -24, 30, 3.5]] },
+  glacier: { name: 'BUZ SARAYI', d: 130, u: 22, parts: [['icespire', 0, 0, 0, 12], ['icespire', -16, 15, 0, 8], ['icespire', -16, -15, 0, 8], ['icespire', 14, 19, 0, 7], ['icespire', 14, -19, 0, 7], ['icespire', -30, 0, 0, 6.5]] },
+  snow: { name: 'DEV KARDAN ADAM', d: 110, u: 20, parts: [['snowman', 0, 0, 0, 13, 'face'], ['igloo', 12, 18, 0, 7], ['pine_big', -15, -14, 0, 4]] },
+  forest: { name: 'DEV ÇAMLAR', d: 110, u: 22, parts: [['pine_big', 0, 0, 0, 8], ['pine_big', -16, 14, 0, 6.5], ['pine_big', 14, -12, 0, 7], ['cabin', 8, 16, 0, 3, 'face']] },
+  greenhill: { name: 'ALTIN HALKA', d: 110, u: 12, parts: [['ring', 0, 0, 8, 22, 'path']] },
+  desert: { name: 'ÇÖL PİRAMİTLERİ', d: 180, u: 40, parts: [['pyramid', 0, 0, 0, 38], ['pyramid', -40, 44, 0, 24], ['pyramid', 30, 40, 0, 16]] },
+  icecave: { name: 'KRİSTAL SALON', d: 70, u: 8, parts: [['crystal', 0, 0, 0, 7], ['crystal', -8, 9, 0, 5], ['crystal', 7, -8, 0, 5.5]] },
+  candy: { name: 'DONDURMA KULESİ', d: 110, u: 22, parts: [['icecream', 0, 0, 0, 13], ['lollipop', -14, 18, 0, 6], ['lollipop', 12, -16, 0, 5]] },
+  sakura: { name: 'SAKURA KÖŞKÜ', d: 110, u: 24, parts: [['pavilion', 0, 0, 0, 8, 'face'], ['sakuratree', -14, 16, 0, 4], ['sakuratree', 12, -14, 0, 3.5]] },
+  neon: { name: 'NEON KULELER', d: 130, u: 26, parts: [['tower', 0, 0, 0, 16], ['tower', -20, 18, 0, 11], ['tower', 22, -14, 0, 13], ['tower', 10, 26, 0, 9]] },
+  moon: { name: 'AY ÜSSÜ', d: 110, u: 24, parts: [['dome', 0, 0, 0, 12], ['dome', -14, 16, 0, 7], ['rover', 16, -10, 0, 4, 'path'], ['flag', 6, 14, 0, 5]] },
+  aurora: { name: 'KUZEY KALESİ', d: 120, u: 22, parts: [['icespire', 0, 0, 0, 11], ['icespire', -14, 14, 0, 7], ['igloo', 14, -12, 0, 7]] },
+  bamboo: { name: 'BAMBU KÖŞKÜ', d: 110, u: 24, parts: [['pavilion', 0, 0, 0, 9, 'face'], ['bamboo', -12, 14, 0, 5], ['bamboo', 12, -12, 0, 5]] },
+  town: { name: 'SAAT KULESİ', d: 110, u: 22, parts: [['clocktower', 0, 0, 0, 3, 'face'], ['house_tall', -14, 14, 0, 1.6, 'face']] },
+};
+/** the landmark's display name for a biome id (Turkish; the runner passes it through t()) */
+export const heroName = (id) => (HERO[id] || HERO.snow).name;
 
 // ---------------------------------------------------------------------------------------------
 // Environment
@@ -3150,7 +3209,7 @@ export class Environment {
     this.track.frame(s, f);
     this._hright(f);
     const rx = this._hrx, rz = this._hrz;
-    const x = f.pos.x + rx * u, z = f.pos.z + rz * u;
+    const x = o && o.at ? o.at.x : f.pos.x + rx * u, z = o && o.at ? o.at.z : f.pos.z + rz * u;      // (o.at: a world position, the landmark heroes)
     const lift = (o && o.lift) || 0;
     const hr = T.hr * Math.max(sx, sz);
     const hint = Math.floor(s / SP);
@@ -3244,6 +3303,40 @@ export class Environment {
     this._chunks.push(ch);
     for (let i = 0; i < this._types.length; i++) this._types[i].dirty = false; // (the meshes are refilled every frame by _cullDecor)
     this._ch = null; this._prev = null;
+  }
+
+  /** a chapter-end landmark kicker 170 m ahead: its hero, out ahead along the lip's heading. Placed this late so the corridor rule sees the path past it
+   *  (a hero placed blind would be switched off when the path behind the portal turns into it); the newest chunk owns it, so chunk order holds when it is recycled. */
+  _heroTick(sBall) {
+    const P = this.track.pieces, ch = this._chunks[this._chunks.length - 1];
+    if (!P || !ch) return;
+    for (let i = P.length - 1; i >= 0 && P[i].s1 > sBall; i--) {
+      const p = P[i];
+      if (!p.landmark || p._hero || p.gapS0 - sBall > 150) continue;      // (the path is known ~320 m ahead: up to ~170 m past the lip when it is placed)
+      p._hero = 1; this._ch = ch; this._r = makeRng((p.s0 | 0) + 77);
+      const H = HERO[p.landmark] || HERO.snow, f = this._f, at = this._hat || (this._hat = { x: 0, z: 0 });
+      this.track.frame(p.gapS0, f); this._hright(f);
+      const tl = Math.hypot(f.tan.x, f.tan.z) || 1, tx = f.tan.x / tl, tz = f.tan.z / tl, rx = this._hrx, rz = this._hrz, ox = f.pos.x, oz = f.pos.z;
+      const T0 = this._type(H.parts[0][0]), U0 = Math.max(H.u, T0 ? T0.hr * H.parts[0][4] + CLEAR + 10 : 0);      // the main piece's lateral offset: the rest are placed around it
+      const put = (part, side) => {
+        const [name, a, b, lift, k, yaw] = part, T = this._type(name), fw = H.d + a, sd = side * Math.max(U0 + b, T ? T.hr * k + CLEAR + 10 : 0);      // (never closer than the corridor rule allows for its footprint)
+        at.x = ox + tx * fw + rx * sd; at.z = oz + tz * fw + rz * sd;
+        return this._put(name, p.gapS0, sd, k, k, k, yaw === 'path' ? Math.atan2(tx, tz) : yaw === 'right' ? Math.atan2(rx * side, rz * side) : yaw === 'face' ? Math.atan2(-rx * side, -rz * side) : 0, null, { at, lift, block: false, ov: 0 });
+      };
+      this.heroN = 0;      // (debug / tests: parts placed by the last hero)
+      this.track.frame(Math.min(p.gapS0 + 165, this.track.genEnd ?? Infinity), f);
+      const drift = (f.pos.x - ox) * rx + (f.pos.z - oz) * rz;      // where the known path bends past the lip: the hero goes the other way (a path found later still switches it off if it turns into it)
+      this.track.frame(p.gapS0, f);
+      for (const side of drift > 0 ? [-1, 1] : [1, -1]) {
+        if (!put(H.parts[0], side)) continue;      // the main piece decides the side (the corridor rule: the path past the portal may turn that way)
+        const T = this._type(H.parts[0][0]), j = (T.count - 1) * 16, k = H.parts[0][4];
+        p._heroAt = { x: T.mm[j + 12], y: T.mm[j + 13] + (H.parts[0][3] ? 0 : T.y1 * k * 0.55), z: T.mm[j + 14] };      // (the runner's camera turns half way to it during the flight)
+        this.heroN = 1;
+        for (let j = 1; j < H.parts.length; j++) if (put(H.parts[j], side)) this.heroN++;
+        break;
+      }
+      this._ch = null;
+    }
   }
 
   _recycleOldest() {
@@ -3800,6 +3893,7 @@ export class Environment {
     this._updateBackdrop(dt);
 
     this._updateChunks(s);
+    this._heroTick(s);
     this._fixDirty();
     if (this._inited && this._warm.length) this._type(this._warm.shift());
     this._inited = true;
