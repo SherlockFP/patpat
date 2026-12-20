@@ -40,7 +40,7 @@ export class Ball {
     this.snow.add(this.rim);      // (a child of the snow mesh: it shares its scale and spin)
 
     if (!_badgeGeo) _badgeGeo = BADGE_COL.map((_, i) => new THREE.RingGeometry(1.14, 1.3, 40, 1, 0, Math.PI * 2 * (i + 1) / 5).rotateX(-Math.PI / 2));
-    this.badge = new THREE.Mesh(_badgeGeo[0], new THREE.MeshBasicMaterial({ color: BADGE_COL[0], transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide }));
+    this.badge = new THREE.Mesh(_badgeGeo[0], new THREE.MeshBasicMaterial({ color: BADGE_COL[0], transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }));
     this.badge.visible = false; this.badge.frustumCulled = false; this.badge.renderOrder = 2;
     this.group.add(this.badge);
     // Classic face. The features sit on the sphere and stay upright through

@@ -8,6 +8,9 @@ const TRAIL_N = 90;
 const DEBRIS_MAX = 24, TAU2 = Math.PI * 2;   // town-destruction chunks per debris() call
 
 // ---- speed feel knobs ----
+// viewport height, cached on resize: reading innerHeight every frame after the HUD's DOM writes forces a synchronous layout (~13% of Rush JS)
+let VH = typeof window !== 'undefined' && window.innerHeight || 844;
+if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('resize', () => { VH = window.innerHeight || VH; });
 const MIST_N = 300;                        // soft puffs in the pool (spray, steam, powder)
 const SPRAY_MIN = 7, SPRAY_FULL = 40;      // m/s: the ground kick-up starts / is at full strength
 const SPRAY_RATE = 32;                     // puffs per second at full strength
@@ -135,7 +138,7 @@ export class Fx {
     tg.setIndex(idx);
     this.trail = new THREE.Mesh(tg, new THREE.MeshBasicMaterial({
       color: 0xbcd3ee, transparent: true, opacity: 0.75, depthWrite: false,
-      polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, side: THREE.DoubleSide,
+      polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, side: THREE.DoubleSide, forceSinglePass: true,
     }));
     this.trail.frustumCulled = false;
     scene.add(this.trail);
@@ -171,7 +174,7 @@ export class Fx {
     this.mSizeAttr = new Float32Array(MN);
     this.mAlpha = new Float32Array(MN);
     this.mKeep = new Uint8Array(MN);            // 1 = a pickup / hit flash: never thinned out near the ball
-    this.mHead = 0;
+    this.mHead = 0; this.mAlive = 0; this.mDirty = false;   // (alive count: an idle pool costs nothing)
     const mg = new THREE.BufferGeometry();
     mg.setAttribute('position', new THREE.BufferAttribute(this.mPos, 3).setUsage(THREE.DynamicDrawUsage));
     mg.setAttribute('color', new THREE.BufferAttribute(this.mCol, 3).setUsage(THREE.DynamicDrawUsage));
@@ -246,7 +249,7 @@ export class Fx {
         uDir: { value: new THREE.Vector3(0, 0, -1) }, uLen: { value: 2 }, uBox: { value: 24 }, uHalfW: { value: 0.002 }, uAspect: { value: 0.5 },
         uK: { value: 0 }, uBall: { value: new THREE.Vector3() }, uBallR: { value: 1 }, uTint: { value: new THREE.Color(1, 1, 1) },
       },
-      transparent: true, depthWrite: false, side: THREE.DoubleSide,
+      transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true,
     }));
     m.frustumCulled = false;
     m.renderOrder = 4;
@@ -258,6 +261,7 @@ export class Fx {
   puff(x, y, z, vx, vy, vz, size, life, color = 0xffffff, alpha = 0.55, keep = 0) {
     const i = this.mHead;
     this.mHead = (this.mHead + 1) % this.mN;
+    if (!(this.mLife[i] > 0)) this.mAlive++;
     const c = typeof color === 'number' ? _c.setHex(color) : color;
     this.mPos[i * 3] = x; this.mPos[i * 3 + 1] = y; this.mPos[i * 3 + 2] = z;
     this.mVel[i * 3] = vx; this.mVel[i * 3 + 1] = vy; this.mVel[i * 3 + 2] = vz;
@@ -271,17 +275,29 @@ export class Fx {
   }
 
   updateMist(dt, ball) {
+    if (!this.mAlive) {   // idle pool: no loop, no upload (the frame a pool empties still uploads its zeroed slots)
+      this.mistNear -= this.mistNear * Math.min(1, dt * 4);
+      if (!this.mDirty) return;
+    }
     const n = this.mN;
     const bp = ball && ball.group ? ball.group.position : null, br = ball ? ball.r || 1 : 1;
     const nearR = br * 3 + 6;
-    let dens = 0;
+    let dens = 0, lo = n, hi = -1;
     const pe = ppView.on && this.camera ? this.camera.matrixWorldInverse.elements : null;
+    const drag = Math.exp(-2.2 * dt);
+    // ÇIĞ has no ppView: the same line-of-sight thinning from the camera and the ball (town dust in front of the white ball made it a see-through ghost)
+    let lv = null;
+    if (!pe && bp && this.camera) {
+      const e = this.camera.matrixWorldInverse.elements, z = -(e[2] * bp.x + e[6] * bp.y + e[10] * bp.z + e[14]);
+      if (z > 0.5) { lv = this._lv || (this._lv = { e: null, x: 0, y: 0, z: 0, r: 0 }); lv.e = e; lv.z = z; lv.r = br * 1.05 / z; lv.x = (e[0] * bp.x + e[4] * bp.y + e[8] * bp.z + e[12]) / z; lv.y = (e[1] * bp.x + e[5] * bp.y + e[9] * bp.z + e[13]) / z; }
+    }
     for (let i = 0; i < n; i++) {
-      if (this.mLife[i] <= 0) { this.mAlpha[i] = 0; this.mSizeAttr[i] = 0; continue; }
+      if (this.mLife[i] <= 0) { if (this.mAlpha[i] !== 0) { this.mAlpha[i] = 0; this.mSizeAttr[i] = 0; if (i < lo) lo = i; hi = i; } continue; }
+      if (i < lo) lo = i; hi = i;
       this.mLife[i] -= dt;
-      const t = 1 - Math.max(0, this.mLife[i]) / this.mMax[i];
+      if (this.mLife[i] <= 0) { this.mAlive--; this.mAlpha[i] = 0; this.mSizeAttr[i] = 0; continue; }
+      const t = 1 - this.mLife[i] / this.mMax[i];
       const o = i * 3;
-      const drag = Math.exp(-2.2 * dt);
       this.mVel[o] *= drag; this.mVel[o + 1] = this.mVel[o + 1] * drag + 0.6 * dt; this.mVel[o + 2] *= drag;
       this.mPos[o] += this.mVel[o] * dt; this.mPos[o + 1] += this.mVel[o + 1] * dt; this.mPos[o + 2] += this.mVel[o + 2] * dt;
       this.mSizeAttr[i] = this.mSize[i] * (0.5 + 1.6 * t);
@@ -298,12 +314,23 @@ export class Fx {
           al *= Math.max(this.mKeep[i] ? 0.1 : 0.05, Math.min(1, ((Math.hypot(nx * ppView.asp, ny) - this.mSizeAttr[i] * 0.45 / dp) / ppView.ry - 0.9) / 0.8));   // (the puff's own radius counts: a big puff beside a small ball still covers it)
         }
       }
+      else if (lv && al > 0.02) {
+        const e = lv.e, X = this.mPos[o], Y = this.mPos[o + 1], Z = this.mPos[o + 2], dp = -(e[2] * X + e[6] * Y + e[10] * Z + e[14]);
+        if (dp > 0.5 && dp < lv.z) {
+          const nx = (e[0] * X + e[4] * Y + e[8] * Z + e[12]) / dp - lv.x, ny = (e[1] * X + e[5] * Y + e[9] * Z + e[13]) / dp - lv.y;
+          al *= Math.max(this.mKeep[i] ? 0.1 : 0.05, Math.min(1, ((Math.sqrt(nx * nx + ny * ny) - this.mSizeAttr[i] * 0.5 / dp) / lv.r - 0.9) / 0.8));
+        }
+      }
       this.mAlpha[i] = al;
     }
+    if (this.mAlive < 0) this.mAlive = 0;
+    this.mDirty = this.mAlive > 0;
     this.mistNear += (Math.min(1, dens / 2.5) - this.mistNear) * Math.min(1, dt * 4);
-    const g = this.mist.geometry.attributes;
-    g.position.needsUpdate = g.size.needsUpdate = g.alpha.needsUpdate = g.color.needsUpdate = true;
-    this.mist.material.uniforms.uScale.value = window.innerHeight * 0.9;
+    if (hi >= lo) {   // upload only the touched span
+      const g = this.mist.geometry.attributes, L = this._mA || (this._mA = [g.position, g.color, g.size, g.alpha]);
+      for (const a of L) { a.clearUpdateRanges(); a.addUpdateRange(lo * a.itemSize, (hi - lo + 1) * a.itemSize); a.needsUpdate = true; }
+    }
+    this.mist.material.uniforms.uScale.value = VH * 0.9;
   }
 
   // Trail look from the wardrobe: { color, rainbow, glow }.
@@ -328,7 +355,7 @@ export class Fx {
   }
 
   reset() {
-    if (this.mLife) this.mLife.fill(0);
+    if (this.mLife) { this.mLife.fill(0); this.mDirty = this.mAlive > 0 || this.mDirty; this.mAlive = 0; }   // (next update zeroes the dead slots' alpha once)
     this._kReady = false; this._ka = 0; this._sk = 0; this.speed = 0;
     this._shk = 0; this.shakeOff.x = this.shakeOff.y = 0;
     this.streaks.visible = false;
@@ -419,7 +446,7 @@ export class Fx {
     }
     this.n = n;
     this.parts.count = n;
-    this.parts.instanceMatrix.needsUpdate = true;
+    if (n) { const im = this.parts.instanceMatrix; im.clearUpdateRanges(); im.addUpdateRange(0, n * 16); im.needsUpdate = true; }   // (live span only; nothing when empty)
 
     // shadow
     const gy = w.groundY(ball.x, ball.d) + w.rampAt(ball.x, ball.d);
@@ -490,7 +517,7 @@ export class Fx {
     u.uBall.value.copy(bp);
     u.uBallR.value = ball.r;
     u.uAspect.value = cam.aspect;
-    u.uHalfW.value = STREAK_PX / window.innerHeight;
+    u.uHalfW.value = STREAK_PX / VH;
     // darker than the haze on pale biomes, a pale glint on dark ones, so they read on either
     const f = this.scene.fog;
     if (f) {
@@ -640,13 +667,12 @@ export class Fx {
     const last = pts[pts.length - 1];
     const step = 0.6 + ball.r * 0.25;
     if (ball.airborne) {
-      if (last && !last.gap) pts.push({ x: last.x, d: last.d, w: 0, gap: true });
+      if (last && !last.gap) this._trailPt(last.x, last.d, 0, true);
     } else if (!last || Math.hypot(ball.x - last.x, ball.d - last.d) > step) {
       // After a jump, start with a zero-width point at the landing spot so no wedge spans the flight.
-      if (last && last.gap) pts.push({ x: ball.x, d: ball.d, w: 0, gap: true });
-      pts.push({ x: ball.x, d: ball.d, w: ball.r * 0.85 });
+      if (last && last.gap) this._trailPt(ball.x, ball.d, 0, true);
+      this._trailPt(ball.x, ball.d, ball.r * 0.85, false);
     }
-    while (pts.length > TRAIL_N) pts.shift();
     const w = this.world;
     const arr = this.trailPos;
     const n = pts.length;
@@ -664,7 +690,12 @@ export class Fx {
       arr[i * 6] = lx; arr[i * 6 + 1] = w.groundY(lx, ld) + 0.04; arr[i * 6 + 2] = -ld;
       arr[i * 6 + 3] = rx; arr[i * 6 + 4] = w.groundY(rx, rd) + 0.04; arr[i * 6 + 5] = -rd;
     }
-    this.trail.geometry.attributes.position.needsUpdate = true;
+    if (n) { const ap = this.trail.geometry.attributes.position; ap.clearUpdateRanges(); ap.addUpdateRange(0, n * 6); ap.needsUpdate = true; }
     this.trail.geometry.setDrawRange(0, Math.max(0, (n - 1) * 6));
+  }
+
+  _trailPt(x, d, w, gap) {   // (the oldest point is recycled: no garbage per step)
+    const pts = this.trailPts, o = pts.length >= TRAIL_N ? pts.shift() : {};
+    o.x = x; o.d = d; o.w = w; o.gap = gap; pts.push(o);
   }
 }
