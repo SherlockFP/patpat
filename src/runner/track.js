@@ -22,7 +22,7 @@
 
 import * as THREE from 'three';
 import { makeRng } from '../rng.js';
-import { nearFade } from './nearfade.js';
+import { nearCut } from './nearfade.js';
 
 const PI = Math.PI, TAU = PI * 2, DEG = PI / 180;
 
@@ -189,7 +189,7 @@ export class Track {
     this.group = new THREE.Group();
     this.group.name = 'track';
     if (scene && scene.add) scene.add(this.group);
-    this.mat = nearFade(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide }), 0.8, 1.6);   // (a ramp or crest between the camera and the ball dissolves around the ball only)
+    this.mat = nearCut(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide }));   // (a wall, gantry or half-pipe / loop side the chase camera grazes dissolves; the deck never does)
     this.pieces = [];
     this.onPiece = null;
     this.onReset = null;

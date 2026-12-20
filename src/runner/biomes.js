@@ -40,7 +40,7 @@
 
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { nearFade } from './nearfade.js';
+import { nearFade, nearCut } from './nearfade.js';
 import { buildPropLibrary } from '../props.js';
 import { makeRng } from '../rng.js';
 import { SU, patchTail, setLookActive } from '../shaders.js';
@@ -59,7 +59,8 @@ const CLEAR = 12;         // corridor half width
 const CLEAR_PAD = 1.5;    // safety pad on top of CLEAR (path sampling error)
 const BELOW = 3.0;        // solids within the corridor must have their top this far below the track surface ...
 const ABOVE = 34;         // ... or their bottom this far above it (30, plus a pad for slopes between samples)
-const CLOUD_BELOW = 9;    // clouds are kept at least this far below the surface when over the track
+const CLOUD_BELOW = 14;   // clouds are kept at least this far below the surface when inside CLOUD_CLEAR of the track
+const CLOUD_CLEAR = 40;   // low clouds keep this plan distance (+ their radius) from the path: the chase camera's cone stays free
 const NSLOT = 12;         // flank mesh slots (one per live scenery chunk)
 const NSEC = CH / SP + 1; // cross-sections per chunk (both ends included)
 const NP = 11;            // vertices per flank cross-section (profile points)
@@ -2063,9 +2064,9 @@ export class Environment {
     else { this.bg = new THREE.Color(0xdcefff); scene.background = this.bg; }
 
     // materials
-    this.matLit = nearFade(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
+    this.matLit = nearCut(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));      // (big decor next to the lens dissolves instead of filling a third of the frame)
     this.matGlow = nearFade(new THREE.MeshBasicMaterial({ vertexColors: true }));
-    this.cloudMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+    this.cloudMat = nearCut(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), 6, 12, 0.9);      // (a puff the lens nears fades out over 12 -> 6 m)
     this.matIce = nearFade(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, emissive: 0x0a2c55 }));
     this.matWall = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     this._wfTex = waterfallTexture();
@@ -2924,9 +2925,9 @@ export class Environment {
       const hr = this._cloudHr;
       for (let i = 0; i < NCLOUD; i++) {
         if (cl.dead[i]) continue;
-        const half = this._cloudH * cl.r[i] * cl.sq[i] + 1.3, rr = cl.r[i] * hr + CLEAR + CLEAR_PAD;
+        const half = this._cloudH * cl.r[i] * cl.sq[i] + 1.3, rr = cl.r[i] * hr + CLOUD_CLEAR;
         const dx = cl.x[i] - px, dz = cl.z[i] - pz;
-        if (dx * dx + dz * dz < rr * rr && !(cl.y[i] + half <= py - BELOW) && !(cl.y[i] - half >= py + ABOVE)) cl.dead[i] = 1;
+        if (dx * dx + dz * dz < rr * rr && !(cl.y[i] + half <= py - CLOUD_BELOW) && !(cl.y[i] - half >= py + ABOVE)) cl.dead[i] = 1;
       }
     }
   }
@@ -3470,7 +3471,7 @@ export class Environment {
       u = (rnd(5) * 2 - 1) * 150;
       y = py + 31 + half + 3 + rnd(6) * 36;
     } else {
-      u = (rnd(5) < 0.5 ? -1 : 1) * (30 + r + rnd(7) * 140);
+      u = (rnd(5) < 0.5 ? -1 : 1) * (CLOUD_CLEAR + 12 + r * this._cloudHr + rnd(7) * 130);      // (outside the camera's cone round the path)
       // hover above the highest ground under the puff, up to a little above the track surface
       const x0 = f.pos.x + rx * u, z0 = f.pos.z + rz * u;
       let top = this._field(x0, z0, hint);
@@ -3479,7 +3480,7 @@ export class Environment {
       y = lerp(yMin, yMax, Math.pow(rnd(6), 1.4));
     }
     let x = f.pos.x + rx * u, z = f.pos.z + rz * u;
-    if (!this._clear(x, z, r * this._cloudHr, y - half, y + half, sSp)) {
+    if (!this._clear(x, z, r * this._cloudHr + CLOUD_CLEAR - CLEAR - CLEAR_PAD, y - half, y + half + CLOUD_BELOW - BELOW, sSp)) {      // (the cloud rules: CLOUD_CLEAR / CLOUD_BELOW)
       u = (u < 0 ? -1 : 1) * 260; // fall back to a spot far to the side
       x = f.pos.x + rx * u; z = f.pos.z + rz * u;
     }
@@ -3512,13 +3513,13 @@ export class Environment {
       if (!respawn) { // wind must never carry a puff into the corridor
         this._nearest(cl.x[i], cl.z[i], cl.hi[i]);
         cl.hi[i] = this._nI;
-        const half = this._cloudH * cl.r[i] * cl.sq[i] + 1.3, lim = cl.r[i] * this._cloudHr + CLEAR + CLEAR_PAD;
+        const half = this._cloudH * cl.r[i] * cl.sq[i] + 1.3, lim = cl.r[i] * this._cloudHr + CLOUD_CLEAR;
         // every sample of the last 600 m of path (other passes of a helix or loop lie far along the path but close in plan)
         for (let a = Math.max(this._iBase, this._iHi - 120); a <= this._iHi && !respawn; a++) {
           const k = ((a % NS) + NS) % NS;
           if (this._stag[k] !== a) continue;
           const dx = cl.x[i] - this._sx[k], dz = cl.z[i] - this._sz[k];
-          if (dx * dx + dz * dz < lim * lim && !(cl.y[i] + half <= this._sy[k] - BELOW) && !(cl.y[i] - half >= this._sy[k] + ABOVE)) respawn = true;
+          if (dx * dx + dz * dz < lim * lim && !(cl.y[i] + half <= this._sy[k] - CLOUD_BELOW) && !(cl.y[i] - half >= this._sy[k] + ABOVE)) respawn = true;
         }
       }
       if (respawn) this._spawnCloud(i, false);

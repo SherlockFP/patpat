@@ -14,7 +14,7 @@ import { BuffSet, BUFFS, rollBuff, BUFF_LEN, DESTRUCTION, destructionTier, RUN_P
 import { music } from './music.js';
 import { RhythmLane } from './rhythm.js';
 import { patchMaterial } from '../shaders.js';
-import { nfBall, nearFade } from './nearfade.js';
+import { nfBall, ncOn, nearFade, nearCut } from './nearfade.js';
 import { ppView, ppOcc } from './ppview.js';
 import { cloneYeti, GLB } from '../glb.js';
 import { isScoreRecord, gustAt, scoreMult, nextGoal, chainBonus, dangerBonus, checkpointReward, goalFor, meltRate, TURN_BUF, turnBuffered, turnGrade, turnReward, comboLevel, flowStateSecs, multStep, yetiFit, yetiSide, recordEqDist, pickMission, missionFrac, missionsLeft, nextMult, missionResultText, postcardLine, deathGoalKind, ChapterPlan, chapterBiome, chapterReward, chapterLine, capUpgradeMult, upStartSize, upMeltMul, upMagnet, charStep } from './goals.js';
@@ -561,7 +561,7 @@ export class Runner {
     this.camLa = 12;
     this.camU = 0;
     this.camLookU = 0;
-    this.camRoundK = 0;
+    this.camRoundK = 0; this.camAirK = 0;
     this.camLoopK = 0; this.camLoop = null; this.camLC = new THREE.Vector3(); this.camLS = new THREE.Vector3(); this.camLT = new THREE.Vector3(); this.camCorkK = 0; this.camHi = 0; this.camHiS = 0; this.setPiece = false; this.spLow = 0;     // ring camera: the ring being framed, its smoothed centre, the side the camera sits on
     this.tilt = 0;
     this.leanT = 0;
@@ -2108,15 +2108,15 @@ export class Runner {
     if (ds > 260 || ds < -25) { if (g) g.visible = false; return; }
     if (!g) {
       g = this.lmGate = new THREE.Group();
-      const m = nearFade(new THREE.MeshLambertMaterial({ color: 0xffffff }));   // (nearFade on all three: the chase camera rides through the gate at 6-8 m up and used to fill the screen with the flat sign)
+      const m = nearCut(new THREE.MeshLambertMaterial({ color: 0xffffff }), 5, 10);   // (nearCut on all three: the chase camera rides through the gate at 6-8 m up and used to fill the screen with the flat sign)
       const pl = new THREE.CylinderGeometry(0.22, 0.22, 8, 6).translate(0, 4, 0);
       g.add(new THREE.Mesh(pl, m));
       this.lmPr = new THREE.Mesh(pl, m); g.add(this.lmPr);
-      this.lmBeam = new THREE.Mesh(new THREE.BoxGeometry(1, 0.5, 0.5).translate(0.5, 8, 0), nearFade(new THREE.MeshLambertMaterial({ color: 0xe8322a })));
+      this.lmBeam = new THREE.Mesh(new THREE.BoxGeometry(1, 0.5, 0.5).translate(0.5, 8, 0), nearCut(new THREE.MeshLambertMaterial({ color: 0xe8322a }), 5, 10));
       g.add(this.lmBeam);
       const cv = this.lmCv = document.createElement('canvas'); cv.width = 256; cv.height = 96;
       this.lmTex = new THREE.CanvasTexture(cv);
-      this.lmBan = new THREE.Mesh(new THREE.PlaneGeometry(5, 1.9).translate(0, 6.9, 0), nearFade(new THREE.MeshBasicMaterial({ map: this.lmTex, side: THREE.DoubleSide }), 3, 9));
+      this.lmBan = new THREE.Mesh(new THREE.PlaneGeometry(5, 1.9).translate(0, 6.9, 0), nearCut(new THREE.MeshBasicMaterial({ map: this.lmTex, side: THREE.DoubleSide }), 8, 16));      // (read from afar; gone before it can cover the ball)
       g.add(this.lmBan);
       this.ctx.scene.add(g);
     }
@@ -5300,6 +5300,7 @@ export class Runner {
     let laT = 11 + 5 * speedK + 2 * this.closeK - 4 * this.cornerK;       // through a sharp corner: look a little shorter, swing a little slower
     if (hk2 > 0.001) { backT += (5.6 + r * 1.8 - backT) * hk2; upT += (Math.min(upT, 2.9 + r * 1.1) - upT) * hk2; laT += (8 - laT) * hk2; }      // (a touch higher and further ahead than before: the turn's track stays in view instead of a green flank)
     if (kind === 'tube') { upT = Math.min(upT, 4.6); backT = Math.min(backT, 7); }   // stay inside the 5.6 m tube (axis 4 m up)
+    ncOn.value = kind === 'tube' ? 0 : 1;      // (nearfade.js nearCut: the tube's walls ARE the view)
     // Sonic ring (11-16 m): from ~1 s before it until ~0.8 s after it the camera leaves the chase rig and watches from the SIDE (see below); the chase framing itself is untouched.
     const pa = tr.pieceAt(b.s + 26), lpC = pc && pc.loop && b.s < pc.loop.s1 + 12 ? pc : null, lp = !dying ? (lpC || (pa && pa.loop ? pa : null)) : null;
     const loopT = lp && b.s > lp.loop.s0 - (lp.loop === this.camLoop || !this.camLoop || lp.loop.s0 - this.camLoop.s1 > 45 ? 26 : 10) && b.s < lp.loop.s1 + 12 ? 1 : 0;      // a ring right behind another one (double loop): the chase rig has the gap, the side view comes back 10 m before the second ring
@@ -5459,6 +5460,15 @@ export class Runner {
           cam.lookAt(this.camLook);
         }
       }
+    }
+
+    // Airborne: the lens follows half the height (camH) and pitches up so the ball stays low (>= 62% down the screen) and the road ahead stays in view; not in rings, tubes, spirals or on a rope, clamped on a board
+    const airT = playing && !lp && kind !== 'tube' && hk2 < 0.01 && this.camCorkK < 0.01 && this.chaseK < 0.01 && !this.zip && this.introK <= 0 ? clamp((b.h - 0.8) / 2, 0, 1) : 0;
+    this.camAirK += (airT - this.camAirK) * kfil(snap, cdt, 6);
+    if (this.camAirK > 0.001) {
+      cam.updateMatrixWorld(); _v2.copy(this.ctx.ball.group.position).project(cam);
+      const th = Math.tan(cam.fov * 0.00872665), d = Math.atan(_v2.y * th) - Math.atan(-0.24 * th);
+      if (d > 0 && _v2.z < 1) cam.rotateX(Math.min(d, this.rocketT > 0 ? 0.15 : 0.6) * this.camAirK);      // (a rocket / board flight: a gentle clamp, its coin lane is at the ball's height)
     }
 
     // Lean into lane changes a touch (≤ 3°) and into a committed turn.
