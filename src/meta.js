@@ -7,9 +7,11 @@
 // Notices (achievements, missions, mission sets, level-ups, letters) are NEVER toasted while a run is on: they are queued
 // (meta.takeNotices()) and shown only on the result screen / menu. Rewards are credited silently.
 // Everything lives in its own localStorage key (`freemon.meta.v1`); every storage access is wrapped in try/catch and a
-// corrupted blob falls back to a fresh state. Importing this module never touches `document` / `localStorage`.
+// corrupted blob falls back to a fresh state. The backup mirror is recovered before either wallet loads.
 // Rewards that touch the shop economy (❄️, skins, trails) go through the `save` object handed to init().
 import { getLang } from './i18n.js';
+import { bindBackup, queueBackup, guard } from './backup.js';
+import { makeRng, dailySeed } from './rng.js';
 import { tierOf } from './runner/ladder.js';
 import { HUNT_LEN, HUNT_STREAK, huntWord } from './runner/hunt.js';
 import { SKINS, TRAILS, ABILITIES } from './skins.js';
@@ -403,6 +405,8 @@ function fresh() {
   for (const k of SET_KEYS) sets[k] = [];
   return {
     v: 1, born: 0, xp: 0, cr: 0, boxes: 0, sleds: 0,
+    village: { levels: [0, 0, 0, 0, 0, 0, 0, 0], trophies: {}, last: '' },
+    mastery: { kabus: {}, acts: {} },
     st, sets, a: {}, eggs: {}, hol: {}, sp: {}, po: { day: '', open: 0 },
     d: { last: '', streak: 0, pos: 0, total: 0 },
     u: { magnet: 0, x2: 0, jump: 0, rocket: 0, topSize: 0, topMelt: 0, topMagnet: 0, flakes: 0, xp: 0, chest: 0 },
@@ -427,7 +431,7 @@ function sanitize(p) {
   const s = fresh();
   if (!isObj(p)) return s;
   s.born = nz(p.born);
-  s.xp = Math.floor(nz(p.xp));
+  s.xp = Math.min(Number.MAX_SAFE_INTEGER, Math.floor(nz(p.xp)));
   s.cr = Math.floor(nz(p.cr));
   s.boxes = Math.floor(nz(p.boxes));
   s.sleds = Math.min(99, Math.floor(nz(p.sleds)));
@@ -511,6 +515,14 @@ function sanitize(p) {
     for (const k in C.stars) if (+k <= CAMPAIGN_SIZE) hi = Math.max(hi, +k);
     C.unlocked = Math.max(1, Math.min(CAMPAIGN_SIZE, Math.max(Math.floor(nz(p.c.unlocked)), hi + 1)));
   }
+  const V = s.village, v = p.village;
+  if (Array.isArray(v?.levels)) V.levels = V.levels.map((_, i) => Math.min(5, Math.floor(nz(v.levels[i]))));
+  if (/^\d{4}-\d{2}-\d{2}$/.test(v?.last)) V.last = v.last;
+  for (let i = 1; i <= 40; i++) {
+    if (p.mastery?.kabus?.[i]) s.mastery.kabus[i] = 1;
+    if (i <= 10 && (p.mastery?.acts?.[i] || s.c.perfect[i - 1])) s.mastery.acts[i] = 1;
+    if (i <= 8 && (v?.trophies?.[i] || s.shT[i * 5] || wallet().cigCleared?.() >= i * 5)) V.trophies[i] = 1;
+  }
   if (p.mode === 'camp' || p.mode === 'endless' || p.mode === 'cig' || p.mode === 'daily') s.mode = p.mode;
   if (Array.isArray(p.recent)) s.recent = p.recent.filter((x) => x === 'e' || x === 'c').slice(-6);
   return s;
@@ -527,7 +539,8 @@ function lsGet() {
   try { return globalThis.localStorage ? globalThis.localStorage.getItem(KEY) : null; } catch { return null; }
 }
 function lsSet(str) {
-  try { if (globalThis.localStorage) globalThis.localStorage.setItem(KEY, str); } catch { /* private mode / quota: play without saving */ }
+  if (guard.restored) return;
+  try { if (globalThis.localStorage) globalThis.localStorage.setItem(KEY, str); queueBackup(); } catch { /* private mode / quota: play without saving */ }
 }
 function persistNow() {
   dirty = false;
@@ -613,7 +626,7 @@ function addXp(n) {
 
 // ---- GÜÇ values, run-end bonuses, level rewards, KARAKTER shards ----
 const upVal = (id) => { const u = GUC_BY_ID[id]; return u ? u.values[Math.min(MAX_UP, S.u[id] | 0)] : 0; };
-const CHARS = Object.keys(ABILITIES).filter((id) => !ABILITIES[id].myth);      // (the fixed rotations: level rewards / town shards; MİTİK balls only get shards from chests once owned)
+const CHARS = Object.keys(ABILITIES).filter((id) => !ABILITIES[id].myth); // never award unowned mythics
 const SHARD_AT = [0, 3, 8, 15, 25]; // shards needed for KARAKTER level 1..5
 const charLv = (n) => { let l = 1; for (let i = 1; i < SHARD_AT.length; i++) if (n >= SHARD_AT[i]) l = i + 1; return l; };
 function giveShards(id, n) {
@@ -623,10 +636,10 @@ function giveShards(id, n) {
   pushNotice({ kind: 'shard', id, n: Math.floor(n), level: charLv(S.sh[id]), up: charLv(S.sh[id]) > before });
   return charLv(S.sh[id]);
 }
-const shardPick = () => { // prefer a character the player owns; else any
-  const own = Object.keys(ABILITIES).filter((id) => wallet().isOwned('skin', id));
+const shardPick = (seed) => { // prefer a character the player owns; else any
+  const own = Object.keys(ABILITIES).filter((id) => wallet().isOwned('skin', id) && charLv(S.sh[id]) < 5);
   const pool = own.length ? own : CHARS;
-  return pool[Math.floor(rand() * pool.length)];
+  return pool[seed == null ? Math.floor(rand() * pool.length) : seed % pool.length];
 };
 // Level-up reward for reaching level L: the five gated systems open at UNLOCK_LV (the reward screen introduces them), other levels alternate
 // a character shard and ❄️; every 5th level adds a 💎.
@@ -634,9 +647,9 @@ export function levelReward(L) {
   const r = {};
   const un = Object.keys(UNLOCK_LV).find((k) => UNLOCK_LV[k] === L);
   if (un) { r.unlock = un; r.coins = 50; }
-  else if (L % 2 === 1) r.shard = { id: CHARS[L % CHARS.length], n: L > 20 ? 2 : 1 };
+  else if (L % 2 === 1) r.shard = { id: shardPick(L), n: L > 20 ? 2 : 1 };
   else r.coins = Math.min(400, 40 + L * 8);
-  if (L % 5 === 0) r.crystals = 1;
+  if (L % 5 === 0) { r.crystals = 1; if (L <= 100) r.milestone = milestone(L); }
   return r;
 }
 // Run XP goes through the XP multiplier (GÜÇ > KAZANÇ); every run end also rolls the flake bonus and the chest chance (RT.bonus, shown by the result screen).
@@ -964,41 +977,72 @@ function onCigEnd(d) {
   runEnd(20 + nz(d.stars) * 30 + nz(d.pct) * 40 + Math.sqrt(tons) * 0.8, d, false);
   // town conquest: the first conquest of each town pays one KARAKTER shard
   const tl = Math.max(1, Math.floor(num(d.level, 1)));
-  if (reached && !d.daily && d.endless !== true && !S.shT[tl]) { S.shT[tl] = 1; giveShards(CHARS[(tl - 1) % CHARS.length], 1); }
+  if (reached && !d.daily && d.endless !== true && !S.shT[tl]) {
+    S.shT[tl] = 1;
+    giveShards(shardPick(tl), 1);
+    if (tl % 5 === 0) addTrophy(tl / 5);
+  }
 }
 
 // ---- SEZON AVI: season tokens + 15-tier reward track (own localStorage key; a season lasts 28 days from its first launch) ----
 const SEASON_KEY = 'patpat.season';
 const SEASON_MS = 28 * 86400000;
-const SEASON_TIERS = (() => {
-  const need = [8, 20, 40, 65, 95, 130, 170, 215, 265, 320, 385, 455, 530, 610, 700];
-  const rw = [
+const THEMES = ['Kış', 'Bahar', 'Çöl', 'Neon'];
+const NEED = [6, 14, 28, 46, 67, 91, 119, 151, 186, 224, 270, 319, 371, 427, 490];
+function seasonTiers(o, n) {
+  const rng = makeRng(n);
+  const pick = (kind, list, i) => {
+    const fallback = kind === 'skin' ? 750 : 350;
+    if (o.tiers?.[i]?.coins === fallback) return { coins: fallback };
+    const id = o.tiers?.[i]?.[kind];
+    if (id && list.some((x) => x.id === id)) return { [kind]: id };
+    const pool = list.filter((x) => x.price > 0 && !x.unlock && !wallet().isOwned(kind, x.id));
+    return pool.length ? { [kind]: rng.pick(pool).id } : { coins: fallback };
+  };
+  return [
     { coins: 60 }, { coins: 80 }, { crystals: 3 }, { boxes: 1 }, { coins: 150 },
-    { crystals: 5 }, { coins: 200 }, { boxes: 1 }, { crystals: 8 }, { trail: 'simsek' },
-    { coins: 300 }, { boxes: 2 }, { crystals: 12 }, { coins: 500 }, { skin: 'plazma' },
-  ];
-  return rw.map((r, i) => ({ n: i + 1, need: need[i], ...r }));
-})();
-let SS = null;
-function seasonLoad() {
-  if (SS) return SS;
-  let o = null;
-  try { o = JSON.parse(globalThis.localStorage.getItem(SEASON_KEY) || 'null'); } catch { o = null; }
-  SS = isObj(o) ? o : null;
-  return SS;
+    { crystals: 5 }, { coins: 200 }, { boxes: 1 }, { crystals: 8 }, pick('trail', TRAILS, 9),
+    { coins: 300 }, { boxes: 2 }, { crystals: 12 }, { coins: 500 }, pick('skin', SKINS, 14),
+  ].map((r, i) => ({ n: i + 1, need: NEED[i], ...r }));
 }
-function seasonSave() { try { globalThis.localStorage.setItem(SEASON_KEY, JSON.stringify(SS)); } catch { /* ignore */ } }
+let SS = null;
+function seasonSave() { if (guard.restored) return; try { globalThis.localStorage.setItem(SEASON_KEY, JSON.stringify(SS)); queueBackup(); } catch { /* ignore */ } }
 function seasonCur() {
-  const t = Date.now();
-  let o = seasonLoad();
-  if (!o || !(o.id && o.end) || t >= o.end) {
-    const n = o && o.id ? (parseInt(String(o.id).split('-')[1], 10) || 0) + 1 : 1;
-    o = SS = { id: 'kis-' + n, start: t, end: t + SEASON_MS, tok: 0, claimed: [], last: 0, run: 0 };
-    seasonSave();
+  const t = now();
+  if (SS && t < SS.end) return SS;
+  let o = SS;
+  if (!o) try { o = JSON.parse(globalThis.localStorage.getItem(SEASON_KEY)); } catch { /* fresh season */ }
+  let n = Number(/^\w+-(\d{1,8})$/.exec(o?.id)?.[1]) || 1;
+  if (!isObj(o) || typeof o.id !== 'string' || !o.id || t >= num(o.end)) {
+    if (o?.id) n++;
+    o = { id: ['kis', 'bahar', 'col', 'neon'][(n - 1) % 4] + '-' + n, start: t, end: t + SEASON_MS };
   }
-  if (!Array.isArray(o.claimed)) o.claimed = [];
+  for (const k of ['tok', 'last', 'run']) o[k] = Math.floor(nz(o[k]));
+  o.claimed = Array.isArray(o.claimed) ? [...new Set(o.claimed.filter((x) => NEED[x - 1] && Number.isInteger(x)))] : [];
+  o.name = THEMES[(n - 1) % 4];
+  o.tiers = seasonTiers(o, n);
+  SS = o;
+  seasonSave();
   return o;
 }
+
+export function awardSeasonRun({ mode, stars, place } = {}) {
+  const o = seasonCur();
+  let n = 0;
+  if (['cig', 'adventure', 'camp'].includes(mode)) n = Math.min(3, Math.floor(nz(stars))) * 2;
+  else if (mode === 'arena' && Number.isInteger(place) && place > 0) n = place === 1 ? 6 : place <= 3 ? 4 : 1;
+  else if (mode === 'rush' || mode === 'endless') {
+    // Rush scarves are credited live by 'season_token'; paying `scarves` here would double them after 'season_run_end'.
+    n = o.run;
+    o.run = 0;
+    o.tok -= n;
+  } else return 0;
+  o.tok += n;
+  o.last = n;
+  seasonSave();
+  return n;
+}
+
 function seasonTrack(ev, d) {
   const o = seasonCur();
   const n = Math.max(0, Math.floor(num(d.n)));
@@ -1146,11 +1190,77 @@ const POST_LINES = [
 
 // =================================================================================================== public API
 
+export const deprecated = Object.freeze({ globe: true, post: true, freeMissionSwap: true });
+const WARDROBE = ['hop', 'stomp', 'blast', 'yeti', 'death', 'emote'];
+function milestone(L) {
+  const i = Math.floor((L - 5) / 15);
+  if (L % 15 === 5) return { type: 'arena', id: i + 1, name: 'Arena Haritası ' + (i + 1) };
+  if (L % 15 === 10) return { type: 'village', id: i + 1, name: 'Köy Arsası ' + (i + 2) };
+  return { type: 'wardrobe', id: WARDROBE[i], name: ['Halka', 'Ezme', 'Aura', 'Yeti', 'Ölüm', 'Kutlama'][i] };
+}
+export function levelRoad() {
+  const current = levelFor(S.xp);
+  return Array.from({ length: 100 }, (_, i) => {
+    const level = i + 1, reward = i ? levelReward(level) : {};
+    return { level, xp: xpAt(level), reward, milestone: reward.milestone, unlocked: level <= current, claimed: level <= S.lp };
+  });
+}
+
+const buildingCosts = [150, 400, 900, 1800, 3500];
+export function village(ms) {
+  const V = S.village, current = levelFor(S.xp);
+  const slots = V.levels.map((level, id) => {
+    const unlock = id ? 10 + (id - 1) * 15 : 1;
+    return { id, level, unlock, open: current >= unlock, cost: buildingCosts[level] ?? null };
+  });
+  const coins = V.levels.reduce((sum, l) => sum + l * 4, 20) + Object.keys(V.trophies).length * 5;
+  return { slots, trophies: { ...V.trophies }, coins, last: V.last, available: V.last < dateKey(ms) };
+}
+export function buyVillage(slot) {
+  const s = village().slots[slot];
+  if (!s?.open || !s.cost || !wallet().spend(s.cost)) return false;
+  S.village.levels[slot]++;
+  persistNow();
+  return true;
+}
+export function collectVillage(ms) {
+  const v = village(ms);
+  if (!v.available) return null;
+  S.village.last = dateKey(ms);
+  const out = grant({ coins: v.coins });
+  persistNow();
+  return out;
+}
+function recordWin(map, id, max) {
+  if (!Number.isInteger(id) || id < 1 || id > max || map[id]) return false;
+  map[id] = 1;
+  persistNow();
+  return true;
+}
+export const addTrophy = (world) => recordWin(S.village.trophies, world, 8);
+export const addKabusCrown = (mountain) => recordWin(S.mastery.kabus, mountain, 40);
+export const addActCrown = (act) => recordWin(S.mastery.acts, act, 10);
+export const mastery = () => ({ kabus: { ...S.mastery.kabus }, acts: { ...S.mastery.acts } });
+
+export function todayCard() {
+  const login = meta.daily(), v = village(), seed = dailySeed(new Date(now()));
+  return [
+    { type: 'login', ...login, done: login.claimedToday },
+    ...meta.dailyTasks().tasks.map((task) => ({ type: 'task', ...task })),
+    { type: 'challenge', seed, done: wallet().dailyFor?.(seed)?.pct >= 1 },
+    { type: 'village', coins: v.coins, done: !v.available },
+  ];
+}
+
 export const meta = {
+  deprecated, levelRoad, village, buyVillage, collectVillage, addTrophy, mastery, addKabusCrown, addActCrown, todayCard,
+  awardSeasonRun,
   // ---- lifecycle ----
   today() { return dateKey(); }, // local day with the clock-change guard (wheel / any once-a-day reward)
   init(save) {
     sv = save || null;
+    SS = DT = hw = null;
+    bindBackup(() => meta.flush(), () => { clearTimeout(timer); timer = null; dirty = false; });
     let parsed = null;
     try { const raw = lsGet(); parsed = raw ? JSON.parse(raw) : null; } catch { parsed = null; try { const raw = lsGet(); if (raw && globalThis.localStorage) globalThis.localStorage.setItem(KEY + '.corrupt', raw); } catch { /* keep a copy of the unreadable blob, never lose it silently */ } }
     S = sanitize(parsed);
@@ -1219,6 +1329,7 @@ export const meta = {
     const out = grant({ coins: rw.coins, crystals: rw.crystals });
     if (rw.shard) { giveShards(rw.shard.id, rw.shard.n); out.shard = rw.shard; }
     if (rw.unlock) out.unlock = rw.unlock;
+    if (rw.milestone) out.milestone = rw.milestone;
     out.level = L;
     persistNow();
     return out;
@@ -1322,24 +1433,18 @@ export const meta = {
   // ---- SEZON AVI ----
   season() {
     const o = seasonCur();
-    const tiers = SEASON_TIERS.map((t) => ({ ...t, state: o.claimed.includes(t.n) ? 'claimed' : o.tok >= t.need ? 'ready' : 'locked' }));
+    const tiers = o.tiers.map((t) => ({ ...t, state: o.claimed.includes(t.n) ? 'claimed' : o.tok >= t.need ? 'ready' : 'locked' }));
     const msLeft = Math.max(0, o.end - Date.now());
-    return { id: o.id, tokens: o.tok, tiers, claimed: o.claimed.length, ready: tiers.filter((t) => t.state === 'ready').length, total: tiers.length, msLeft, daysLeft: Math.ceil(msLeft / 86400000), lastRun: o.last || 0 };
+    return { id: o.id, name: o.name, tokens: o.tok, tiers, claimed: o.claimed.length, ready: tiers.filter((t) => t.state === 'ready').length, total: tiers.length, msLeft, daysLeft: Math.ceil(msLeft / 86400000), lastRun: o.last || 0 };
   },
   seasonClaim(n) {
     const o = seasonCur();
-    const t = SEASON_TIERS.find((x) => x.n === n);
+    const t = o.tiers.find((x) => x.n === n);
     if (!t || o.claimed.includes(n) || o.tok < t.need) return null;
-    o.claimed.push(n); seasonSave();
-    const out = { n };
-    try {
-      if (t.coins) { wallet().addCoins(t.coins); out.coins = t.coins; }
-      if (t.crystals) { meta.addCrystals(t.crystals); out.crystals = t.crystals; }
-      if (t.boxes) { meta.addBoxes(t.boxes); out.boxes = t.boxes; }
-      if (t.trail) { wallet().own('trail', t.trail); out.trail = t.trail; }
-      if (t.skin) { wallet().own('skin', t.skin); out.skin = t.skin; }
-    } catch { /* ignore */ }
-    markDirty();
+    o.claimed.push(n);
+    seasonSave();
+    const out = { n, ...grant(t) };
+    persistNow();
     return out;
   },
 
@@ -1663,7 +1768,7 @@ export const meta = {
     if (!lv.bonus && !C.perfect[lv.act - 1]) {
       let all = true;
       for (let i = 1; i <= LEVELS_PER_ACT; i++) if ((C.stars[(lv.act - 1) * LEVELS_PER_ACT + i] || 0) < 3) { all = false; break; }
-      if (all) { C.perfect[lv.act - 1] = 1; perfect = true; parts.push(grant({ crystals: 2, boxes: 1 })); }
+      if (all) { S.mastery.acts[lv.act] = 1; C.perfect[lv.act - 1] = 1; perfect = true; parts.push(grant({ crystals: 2, boxes: 1 })); }
     }
     const out = {};
     for (const p of parts) {
@@ -1712,7 +1817,7 @@ const DT_TPL = [
 ];
 let DT = null;
 const dtLs = (k) => { try { const v = globalThis.localStorage && globalThis.localStorage.getItem(k); return v ? parseFloat(v) || 0 : 0; } catch { return 0; } };
-function dtSave() { try { if (globalThis.localStorage) globalThis.localStorage.setItem(DT_KEY, JSON.stringify(DT)); } catch { /* ignore */ } }
+function dtSave() { if (guard.restored) return; try { if (globalThis.localStorage) globalThis.localStorage.setItem(DT_KEY, JSON.stringify(DT)); queueBackup(); } catch { /* ignore */ } }
 function dtRoll() {
   const key = dateKey();
   if (!DT) {

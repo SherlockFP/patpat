@@ -41,5 +41,86 @@ const { t } = await import('../src/i18n.js');
 for (const s of ['Al', '❄️ Al', 'SONRA', 'DOLABA GİT!', 'YENİ AÇILDI!', 'SONRAKİ ▶', 'BUGÜN REKOR! 1.234 m', 'Bugün 640 m · rekora 594 m', '+100 ❄️ hediye!', 'YENİ!', 'İLK KOŞUN!']) {
   ok('en: ' + s, t(s) !== s, '-> ' + t(s));
 }
+
+import assert from 'node:assert/strict';
+import { meta, levelRoad, awardSeasonRun } from '../src/meta.js';
+import { snapshot, restore } from '../src/backup.js';
+const db = new Map();
+globalThis.localStorage = {
+  get length() { return db.size; }, key: (i) => [...db.keys()][i],
+  getItem: (k) => db.get(k) ?? null, setItem: (k, v) => db.set(k, String(v)), removeItem: (k) => db.delete(k),
+};
+const { save } = await import('../src/save.js');
+const time = Date.now;
+let ms = time();
+Date.now = () => ms;
+for (const owned of ['none', 'all', 'late']) {
+  db.clear();
+  ms = time();
+  const items = new Set();
+  const w = { ...save, isOwned: (k, id) => owned === 'all' || items.has(k + id), own: (k, id) => items.add(k + id) };
+  meta.init(w);
+  for (const name of ['Kış', 'Bahar']) {
+    const season = meta.season();
+    assert.equal(season.name, name);
+    assert.equal(season.tiers.length, 15);
+    assert.equal(season.tiers.filter((t) => t.skin || t.trail).length, owned === 'all' ? 0 : 2);
+    for (const t of season.tiers) for (const k of ['skin', 'trail']) if (t[k]) {
+      assert.ok(!w.isOwned(k, t[k]));
+      if (owned === 'late') w.own(k, t[k]);
+    }
+    meta.init(w);
+    assert.deepEqual(meta.season().tiers, season.tiers);
+    meta.track('season_token', { n: 490 });
+    awardSeasonRun({ mode: 'rush' });
+    for (const t of season.tiers) {
+      const before = save.coins + meta.crystals + meta.boxes + items.size;
+      const out = meta.seasonClaim(t.n);
+      assert.ok(out && save.coins + meta.crystals + meta.boxes + items.size > before);
+      if (owned === 'late' && (t.skin || t.trail)) assert.ok(out.coins > 0);
+      assert.equal(meta.seasonClaim(t.n), null);
+    }
+    ms += 28 * 86400000;
+  }
+}
+Date.now = time;
+db.clear();
+db.set('patpat.season', JSON.stringify({ id: 'kis-1', end: time() + 86400000, tok: 42, claimed: [1] }));
+db.set('freemon.meta.v1', JSON.stringify({ shT: { 5: 1 }, c: { perfect: [1] } }));
+meta.init(save);
+assert.equal(meta.season().claimed, 1);
+meta.track('season_token', { n: 2 });
+awardSeasonRun({ mode: 'rush', scarves: 2 });
+for (const mode of ['cig', 'adventure', 'arena']) assert.ok(awardSeasonRun({ mode, stars: 3, place: 2 }) > 0);
+assert.equal(meta.season().tokens, 60);
+meta.track('season_token', { n: 3 });
+meta.track('season_run_end', { n: 3 });
+assert.equal(awardSeasonRun({ mode: 'rush', scarves: 3 }), 0); // no double pay after the runner closed the run
+assert.equal(meta.season().tokens, 63);
+save.own('skin', 'kofte');
+const road = levelRoad();
+assert.equal(road.length, 100);
+for (const r of road) {
+  assert.equal(!!r.milestone?.name, r.level % 5 === 0);
+  if (r.reward.shard) assert.equal(r.reward.shard.id, 'kofte');
+}
+meta.track('cig_end', { level: 1, reached: true });
+assert.equal(meta.shardInfo('kofte').shards, 1);
+assert.equal(meta.mastery().acts[1], 1);
+assert.equal(meta.village().trophies[1], 1);
+save.addCoins(500);
+assert.ok(meta.buyVillage(0) && !meta.buyVillage(1));
+assert.ok(meta.addTrophy(2) && !meta.addTrophy(2));
+assert.ok(meta.addKabusCrown(40) && meta.addActCrown(10));
+assert.ok(meta.collectVillage()?.coins && !meta.collectVillage());
+assert.deepEqual(meta.todayCard().map((r) => r.type), ['login', 'task', 'task', 'task', 'challenge', 'village']);
+const data = snapshot(), v = meta.village(), m = meta.mastery();
+db.clear();
+meta.init(save);
+assert.ok(restore(data));
+meta.init(save);
+assert.deepEqual(meta.village(), v);
+assert.deepEqual(meta.mastery(), m);
+assert.ok(meta.collectVillage(time() + 86400000));
 if (fails) { console.log(fails + ' failed'); process.exit(1); }
 console.log('check-meta: all ok');
