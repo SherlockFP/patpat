@@ -857,6 +857,28 @@ export class AgarMode {
     this.audio?.whoosh?.();
   }
 
+  /** Back / Escape: in a match it toggles the pause card, anywhere else it leaves (as before) */
+  onBack() {
+    if (this.state === 'play' || this.state === 'dead' || this.pauseEl) this.setPaused(!this.pauseEl);
+    else this.exit();
+  }
+
+  setPaused(on) {
+    if (!on === !this.pauseEl || this.disposed) return;
+    if (!on) { this.pauseEl.remove(); this.pauseEl = null; this.paused = false; return; }
+    this.paused = !this.mp; // (online the host keeps simulating: the card only covers the screen)
+    const el = document.createElement('div'); el.className = 'screen ag-pause';
+    el.style.cssText = 'position:absolute;inset:0;z-index:40;pointer-events:auto;background:rgba(12,28,52,.55);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)';
+    el.innerHTML = '<div class="pause-card"><div class="pause-title">DURDU</div><div class="pause-stats"></div><button type="button" class="btn big">▶ DEVAM</button><div class="pause-row"><button type="button" class="btn mid alt">⌂ MENÜ</button></div></div>';
+    if (this.mp) el.querySelector('.pause-stats').textContent = 'Çevrimiçi maç sürüyor';
+    const [res, menu] = el.querySelectorAll('button');
+    res.addEventListener('click', (e) => { e.stopPropagation(); this.audio?.ui?.('confirm'); this.setPaused(false); });
+    menu.addEventListener('click', (e) => { e.stopPropagation(); this.audio?.ui?.('back'); this.setPaused(false); this.exit(); });
+    for (const k of ['pointerdown', 'pointermove', 'pointerup']) el.addEventListener(k, (e) => e.stopPropagation()); // (taps on the card never steer the ball)
+    this.hud.root.appendChild(el); this.pauseEl = el;
+    if (this.inp) this.inp.mag = 0;
+  }
+
   exit() {
     this._tok++;
     this.match = null; clearInterval(this._brT); this._brRender = null;
@@ -2892,6 +2914,7 @@ export class AgarMode {
   // ------------------------------------------------------------------ main update
   update(dt) {
     if (this.disposed) return;
+    if (this.paused) { this.render(0); return; } // solo pause: the frozen arena is still drawn under the card
     if (dt > 0.05) dt = 0.05;
     if (this.hitT > 0) { this.hitT -= dt; dt *= 0.12; } // hit-stop on a big swallow
     if (this.slowT > 0) { this.slowT -= dt; dt *= 0.4; } // slow-mo when swallowed
@@ -3318,7 +3341,7 @@ export class AgarMode {
       '<button type="button" class="ag-act eject"><span>❄️</span><small>FIRLAT</small></button>' +
       '<button type="button" class="ag-act boost"><span>🚀</span><small>HIZLAN</small><i class="cd"></i></button></div>';
     const st = document.createElement('style');
-    st.textContent = '#ag-root .ag-btns{position:absolute;right:0;bottom:calc(var(--sab,0px) + 18px);width:min(240px,64vw);height:190px;display:block;pointer-events:none;transform:scale(.85);transform-origin:100% 100%}#ag-root .ag-act{position:absolute;margin:0;width:80px;height:80px;font-weight:900}#ag-root .ag-act span{font-size:28px}#ag-root .ag-act small{font-size:12px;letter-spacing:.03em;margin-top:3px}#ag-root .ag-act.boost{right:12px;bottom:0;width:100px;height:100px}#ag-root .ag-act.boost span{font-size:36px}#ag-root .ag-act.boost small{font-size:13px}#ag-root .ag-act.split{right:96px;bottom:104px;background:linear-gradient(180deg,#d28bff,#8a3fe0);box-shadow:0 6px 0 #4a1c8a,inset 0 3px 0 rgba(255,255,255,.4)}#ag-root .ag-act.eject{right:126px;bottom:6px;width:76px;height:76px;background:linear-gradient(180deg,#9fe9ff,#2fa6e8);box-shadow:0 6px 0 #165f93,inset 0 3px 0 rgba(255,255,255,.45)}#ag-root .ag-tl{width:130px}#ag-root .ag-mass{padding:4px 9px 5px}#ag-root .ag-mass .r1{display:flex;align-items:baseline;justify-content:space-between;gap:6px}#ag-root .ag-mass b.m{font-size:26px}#ag-root .ag-rank{background:none;border:0;box-shadow:none;padding:0;font-size:13px;font-weight:900;color:#bfe6ff}#ag-root .ag-rank b{font-size:14px;color:#bfe6ff}#ag-root .ag-mass .tt,#ag-root .ag-lvl{display:none!important}#ag-root .rg{height:6px;margin-top:3px;border-radius:3px;background:rgba(255,255,255,.2);overflow:hidden}#ag-root .rg i{display:block;height:100%;width:0;background:linear-gradient(90deg,#ffe9a8,#ffb21e)}#ag-root .ag-lvl{background:none;border:0;box-shadow:none;padding:0;margin-top:2px;font-size:10px}#ag-root .ag-lb{width:126px;padding:3px 6px}#ag-root .ag-lb .t{display:flex;justify-content:space-between;align-items:center;cursor:pointer;pointer-events:auto;font-size:10px}#ag-root .ag-online{background:none;border:0;box-shadow:none;padding:0;font-size:8px;opacity:.75;letter-spacing:0}#ag-root .ag-lb.col .rows{display:none}#ag-root .ag-map{width:62px;height:62px}#ag-root .ag-zn{position:absolute;left:0;right:0;top:calc(var(--sat,0px) + 140px);text-align:center;font:900 16px inherit;font-family:inherit;color:#8ff4ff;text-shadow:0 2px 0 #0a2a4a,1px 1px 0 #0a2a4a,-1px 1px 0 #0a2a4a;pointer-events:none;opacity:0;transition:opacity .3s}' +
+    st.textContent = '#ag-root .ag-btns{position:absolute;right:0;bottom:calc(var(--sab,0px) + 18px);width:min(240px,64vw);height:190px;display:block;pointer-events:none;transform:scale(.85);transform-origin:100% 100%}#ag-root .ag-act{position:absolute;margin:0;width:80px;height:80px;font-weight:900}#ag-root .ag-act span{font-size:28px}#ag-root .ag-act small{font-size:12px;letter-spacing:.03em;margin-top:3px}#ag-root .ag-act.boost{right:12px;bottom:0;width:100px;height:100px}#ag-root .ag-act.boost span{font-size:36px}#ag-root .ag-act.boost small{font-size:13px}#ag-root .ag-act.split{right:96px;bottom:104px;background:linear-gradient(180deg,#d28bff,#8a3fe0);box-shadow:0 6px 0 #4a1c8a,inset 0 3px 0 rgba(255,255,255,.4)}#ag-root .ag-act.eject{right:126px;bottom:6px;width:76px;height:76px;background:linear-gradient(180deg,#9fe9ff,#2fa6e8);box-shadow:0 6px 0 #165f93,inset 0 3px 0 rgba(255,255,255,.45)}#ag-root .ag-tl{width:130px;left:62px}#ag-root.ag-menu .ag-pz{display:none}#ag-root .ag-mass{padding:4px 9px 5px}#ag-root .ag-mass .r1{display:flex;align-items:baseline;justify-content:space-between;gap:6px}#ag-root .ag-mass b.m{font-size:26px}#ag-root .ag-rank{background:none;border:0;box-shadow:none;padding:0;font-size:13px;font-weight:900;color:#bfe6ff}#ag-root .ag-rank b{font-size:14px;color:#bfe6ff}#ag-root .ag-mass .tt,#ag-root .ag-lvl{display:none!important}#ag-root .rg{height:6px;margin-top:3px;border-radius:3px;background:rgba(255,255,255,.2);overflow:hidden}#ag-root .rg i{display:block;height:100%;width:0;background:linear-gradient(90deg,#ffe9a8,#ffb21e)}#ag-root .ag-lvl{background:none;border:0;box-shadow:none;padding:0;margin-top:2px;font-size:10px}#ag-root .ag-lb{width:126px;padding:3px 6px}#ag-root .ag-lb .t{display:flex;justify-content:space-between;align-items:center;cursor:pointer;pointer-events:auto;font-size:10px}#ag-root .ag-online{background:none;border:0;box-shadow:none;padding:0;font-size:8px;opacity:.75;letter-spacing:0}#ag-root .ag-lb.col .rows{display:none}#ag-root .ag-map{width:62px;height:62px}#ag-root .ag-zn{position:absolute;left:0;right:0;top:calc(var(--sat,0px) + 140px);text-align:center;font:900 16px inherit;font-family:inherit;color:#8ff4ff;text-shadow:0 2px 0 #0a2a4a,1px 1px 0 #0a2a4a,-1px 1px 0 #0a2a4a;pointer-events:none;opacity:0;transition:opacity .3s}' +
       // small phones: fewer HUD layers (no level bar, online count, extra feed lines; bot chatter only while a room is on)
       '@media (max-height:640px),(max-width:380px){#ag-root .ag-lvl,#ag-root .ag-online,#ag-root .ag-feed .f:nth-child(n+3){display:none}#ag-root.ag-solo .ag-clog{display:none}}';
     root.appendChild(st);
@@ -3362,21 +3385,14 @@ export class AgarMode {
     });
     cbtn.addEventListener('click', () => { this.audio?.init?.(); this.audio?.ui?.('click'); cpanel.classList.toggle('on'); });
     this.hud.chat = { root: chat, els: cels, btn: cbtn, panel: cpanel };
-    // exit to the main menu: first tap arms, second tap (within 2.5 s) leaves
-    const quit = document.createElement('button');
-    quit.type = 'button'; quit.className = 'ag-quit'; quit.textContent = '✕ MENÜ';
-    quit.style.cssText = 'position:absolute;top:calc(env(safe-area-inset-top,0px) + 8px);left:50%;transform:translateX(-50%);z-index:5;padding:7px 14px;border-radius:14px;border:3px solid #0a2a4a;background:#ff5a5f;color:#fff;font:900 14px inherit;font-family:inherit;box-shadow:0 4px 0 #0a2a4a;pointer-events:auto;cursor:pointer;';
-    let armT = 0;
-    quit.addEventListener('pointerdown', (e) => {
-      e.preventDefault(); e.stopPropagation(); this.audio?.init?.();
-      const now = performance.now();
-      if (now - armT < 2500) { this.audio?.ui?.('back'); this.exit(); return; }
-      armT = now; quit.textContent = 'EMİN MİSİN? TEKRAR BAS'; this.audio?.ui?.('click');
-      setTimeout(() => { if (performance.now() - armT >= 2400) quit.textContent = '✕ MENÜ'; }, 2500);
-    });
-    root.appendChild(quit);
-    this.hud.quit = quit;
-    this._escKey = (e) => { if (e.key === 'Escape' && !this.disposed) { e.preventDefault(); this.exit(); } };
+    // pause: a 44x44 top-left button (the old red top-centre MENU sat on the action); the card leaves or resumes. Solo freezes the match, online keeps running
+    const pz = document.createElement('button');
+    pz.type = 'button'; pz.className = 'icon-btn ag-pz'; pz.textContent = '❚❚'; pz.setAttribute('aria-label', 'Durdur');
+    pz.style.cssText = 'position:absolute;top:calc(var(--sat,0px) + 8px);left:10px;width:44px;height:44px;z-index:5;padding:0;font-size:17px;';
+    pz.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); this.audio?.init?.(); this.audio?.ui?.('click'); this.setPaused(true); });
+    root.appendChild(pz);
+    this.hud.quit = pz;
+    this._escKey = (e) => { if (e.key === 'Escape' && !this.disposed) { e.preventDefault(); this.onBack(); } };
     window.addEventListener('keydown', this._escKey);
     press(this.hud.boost, () => this.doBoost());
     press(this.hud.bsplit, () => this.doSplit());
