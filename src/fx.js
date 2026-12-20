@@ -8,6 +8,9 @@ const TRAIL_N = 90;
 const DEBRIS_MAX = 24, TAU2 = Math.PI * 2;   // town-destruction chunks per debris() call
 
 // ---- speed feel knobs ----
+// viewport height, cached on resize: reading innerHeight every frame after the HUD's DOM writes forces a synchronous layout (~13% of Rush JS)
+let VH = typeof window !== 'undefined' && window.innerHeight || 844;
+if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('resize', () => { VH = window.innerHeight || VH; });
 const MIST_N = 300;                        // soft puffs in the pool (spray, steam, powder)
 const SPRAY_MIN = 7, SPRAY_FULL = 40;      // m/s: the ground kick-up starts / is at full strength
 const SPRAY_RATE = 32;                     // puffs per second at full strength
@@ -314,7 +317,7 @@ export class Fx {
       const g = this.mist.geometry.attributes, L = this._mA || (this._mA = [g.position, g.color, g.size, g.alpha]);
       for (const a of L) { a.clearUpdateRanges(); a.addUpdateRange(lo * a.itemSize, (hi - lo + 1) * a.itemSize); a.needsUpdate = true; }
     }
-    this.mist.material.uniforms.uScale.value = window.innerHeight * 0.9;
+    this.mist.material.uniforms.uScale.value = VH * 0.9;
   }
 
   // Trail look from the wardrobe: { color, rainbow, glow }.
@@ -501,7 +504,7 @@ export class Fx {
     u.uBall.value.copy(bp);
     u.uBallR.value = ball.r;
     u.uAspect.value = cam.aspect;
-    u.uHalfW.value = STREAK_PX / window.innerHeight;
+    u.uHalfW.value = STREAK_PX / VH;
     // darker than the haze on pale biomes, a pale glint on dark ones, so they read on either
     const f = this.scene.fog;
     if (f) {
