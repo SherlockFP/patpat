@@ -318,7 +318,8 @@ function session(day) {
   save.addCoins(coins + (score > bestBefore ? bestBefore ? recPayout(score / bestBefore - 1) : REC : 0));
   settleRun(save, meta, { score, dist, bestBefore, wk: weekKey(), chap, pen, penT: penTarget(save.runnerPenBest(), day - 1), daily: true, hop: 8, stomp: 8 });
   meta.track('endless_end', { distance: dist, score, coins, chapterXp, maxTier: 2 });
-  meta.awardSeasonRun({ mode: 'rush', scarves: chap * 2 });
+  if (chap) meta.track('season_token', { n: chap * 2 }); // the runner credits scarves live
+  meta.awardSeasonRun({ mode: 'rush' });
 
   const stars = day % 3 ? 2 : 3;
   meta.track('run_start');

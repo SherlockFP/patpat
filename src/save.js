@@ -1,4 +1,4 @@
-import { queueBackup } from './backup.js';
+import { queueBackup, guard } from './backup.js';
 import { platform } from './platform.js';
 import { streakStep, dayNum } from './runner/ladder.js';
 
@@ -116,6 +116,7 @@ function askReview() {
 }
 
 function persist() {
+  if (guard.restored) return;
   try { localStorage.setItem(KEY, JSON.stringify(data)); queueBackup(); } catch { /* ignore */ }
 }
 

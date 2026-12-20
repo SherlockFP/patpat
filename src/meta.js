@@ -10,7 +10,7 @@
 // corrupted blob falls back to a fresh state. The backup mirror is recovered before either wallet loads.
 // Rewards that touch the shop economy (❄️, skins, trails) go through the `save` object handed to init().
 import { getLang } from './i18n.js';
-import { bindBackup, queueBackup } from './backup.js';
+import { bindBackup, queueBackup, guard } from './backup.js';
 import { makeRng, dailySeed } from './rng.js';
 import { tierOf } from './runner/ladder.js';
 import { HUNT_LEN, HUNT_STREAK, huntWord } from './runner/hunt.js';
@@ -539,6 +539,7 @@ function lsGet() {
   try { return globalThis.localStorage ? globalThis.localStorage.getItem(KEY) : null; } catch { return null; }
 }
 function lsSet(str) {
+  if (guard.restored) return;
   try { if (globalThis.localStorage) globalThis.localStorage.setItem(KEY, str); queueBackup(); } catch { /* private mode / quota: play without saving */ }
 }
 function persistNow() {
@@ -1005,7 +1006,7 @@ function seasonTiers(o, n) {
   ].map((r, i) => ({ n: i + 1, need: NEED[i], ...r }));
 }
 let SS = null;
-function seasonSave() { try { globalThis.localStorage.setItem(SEASON_KEY, JSON.stringify(SS)); queueBackup(); } catch { /* ignore */ } }
+function seasonSave() { if (guard.restored) return; try { globalThis.localStorage.setItem(SEASON_KEY, JSON.stringify(SS)); queueBackup(); } catch { /* ignore */ } }
 function seasonCur() {
   const t = now();
   if (SS && t < SS.end) return SS;
@@ -1025,15 +1026,16 @@ function seasonCur() {
   return o;
 }
 
-export function awardSeasonRun({ mode, stars, place, scarves } = {}) {
+export function awardSeasonRun({ mode, stars, place } = {}) {
   const o = seasonCur();
   let n = 0;
   if (['cig', 'adventure', 'camp'].includes(mode)) n = Math.min(3, Math.floor(nz(stars))) * 2;
   else if (mode === 'arena' && Number.isInteger(place) && place > 0) n = place === 1 ? 6 : place <= 3 ? 4 : 1;
   else if (mode === 'rush' || mode === 'endless') {
-    n = Math.max(o.run, Math.floor(nz(scarves)));
-    o.tok = Math.max(0, o.tok - o.run); // pickups already credited by season_token
+    // Rush scarves are credited live by 'season_token'; paying `scarves` here would double them after 'season_run_end'.
+    n = o.run;
     o.run = 0;
+    o.tok -= n;
   } else return 0;
   o.tok += n;
   o.last = n;
@@ -1439,10 +1441,10 @@ export const meta = {
     const o = seasonCur();
     const t = o.tiers.find((x) => x.n === n);
     if (!t || o.claimed.includes(n) || o.tok < t.need) return null;
-    const out = { n, ...grant(t) };
-    persistNow();
     o.claimed.push(n);
     seasonSave();
+    const out = { n, ...grant(t) };
+    persistNow();
     return out;
   },
 
@@ -1815,7 +1817,7 @@ const DT_TPL = [
 ];
 let DT = null;
 const dtLs = (k) => { try { const v = globalThis.localStorage && globalThis.localStorage.getItem(k); return v ? parseFloat(v) || 0 : 0; } catch { return 0; } };
-function dtSave() { try { if (globalThis.localStorage) globalThis.localStorage.setItem(DT_KEY, JSON.stringify(DT)); queueBackup(); } catch { /* ignore */ } }
+function dtSave() { if (guard.restored) return; try { if (globalThis.localStorage) globalThis.localStorage.setItem(DT_KEY, JSON.stringify(DT)); queueBackup(); } catch { /* ignore */ } }
 function dtRoll() {
   const key = dateKey();
   if (!DT) {

@@ -71,7 +71,8 @@ for (const owned of ['none', 'all', 'late']) {
     }
     meta.init(w);
     assert.deepEqual(meta.season().tiers, season.tiers);
-    awardSeasonRun({ mode: 'rush', scarves: 490 });
+    meta.track('season_token', { n: 490 });
+    awardSeasonRun({ mode: 'rush' });
     for (const t of season.tiers) {
       const before = save.coins + meta.crystals + meta.boxes + items.size;
       const out = meta.seasonClaim(t.n);
@@ -92,6 +93,10 @@ meta.track('season_token', { n: 2 });
 awardSeasonRun({ mode: 'rush', scarves: 2 });
 for (const mode of ['cig', 'adventure', 'arena']) assert.ok(awardSeasonRun({ mode, stars: 3, place: 2 }) > 0);
 assert.equal(meta.season().tokens, 60);
+meta.track('season_token', { n: 3 });
+meta.track('season_run_end', { n: 3 });
+assert.equal(awardSeasonRun({ mode: 'rush', scarves: 3 }), 0); // no double pay after the runner closed the run
+assert.equal(meta.season().tokens, 63);
 save.own('skin', 'kofte');
 const road = levelRoad();
 assert.equal(road.length, 100);

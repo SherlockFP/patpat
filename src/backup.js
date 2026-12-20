@@ -3,6 +3,8 @@ const MAIN = ['cig.save.v1', 'freemon.meta.v1'];
 const fixed = [...MAIN, 'freemon.meta.hw', 'patpat.season', 'patpat.dtask.v1'];
 const gameKey = (k) => fixed.includes(k) || (k.startsWith('patpat.') && k !== MIRROR && k !== 'patpat.q');
 let timer, flushMeta, cancelMeta;
+// Set by restore(): in-memory wallets are stale until the page reloads, so their writes must not overwrite the import.
+export const guard = { restored: false };
 
 export function bindBackup(flush, cancel) { flushMeta = flush; cancelMeta = cancel; }
 
@@ -46,6 +48,7 @@ export function restore(json) {
     const data = parse(json), old = read();
     try { replace(data); } catch (e) { replace(old); throw e; }
     cancelMeta?.();
+    guard.restored = true;
     clearTimeout(timer);
     mirror();
     return true;
@@ -62,7 +65,7 @@ function mirror() {
 
 export function queueBackup() {
   clearTimeout(timer);
-  timer = setTimeout(mirror, 250);
+  timer = setTimeout(mirror, 2000); // long quiet gap: never re-serialise every key mid-run
   timer.unref?.();
 }
 
@@ -75,6 +78,7 @@ export function recover() {
 }
 recover();
 function flushBackup() {
+  if (guard.restored) return;
   flushMeta?.();
   clearTimeout(timer);
   mirror();
@@ -102,9 +106,12 @@ export function importCode(code) {
     const parts = code.trim().split('.');
     if (parts.length !== 2 || checksum(parts[0]) !== parts[1]) return { ok: false, error: 'checksum' };
     const bytes = Uint8Array.from(atob(parts[0]), (c) => c.charCodeAt(0));
-    if (restore(new TextDecoder('utf-8', { fatal: true }).decode(bytes))) return { ok: true };
+    if (restore(new TextDecoder('utf-8', { fatal: true }).decode(bytes))) {
+      globalThis.location?.reload();
+      return { ok: true };
+    }
   } catch { /* malformed code */ }
   return { ok: false, error: 'invalid' };
 }
 
-export const backup = { snapshot, restore, exportCode, importCode };
+export const backup = { snapshot, restore, exportCode, importCode, guard };

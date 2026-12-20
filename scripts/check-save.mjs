@@ -11,7 +11,7 @@ store.set('patpat.town', 'Çığ ❄️');
 store.set('patpat_lang', 'tr');
 store.set('patpat.q', '1');
 save.addCoins(123);
-await new Promise((resolve) => setTimeout(resolve, 350));
+await new Promise((resolve) => setTimeout(resolve, 2100));
 const copy = store.get(mirror), code = backup.exportCode();
 assert.deepEqual(Object.keys(JSON.parse(copy)).sort(), [key, 'patpat.town']);
 store.clear();
@@ -24,6 +24,9 @@ assert.ok(backup.importCode(code).ok);
 assert.equal(store.get('patpat_lang'), 'en');
 assert.equal(store.get('patpat.town'), 'Çığ ❄️');
 assert.equal(backup.exportCode(), code);
+save.addCoins(1); // stale in-memory wallet: must not overwrite the import before the reload
+assert.equal(JSON.parse(store.get(key)).coins, 123);
+backup.guard.restored = false; // simulated reload
 save.addCoins(1);
 const before = [...store];
 assert.equal(backup.importCode('!' + code.slice(1)).ok, false);
