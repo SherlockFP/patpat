@@ -96,6 +96,7 @@ const ATTRS = ['placeholder', 'title', 'aria-label'];
 
 function doText(n) {
   const d = n.data;
+  if (/^[\d\s.,:+x×%-]*$/.test(d)) return;   // numbers (odometer, timers) never need translating
   if (d === n._i18n) return;
   const r = t(d);
   if (r !== d) { n._i18n = r; n.data = r; }

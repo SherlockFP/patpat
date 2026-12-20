@@ -18,7 +18,7 @@
     "check:goals": "node scripts/check-goals.mjs",
     "check:levels": "node scripts/check-pulse.mjs && node scripts/check-levels.mjs",
     "check:arena": "node -e \"const f='scripts/check-arena.mjs';if(require('fs').existsSync(f))require('child_process').execFileSync('node',[f],{stdio:'inherit'})\"",
-    "check:save": "node scripts/check-save.mjs && node scripts/check-meta.mjs",
+    "check:save": "node scripts/check-save.mjs && node scripts/check-meta.mjs && node scripts/check-village.mjs",
     "check:economy": "node -e \"const f='scripts/check-economy.mjs';if(require('fs').existsSync(f))require('child_process').execFileSync('node',[f],{stdio:'inherit'})\"",
     "test:e2e": "node scripts/smoke-e2e.mjs",
     "check:bundle": "vite build --logLevel warn && node scripts/check-bundle.mjs",

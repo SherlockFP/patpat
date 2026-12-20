@@ -1,1 +1,0 @@
-var e={"UÇURUM GEÇİDİ":`CHASM PASS`,"KAR MERDİVENİ":`SNOW STAIRS`,"BOŞLUK ATLAMA":`GAP HOPS`,"ZAMAN RAMPASI":`SLOW-MO RAMP`,"KUM KANYONU":`SAND CANYON`},t=[];export{t as patterns,e as words};

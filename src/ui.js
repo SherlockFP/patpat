@@ -15,6 +15,7 @@ import { MEDALS, TIER_AT, MAX_TIER, tierInfo, leagueIdx, PB_NAME, PB_ICON } from
 import { platform } from './platform.js';
 import { shareCard } from './sharecard.js';
 import { setIcon, uiImg, uiSvgHtml } from './uiicons.js';
+import { LADDER } from './config.js';
 import { SKINS } from './skins.js';
 
 const $ = (id) => document.getElementById(id);
@@ -1828,18 +1829,19 @@ export class UI {
     if (!l) {
       const root = document.createElement('div');
       root.id = 'cig-ladder';
-      root.innerHTML = ['PENGUEN', 'ARABA', 'OTOBÜS', 'EV', 'KULE', 'KASABA'].map((s) => '<i>' + s + '</i>').join('');
       this.el.hud.appendChild(root);
-      l = this._cl2 = { root, kids: root.children, t: -1, nw: false };
+      l = this._cl2 = { root, kids: root.children, t: -1, nw: false, w0: -1 };
     }
-    const T = Math.min(Math.max(0, tier | 0), l.kids.length - 1), nw = age < 3;
+    const T = Math.min(Math.max(0, tier | 0), LADDER.length - 1), nw = age < 3;
     if (T === l.t && nw === l.nw) return;
+    const w0 = Math.max(0, Math.min(T - 2, LADDER.length - 6));   // a 6-rung window that follows the tier past KASABA
+    if (w0 !== l.w0) { l.w0 = w0; l.root.innerHTML = LADDER.slice(w0, w0 + 6).map((e) => '<i>' + e[0] + '</i>').join(''); }
     if (T !== l.t) {   // the ladder is a 2 s tier-up flourish, not a permanent row
       l.root.classList.add('show');
       clearTimeout(l.ht); l.ht = setTimeout(() => l.root.classList.remove('show'), 2000);
     }
     l.t = T; l.nw = nw;
-    for (let i = 0; i < l.kids.length; i++) { const c = l.kids[i].classList; c.toggle('on', i <= T); c.toggle('new', nw && i === T); }
+    for (let i = 0; i < l.kids.length; i++) { const c = l.kids[i].classList; c.toggle('on', i + l.w0 <= T); c.toggle('new', nw && i + l.w0 === T); }
   }
 
   // ---- the town-crush counter: a compact ton count under the town pill while the town falls (tons < 0 hides it);

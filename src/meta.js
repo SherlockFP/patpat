@@ -1551,7 +1551,7 @@ export const meta = {
   maxMultiplier() { return MAX_MULT; },
   missionSetReward() { return setReward(S.m.n + 1); },
   missionSetsDone() { return S.m.n; },
-  skipCost() { return S.m.skipDay === dateKey() ? 1 : 0; }, // one free skip per day, then 1 crystal
+  skipCost() { return 1; }, // the free daily swap was retired with the BUGÜN card
   skipMission(i) {
     const m = S.m.cur[i];
     if (!m || m.d) return false;
