@@ -1157,11 +1157,13 @@ export class World {
     const lib = this.lib, has = (n) => lib[n] && lib[n].geometry;
     const avail = (a, k) => { const o = a.filter(has); for (let i = o.length - 1; i > 0; i--) { const j = Rg.int(0, i); [o[i], o[j]] = [o[j], o[i]]; } return k ? o.slice(0, k) : o; };
     // a subset of types per town: every type is one draw call
-    // 7 house types: the procedural ones read best from the chase camera (white roofs, red walls), the Kenney suburb (dark roofs, green yards) adds variety
-    const hp = avail(th.houses.filter((n) => !n.startsWith('k_')), 4);
-    let houses = hp.concat(avail(th.houses.filter((n) => n.startsWith('k_')), 7 - hp.length));
-    if (houses.length < 3) houses = avail(this.townHouses.map((e) => e.type), 7);
-    const cars = avail(th.cars, 3), dress = avail(th.dress, 3), plaza = avail(th.plaza), walk = avail(['person', 'penguin', 'skier'], 2);
+    // 6 / 5 / 4 house types: the procedural ones read best from the chase camera (white roofs, red walls), the Kenney suburb (dark roofs, green yards) adds variety
+    // (late mountains carry more slope types into the town window: fewer town types keep the smash under 100 draw calls)
+    const late = P.n > 12, nh = P.n <= 2 ? 6 : late ? 4 : 5;
+    const hp = avail(th.houses.filter((n) => !n.startsWith('k_')), Math.min(4, nh));
+    let houses = hp.concat(avail(th.houses.filter((n) => n.startsWith('k_')), nh - hp.length));
+    if (houses.length < 3) houses = avail(this.townHouses.map((e) => e.type), nh);
+    const cars = avail(th.cars, late ? 2 : 3), dress = avail(th.dress, late ? 1 : 2), plaza = avail(th.plaza, late ? 1 : 2), walk = avail(['person', 'penguin', 'skier'], late ? 1 : 2);
     let hw = 1e9; for (let d = d0; d <= d1; d += 8) hw = Math.min(hw, this.halfWidth(d));
     const sh = 1.2 * U, col = clamp((hw - 1 - sh - 0.2 * U) / 3.3, 0.35 * U, 1.0 * U), x0 = sh + 0.1 * U + 0.5 * col;   // main street half width, house column pitch (3+ columns a side when the slope allows), first column
     const nc = clamp(Math.floor((hw - 1 - x0 - 0.5 * col) / col) + 1, 1, P.n <= 2 ? 3 : 4), Wt = Math.min(hw - 0.3, x0 + (nc - 0.3) * col);
@@ -2310,7 +2312,7 @@ export class World {
     for (let i = 0; i < pl.length; i++) {
       const p = pl[i];
       const mesh = this.getMesh(p.type);
-      if (mesh.count >= MESH_CAP) continue;
+      if (mesh.count >= MESH_CAP || (!mesh.count && p.r < 0.12 * this.ballR)) continue;   // a speck in flight is not worth a draw call of its own (a big ball sweeping a gate pulls dozens of types)
       mesh.userData.nd = 0;
       _p.set(p.x, p.y, -p.d);
       _q.setFromAxisAngle(_up, p.rot);
