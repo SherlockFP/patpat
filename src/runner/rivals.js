@@ -7,7 +7,7 @@ export const RIVAL_NAMES = ['Ayşe', 'Mert', 'Deniz', 'Kerem', 'Zeynep', 'Efe', 
 const hash = (i, wk, salt) => { let h = salt * 2654435761; for (let k = 0; k < wk.length; k++) h = Math.imul(h ^ wk.charCodeAt(k), 16777619); return makeRng((h ^ (i * 40503)) >>> 0).next(); };
 /** Day of the ISO week 0..6 (Monday = 0). */
 export const weekDay = (d = new Date()) => (d.getDay() + 6) % 7;
-/** ISO week key 'YYYY-Www' (same string as runner.js weekInfo().key; kept here so the lobby does not pull the runner chunk). */
+/** ISO week key 'YYYY-Www' (same string as weekInfo().key below). */
 export function weekKey(date = new Date()) {
   const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
   const dn = d.getUTCDay() || 7;
@@ -49,4 +49,24 @@ export function settle(rv) {
   if (!rv || !rv.wk || !(rv.wb > 0)) return null;
   const place = placeOf(rivalScores(rv.wk, rv.A || 2000, 6), rv.wb);
   return { wk: rv.wk, place, ...placePrize(place) };
+}
+
+/** HAFTANIN MUTATÖRÜ: one per ISO week (seeded from year+week), normal Rush runs only. Static table = no per-frame allocation. */
+export const MUTATORS = [
+  // (Ters Dünya, mirrored steering, was removed: players read inverted controls as a broken game)
+  { id: 'hiz', name: 'Hız Çılgınlığı', icon: '⚡', score: 1.5, speed: 1.3, desc: '+%30 hız, x1.5 puan' },
+  { id: 'dev', name: 'Dev Kar', icon: '🏔️', score: 1, tier: 3, desc: 'Büyük başla' },
+  { id: 'altin', name: 'Altın Hafta', icon: '🪙', score: 1, coin: 2, desc: 'x2 altın' },
+  { id: 'sis', name: 'Sisli Vadi', icon: '🌫️', score: 1.3, fog: 0.55, desc: 'Yoğun sis, x1.3 puan' },
+  { id: 'yeti', name: 'Yeti Öfkeli', icon: '👹', score: 1.4, yetiMax: 11, desc: 'Yeti yakın, x1.4 puan' },
+  { id: 'mik', name: 'Mıknatıs Haftası', icon: '🧲', score: 1, magnet: true, desc: 'Tüm ganimet sana gelir' },
+];
+export function weekInfo(date = new Date()) {
+  const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+  const dn = d.getUTCDay() || 7;
+  d.setUTCDate(d.getUTCDate() + 4 - dn);                       // the Thursday decides the ISO year
+  const year = d.getUTCFullYear(), week = Math.ceil(((d - Date.UTC(year, 0, 1)) / 86400000 + 1) / 7);
+  let h = 2166136261; const k = year * 100 + week;
+  h = Math.imul(h ^ k, 16777619); h ^= h >>> 15; h = Math.imul(h, 2246822519); h ^= h >>> 13;
+  return { key: year + '-W' + String(week).padStart(2, '0'), year, week, mut: MUTATORS[(h >>> 0) % MUTATORS.length] };
 }

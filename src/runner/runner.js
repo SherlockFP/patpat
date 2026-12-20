@@ -20,7 +20,7 @@ import { cloneYeti, GLB } from '../glb.js';
 import { isScoreRecord, gustAt, scoreMult, nextGoal, chainBonus, dangerBonus, checkpointReward, goalFor, meltRate, TURN_BUF, turnBuffered, turnGrade, turnReward, comboLevel, flowStateSecs, multStep, yetiFit, yetiSide, recordEqDist, pickMission, missionFrac, missionsLeft, nextMult, missionResultText, postcardLine, deathGoalKind, ChapterPlan, chapterBiome, chapterReward, chapterLine, capUpgradeMult, upStartSize, upMeltMul, upMagnet, charStep } from './goals.js';
 import { starProgress } from '../campaign.js';
 import { REC_POP, pbBeats, PB_NAME, PB_ICON, recPops, recMetres, beatHz, RECORD_NEAR } from './ladder.js';
-import { rivalScores, rivalName, nextAbove, weekDay, weekKey } from './rivals.js';
+import { rivalScores, rivalName, nextAbove, weekDay, weekKey, weekInfo } from './rivals.js';
 import { rollWeek, settleRun } from './progress.js';
 import { pickGoal1, goal1Text, mboxRoll, PEN_CAP, PEN_PAY, PEN_FULL, PEN_COIN, PEN_GOAL, penTarget } from './hunt.js';
 
@@ -215,25 +215,7 @@ export function rushDepth(save, bump) {
 }
 export const depthFull = (d) => d >= DEPTH_FULL;
 
-/** HAFTANIN MUTATÖRÜ: one per ISO week (seeded from year+week), normal Rush runs only. Static table = no per-frame allocation. */
-export const MUTATORS = [
-  // (Ters Dünya, mirrored steering, was removed: players read inverted controls as a broken game)
-  { id: 'hiz', name: 'Hız Çılgınlığı', icon: '⚡', score: 1.5, speed: 1.3, desc: '+%30 hız, x1.5 puan' },
-  { id: 'dev', name: 'Dev Kar', icon: '🏔️', score: 1, tier: 3, desc: 'Büyük başla' },
-  { id: 'altin', name: 'Altın Hafta', icon: '🪙', score: 1, coin: 2, desc: 'x2 altın' },
-  { id: 'sis', name: 'Sisli Vadi', icon: '🌫️', score: 1.3, fog: 0.55, desc: 'Yoğun sis, x1.3 puan' },
-  { id: 'yeti', name: 'Yeti Öfkeli', icon: '👹', score: 1.4, yetiMax: 11, desc: 'Yeti yakın, x1.4 puan' },
-  { id: 'mik', name: 'Mıknatıs Haftası', icon: '🧲', score: 1, magnet: true, desc: 'Tüm ganimet sana gelir' },
-];
-export function weekInfo(date = new Date()) {
-  const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
-  const dn = d.getUTCDay() || 7;
-  d.setUTCDate(d.getUTCDate() + 4 - dn);                       // the Thursday decides the ISO year
-  const year = d.getUTCFullYear(), week = Math.ceil(((d - Date.UTC(year, 0, 1)) / 86400000 + 1) / 7);
-  let h = 2166136261; const k = year * 100 + week;
-  h = Math.imul(h ^ k, 16777619); h ^= h >>> 15; h = Math.imul(h, 2246822519); h ^= h >>> 13;
-  return { key: year + '-W' + String(week).padStart(2, '0'), year, week, mut: MUTATORS[(h >>> 0) % MUTATORS.length] };
-}
+export { MUTATORS, weekInfo } from './rivals.js';      // (moved to the chunk-light rivals.js: the menu reads the week without pulling the runner)
 
 // Menu hook: `window.patpatDailyRush()` flags the next runner.start() as the daily run (call it right before main's startEndless()).
 if (typeof window !== 'undefined') window.patpatDailyRush = () => { window.__patpatDailyRush = true; return dailyInfo(); };
@@ -4683,7 +4665,7 @@ export class Runner {
       else if (!this.grounded && ds < 12) this.tip('dive', '↓ ÇAK!', false);
     }
     if (on && !this.cring) {
-      this.cring = new THREE.Mesh(new THREE.RingGeometry(0.78, 1, 32), new THREE.MeshBasicMaterial({ color: 0xffe066, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+      this.cring = new THREE.Mesh(new THREE.RingGeometry(0.78, 1, 32), new THREE.MeshBasicMaterial({ color: 0xffe066, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, fog: false }));
       this.cring.renderOrder = 3; this.cring.frustumCulled = false; this.ctx.scene.add(this.cring);
     }
     if (!this.cring) return;
@@ -5039,7 +5021,7 @@ export class Runner {
     if (!k && this.ringT > 0 && this.ringPos) { this.ringT -= dt; const f = Math.max(0, this.ringT / 0.3); k = 0.9 * f; rad = this.rShown * (1.15 + 2.4 * (1 - f)); hot = this.ringGold; }
     const HS = this.cosHop || { shape: 'ring', hot: 0xffe066, cool: 0xe8f6ff };
     if (k > 0 && !this.ring) {
-      this.ring = new THREE.Mesh(hopGeometry(HS.shape), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+      this.ring = new THREE.Mesh(hopGeometry(HS.shape), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, fog: false }));
       this.ring.renderOrder = 3; this.ring.frustumCulled = false; this.ctx.scene.add(this.ring);
     }
     if (this.ring) {
@@ -5226,7 +5208,7 @@ export class Runner {
     const as = gs - 6;
     tr.frame(Math.max(0, as), _f);
     if (as < 0) _f.pos.addScaledVector(_f.tan, as);
-    const nv = av.meshes.length, kv = [0, 0, 0];
+    const nv = av.meshes.length, kv = this._kv || (this._kv = [0, 0, 0]); kv[0] = kv[1] = kv[2] = 0;      // (reused: no per-frame array)
     for (let i = 0; i < av.count; i++) {
       const row = i % 3, vi = ((i / 3) | 0) % nv;
       const col = Math.floor(i / 3);

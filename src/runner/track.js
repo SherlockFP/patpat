@@ -632,13 +632,13 @@ Object.assign(Track.prototype, {
     return kind;
   },
 
-  /** may a round set piece of `len` m start at s0? Not in a bonus / zone / rain / duel / fog / wind / signature-row chapter, not within ~30 m after or (len + 25 m: the calm run-out, then the next chapter's first hazard) before a chapter border, not in a zone. */
+  /** may a round set piece of `len` m start at s0? Not in a bonus / zone / rain / duel / fog / wind / signature-row chapter, not within ~8 m after (the portal piece) or (len + 25 m: the calm run-out, then the next chapter's first hazard) before a chapter border, not in a zone. */
   /** a queued round piece did not get built: the round clock fires again soon (a lost first ring counts as no ring yet) */
   _roundLost(s0) { if (this._roundN === 1) this._roundN = 0; this._nextRound = s0 + 20; },
   _secRingOk(s) { const q = this.secAt(s); return !q || !!SECS[q.k].ring; },      // a ring may interrupt a lake / slalom / storm section (plain pieces), never a canyon (icicles), a ramp chain or a set-piece rhythm
   _roundDef(seg) { const d = seg.def; return !seg.bonus && !(d.set || d.sig || d.zone || d.rain || d.duel || d.fog || d.wind || d.bonus); },
   _roundOk(sEst, seg, len) {
-    return this._roundDef(seg) && sEst >= seg.s0 + 30 && sEst + len + 25 <= seg.s1 && !this.zoneAt(sEst) && !this.zoneAt(sEst + len) && this._secRingOk(sEst) && this._secRingOk(sEst + len / 2) && this._secRingOk(sEst + len);
+    return this._roundDef(seg) && sEst >= seg.s0 + 8 && sEst + len + 25 <= seg.s1 && !this.zoneAt(sEst) && !this.zoneAt(sEst + len) && this._secRingOk(sEst) && this._secRingOk(sEst + len / 2) && this._secRingOk(sEst + len);
   },
 
   /** the round clock fired: the first one is always a loop (a new player meets it in the first minute); later ones rotate through loop / corkscrew / helix / half-pipe (every kind once before one repeats, never the same twice in a row); a double loop is rare (>= 3 km in, >= 5 km apart) */
@@ -652,7 +652,7 @@ Object.assign(Track.prototype, {
     const dbl = kind === 'loop' && this._roundN >= 1 && sEst >= 3000 && sEst - this._dblAt >= 5000 && sEst + 2 * SET_LEN.loop + 25 <= seg.s1 && rr() < 0.6;
     if (dbl) this._dblAt = sEst;
     this._dbl = dbl; this._roundN++; this._lastRound = kind; this._lastSet = kind; this._rUsed.push(kind);
-    this._nextRound = sEst + 700 + 250 * rr();     // (start to start 700-950 m, but the signature chapters are skipped: 3-4 round pieces per 6 km, one per ~1500 m)
+    this._nextRound = sEst + (this._roundN === 1 && this.chapterAt(sEst + 700) !== seg ? 420 + 120 * rr() : 700 + 250 * rr());     // (start to start 700-950 m; the second one sooner when its chapter ends first: set and signature chapters are skipped, so 3-5 round pieces per 6 km)
     return kind;
   },
 
@@ -1024,7 +1024,7 @@ Object.assign(Track.prototype, {
         // round clock: queue a Sonic ring / corkscrew / helix / half-pipe right behind this piece (measured first, then built again so that it ends flat for a ring).
         // A plain piece keeps its length (the ring starts exactly there); any other kind is measured with 30 m of slack.
         const exact = kind === 'straight' || kind === 'curve' || kind === 'slalom', e = s0 + p.len + 2, tol = exact ? 0 : 30, len0 = p.len;
-        if (this._roundOk(e + tol, this.chapterAt(e + tol), SET_LEN.loop) && !this._juncDue(e) && this.biomeIndexAt(e - tol) === this.biomeIndexAt(e + tol + SET_LEN.loop + 10)) {      // (no biome portal inside the ring: it would cut it short)
+        if (this._roundOk(e + tol, this.chapterAt(e + tol), SET_LEN.loop) && !this._juncDue(e) && this.biomeIndexAt(e) === this.biomeIndexAt(e + tol + SET_LEN.loop + 10)) {      // (no biome portal inside the ring: it would cut it short)
           const rk = this._pickRound(e + tol, this.chapterAt(e + tol));
           if (rk) { this._bonusAt = Math.max(this._bonusAt, e + 160); this._wideAt = Math.max(this._wideAt, e + 160); if (this._dbl) { this._dbl = false; this._q.unshift('loop'); } this._q.unshift(rk); this._noBend = true; p = this._spec(kind, s0, diff, bNow, flatten); this._noBend = false; if (exact && p.len !== len0) { p.len = len0; p.s1 = s0 + len0; } }      // (_noBend: no bend variant on a piece whose length is forced back to len0)
         }

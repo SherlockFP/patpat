@@ -2070,7 +2070,7 @@ export class Environment {
     this.matIce = nearFade(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, emissive: 0x0a2c55 }));
     this.matWall = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     this._wfTex = waterfallTexture();
-    this.matWater = new THREE.MeshBasicMaterial({ map: this._wfTex, transparent: true, opacity: 0.82, depthWrite: false, side: THREE.DoubleSide, color: 0xdff6ff });
+    this.matWater = new THREE.MeshBasicMaterial({ map: this._wfTex, transparent: true, opacity: 0.82, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, color: 0xdff6ff });
 
     // look state (blend)
     this._ld = BIOMES.map((b) => makeLook(b));
@@ -2304,7 +2304,7 @@ export class Environment {
     ag.setAttribute('position', new THREE.BufferAttribute(new Float32Array(apos), 3));
     ag.setAttribute('color', new THREE.BufferAttribute(new Float32Array(acol), 3));
     ag.setIndex(aidx);
-    this.auroraMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0, depthWrite: false, fog: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
+    this.auroraMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0, depthWrite: false, fog: false, side: THREE.DoubleSide, forceSinglePass: true, blending: THREE.AdditiveBlending });
     this.aurora = new THREE.Mesh(ag, this.auroraMat);
     this.aurora.frustumCulled = false;
     this.aurora.renderOrder = -93;
