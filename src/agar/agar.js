@@ -144,8 +144,8 @@ function spikyGeometry() {
 }
 
 export class AgarMode {
-  constructor({ renderer, post, ui, audio, save, platform, onExit, lib, track } = {}) {
-    this.lib = lib || {}; this.cigTier = 0; this.camKick = 0;
+  constructor({ renderer, post, ui, audio, save, platform, onExit, lib, track, qLevel } = {}) {
+    this.lib = lib || {}; this.qLevel0 = qLevel; this.cigTier = 0; this.camKick = 0;
     this.renderer = renderer; this.post = post; this.ui = ui; this.audio = audio; this.save = save; this.platform = platform; this.onExit = onExit;
     this._track = typeof track === 'function' ? track : null; // meta.track bridge (GÖREVLER); optional
     this._scene = new THREE.Scene();
@@ -204,7 +204,7 @@ export class AgarMode {
   // ------------------------------------------------------------------ data
   initData() {
     this.cells = [];
-    for (let i = 0; i < CAP; i++) this.cells.push({ on: false, o: 0, x: 0, z: 0, vx: 0, vz: 0, m: 0, r: 0, merge: 0, tx: 0, tz: 0, killer: -1, mvx: 0, mvz: 0, qx: 0, qy: 0, qz: 0, qw: 1, px0: 0, pz0: 0, lsx: 0, lsz: 0, rampT: 0, pcd: 0, bt: 0 });
+    for (let i = 0; i < CAP; i++) this.cells.push({ on: false, o: 0, x: 0, z: 0, vx: 0, vz: 0, m: 0, r: 0, merge: 0, tx: 0, tz: 0, killer: -1, mvx: 0, mvz: 0, qx: 0, qy: 0, qz: 0, qw: 1, px0: 0, pz0: 0, lsx: 0, lsz: 0, rampT: 0, pcd: 0, bt: 0, pop: 0, avId: -1 }); // (every field declared up front: one hidden class, so simulate stays optimised)
     this.act = new Int16Array(CAP);
     this.tmpIdx = new Int16Array(CAP);
     this.owners = [];
@@ -213,6 +213,7 @@ export class AgarMode {
         id: i, name: '', col: 0xffffff, cr: 1, cg: 1, cb: 1, bot: true, human: null, alive: false, wasAlive: false, cellN: 0, mass: 0, cx: 0, cz: 0, lx: 0, lz: 0, maxR: 1, maxM: 0, ext: 0,
         dx: 0, dz: 1, mag: 0, ldx: 0, ldz: 1, boostT: 0, boostCd: 0, boostMul: 2.4, boostCdMax: 2.4, tire: 0, tiring: false, hadThr: false, reactT: 0, trailT: 0, splitCd: 0, shield: 0, magnet: 0, speed: 0, away: false, respawnT: 0, aiT: Math.random(), tx: 0, tz: 0, wanderT: 0, dumbT: 0,
         bc: 0, hideT: 0, burCd: 0, fleeT: 0, bur: -1, kills: 0, xpRun: 0, t0: 0, bestRank: 99, maxMass: 0, seen: 0, killer: -1, spriteName: '', pers: 0, emoteAt: -9,
+        skin: 'classic', trail: 'classic', boss: false, prot: false, preyT: 0, hiT: 0, realName: '', chatAt: -9, ejCd: 0, isMeTag: null, // (all fields up front: one hidden class for every owner keeps the hot loops monomorphic)
       };
       this.owners.push(o);
     }
@@ -365,7 +366,8 @@ export class AgarMode {
     // adaptive quality: 0 high, 1 medium, 2 low (frame-time EMA drives it)
     this.qLv = -1; this.qEma = 16; this.qLast = 0; this.qBad = 0; this.qGood = 0; this.fmask = 0;
     try { this.basePR = this.renderer.getPixelRatio ? this.renderer.getPixelRatio() : 1; } catch (e) { this.basePR = 1; }
-    this.setQuality(typeof window !== 'undefined' && ('ontouchstart' in window || (navigator.maxTouchPoints | 0) > 0) ? 1 : 0);
+    // start on the main governor's rung (0 full, 1 trimmed, 2+ low); without one, touch devices start trimmed
+    this.setQuality(Number.isFinite(this.qLevel0) ? Math.min(2, Math.max(0, this.qLevel0 | 0)) : typeof window !== 'undefined' && ('ontouchstart' in window || (navigator.maxTouchPoints | 0) > 0) ? 1 : 0);
     // cells (+ soft blob shadows)
     const shTex = canvasTex(64, 64, (g, W, H) => { const gr = g.createRadialGradient(W / 2, H / 2, 2, W / 2, H / 2, W / 2); gr.addColorStop(0, 'rgba(25,55,100,0.55)'); gr.addColorStop(0.6, 'rgba(25,55,100,0.28)'); gr.addColorStop(1, 'rgba(25,55,100,0)'); g.fillStyle = gr; g.fillRect(0, 0, W, H); });
     this.shadowMesh = mk(flat(), decal({ map: shTex }), CAP, false);
@@ -2992,6 +2994,73 @@ export class AgarMode {
     this._camera.lookAt(this.camX, 0, this.camZ);
     // visible ground rectangle (everything outside is skipped: pellets are drawn compactly from the grid)
     const H = this.camH, hx = H * (0.85 * asp + 0.12) * 1.15 + 25, zmin = this.camZ - 0.95 * H - 25, zmax = this.camZ + 0.62 * H + 25;
+    this.renderFood(me, H, hx, zmin, zmax);
+    this.renderEj(dt);
+    this.renderCells(dt, H, hx, zmin, zmax);
+    this.trails.build(this.time, cells, this.camX, this.camZ, hx, zmin, zmax);
+    this.props.render(this.camX, this.camH, hx, zmin, zmax, cells, owners, me, this.camZ);
+    {
+      const st0 = this.storm; let heavy = 0;
+      if (st0.on) { const d = Math.hypot(this.camX - st0.x, this.camZ - st0.z); heavy = clampN(1.4 - d / (st0.r * 1.2), 0, 1); }
+      if (this.wo.k > heavy) heavy = this.wo.k;
+      this.snowfall.update(dt, this.time, this.camX, this.camZ, this.camH, asp, this._camera.fov, this.sz.y * this.renderer.getPixelRatio(), heavy);
+    }
+    if (this.vDirty) {
+      const va = this.virMesh.instanceMatrix.array;
+      let vn = 0;
+      for (let i = 0; i < NVIR; i++) if (this.von[i]) { wm(va, vn * 16, this.vx[i], VIRR, this.vz[i], VIRR); vn++; }
+      this.virMesh.count = vn; this.virMesh.instanceMatrix.needsUpdate = true; this.vDirty = false;
+    }
+    const pa = this.pupMesh.instanceMatrix.array;
+    for (let i = 0; i < NPUP; i++) {
+      if (this.pon[i]) wm(pa, i * 16, this.px[i], 2 + Math.sin(this.time * 3 + i) * 0.5, this.pz[i], (this.ptype[i] === 4 ? 1.9 : 1) * (1 + Math.sin(this.time * 4 + i) * 0.1)); else wm(pa, i * 16, 0, -9, 0, 0);
+    }
+    this.pupMesh.instanceMatrix.needsUpdate = true;
+    this.renderEvents(dt, owners);
+    // auras (local player)
+    if (me.alive && me.shield > 0) { this.aura.visible = true; this.aura.position.set(me.lx, me.maxR, me.lz); this.aura.scale.setScalar(me.maxR * 1.18 + 0.4); } else this.aura.visible = false;
+    if (me.alive && me.magnet > 0) { this.ring.visible = true; this.ring.position.set(me.lx, 0.3, me.lz); this.ring.scale.setScalar(me.maxR + 14); } else this.ring.visible = false;
+    const camH = this.camH, camX = this.camX, camZ = this.camZ, king = this.king;
+    this.renderTags(owners, me, camH, king);
+    // local player ring + crown + height caps / occlusion fade
+    const mr = this.meRing, pls = 0.5 + 0.5 * Math.sin(this.time * 6);
+    if (me.alive) { mr.visible = true; mr.position.set(me.lx, 0.6, me.lz); mr.scale.setScalar(me.maxR * (1.12 + 0.08 * pls) + 0.8); mr.material.opacity = 0.85 + 0.15 * pls; } else mr.visible = false;
+    { const sh = this.meShadow; if (me.alive) { sh.visible = true; sh.position.set(me.lx + me.maxR * 0.08, 0.4, me.lz + me.maxR * 0.14); sh.scale.setScalar(me.maxR * 1.32 + 1); } else sh.visible = false;
+      const pr = this.pulseRing; if (this.pulseT >= 0 && me.alive) { this.pulseT += 0.016; const q = this.pulseT / 1.1; if (q >= 1) { this.pulseT = -1; pr.visible = false; } else { pr.visible = true; pr.position.set(me.lx, 0.7, me.lz); pr.scale.setScalar(me.maxR * (1.2 + q * 3.5) + 2); pr.material.opacity = 0.9 * (1 - q); } } else pr.visible = false; }
+    const cr = this.crown;
+    if (king && king.alive) { const cs = king === me ? Math.min(Math.max(king.maxR * 1.1, camH * 0.06), king.maxR * 0.55) : Math.max(king.maxR * 1.1, camH * 0.06); { const bm = this.beam, bh = camH * 1.6, bw = Math.max(king.maxR * 0.5, camH * 0.012); bm.visible = true; bm.position.set(king.lx, bh * 0.5, king.lz); bm.scale.set(bw, bh, bw); const kd = me.alive ? Math.hypot(king.lx - me.lx, king.lz - me.lz) / (camH * 0.9) : 1; bm.material.opacity = (0.26 + 0.1 * Math.sin(this.time * 4)) * Math.min(1, Math.max(0.15, kd * kd)); } cr.visible = true; cr.position.set(king.lx, king.maxR * 2 + cs * 0.5, king.lz); cr.scale.setScalar(cs); if (this.qLv < 2) cr.rotation.y = this.time * 1.6; } else { cr.visible = false; if (this.beam) this.beam.visible = false; }
+    this.burRingM.opacity = 0.45 + 0.25 * Math.sin(this.time * 3);
+    if (me.alive) mr.material.color.setHex(king === me ? 0xffd23a : 0xffffff); // the king of the arena is ringed in gold under its crown
+    { const v = this.vacRing; if (this.vacT > 0) { const q = (this.time * 2.4) % 1; v.visible = true; v.position.x = this.vacX; v.position.z = this.vacZ; v.scale.setScalar(this.vacR * (1.12 - 0.3 * q)); v.material.opacity = 0.7 * (1 - q * q); } else v.visible = false; }
+    { const rn = this.rain, b = this.rainBeam, g = this.rainRing; if (rn.st > 0) { const bh = camH * 1.6, bw = Math.max(camH * 0.012, 2.5); b.visible = g.visible = true; b.position.set(rn.x, bh * 0.5, rn.z); b.scale.set(bw, bh, bw); b.material.opacity = (rn.st === 1 ? 0.2 : 0.38) + 0.12 * Math.sin(this.time * 6); g.position.x = rn.x; g.position.z = rn.z; g.scale.setScalar(rn.st === 1 ? 65 * (0.7 + 0.3 * pls) : 65); g.material.opacity = rn.st === 1 ? 0.5 : 0.85; } else b.visible = g.visible = false; }
+    this.discover(me, king, camH);
+    {
+      const cs = this.cones, cmesh = this.coneMesh;
+      if (cs) {
+        let cdirty = false;
+        const cap = camH * 0.16, m4 = this._m4, pv = this._pv, sv = this._sv;
+        for (let k = 0; k < cs.length; k++) {
+          const c = cs[k]; let h = Math.min(c[2], cap);
+          if (Math.abs(c[0] - camX) < c[3] + 5 + camH * 0.1 && c[1] - c[3] < camZ + h * 0.8 + camH * 0.08 && c[1] + c[3] > camZ - 4 - camH * 0.04) h *= 0.18;
+          if (Math.abs(h - (c[5] || 0)) < 0.05) continue;
+          c[5] = h; cdirty = true;
+          cmesh.setMatrixAt(k, m4.compose(pv.set(c[0], h / 2, c[1]), c[4], sv.set(c[3], h, c[3])));
+        }
+        if (cdirty) cmesh.instanceMatrix.needsUpdate = true;
+      }
+      const fs = Math.max(0.35, Math.min(1, camH * 0.3 / 30));
+      for (const f of this.forts) {
+        if (!f.grp) continue;
+        f.grp.scale.y = fs;
+        const near = Math.abs(me.lx - f.x) < FR + 30 && me.lz - f.z > -FR - 30 && me.lz - f.z < FR + 10 + camH * 0.4;
+        const op = near ? 0.28 : 1;
+        if (f.wallM.opacity !== op) { f.wallM.transparent = f.twM.transparent = near; f.wallM.opacity = f.twM.opacity = op; f.wallM.depthWrite = f.twM.depthWrite = !near; f.wallM.needsUpdate = f.twM.needsUpdate = true; }
+      }
+    }
+  }
+
+
+  renderFood(me, H, hx, zmin, zmax) {
     const gx0 = clampN(((this.camX - hx + R) / GS) | 0, 0, GN - 1), gx1 = clampN(((this.camX + hx + R) / GS) | 0, 0, GN - 1);
     const gz0 = clampN(((zmin + R) / GS) | 0, 0, GN - 1), gz1 = clampN(((zmax + R) / GS) | 0, 0, GN - 1);
     const fs = 1 + Math.floor(H / 70) * 0.45;
@@ -3026,6 +3095,9 @@ export class AgarMode {
     this.foodMesh.count = fn;
     uploadSpan(this.foodMesh.instanceMatrix, m0, m1);
     uploadSpan(this.foodMesh.instanceColor, c0, c1);
+  }
+
+  renderEj(dt) {
     { // ejected snowballs: coloured spheres with a short trail while flying
       const ea = this.ejMesh.instanceMatrix.array, ec = this.ejMesh.instanceColor.array, L = this.ejList;
       let en = 0;
@@ -3045,6 +3117,10 @@ export class AgarMode {
       }
       this.ejMesh.count = en; this.ejMesh.instanceMatrix.needsUpdate = true; this.ejMesh.instanceColor.needsUpdate = true;
     }
+  }
+
+  renderCells(dt, H, hx, zmin, zmax) {
+    const owners = this.owners, cells = this.cells;
     // snowballs: roll in the movement direction, squash on boost, belt/cap carry the player colour; grooves behind them
     const sa = this.shadowMesh.instanceMatrix.array;
     for (let k = 0; k < this.skinList.length; k++) this.skinList[k].n = 0;
@@ -3084,25 +3160,9 @@ export class AgarMode {
       e.mesh.count = e.n; e.mesh.visible = e.n > 0;
       if (e.n > 0) { e.mesh.instanceMatrix.needsUpdate = true; if (e.mesh.instanceColor) e.mesh.instanceColor.needsUpdate = true; if (e.skin.update) { try { e.skin.update(dt, this.time, e.mesh); } catch (er) { e.skin.update = null; } } }
     }
-    this.trails.build(this.time, cells, this.camX, this.camZ, hx, zmin, zmax);
-    this.props.render(this.camX, this.camH, hx, zmin, zmax, cells, owners, me, this.camZ);
-    {
-      const st0 = this.storm; let heavy = 0;
-      if (st0.on) { const d = Math.hypot(this.camX - st0.x, this.camZ - st0.z); heavy = clampN(1.4 - d / (st0.r * 1.2), 0, 1); }
-      if (this.wo.k > heavy) heavy = this.wo.k;
-      this.snowfall.update(dt, this.time, this.camX, this.camZ, this.camH, asp, this._camera.fov, this.sz.y * this.renderer.getPixelRatio(), heavy);
-    }
-    if (this.vDirty) {
-      const va = this.virMesh.instanceMatrix.array;
-      let vn = 0;
-      for (let i = 0; i < NVIR; i++) if (this.von[i]) { wm(va, vn * 16, this.vx[i], VIRR, this.vz[i], VIRR); vn++; }
-      this.virMesh.count = vn; this.virMesh.instanceMatrix.needsUpdate = true; this.vDirty = false;
-    }
-    const pa = this.pupMesh.instanceMatrix.array;
-    for (let i = 0; i < NPUP; i++) {
-      if (this.pon[i]) wm(pa, i * 16, this.px[i], 2 + Math.sin(this.time * 3 + i) * 0.5, this.pz[i], (this.ptype[i] === 4 ? 1.9 : 1) * (1 + Math.sin(this.time * 4 + i) * 0.1)); else wm(pa, i * 16, 0, -9, 0, 0);
-    }
-    this.pupMesh.instanceMatrix.needsUpdate = true;
+  }
+
+  renderEvents(dt, owners) {
     // storm
     const st = this.storm;
     const ql = this.qLv;
@@ -3149,11 +3209,11 @@ export class AgarMode {
         else { z.tgt.position.x = z.cx; z.tgt.position.z = z.cz; z.tgt.scale.set(z.rt, 1, z.rt); z.tgt.material.opacity = 0.35 + 0.6 * pu; }
       }
     }
-    // auras (local player)
-    if (me.alive && me.shield > 0) { this.aura.visible = true; this.aura.position.set(me.lx, me.maxR, me.lz); this.aura.scale.setScalar(me.maxR * 1.18 + 0.4); } else this.aura.visible = false;
-    if (me.alive && me.magnet > 0) { this.ring.visible = true; this.ring.position.set(me.lx, 0.3, me.lz); this.ring.scale.setScalar(me.maxR + 14); } else this.ring.visible = false;
+  }
+
+  renderTags(owners, me, camH, king) {
     // name tags (one instanced draw; own tag last so it sits on top)
-    const camH = this.camH, camX = this.camX, camZ = this.camZ, king = this.king, woR = this.woVis();
+    const woR = this.woVis();
     { const tm = this.tagMesh, ma = tm.instanceMatrix.array, sl = this.tagSlot.array, M = this._tm4, P = this._tp, S = this._ts; let n = 0;
       this._camera.getWorldQuaternion(this._tq);
       for (let k = 0; k <= NOWN; k++) {
@@ -3172,43 +3232,7 @@ export class AgarMode {
       if (n) { tm.instanceMatrix.clearUpdateRanges(); tm.instanceMatrix.addUpdateRange(0, n * 16); tm.instanceMatrix.needsUpdate = true; this.tagSlot.clearUpdateRanges(); this.tagSlot.addUpdateRange(0, n * 2); this.tagSlot.needsUpdate = true; }
       if (this.tagDirty && this.time - this.tagUpT > 0.25) { this.tagDirty = false; this.tagUpT = this.time; this.tagTex.needsUpdate = true; } // (one atlas upload per burst of joins)
     }
-    // local player ring + crown + height caps / occlusion fade
-    const mr = this.meRing, pls = 0.5 + 0.5 * Math.sin(this.time * 6);
-    if (me.alive) { mr.visible = true; mr.position.set(me.lx, 0.6, me.lz); mr.scale.setScalar(me.maxR * (1.12 + 0.08 * pls) + 0.8); mr.material.opacity = 0.85 + 0.15 * pls; } else mr.visible = false;
-    { const sh = this.meShadow; if (me.alive) { sh.visible = true; sh.position.set(me.lx + me.maxR * 0.08, 0.4, me.lz + me.maxR * 0.14); sh.scale.setScalar(me.maxR * 1.32 + 1); } else sh.visible = false;
-      const pr = this.pulseRing; if (this.pulseT >= 0 && me.alive) { this.pulseT += 0.016; const q = this.pulseT / 1.1; if (q >= 1) { this.pulseT = -1; pr.visible = false; } else { pr.visible = true; pr.position.set(me.lx, 0.7, me.lz); pr.scale.setScalar(me.maxR * (1.2 + q * 3.5) + 2); pr.material.opacity = 0.9 * (1 - q); } } else pr.visible = false; }
-    const cr = this.crown;
-    if (king && king.alive) { const cs = king === me ? Math.min(Math.max(king.maxR * 1.1, camH * 0.06), king.maxR * 0.55) : Math.max(king.maxR * 1.1, camH * 0.06); { const bm = this.beam, bh = camH * 1.6, bw = Math.max(king.maxR * 0.5, camH * 0.012); bm.visible = true; bm.position.set(king.lx, bh * 0.5, king.lz); bm.scale.set(bw, bh, bw); const kd = me.alive ? Math.hypot(king.lx - me.lx, king.lz - me.lz) / (camH * 0.9) : 1; bm.material.opacity = (0.26 + 0.1 * Math.sin(this.time * 4)) * Math.min(1, Math.max(0.15, kd * kd)); } cr.visible = true; cr.position.set(king.lx, king.maxR * 2 + cs * 0.5, king.lz); cr.scale.setScalar(cs); if (this.qLv < 2) cr.rotation.y = this.time * 1.6; } else { cr.visible = false; if (this.beam) this.beam.visible = false; }
-    this.burRingM.opacity = 0.45 + 0.25 * Math.sin(this.time * 3);
-    if (me.alive) mr.material.color.setHex(king === me ? 0xffd23a : 0xffffff); // the king of the arena is ringed in gold under its crown
-    { const v = this.vacRing; if (this.vacT > 0) { const q = (this.time * 2.4) % 1; v.visible = true; v.position.x = this.vacX; v.position.z = this.vacZ; v.scale.setScalar(this.vacR * (1.12 - 0.3 * q)); v.material.opacity = 0.7 * (1 - q * q); } else v.visible = false; }
-    { const rn = this.rain, b = this.rainBeam, g = this.rainRing; if (rn.st > 0) { const bh = camH * 1.6, bw = Math.max(camH * 0.012, 2.5); b.visible = g.visible = true; b.position.set(rn.x, bh * 0.5, rn.z); b.scale.set(bw, bh, bw); b.material.opacity = (rn.st === 1 ? 0.2 : 0.38) + 0.12 * Math.sin(this.time * 6); g.position.x = rn.x; g.position.z = rn.z; g.scale.setScalar(rn.st === 1 ? 65 * (0.7 + 0.3 * pls) : 65); g.material.opacity = rn.st === 1 ? 0.5 : 0.85; } else b.visible = g.visible = false; }
-    this.discover(me, king, camH);
-    {
-      const cs = this.cones, cmesh = this.coneMesh;
-      if (cs) {
-        let cdirty = false;
-        const cap = camH * 0.16, m4 = this._m4, pv = this._pv, sv = this._sv;
-        for (let k = 0; k < cs.length; k++) {
-          const c = cs[k]; let h = Math.min(c[2], cap);
-          if (Math.abs(c[0] - camX) < c[3] + 5 + camH * 0.1 && c[1] - c[3] < camZ + h * 0.8 + camH * 0.08 && c[1] + c[3] > camZ - 4 - camH * 0.04) h *= 0.18;
-          if (Math.abs(h - (c[5] || 0)) < 0.05) continue;
-          c[5] = h; cdirty = true;
-          cmesh.setMatrixAt(k, m4.compose(pv.set(c[0], h / 2, c[1]), c[4], sv.set(c[3], h, c[3])));
-        }
-        if (cdirty) cmesh.instanceMatrix.needsUpdate = true;
-      }
-      const fs = Math.max(0.35, Math.min(1, camH * 0.3 / 30));
-      for (const f of this.forts) {
-        if (!f.grp) continue;
-        f.grp.scale.y = fs;
-        const near = Math.abs(me.lx - f.x) < FR + 30 && me.lz - f.z > -FR - 30 && me.lz - f.z < FR + 10 + camH * 0.4;
-        const op = near ? 0.28 : 1;
-        if (f.wallM.opacity !== op) { f.wallM.transparent = f.twM.transparent = near; f.wallM.opacity = f.twM.opacity = op; f.wallM.depthWrite = f.twM.depthWrite = !near; f.wallM.needsUpdate = f.twM.needsUpdate = true; }
-      }
-    }
   }
-
   discover(me, king, camH) {
     const hud = this.hud, cam = this._camera, W = this.sz.x || 1, H = this.sz.y || 1;
     if (!cam) return;

@@ -204,6 +204,7 @@ function rotQ(qx, qy, qz, qw, vx, vy, vz) {
   _o.z = vz + qw * tz + (qx * ty - qy * tx);
 }
 
+let PW = null; // prewarm probe (see prewarm)
 export class ArenaProps {
   constructor(game, scene, lib, R, maxM) {
     this.g = game; this.scene = scene; this.lib = Object.assign({}, lib || {}, winLib()); this.R = R; this.maxM = maxM;
@@ -273,10 +274,10 @@ export class ArenaProps {
 
   /** upload every prop model once at arena start: no upload hitch when a new type first scrolls into view, and a flat GL buffer count per visit */
   prewarm(renderer, camera) {
-    const sc = new THREE.Scene(), m = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, depthTest: false });
-    for (const d of this.tdef) if (d) { const o = new THREE.Mesh(d.geometry, m); o.frustumCulled = false; o.scale.setScalar(1e-4); sc.add(o); }
-    try { renderer.render(sc, camera); } catch (e) { /* headless / lost context */ }
-    m.dispose();
+    // one module-level probe mesh: a visit creates no three objects, so it draws no Math.random uuids (seeded sims replay the same match)
+    const o = PW || (PW = new THREE.Mesh(undefined, new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, depthTest: false })));
+    o.frustumCulled = false; o.scale.setScalar(1e-4); o.updateMatrixWorld();
+    for (const d of this.tdef) if (d) { o.geometry = d.geometry; try { renderer.render(o, camera); } catch (e) { return; } } // (headless / lost context)
   }
 
   /** (re)compute the per prop numbers of one type and create its instanced mesh */
