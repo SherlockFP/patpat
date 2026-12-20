@@ -1101,7 +1101,7 @@ function finishCigLevel() {
       menus.showLevelComplete({
         level: lvK, stars, goalsMet, rewards: { coins, crystals: 0 }, hasNext: n < MAX_DAG,
         labels: { banner: 'KABUS ' + n + ' TAMAM!', bossBanner: 'PATRON YENİLDİ!', next: 'SONRAKİ KABUS ▶', map: 'KABUS', retry: '↻ TEKRAR' },
-        chips: [G.crown ? '👑 KABUS TACI!' : '👑 ' + plan.crown.text, '⚪ ' + fmtD(2 * G.finalR) + ' m', '⚖️ ' + tonsCompact(r.tons), '⏱ ' + clock(st.time)].concat(seasonT ? ['🧣 +' + seasonT + ' SEZON'] : []),
+        chips: [G.crown ? '👑 KABUS TACI!' : '👑 TAÇ YOK', '⚪ ' + fmtD(2 * G.finalR) + ' m', '⚖️ ' + tonsCompact(r.tons), '⏱ ' + clock(st.time)].concat(seasonT ? ['🧣 +' + seasonT + ' SEZON'] : []),
       }, {
         onNext: () => startCigLevel(n + 1, { kabus: true }),
         onRetry: () => startCigLevel(n, { kabus: true, retry: true }),
