@@ -239,5 +239,129 @@ ok('new UI strings have English entries and are not swallowed by catch-alls', ba
   ok('penguins: PEN_COIN x PEN_CAP per chapter <= the plainest chapter pay', PEN_COIN * PEN_CAP <= worst, `${PEN_COIN * PEN_CAP} <= ${worst}`);
 }
 
-if (fails) { console.log(`\n${fails} check(s) failed`); process.exit(1); }
-console.log('\nall economy checks passed');
+
+// One five-run session per local day. Split earnings between power and the cheapest remaining permanent purchases.
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { settleRun } from '../src/runner/progress.js';
+import { weekKey } from '../src/runner/rivals.js';
+import { penTarget, PEN_COIN } from '../src/runner/hunt.js';
+import { chapterReward } from '../src/runner/goals.js';
+import { makeRng } from '../src/rng.js';
+import { ACHIEVEMENTS } from '../src/meta.js';
+import { KINDS, catalog } from '../src/cosmetics.js';
+
+const RealDate = Date;
+let clock = new RealDate(2026, 0, 1, 12).getTime();
+globalThis.Date = class extends RealDate {
+  constructor(...args) { super(...(args.length ? args : [clock])); }
+  static now() { return clock; }
+};
+store.clear();
+globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)) };
+const { save } = await import('../src/save.js?model');
+const rng = makeRng(12345);
+meta._setRandom(rng.next);
+meta.init(save);
+const shop = KINDS.flatMap(({ k }) => catalog(k).filter((x) => x.price > 0 && !x.unlock).map(({ id, price }) => ({ k, id, price }))).sort((a, b) => a.price - b.price);
+let budget = 0, powerDay = 0, exhausted = 0, upgrades = 0;
+const purchases = [];
+function spend(day, income) {
+  budget += income * SHARE;
+  const before = save.coins;
+  for (;;) {
+    const next = ALL.map(({ id }) => ({ id, cost: meta.upgradeCost(id) })).filter((x) => x.cost).sort((a, b) => a.cost - b.cost)[0];
+    if (!next) { powerDay ||= day; budget = 0; break; }
+    if (next.cost > budget || !meta.buyUpgrade(next.id)) break;
+    budget -= next.cost;
+    upgrades++;
+  }
+  for (;;) {
+    const item = shop.find((x) => !save.isOwned(x.k, x.id));
+    const slot = meta.village().slots.filter((s) => s.open && s.cost).sort((a, b) => a.cost - b.cost)[0];
+    const perm = Object.keys(save.perm()).map((id) => ({ id, cost: save.permCost(id) })).filter((x) => x.cost).sort((a, b) => a.cost - b.cost)[0];
+    const cost = Math.min(item?.price ?? Infinity, slot?.cost ?? Infinity, perm?.cost ?? Infinity);
+    if (cost === Infinity && powerDay && meta.village().slots.every((s) => !s.cost)) exhausted ||= day;
+    if (cost > save.coins - budget) break;
+    if (cost === slot?.cost) meta.buyVillage(slot.id);
+    else if (cost === perm?.cost) save.buyPerm(perm.id);
+    else { save.spend(cost); save.own(item.k, item.id); }
+  }
+  purchases.push(before - save.coins);
+}
+
+function session(day) {
+  const start = save.coins;
+  meta.refresh();
+  meta.claimHoliday();
+  if (day === 1) save.addCoins(WELCOME.ftue + WELCOME.wheel);
+  else {
+    const spin = rng.int(1, 100);
+    if (spin <= 8) meta.addBoxes(1);
+    else if (spin <= 29) meta.addCrystals(spin <= 14 ? 2 : 1);
+    else save.addCoins(spin <= 59 ? 50 : spin <= 84 ? 100 : spin <= 96 ? 250 : 500);
+  }
+  meta.collectVillage();
+  const dist = rng.int(300, 1200), score = dist * 10, bestBefore = save.runnerBest();
+  const chap = Math.floor(dist / 500), pen = chap * 2;
+  let coins = Math.floor(dist / 15) + pen * PEN_COIN, chapterXp = 0;
+  for (let i = 1; i <= chap; i++) {
+    const r = chapterReward(i, false);
+    coins += r.coins; chapterXp += r.xp;
+  }
+  meta.track('run_start');
+  for (const ev of ['hop', 'turn', 'stomp']) for (let i = 0; i < 8; i++) meta.track(ev, { perfect: true });
+  for (let i = 0; i < Math.floor(dist / 180); i++) meta.collectLetter();
+  save.recordRunner(score, dist);
+  save.addCoins(coins + (score > bestBefore ? bestBefore ? recPayout(score / bestBefore - 1) : REC : 0));
+  settleRun(save, meta, { score, dist, bestBefore, wk: weekKey(), chap, pen, penT: penTarget(save.runnerPenBest(), day - 1), daily: true, hop: 8, stomp: 8 });
+  meta.track('endless_end', { distance: dist, score, coins, chapterXp, maxTier: 2 });
+  meta.awardSeasonRun({ mode: 'rush', scarves: chap * 2 });
+
+  const stars = day % 3 ? 2 : 3;
+  meta.track('run_start');
+  save.addCoins(20);
+  meta.track('endless_end', { ...RUN, campaign: true });
+  meta.completeLevel((day - 1) % 100 + 1, stars);
+  meta.awardSeasonRun({ mode: 'adventure', stars });
+  for (const daily of [false, true]) {
+    const level = (day - 1) % 40 + 1;
+    meta.track('run_start');
+    meta.track('cig_tier', { tier: 3 });
+    for (let i = 0; i < 80; i++) meta.track('swallow');
+    const pay = daily ? 20 + 4 * level : day <= 40 ? 25 + 4 * level + (level % 5 ? 0 : level % 10 ? 100 : 250) : 5 + 2 * stars;
+    save.addCoins(pay + 10); // combo
+    meta.track('cig_end', { level, daily, stars, pct: 0.8, tons: 400 });
+    meta.awardSeasonRun({ mode: 'cig', stars });
+  }
+  const place = rng.int(1, 15), mass = rng.int(300, 1000);
+  store.set('patpat.agar.xp', String(day * 800));
+  store.set('patpat.agar.best', String(Math.max(mass, +store.get('patpat.agar.best') || 0)));
+  save.addCoins(Math.floor(Math.sqrt(mass) * 1.2 + 6) + (place === 1 ? 100 : place <= 3 ? 50 : place <= 10 ? 25 : 0) + (day % 5 ? 0 : 30));
+  meta.track('arena_end', { mass, rank: place, fin: place });
+  meta.awardSeasonRun({ mode: 'arena', place });
+  if (meta.unlocked('daily')) meta.claimDaily();
+  for (const t of meta.dailyTasks().tasks) meta.claimDailyTask(t.i);
+  for (const t of meta.season().tiers) if (t.state === 'ready') meta.seasonClaim(t.n);
+  for (const a of ACHIEVEMENTS) if (meta.progress(a.id).done) meta.claimAchievement(a.id);
+  while (meta.openBox()) { /* open drops */ }
+  while (meta.claimLevelUp()) { /* pay road */ }
+  return save.coins - start;
+}
+
+console.log('90-day model | day | income | spent | wallet | level | power tiers');
+for (let day = 1; day <= 365 && (day <= 91 || !exhausted); day++) {
+  const income = session(day);
+  spend(day, income);
+  if (day <= 90) console.log([day, income, purchases.at(-1), save.coins, meta.level, upgrades].map((n) => String(n).padStart(6)).join(' | '));
+  clock = new Date(2026, 0, day + 1, 12).getTime();
+}
+globalThis.Date = RealDate;
+for (const d of [1, 7, 30, 90]) ok('permanent purchase within two sessions from day ' + d, purchases[d - 1] + purchases[d] > 0);
+ok('GÜÇ lasts at least 30 days', powerDay >= 30, 'max day ' + powerDay);
+console.log('content-exhaustion day (power, permanent upgrades, village and purchasable wardrobe): ' + (exhausted || '>365'));
+
+// package.json runs this entry point; isolate storage and module caches between suites.
+for (const f of ['check-save', 'check-meta']) execFileSync(process.execPath, [fileURLToPath(new URL('./' + f + '.mjs', import.meta.url))], { stdio: 'inherit' });
+if (fails) { console.log(fails + ' check(s) failed'); process.exit(1); }
+console.log('all economy checks passed');
