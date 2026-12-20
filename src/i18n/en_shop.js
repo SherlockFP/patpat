@@ -1,7 +1,7 @@
 // English dictionary: wardrobe v2 (shop.js, shopview.js, cosmetics.js, new skins / trails)
 export const words = {
   // tabs, filters, collection, stage
-  'HALKA': 'RINGS', 'EZME': 'STOMPS', 'AURA': 'AURAS', 'YETİ': 'YETI', 'ÖLÜM': 'DEATH', 'KUTLAMA': 'EMOTES',
+  'İZ': 'TRAIL', 'Pazar': 'Market', 'HALKA': 'RINGS', 'EZME': 'STOMPS', 'AURA': 'AURAS', 'YETİ': 'YETI', 'ÖLÜM': 'DEATH', 'KUTLAMA': 'EMOTES',
   'HEPSİ': 'ALL', 'SENDE': 'OWNED', 'ALINABİLİR': 'AFFORDABLE', 'YENİ': 'NEW', 'DENE': 'TRY',
   'KOLEKSİYON': 'COLLECTION', 'Burada henüz bir şey yok.': 'Nothing here yet.',
   'GÜNÜN FIRSATI': "TODAY'S DEAL", 'SETLER': 'SETS', 'TAMAM ✓': 'DONE ✓',
@@ -56,6 +56,7 @@ export const patterns = [
   [/^⭐ VİTRİN -%15 · ⏳ (.+)$/, '⭐ SHOWCASE -15% · ⏳ $1'],
   // market row pieces (shop.js offTxt / wasTxt / set + bundle lines): the number stays outside the key
   [/^%(\d+) İNDİRİM$/, '$1% OFF'],
+  [/^🎟️ İLK EŞYAN -%(\d+)!$/, '🎟️ -$1% ON YOUR FIRST ITEM!'],
   [/^eski fiyat ❄️ ([\d.,]+)$/, 'was ❄️ $1'],
   [/^(\d+)\/(\d+) parça$/, '$1/$2 pieces'],
   [/^%(\d+) SET İNDİRİMİ$/, '$1% SET DISCOUNT'],

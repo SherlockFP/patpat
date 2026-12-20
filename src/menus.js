@@ -590,6 +590,7 @@ const CSS = `
 .fm-node.done { --nc1: #ffe27a; --nc2: #ffae00; --nsh: #b36f00; color: var(--ink); text-shadow: none; }
 .fm-node.cur { --nc1: #a6ec6a; --nc2: #35c46a; --nsh: #1e8a49; animation: fmNode 1s ease-in-out infinite alternate; }
 .fm-node.cur::after, .fm-cgn.cur:not(.fm-new)::after { content: ''; position: absolute; inset: -6px; border-radius: 50%; border: 4px solid #fff; pointer-events: none; animation: fmNext 1.3s ease-out infinite; }   /* the next level calls for the tap */
+.fm-was { margin-right: 5px; font-size: 0.82em; opacity: 0.7; text-decoration: line-through 2px; }
 .fm-lcard > .fm-btn.big:last-child { position: sticky; bottom: 0; z-index: 1; }   /* the 45vh sheet scrolls, its PLAY button never does */
 @keyframes fmNext { from { transform: scale(0.9); opacity: 0.95; } to { transform: scale(1.55); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .fm-node.cur::after, .fm-cgn.cur:not(.fm-new)::after { animation: none; opacity: 0.6; } }
@@ -1329,7 +1330,6 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
   const coins = () => (save && Number.isFinite(save.coins) ? save.coins : info.coins || 0);
   // shop prices always come from save.shopPrice (one-time ŞANS ÇARKI coupon aware); charging goes through save.shopCharge
   const shopPrice = (base) => { try { return save.shopPrice ? save.shopPrice(base) : base; } catch { return base; } };
-  const couponPct = () => { try { const c = save.coupon && save.coupon(); return c ? c.pct : 0; } catch { return 0; } };
 
   // ============================================================================================ fx helpers
 
@@ -2281,7 +2281,7 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
       else {
         const pc = shopPrice(cost);
         const afford = coins() >= pc;
-        const b = button(`fm-btn${afford ? '' : ' poor'}`, pc < cost ? `❄️ ${fmt(pc)} (%${couponPct()})` : `❄️ ${fmt(cost)}`, () => {
+        const b = button(`fm-btn${afford ? '' : ' poor'}`, `❄️ ${fmt(pc < cost ? pc : cost)}`, () => {
           if (!afford || !meta.buyUpgrade(u.id)) { buzz(b); return; }
           sfx('confirm');
           if (cb.onReward) { try { cb.onReward('upgrade', { upgrade: u.id }); } catch { /* ignore */ } }
@@ -2289,6 +2289,7 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
           render();
           confetti(14);
         });
+        if (pc < cost) b.prepend(el('s', 'fm-was', fmt(cost)));   // the coupon: old price struck through, no '%50' tag
         r.appendChild(b);
       }
       return r;
@@ -2306,10 +2307,11 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
       if (cost == null) r.appendChild(button('fm-btn sm on', 'MAKS ✓'));
       else {
         const pc = shopPrice(cost), afford = coins() >= pc;
-        const b = button(`fm-btn${afford ? '' : ' poor'}`, pc < cost ? `❄️ ${fmt(pc)} (%${couponPct()})` : `❄️ ${fmt(cost)}`, () => {
+        const b = button(`fm-btn${afford ? '' : ' poor'}`, `❄️ ${fmt(pc < cost ? pc : cost)}`, () => {
           if (!afford || !save.buyPerm(u.id, cost)) { buzz(b); return; }
           sfx('confirm'); p.refreshPills(true); render(); confetti(14);
         });
+        if (pc < cost) b.prepend(el('s', 'fm-was', fmt(cost)));   // the coupon: old price struck through, no '%50' tag
         r.appendChild(b);
       }
       return r;

@@ -160,7 +160,20 @@ const CSS = `
 .cs-close:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--ink); }
 
 /* ---- tabs ---- */
-.cs-tabs { display: flex; gap: 8px; width: 100%; margin: 10px 0 8px; padding: 2px 16px 6px; flex: none; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; touch-action: pan-x; box-sizing: border-box; }
+.cs-tabs { display: flex; gap: 6px; width: 100%; margin: 10px 0 6px; padding: 2px 12px 6px; flex: none; overflow: hidden; box-sizing: border-box; }
+.cs-tabs .cs-tab { flex: 1 1 0; min-width: 0; justify-content: center; padding: 8px 4px 7px; }
+.cs-tabs .cs-tab .tn { overflow: hidden; text-overflow: ellipsis; }
+.cs-tabs .cs-tab { gap: 3px; font-size: 12.5px; letter-spacing: 0; }
+@media (max-width: 419px) { .cs-tabs .cs-tab .ti { display: none; } }   /* phones: the four names win over the icons */
+.cs-subs { display: flex; justify-content: center; gap: 6px; flex: none; margin: 0 0 6px; padding: 0 12px; }
+.cs-subs .cs-chip { position: relative; }
+.cs-subs .cs-chip .cs-dot { display: none; position: absolute; top: -4px; right: -3px; width: 10px; height: 10px; border-radius: 50%; background: #ff3d6e; border: 2px solid #fff; }
+.cs-subs .cs-chip.dot .cs-dot { display: block; }
+.cs-plus { position: relative; margin-left: 4px; width: 26px; height: 26px; padding: 0; border-radius: 50%; border: 2.5px solid var(--ink); background: linear-gradient(180deg, #a6ec6a, #35c46a); color: #fff; font: 900 18px/1 inherit; text-shadow: 0 1px 0 var(--ink); cursor: pointer; }
+.cs-plus::after { content: ''; position: absolute; inset: -9px; }   /* 44 px hit area */
+.cs-plus.on { background: linear-gradient(180deg, #ff9a52, var(--orange)); }
+.cs-was { margin-right: 5px; font-size: 0.82em; opacity: 0.7; text-decoration: line-through 2px; }
+.cs-coupon { max-width: 488px; margin: 2px auto 10px; width: calc(100% - 32px); box-sizing: border-box; padding: 7px 12px; border-radius: 14px; border: 3px solid var(--ink); background: linear-gradient(180deg, #fff3a8, #ffcf3a); color: var(--ink); font-weight: 900; font-size: 15px; text-align: center; box-shadow: 0 3px 0 var(--ink); }
 .cs-tabs::-webkit-scrollbar { display: none; }
 .cs-tab {
   position: relative; flex: none; display: flex; align-items: center; gap: 5px; cursor: pointer; padding: 8px 12px 7px; border-radius: 15px; border: 3px solid var(--ink);
@@ -957,6 +970,11 @@ export function openShop({ save, onClose, onSelect } = {}) {
   coins.appendChild(h('span', 'ico', '❄️'));
   const coinsNum = h('span', 'num', fmt(shownCoins));
   coins.appendChild(coinsNum);
+  const pazarBtn = h('button', 'cs-plus', '+');   // YETİ PAZARI: offers + bundles, behind the coin pill
+  pazarBtn.setAttribute('type', 'button');
+  pazarBtn.setAttribute('aria-label', 'Pazar');
+  pazarBtn.addEventListener('click', () => setTab('pazar'));
+  coins.appendChild(pazarBtn);
   const closeBtn = h('button', 'cs-close', '✕');
   closeBtn.setAttribute('type', 'button');
   closeBtn.setAttribute('aria-label', 'Kapat');
@@ -964,20 +982,33 @@ export function openShop({ save, onClose, onSelect } = {}) {
   head.appendChild(coins);
   head.appendChild(closeBtn);
 
+  // 4 group tabs that fit a 360 px screen (no sideways scroll); a group with several kinds gets a sub-chip row. PAZAR lives on the coin '+'.
   const tabs = h('div', 'cs-tabs');
   tabs.setAttribute('role', 'tablist');
-  const TABS = [...KINDS.map((k) => ({ k: k.k, n: k.n, ic: k.ic })), { k: 'pazar', n: 'PAZAR', ic: '🛒' }];
-  const tabEl = {};
-  for (const tb of TABS) {
+  const GROUPS = [{ g: 'ball', n: 'TOP', ic: '⚪', ks: ['skin', 'hop', 'blast'] }, { g: 'trail', n: 'İZ', ic: '✨', ks: ['trail', 'stomp', 'death'] }, { g: 'yeti', n: 'YETİ', ic: '👹', ks: ['yeti', 'yacc', 'hat'] }, { g: 'emote', n: 'KUTLAMA', ic: '🎉', ks: ['emote'] }]
+    .map((G) => ({ ...G, ks: G.ks.filter((k) => KINDS.some((x) => x.k === k)) })).filter((G) => G.ks.length);
+  for (const kd of KINDS) if (!GROUPS.some((G) => G.ks.includes(kd.k))) GROUPS[GROUPS.length - 1].ks.push(kd.k);   // (a new kind is never orphaned)
+  const groupOf = (k) => GROUPS.find((G) => G.ks.includes(k)) || null;
+  const KEYS = [...KINDS.map((x) => x.k), 'pazar'];
+  const tabEl = {}, subEl = {};
+  for (const G of GROUPS) {
     const b = h('button', 'cs-tab');
     b.setAttribute('type', 'button');
     b.setAttribute('role', 'tab');
-    b.appendChild(h('span', 'ti', tb.ic));
-    b.appendChild(h('span', 'tn', tb.n));
+    b.appendChild(h('span', 'ti', G.ic));
+    b.appendChild(h('span', 'tn', G.n));
     b.appendChild(h('i', 'cs-dot'));
-    b.addEventListener('click', () => setTab(tb.k));
-    tabEl[tb.k] = b;
+    b.addEventListener('click', () => setTab(G.last && G.ks.includes(G.last) ? G.last : G.ks[0]));
+    tabEl[G.g] = b;
     tabs.appendChild(b);
+  }
+  const subBar = h('div', 'cs-subs');
+  for (const kd of KINDS) {
+    const b = h('button', 'cs-chip', kd.n);
+    b.setAttribute('type', 'button');
+    b.appendChild(h('i', 'cs-dot'));
+    b.addEventListener('click', () => setTab(kd.k));
+    subEl[kd.k] = b;
   }
 
   const goalBox = h('div', 'cs-goal');
@@ -1023,10 +1054,13 @@ export function openShop({ save, onClose, onSelect } = {}) {
   const scroll = h('div', 'cs-scroll');
   const grid = h('div', 'cs-grid');
   const plist = h('div', 'cs-list');
+  const cpBox = h('div', 'cs-coupon hidden');
+  scroll.appendChild(cpBox);
   scroll.appendChild(grid);
 
   root.appendChild(head);
   root.appendChild(tabs);
+  root.appendChild(subBar);
   root.appendChild(goalBox);
   root.appendChild(stage);
   root.appendChild(coll);
@@ -1159,7 +1193,7 @@ export function openShop({ save, onClose, onSelect } = {}) {
     if (st.secret) return { label: 'GİZLİ', cls: 'lock' };
     if (st.ch) return { label: st.ch.done ? '🏆 Ödülü Başarımlardan al' : '🏆 Görev gerekli', cls: 'lock' };
     if (st.locked) return { label: `⭐ ${st.need} gerekli`, cls: 'lock' };
-    if (st.needsBuy) return { label: `❄️ ${fmt(priceOf(it))}` + (priceOf(it) < basePriceOf(it) ? ' · %50' : ''), cls: st.canAfford ? '' : 'poor' };
+    if (st.needsBuy) return { label: `❄️ ${fmt(priceOf(it))}`, was: priceOf(it) < basePriceOf(it) ? basePriceOf(it) : 0, cls: st.canAfford ? '' : 'poor' };
     return { label: 'SEÇ', cls: 'pick' };
   }
 
@@ -1191,6 +1225,7 @@ export function openShop({ save, onClose, onSelect } = {}) {
     if (vt) card.appendChild(h('div', 'cs-note cs-vit', `⭐ VİTRİN -%15 · ⏳ ${fmtLeft(vt.msLeft)}`));
     const sp = btnSpec(it, st);
     const btn = h('button', `cs-btn ${sp.cls}`.trim(), sp.label);
+    if (sp.was) btn.prepend(h('s', 'cs-was', fmt(sp.was)));   // the coupon shows as the old price struck through (the banner above the grid explains it)
     btn.setAttribute('type', 'button');
     if (st.selected || st.locked || sp.cls === 'poor') btn.setAttribute('aria-disabled', 'true');
     btn.addEventListener('click', () => act(it, card));
@@ -1245,6 +1280,7 @@ export function openShop({ save, onClose, onSelect } = {}) {
     }
     const sp = btnSpec(pv, st);
     stBuy.textContent = sp.label;
+    if (sp.was) stBuy.prepend(h('s', 'cs-was', fmt(sp.was)));
     stBuy.className = `cs-vb buy ${sp.cls}`.trim();
     stBuy.setAttribute('aria-disabled', st.selected || st.locked || sp.cls === 'poor' ? 'true' : 'false');
   }
@@ -1270,13 +1306,19 @@ export function openShop({ save, onClose, onSelect } = {}) {
 
   function render(popId, bought) {
     renderGoal();
-    for (const tb of TABS) tabEl[tb.k].classList.toggle('on', tb.k === kind);
+    const G0 = groupOf(kind);
+    if (G0) G0.last = kind;
+    for (const G of GROUPS) tabEl[G.g].classList.toggle('on', G === G0);
+    pazarBtn.classList.toggle('on', kind === 'pazar');
+    subBar.textContent = '';
+    if (G0 && G0.ks.length > 1) for (const k of G0.ks) { subEl[k].classList.toggle('on', k === kind); subBar.appendChild(subEl[k]); }
+    subBar.classList.toggle('hidden', !G0 || G0.ks.length < 2);
     const itemTab = kind !== 'pazar';
     stage.classList.toggle('hidden', !itemTab);
     coll.classList.toggle('hidden', !itemTab);
     filtBar.classList.toggle('hidden', !itemTab);
     refreshDots();
-    if (kind === 'pazar') { renderPazar(); return; }
+    if (kind === 'pazar') { cpBox.classList.add('hidden'); renderPazar(); return; }
     if (plist.parentNode) { plist.remove(); scroll.appendChild(grid); }
     const all = sortCatalog(catalog(kind));
     const own = (it) => { const st = stateOf(it); return st.owned; };
@@ -1290,6 +1332,9 @@ export function openShop({ save, onClose, onSelect } = {}) {
     });
     if (!pv || !all.includes(pv)) pv = all.find((it) => it.id === curId()) || all[0];
     grid.innerHTML = '';
+    const cp = save.coupon ? save.coupon() : null;
+    cpBox.textContent = cp ? tr(`🎟️ İLK EŞYAN -%${cp.pct}!`) : '';   // ONE line for the welcome coupon instead of a tag on every price
+    cpBox.classList.toggle('hidden', !cp);
     for (const it of list) grid.appendChild(makeCard(it, it.id === popId, bought));
     if (!list.length) grid.appendChild(h('div', 'cs-empty', 'Burada henüz bir şey yok.'));
     showPv();
@@ -1298,10 +1343,9 @@ export function openShop({ save, onClose, onSelect } = {}) {
   // red dot on a tab while it still holds items that are new to the player (data: item.new, not owned, not seen)
   function refreshDots() {
     const live = seenSet();
-    for (const kd of KINDS) {
-      const any = catalog(kd.k).some((it) => it.new && !save.isOwned(kd.k, it.id) && !live.has(kd.k + ':' + it.id));
-      tabEl[kd.k].classList.toggle('dot', any && kd.k !== kind);
-    }
+    const fresh = (k) => k !== kind && catalog(k).some((it) => it.new && !save.isOwned(k, it.id) && !live.has(k + ':' + it.id));
+    for (const kd of KINDS) subEl[kd.k].classList.toggle('dot', fresh(kd.k));
+    for (const G of GROUPS) tabEl[G.g].classList.toggle('dot', G.ks.some(fresh));
   }
 
   // ---- PAZAR: daily offer, theme bundles, weekly offers ----
@@ -1316,7 +1360,8 @@ export function openShop({ save, onClose, onSelect } = {}) {
     mid.appendChild(h('div', 'un', name));
     { const ud = h('div', 'ud'); String(desc).split(' · ').forEach((p, i) => { if (i) ud.appendChild(document.createTextNode(' · ')); ud.appendChild(h('span', '', p)); }); mid.appendChild(ud); }
     row.appendChild(mid);
-    const btn = h('button', done ? 'cs-btn on' : 'cs-btn' + (afford ? '' : ' poor'), done ? doneLabel : (cur === 'crystals' ? '💎 ' + op : '❄️ ' + fmt(op)) + (op < price ? ' · %50' : ''));
+    const btn = h('button', done ? 'cs-btn on' : 'cs-btn' + (afford ? '' : ' poor'), done ? doneLabel : (cur === 'crystals' ? '💎 ' + op : '❄️ ' + fmt(op)));
+    if (!done && op < price) btn.prepend(h('s', 'cs-was', fmt(price)));
     btn.setAttribute('type', 'button');
     if (!done) btn.addEventListener('click', () => {
       let ok = false;
@@ -1382,7 +1427,6 @@ export function openShop({ save, onClose, onSelect } = {}) {
     scroll.scrollTop = 0;
     sfx();
     render();
-    try { tabEl[k].scrollIntoView({ inline: 'center', block: 'nearest' }); } catch { /* ignore */ }
   }
 
   // ---- close ----
@@ -1408,13 +1452,13 @@ export function openShop({ save, onClose, onSelect } = {}) {
   activeClose = close;
   try {
     const want = localStorage.getItem('patpat.shopTab'); // menu chips: 'pazar' | 'skin' | ... ; the result screen sends 'kind:id' through patpat.shopItem
-    if (want) { localStorage.removeItem('patpat.shopTab'); if (TABS.some((x) => x.k === want)) setTab(want); }
+    if (want) { localStorage.removeItem('patpat.shopTab'); if (KEYS.includes(want)) setTab(want); }
     const wi = localStorage.getItem('patpat.shopItem');
     if (wi) {
       localStorage.removeItem('patpat.shopItem');
       const [wk2, wid] = wi.split(':');
       const it = itemOf(wk2, wid);
-      if (it && TABS.some((x) => x.k === wk2)) {
+      if (it && KEYS.includes(wk2)) {
         if (wk2 !== kind) setTab(wk2);
         pv = it; pvKey = '';
         render(wid);
