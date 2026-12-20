@@ -95,3 +95,66 @@ let thrones = 0;
 for (let n = 3; n <= 40 && thrones < 2; n++) { const it = dagPlan(n).items.find((x) => x.kind === 'throne'); if (!it) continue; restart(n, 0.2); world.stream(it.start + 80, 300, 40, true); for (const tw of world.thrones || []) { thrones++; let meshes = 0; tw.deco.traverse((o) => { if (o.isMesh) meshes++; }); assert.ok(meshes <= 4, `throne deco has ${meshes} meshes`); } }
 assert.ok(thrones > 0, 'no throne found to check');
 console.log(`check-restarts OK: 31 restarts, materials ${base.mat} / textures ${base.tex} stay constant, heap ${h10.toFixed(1)} -> ${h30.toFixed(1)} MB`);
+
+// ---- browser GL gate (only when run directly, not from check-levels): `node scripts/check-restarts.mjs` builds dist/ and plays 4 enter/quit cycles of
+// Rush, ÇIĞ and Arena in headless Chromium (SwiftShader). WebGL2 create*/delete* are counted: live buffers / textures may not grow by more than 10
+// between cycle 2 and cycle 4 of a mode (a leak grows every visit). Draw calls per frame (all passes) are recorded; Arena p95 must stay under 60.
+// GL_SKIP=1 skips it. Needs Playwright (global install is fine).
+import { fileURLToPath, pathToFileURL } from 'node:url';
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href && !process.env.GL_SKIP) await glGate();
+
+async function glGate() {
+  const { execSync, spawn } = await import('node:child_process');
+  const { createRequire } = await import('node:module');
+  const ROOT = fileURLToPath(new URL('..', import.meta.url));
+  let chromium;
+  try { ({ chromium } = await import('playwright')); } catch { try { ({ chromium } = createRequire(execSync('npm root -g').toString().trim() + '/')('playwright')); } catch { console.log('GL gate SKIPPED: playwright not installed'); return; } }
+  execSync('npx vite build', { cwd: ROOT, stdio: 'ignore' });
+  const PORT = +(process.env.GL_PORT || 4503), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const srv = spawn('npx', ['vite', 'preview', '--port', String(PORT), '--strictPort'], { cwd: ROOT, stdio: 'ignore', detached: true });
+  const INIT = `(()=>{const G=window.__gl={calls:0,frames:[],res:{buf:0,tex:0}};const P=WebGL2RenderingContext.prototype;
+for(const n of ['drawArrays','drawElements','drawArraysInstanced','drawElementsInstanced']){const o=P[n];P[n]=function(...a){G.calls++;return o.apply(this,a)}}
+const cnt=(c,d,k)=>{const oc=P[c],od=P[d];P[c]=function(...a){G.res[k]++;return oc.apply(this,a)};P[d]=function(...a){if(a[0])G.res[k]--;return od.apply(this,a)}};
+cnt('createBuffer','deleteBuffer','buf');cnt('createTexture','deleteTexture','tex');
+const raf=window.requestAnimationFrame.bind(window);const tick=()=>{if(G.calls){G.frames.push(G.calls);if(G.frames.length>4000)G.frames.splice(0,2000)}G.calls=0;raf(tick)};raf(tick);
+try{localStorage.setItem('patpat.ftue','1')}catch(e){}})()`;
+  const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--mute-audio'] });
+  const fails = [], rows = [];
+  try {
+    const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true });
+    await ctx.addInitScript(INIT);
+    const p = await ctx.newPage(); p.setDefaultTimeout(60000);
+    const errs = []; p.on('pageerror', (e) => errs.push(e.message));
+    const ev = (s) => p.evaluate(s);
+    const until = async (s, ms = 15000) => { const t0 = Date.now(); while (!(await ev(s).catch(() => false))) { if (Date.now() - t0 > ms) throw new Error('timeout: ' + s); await sleep(200); } };
+    for (let i = 0; ; i++) { try { await p.goto(`http://127.0.0.1:${PORT}/?debug`); break; } catch (e) { if (i > 20) throw e; await sleep(500); } }
+    await until(`window.cig&&cig.G.state==='menu'`, 30000); await sleep(1500);
+    const quit = `document.getElementById('btn-quit').click()`;
+    const modes = {
+      rush: { enter: `cig.skipTutorial();cig.endless()`, ready: `cig.G.mode==='runner'`, quit },
+      cig: { enter: `cig.cigLevel(1)`, ready: `cig.G.state==='play'`, quit },
+      arena: { enter: `cig.agar()`, ready: `!!document.querySelector('.ag-btn.go')`, go: `document.querySelector('.ag-btn.go').click()`, play: `cig.agarMode&&cig.agarMode.state==='play'`, quit: `cig.agarMode.exit()` },
+    };
+    for (const [k, m] of Object.entries(modes)) {
+      const live = [], draws = [];
+      for (let c = 0; c < 4; c++) {
+        await ev(m.enter); await until(m.ready);
+        if (m.go) { await ev(m.go); await until(m.play); }
+        await sleep(1500); await ev('window.__gl.frames.length=0'); await sleep(3500);
+        draws.push(...await ev('window.__gl.frames.slice()'));
+        await ev(m.quit); await until(`cig.G.state==='menu'`); await sleep(1200);
+        live.push(await ev('({...window.__gl.res})'));
+      }
+      draws.sort((a, b) => a - b);
+      const p95 = draws[Math.floor(draws.length * 0.95)] || 0, db = live[3].buf - live[1].buf, dt = live[3].tex - live[1].tex;
+      rows.push(`${k.padEnd(5)} draw p95 ${p95} (${draws.length} frames)  live buf ${live.map((x) => x.buf).join(' ')}  tex ${live.map((x) => x.tex).join(' ')}`);
+      if (db > 10) fails.push(`${k}: live GL buffers grew ${db} between cycle 2 and 4`);
+      if (dt > 10) fails.push(`${k}: live GL textures grew ${dt} between cycle 2 and 4`);
+      if (k === 'arena' && p95 >= 60) fails.push(`arena draw calls p95 ${p95} >= 60`);
+    }
+    if (errs.length) fails.push('page errors: ' + errs.slice(0, 3).join(' | '));
+  } finally { await b.close(); try { process.kill(-srv.pid); } catch { srv.kill(); } }
+  console.log(rows.join('\n'));
+  assert.ok(!fails.length, 'GL gate: ' + fails.join('; '));
+  console.log('GL gate OK');
+}
