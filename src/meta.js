@@ -7,7 +7,7 @@
 // Notices (achievements, missions, mission sets, level-ups, letters) are NEVER toasted while a run is on: they are queued
 // (meta.takeNotices()) and shown only on the result screen / menu. Rewards are credited silently.
 // Everything lives in its own localStorage key (`freemon.meta.v1`); every storage access is wrapped in try/catch and a
-// corrupted blob falls back to a fresh state. Importing this module never touches `document` / `localStorage`.
+// corrupted blob falls back to a fresh state. The backup mirror is recovered before either wallet loads.
 // Rewards that touch the shop economy (❄️, skins, trails) go through the `save` object handed to init().
 import { getLang } from './i18n.js';
 import { bindBackup, queueBackup } from './backup.js';
@@ -431,7 +431,7 @@ function sanitize(p) {
   const s = fresh();
   if (!isObj(p)) return s;
   s.born = nz(p.born);
-  s.xp = Math.floor(nz(p.xp));
+  s.xp = Math.min(Number.MAX_SAFE_INTEGER, Math.floor(nz(p.xp)));
   s.cr = Math.floor(nz(p.cr));
   s.boxes = Math.floor(nz(p.boxes));
   s.sleds = Math.min(99, Math.floor(nz(p.sleds)));
@@ -625,7 +625,7 @@ function addXp(n) {
 
 // ---- GÜÇ values, run-end bonuses, level rewards, KARAKTER shards ----
 const upVal = (id) => { const u = GUC_BY_ID[id]; return u ? u.values[Math.min(MAX_UP, S.u[id] | 0)] : 0; };
-const CHARS = Object.keys(ABILITIES).filter((id) => !ABILITIES[id].myth);      // (the fixed rotations: level rewards / town shards; MİTİK balls only get shards from chests once owned)
+const CHARS = Object.keys(ABILITIES).filter((id) => !ABILITIES[id].myth); // never award unowned mythics
 const SHARD_AT = [0, 3, 8, 15, 25]; // shards needed for KARAKTER level 1..5
 const charLv = (n) => { let l = 1; for (let i = 1; i < SHARD_AT.length; i++) if (n >= SHARD_AT[i]) l = i + 1; return l; };
 function giveShards(id, n) {
@@ -648,7 +648,7 @@ export function levelReward(L) {
   if (un) { r.unlock = un; r.coins = 50; }
   else if (L % 2 === 1) r.shard = { id: shardPick(L), n: L > 20 ? 2 : 1 };
   else r.coins = Math.min(400, 40 + L * 8);
-  if (L % 5 === 0) { r.crystals = 1; r.milestone = milestone(L); }
+  if (L % 5 === 0) { r.crystals = 1; if (L <= 100) r.milestone = milestone(L); }
   return r;
 }
 // Run XP goes through the XP multiplier (GÜÇ > KAZANÇ); every run end also rolls the flake bonus and the chest chance (RT.bonus, shown by the result screen).
@@ -976,7 +976,11 @@ function onCigEnd(d) {
   runEnd(20 + nz(d.stars) * 30 + nz(d.pct) * 40 + Math.sqrt(tons) * 0.8, d, false);
   // town conquest: the first conquest of each town pays one KARAKTER shard
   const tl = Math.max(1, Math.floor(num(d.level, 1)));
-  if (reached && !d.daily && d.endless !== true && !S.shT[tl]) { S.shT[tl] = 1; giveShards(shardPick(tl), 1); if (tl % 5 === 0) addTrophy(tl / 5); }
+  if (reached && !d.daily && d.endless !== true && !S.shT[tl]) {
+    S.shT[tl] = 1;
+    giveShards(shardPick(tl), 1);
+    if (tl % 5 === 0) addTrophy(tl / 5);
+  }
 }
 
 // ---- SEZON AVI: season tokens + 15-tier reward track (own localStorage key; a season lasts 28 days from its first launch) ----
@@ -1008,7 +1012,7 @@ function seasonCur() {
   let o = SS;
   if (!o) try { o = JSON.parse(globalThis.localStorage.getItem(SEASON_KEY)); } catch { /* fresh season */ }
   let n = Number(/^\w+-(\d{1,8})$/.exec(o?.id)?.[1]) || 1;
-  if (!isObj(o) || !o.id || t >= num(o.end)) {
+  if (!isObj(o) || typeof o.id !== 'string' || !o.id || t >= num(o.end)) {
     if (o?.id) n++;
     o = { id: ['kis', 'bahar', 'col', 'neon'][(n - 1) % 4] + '-' + n, start: t, end: t + SEASON_MS };
   }
@@ -1028,7 +1032,7 @@ export function awardSeasonRun({ mode, stars, place, scarves } = {}) {
   else if (mode === 'arena' && Number.isInteger(place) && place > 0) n = place === 1 ? 6 : place <= 3 ? 4 : 1;
   else if (mode === 'rush' || mode === 'endless') {
     n = Math.max(o.run, Math.floor(nz(scarves)));
-    o.tok -= o.run; // pickups already credited by season_token
+    o.tok = Math.max(0, o.tok - o.run); // pickups already credited by season_token
     o.run = 0;
   } else return 0;
   o.tok += n;
@@ -1190,7 +1194,7 @@ function milestone(L) {
   const i = Math.floor((L - 5) / 15);
   if (L % 15 === 5) return { type: 'arena', id: i + 1, name: 'Arena Haritası ' + (i + 1) };
   if (L % 15 === 10) return { type: 'village', id: i + 1, name: 'Köy Arsası ' + (i + 2) };
-  return { type: 'wardrobe', id: WARDROBE[i % WARDROBE.length], name: ['Halka', 'Ezme', 'Aura', 'Yeti', 'Ölüm', 'Kutlama'][i % WARDROBE.length] };
+  return { type: 'wardrobe', id: WARDROBE[i], name: ['Halka', 'Ezme', 'Aura', 'Yeti', 'Ölüm', 'Kutlama'][i] };
 }
 export function levelRoad() {
   const current = levelFor(S.xp);
@@ -1202,10 +1206,10 @@ export function levelRoad() {
 
 const buildingCosts = [150, 400, 900, 1800, 3500];
 export function village(ms) {
-  const V = S.village;
+  const V = S.village, current = levelFor(S.xp);
   const slots = V.levels.map((level, id) => {
     const unlock = id ? 10 + (id - 1) * 15 : 1;
-    return { id, level, unlock, open: levelFor(S.xp) >= unlock, cost: buildingCosts[level] ?? null };
+    return { id, level, unlock, open: current >= unlock, cost: buildingCosts[level] ?? null };
   });
   const coins = V.levels.reduce((sum, l) => sum + l * 4, 20) + Object.keys(V.trophies).length * 5;
   return { slots, trophies: { ...V.trophies }, coins, last: V.last, available: V.last < dateKey(ms) };

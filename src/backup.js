@@ -24,7 +24,7 @@ export function snapshot() {
 
 function parse(json) {
   const data = JSON.parse(json);
-  if (!data || !MAIN.some((k) => Object.hasOwn(data, k))) throw Error('empty');
+  if (!data || !MAIN.some((k) => typeof data[k] === 'string')) throw Error('empty');
   for (const [k, v] of Object.entries(data)) {
     if (!gameKey(k) || typeof v !== 'string') throw Error('key');
     if (fixed.includes(k) && k !== 'freemon.meta.hw') {
@@ -74,7 +74,15 @@ export function recover() {
   } catch { /* unavailable storage or no valid mirror */ }
 }
 recover();
-globalThis.addEventListener?.('pagehide', () => { flushMeta?.(); mirror(); });
+function flushBackup() {
+  flushMeta?.();
+  clearTimeout(timer);
+  mirror();
+}
+globalThis.addEventListener?.('pagehide', flushBackup);
+globalThis.document?.addEventListener?.('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') flushBackup();
+});
 
 function checksum(s) {
   let h = 2166136261;
