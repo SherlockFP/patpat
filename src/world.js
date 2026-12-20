@@ -849,7 +849,7 @@ export class World {
   // the mountain signature's look list (null on the endless slope / unsigned mountains)
   lookList() { const k = this.lvl && this.lvl.sig && this.lvl.sig.look, l = k && this.looks[k]; return l && l.length ? l : null; }
 
-  // A signature mountain's dressing per stretch: its own props as meals in the lanes and a wall of bigger ones down both edges
+  // A signature mountain's dressing per stretch: its own props as meals in the lanes and a wall of bigger ones on both banks
   // (Beyaz Orman: a pine forest, Kayalık Duvar: boulders, Gökdelen Vadisi: a street of shops and cars under skyscrapers)
   sigDress(d, seg, gr, hw) {
     const R = this.rng, list = this.lookList();
@@ -858,9 +858,8 @@ export class World {
       const q = R.range(1.3, 2.6), e = this.pick(list, q * gr, 0.5, 3);
       if (!e) continue;
       const s = clamp(q * gr / e.r, 0.3, 22), r = e.r * s;
-      if (r > hw * 0.3) continue;
-      const p = this.place(e.type, side * (hw - r * 0.55), d + R.range(0, seg), hw, { s, pad: 0.2 });
-      if (p) p.obstacle = true;
+      if (r > hw * 0.4) continue;
+      this.add(e.type, side * (hw + r * R.range(0.1, 0.6)), d + R.range(0, seg), { s, decor: true });   // (on the bank: a wall to look at, never a hit)
     }
   }
 
