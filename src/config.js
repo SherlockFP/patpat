@@ -18,10 +18,10 @@ export const CFG = {
   comboWindow: 0.9,    // s between swallows to keep a combo alive
 
   // ---- size tiers (ball radius → zone) ----
-  tierEdges: [1.5, 3, 6, 10, 16, 26, 40],                         // r at which tier 2, 3, 4, 5 begin
-  tierNames: ['KARTOPU', 'ÇIĞ', 'MEGA ÇIĞ', 'FELAKET', 'KIYAMET', 'ŞEHİR YUTUCU', 'DAĞ DEVİ', 'GEZEGEN'],
-  tierWidth: [28, 40, 56, 80, 110, 150, 200, 260],                   // slope width (m) per tier
-  tierSpan: [1.5, 3, 6, 10, 16, 26, 40, 70],                      // upper r used for the "progress to next tier" bar
+  tierEdges: [1.5, 3, 6, 10, 16, 26, 40, 60, 90, 140],             // r at which tier 2, 3, 4, 5 ... begin (60+: the DAĞ 33-40 caps and endless)
+  tierNames: ['KARTOPU', 'ÇIĞ', 'MEGA ÇIĞ', 'FELAKET', 'KIYAMET', 'ŞEHİR YUTUCU', 'DAĞ DEVİ', 'GEZEGEN', 'KITA YUTUCU', 'GÖK YUTUCU', 'GALAKSİ'],
+  tierWidth: [28, 40, 56, 80, 110, 150, 200, 260, 330, 420, 520],                   // slope width (m) per tier
+  tierSpan: [1.5, 3, 6, 10, 16, 26, 40, 60, 90, 140, 220],                      // upper r used for the "progress to next tier" bar
   widthBlend: 60,      // the slope widens smoothly over this many meters
   widthLead: 95,       // the widening starts this far ahead of the ball (m): beyond what is already on screen
 
@@ -52,7 +52,7 @@ export const CFG = {
   pullsPerStep: 8,
 
   // ---- hunger (continuous melt, volume fraction per second) ----
-  melt: [0.027, 0.032, 0.038, 0.045, 0.052, 0.056, 0.06, 0.064],
+  melt: [0.027, 0.032, 0.038, 0.045, 0.052, 0.056, 0.06, 0.064, 0.066, 0.068, 0.07],
   meltGrace: [4, 16],  // seconds: no melt before the first, full melt after the second
   heatMelt: 0.2,       // SICAK NOKTA (DAG 6+): extra melt while inside a warm zone
   patchMelt: 0.09,     // extra melt while rolling on bare ground
@@ -102,7 +102,7 @@ export const CFG = {
   foodAnchors: [[0.5, 0.03], [1.5, 0.0135], [3, 0.0079], [6, 0.0051], [10, 0.0038], [20, 0.0025]],
   foodScale: 1,        // balance knob: multiplies every food budget
   foodTail: -1.2,      // exponent of the decay past the last anchor
-  obstacleRate: [1.5, 1.7, 1.9, 2.0, 2.1, 2.2, 2.3, 2.4],            // big obstacles per 100 m after the first 130 m
+  obstacleRate: [1.5, 1.7, 1.9, 2.0, 2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 2.7],            // big obstacles per 100 m after the first 130 m
   viewAheadMax: 1500,
 
   // ---- pacing: the radius the slope is tuned for at distance d (metres → radius). Growth is throttled when you are
@@ -129,7 +129,7 @@ export const CFG = {
     bounceBack: [12, 24],                  // metres the ball is thrown back
     bounceDur: 0.5,
     supplyTo: 0.92, supplyMax: 2,          // the first 2 bounces drop snow chunks up to 0.92 * need
-    bandUp: 6,                             // DAĞ 6+: growth throttle when ahead of the plan x gateK (DAĞ 1-5 / endless: CFG.bandUp); keeps gate margins at 1.15-1.4
+    bandUp: 9,                             // DAĞ 6+: growth throttle when ahead of the plan x gateK (DAĞ 1-5 / endless: CFG.bandUp); keeps gate margins at 1.15-1.4
     capKEarly: 2.0,
     capK: 1.5,                             // size cap = capK x rEnd (growth above rEnd counts half: cigplus _grow)
     feed: 1.5, feedMin: 0.45, feedMax: 1.35, feedMaxEarly: 1.6, // food potential vs. the plan's growth
@@ -192,7 +192,8 @@ export function bandAt(r, d) {
 export const camGrowZ = (r, r0) => 1 + 0.5 * Math.min(3, Math.log2(Math.max(1, r / Math.max(0.3, r0))));
 export const camGrowFov = (r, r0) => 4 * Math.min(3, Math.log2(Math.max(1, r / Math.max(0.3, r0))));
 // Size ladder: the class of prop the next tier can swallow (tier index -> word, a real library type that is placed bright at the unlock)
-export const LADDER = [['PENGUEN', 'penguin'], ['ARABA', 'car'], ['OTOBÜS', 'bus'], ['EV', 'house'], ['KULE', 'clocktower'], ['KASABA', 'hotel']];
+export const LADDER = [['PENGUEN', 'penguin'], ['ARABA', 'car'], ['OTOBÜS', 'bus'], ['EV', 'house'], ['KULE', 'clocktower'], ['KASABA', 'hotel'],
+  ['STADYUM', 'stadium'], ['GÖKDELEN', 'skyscraper'], ['DAĞ', 'mountain_peak'], ['ADA', 'cloud_island'], ['GEZEGEN', 'planet']];   // (one row per tier: CFG.tierEdges)
 
 // 0-based tier of a ball radius.
 export function tierOf(r) {
@@ -247,7 +248,8 @@ export const LABEL = {
   cp_snowman: 'KARDAN ADAM ORDUSU', k_tent: 'ÇADIR', k_canoe: 'KANO', k_sled: 'KIZAK', k_gingerbread: 'ZENCEFİLLİ ADAM',
   k_pine_a_big: 'DEV ÇAM', k_pine_b_big: 'DEV ÇAM', k_pine_c_big: 'DEV ÇAM',
   k_house_a: 'EV', k_house_b: 'EV', k_house_c: 'EV', k_house_d: 'EV', k_house_e: 'EV', k_house_f: 'EV', k_house_g: 'EV',
+  cruise_ship: 'YOLCU GEMİSİ', iceberg: 'BUZDAĞI', dam: 'BARAJ', mountain_peak: 'DAĞ', cloud_island: 'BULUT ADASI', planet: 'GEZEGEN',
   skyscraper: 'GÖKDELEN', stadium: 'STADYUM', castle: 'KALE', ship: 'GEMİ', airplane: 'UÇAK', wind_turbine: 'RÜZGAR TÜRBİNİ', radio_tower: 'RADYO KULESİ', ferris_wheel: 'DEV DOLAP', rocket_pad: 'ROKET',
   k_house_h: 'EV', k_house_i: 'EV', k_house_j: 'EV', k_house_k: 'EV', k_house_l: 'EV',
 };
-export const TIER_MASS = [0.02, 0.1, 1.5, 20, 1000, 20000, 400000, 8000000];
+export const TIER_MASS = [0.02, 0.1, 1.5, 20, 1000, 20000, 400000, 8000000, 4e7, 2e8, 1e9];

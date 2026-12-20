@@ -67,11 +67,20 @@ const Q_MIX = [
   [[0.62, 0.17, 0.34], [0.3, 0.34, 0.56], [0.08, 0.56, 0.86]],
   [[0.66, 0.11, 0.26], [0.28, 0.26, 0.46], [0.06, 0.46, 0.84]],
   [[0.68, 0.08, 0.22], [0.27, 0.22, 0.42], [0.05, 0.42, 0.82]],
-  [[0.7, 0.06, 0.2], [0.25, 0.2, 0.4], [0.05, 0.4, 0.8]],
+  [[0.55, 0.1, 0.24], [0.35, 0.24, 0.45], [0.1, 0.45, 0.8]],
+  [[0.35, 0.2, 0.34], [0.45, 0.34, 0.58], [0.2, 0.58, 0.86]],   // tier 5+ (the ball outgrew the slope library): meals, not confetti
 ];
 const DECOR_SCALE = [1, 1.3, 1.75, 2.3, 3];
 const TEASE_N = [3, 4, 4, 5, 6, 6];   // size ladder preview: props of the NEXT class (LADDER[T + 1]) at natural size per 60-100 m, by tier
 const SPECK_K = 0.05;           // a static prop under this x the ball radius is a speck from a passed tier: drawn only right at the ball
+// late tiers' themed giants (buildCatalog), by tier - 5; the first name is the tier's signature (weight 2)
+const TH = [
+  ['stadium', 'skyscraper', 'radio_tower', 'ferris_wheel', 'castle', 'hotel'],
+  ['skyscraper', 'stadium', 'cruise_ship', 'castle', 'ship', 'wind_turbine', 'airplane'],
+  ['mountain_peak', 'skyscraper', 'iceberg', 'dam', 'cruise_ship', 'rocket_pad'],
+  ['cloud_island', 'mountain_peak', 'dam', 'iceberg', 'planet'],
+  ['planet', 'cloud_island', 'mountain_peak', 'dam'],
+];
 const STRUCT = new Set(['lift_pylon', 'water_tower', 'gondola_station', 'hotel', 'clocktower', 'apartment']);
 
 export class World {
@@ -345,14 +354,9 @@ export class World {
     houses.sort(byR); this.landmarks = ['snowman', 'fence', 'kiosk', 'boulder', 'bench', 'sled'].filter((n) => lib[n] && lib[n].geometry).map((n) => ({ type: n, r: lib[n].radius }));
     this.townHouses = houses.filter((e) => /^(k_house_|house|shop|barn)/.test(e.type));   // KASABA fallback list (cigplan TOWN_THEMES names the per-world mix)
     this.houses = houses; this.food = food; this.obst = obst; this.town = town; this.walkers = walkers; this.decorPool = decorAll;
-    // late-game themed models: tier 6 city, tier 7 mountain, tier 8 planet (cumulative)
-    const TH = [['skyscraper', 'stadium', 'radio_tower', 'ferris_wheel'], ['castle', 'ship', 'airplane', 'wind_turbine'], ['rocket_pad', 'rock_big', 'hotel']];
-    this.themed = [];
-    for (let k = 0; k < TH.length; k++) {
-      const names = TH[k].concat(k ? this.themed[k - 1].names : []);
-      const list = obst.filter((o) => names.includes(o.type)).map((o) => ({ ...o, w: 1 }));
-      this.themed.push({ names, list });
-    }
+    // late-game themed models, one list per tier from tier 5 (KASABA): the city, then harbour / ice, then the mountains, the sky and space.
+    // Each list holds the tier's own giants plus the next rung's, so the slope always shows what you grow into (pick() sizes them)
+    this.themed = TH.map((names) => ({ names, list: obst.filter((o) => names.includes(o.type)).map((o) => ({ ...o, w: o.type === names[0] ? 2 : 1 })) }));
     this.snackNames = ['pebble', 'gift', 'traffic_cone', 'penguin', 'bush_small', 'rabbit'].filter((n) => lib[n]);
     if (!this.snackNames.length) this.snackNames = food.slice(0, 4).map((e) => e.type);
   }
@@ -495,7 +499,9 @@ export class World {
   }
 
   // ===================================================================== generation
-  genRad() { return Math.max(CFG.startR, this.ballR); }
+  // the ball the stretch being built will meet: a level ball keeps growing along the plan while it rolls there (DAĞ 20+: 400-900 m ahead), so
+  // late slopes are built for that ball, not today's (else everything ahead reads as specks by the time you arrive)
+  genRad() { const P = this.lvl, k = P && P.n >= 6 ? clamp(planAt(P, this.genD) / planAt(P, this.ballD), 1, 1.35) : 1; return Math.max(CFG.startR, this.ballR * k); }
 
   breadcrumbs() {
     const R = this.rng;
@@ -757,11 +763,12 @@ export class World {
   regular(d, seg, gr, T, hw, inner) {
     const R = this.rng;
     const frac = inner > 0 ? clamp((hw - inner) / hw, 0, 1) : 1;
-    let allowed = (foodRelAt(gr) * gr ** 3 * seg * frac) / CFG.growK;
+    const g0 = Math.min(gr, Math.max(CFG.startR, this.ballR));   // (the budget is today's ball: genRad's look-ahead makes the pieces bigger, not the meal)
+    let allowed = (foodRelAt(g0) * g0 ** 3 * seg * frac) / CFG.growK;
     // The very first stretches are generous: the first minute must feel like a feast.
     if (d < 400) allowed *= d < 60 && (!this.lvl || this.lvl.n <= 5) ? 4 : 1.35;   // (endless: the first 60 m are a dense prop cluster so "eat to grow" is obvious at once)
     if (this.lvl) {
-      allowed *= this.foodMulAt(d, gr);
+      allowed *= this.foodMulAt(d, g0);
       // early mountains feel empty otherwise: roughly double the edible props
       const ln = this.lvl.n;
       allowed *= ln <= 5 ? 2 : ln <= 8 ? 1.4 : 1.15;
@@ -829,8 +836,8 @@ export class World {
   carpet(d, seg, gr, hw, nFix = 0, i0 = 0) {
     const R = this.rng, n = nFix || Math.max(2, Math.round(seg / 2.6)), step = seg / n, ph = R.range(0, 6.28) + i0 * 2;
     if (!this.carpetList) this.carpetList = this.snackNames.concat(['snowman', 'person', 'skier', 'sled', 'gift']).filter((t, i, a) => this.lib[t] && a.indexOf(t) === i).map((t) => ({ type: t, r: this.lib[t].radius, h: this.lib[t].height, kind: this.lib[t].kind, w: 1 })).sort((a, b) => a.r - b.r);
-    const k = gr < 1.2 ? 1.7 : 1;   // (a tiny ball: the carpet must still be seen)
-    for (let i = 0; i < n; i++) this.food1(R.range(0.16, 0.34) * k, gr, Math.sin(ph + i * 0.9) * hw * 0.55 * R.range(0.5, 1), d + i * step, hw, { list: this.carpetList, sLo: 0.15, sHi: 40, spacing: 0.1 });
+    const k = gr < 1.2 ? 1.7 : gr >= 10 ? 1.3 : 1, list = gr >= 10 ? this.food : this.carpetList;   // (a tiny ball: the carpet must still be seen; a house-sized one: snacks scaled x20 read as confetti, the real library is the carpet)
+    for (let i = 0; i < n; i++) this.food1(R.range(0.16, 0.34) * k, gr, Math.sin(ph + i * 0.9) * hw * 0.55 * R.range(0.5, 1), d + i * step, hw, { list, sLo: gr >= 10 ? 0.5 : 0.15, sHi: gr >= 10 ? 2 : 40, spacing: 0.1 });
   }
 
   // The first 80 m: a small bright prop every ~0.9 ball radii (so one is within reach from second 1 whatever the ball's size)

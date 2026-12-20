@@ -152,7 +152,7 @@ const POOL = [
 const round10 = (v) => Math.round(v / 10) * 10;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 // radius of a plain crate on a mountain whose plan radius is pr (capped: crates stay crates, the ball sweeps them anyway)
-export const crateRadius = (pr) => clamp(0.55 * pr, 0.3, 3.4);
+export const crateRadius = (pr) => clamp(0.55 * pr, 0.3, Math.max(3.4, 0.4 * pr));   // (capped near 3.4 m until the plan ball passes ~8 m: then a crate grows with it, so late crates are not specks)
 export function fmtD(d) {
   if (d >= 10) return String(Math.round(d));
   const r = (Math.round(d * 10) / 10).toFixed(1).replace(/\.0$/, '');
