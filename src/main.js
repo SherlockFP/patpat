@@ -3,6 +3,8 @@ import './fullscreen.js';
 installI18n();
 import * as THREE from 'three';
 import './style.css';
+import './menus.css';   // (the lobby and wardrobe styles are real stylesheets, not JS strings: node checks import menus.js / shop.js, so the CSS is pulled in here)
+import './shop.css';
 import { CFG, camGrowZ, camGrowFov } from './config.js';
 import { buildPropLibrary } from './props.js';
 import { World, clamp } from './world.js';
@@ -23,6 +25,7 @@ import { loadModels } from './assets.js';
 import { loadGlbs } from './glb.js';
 import { meta } from './meta.js';
 import { createMenus } from './menus.js';
+import { Village, villageState } from './village.js';
 import { openShop, affordItem } from './shop.js';   // (static: ui.js / menus.js import shop + sharecard too, so a dynamic import here splits nothing and drags rolldown's namespace helper, with the peerjs chunk it sits in, into the entry)
 import { levelById, evalGoals, countStars } from './campaign.js';
 import { CigPlus, CigGame, POWERS } from './cigplus.js';
@@ -43,17 +46,17 @@ async function loadEndless() {
   syncMusicMute();
 }
 // music is silent when EITHER the music toggle or the sound toggle is off
+function syncMusicMuteOnly() { music.setMuted(!musicOn || audio.isMuted()); }
 function syncMusicMute() {
-  const m = !musicOn || audio.isMuted();
-  music.setMuted(m);
-  if (!m && G.state === 'menu') startMenuMusic();
+  syncMusicMuteOnly();
+  if (musicOn && !audio.isMuted() && G.state === 'menu') startMenuMusic();
 }
-// lobby theme: the chunk is lazy, so it may arrive after the player already left the menu; every way out of the menu bumps the token
+// lobby theme: the music chunk (not the runner: a menu-only session never downloads it) is lazy, so it may arrive after the player already left the menu; every way out of the menu bumps the token
 let menuMusicTok = 0;
 function startMenuMusic() {
   const tok = ++menuMusicTok;
   if (!musicOn || audio.isMuted()) return;
-  loadEndless().then(() => { if (tok === menuMusicTok && G.state === 'menu' && musicOn && !audio.isMuted()) { music.start('menu', 88); music.setIntensity(0.85); } }).catch(() => {});
+  import('./runner/music.js').then((mu) => { music = mu.music; syncMusicMuteOnly(); if (tok === menuMusicTok && G.state === 'menu' && musicOn && !audio.isMuted()) { music.start('menu', 88); music.setIntensity(0.85); } }).catch(() => {});
 }
 function stopMenuMusic() { menuMusicTok++; music.stop?.(); }
 
@@ -157,6 +160,22 @@ const modelsP = (firstP || Promise.resolve()).then(() => Promise.all([loadModels
 const afterModels = (fn) => { if (modelsDone) return fn(); const my = ++startGen; return modelsP.then(() => { if (my === startGen) fn(); }); };
 const propMat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
 const ball = new Ball(scene, lib, propMat);
+// YETİ KÖYÜ: the lobby backdrop (village.js); built on the first menu, rebuilt only when a building / trophy / settler changes
+let village = null;
+function refreshVillage() {
+  if (!village) { village = new Village(lib, propMat); scene.add(village.group); }
+  let st = null;
+  try { st = villageState(meta, meta.levelInfo()); } catch (e) { console.warn('[village]', e); return; }
+  if (village.build(st)) frozenDrawn = false;   // (a frozen frame is redrawn once with the new village)
+}
+function showVillage(on) {
+  if (on) refreshVillage();
+  if (!village) return;
+  village.group.visible = on;
+  if (on) village.group.position.set(0, ball.y - ball.r * 0.92, -ball.d);
+}
+let menuHot = 0;   // the lobby draws at 15 fps; 30 for 2 s after a touch (a hop, a swipe) so motion stays smooth
+window.addEventListener('pointerdown', () => { menuHot = performance.now() + 2000; }, { passive: true, capture: true });
 const rig = new BallRig();      // effect-ball particles + rings + the hat: rides on the ball group, does not spin with it
 ball.group.add(rig.root);
 const _dbs = new THREE.Vector2();
@@ -241,6 +260,7 @@ function openWardrobe() {
   startGen++;   // (a mode still loading must not start over the wardrobe)
   audio.init();
   menus.hideMain(); stopMenuMusic();
+  setFrozen(true);   // the wardrobe is opaque: the lobby under it stops drawing
   closeShop = openShop({
     save,
     onSelect: (kind, id) => {
@@ -249,7 +269,7 @@ function openWardrobe() {
       else if (kind === 'hat') { refreshRig(); meta.track('hat_select', { id }); }
       else meta.track(kind + '_select', { id });      // hop / stomp / blast / yeti / death / emote: the runner and the result screen read the pick when they need it
     },
-    onClose: () => { closeShop = null; toMenu(); },
+    onClose: () => { closeShop = null; setFrozen(false); toMenu(); },
   });
 }
 function cycleVisual() {
@@ -286,6 +306,9 @@ const menus = createMenus({
     getToggles: () => ({ sound: !audio.isMuted(), music: musicOn, haptics: platform.hapticsEnabled(), visualName: (VISUAL_MODES.find((v) => v.id === visualMode) || VISUAL_MODES[0]).name }),
     sfx: (kind) => { audio.init(); audio.ui(kind); },
     onReward: () => menus.refresh(),
+    onFrozen: (on) => setFrozen(on),
+    onVillage: () => refreshVillage(),
+    villagePick: (x, y) => (G.state === 'menu' && village ? village.pick((x / window.innerWidth) * 2 - 1, 1 - (y / window.innerHeight) * 2, camera) : null),
   },
 });
 meta.track('session', {});
@@ -320,6 +343,7 @@ function randomSeed() {
 
 // Dispose + rebuild everything that belongs to the ÇIĞ slope (world, scenery, extras, the rules).
 function buildWorld(seed, themeIdx, daily, plan = null) {
+  showVillage(false);
   game?.dispose?.();
   plus?.dispose();
   if (world) world.dispose();
@@ -489,6 +513,7 @@ function hideIntroChip() { if (introChip) { clearTimeout(introChipT); introChip.
 const NIGHT_C = new THREE.Color(0x14204a);
 
 function setCigVisible(on) {
+  if (!on) showVillage(false);
   if (world) world.group.visible = on;
   if (plus) plus.group.visible = on;
   if (scenery) scenery.group.visible = on;
@@ -509,6 +534,7 @@ function levelDone(lv, stats) {
   meta.track('endless_end', { distance: stats.distance, score: stats.score, coins: stats.coins, crashes: stats.crashes, cause: 'finish', maxTier: stats.maxTier, campaign: true });
   save.addCoins(stats.coins);
   const rewards = meta.completeLevel(lv.id, stars, { ...stats, goalsMet });
+  meta.awardSeasonRun({ mode: 'adventure', stars });
   setTimeout(() => {
     ui.runnerHud(false, '');
     menus.showLevelComplete({ level: lv, stars, goalsMet, rewards, hasNext: !!(rewards && rewards.next) }, {
@@ -533,13 +559,15 @@ function newStart() { frameErrors = 0; frameErrorShown = false; return ++startGe
 
 // ---------- YETİ RUSH (endless runner) / MACERA levels ----------
 async function startEndless(level = null, opts = {}) {
+  menus.closeAll();
   audio.init();
   audio.ui();
   const my = newStart();
   try {
     // the first run of a session does not wait for the whole model set (27 s on slow 4G for a new player): the runner has procedural
     // fallbacks and builds its props per run, so the next run picks the models up
-    await Promise.all([loadEndless(), runner ? modelsP : Promise.race([firstP || modelsP, new Promise((r) => setTimeout(r, firstP ? 4000 : 1500))])]);
+    // (a retry on a cold slow link waits at most 1.5 s for them too: it used to hang on the whole model set)
+    await Promise.all([loadEndless(), modelsDone ? null : Promise.race([runner ? modelsP : firstP || modelsP, new Promise((r) => setTimeout(r, firstP && !runner ? 4000 : 1500))])]);
   } catch (e) {
     console.error(e);
     if (my === startGen) ui.toast('Sonsuz mod yüklenemedi');
@@ -610,6 +638,7 @@ window.addEventListener('vite:preloadError', (e) => {
   e.preventDefault?.(); sessionStorage.setItem('patpat.reloaded', '1'); location.reload();
 });
 async function startAgar() {
+  menus.closeAll();
   audio.init();
   audio.ui();
   let mod;
@@ -637,7 +666,7 @@ async function startAgar() {
   agar = new mod.AgarMode({
     renderer, post, ui, audio, save, platform, lib, qLevel: gov.level,
     onExit: () => { if (agar) { agar.dispose(); agar = null; } toMenu(); },
-    track: (ev, d) => meta.track(ev, d),
+    track: (ev, d) => { meta.track(ev, d); if (ev === 'arena_end') meta.awardSeasonRun({ mode: 'arena', place: d.fin < 99 ? d.fin : d.rank }); },
   });
   G.mode = 'agar';
   G.state = 'agar';
@@ -675,13 +704,16 @@ function toMenu() {
   G.level = Math.min(save.level, MAX_LEVEL);
   G.hitStop = 0; G.timeScale = 1; G.shake = 0; G.fovKick = 0;
   camZoom = 0;
-  buildWorld(4242, save.cigNext(), false);
+  buildWorld(4242, 1, false);   // (the lobby sky is always the bright first theme: YETİ KÖYÜ is what changes with progress)
   clearWaveVis();
   ball.reset(CFG.startR);
   ball.y = world.groundY(0, 0) + ball.r * 0.92;
   ball.speed = 0;
   refreshSkin();
   ball.sync();
+  // the lobby shows YETİ KÖYÜ, not the slope: the world stays (the camera swoop into a ÇIĞ run starts from it) but is not drawn
+  world.group.visible = false; plus.group.visible = false;
+  showVillage(true);
   const ds = dailySeed();
   const best = save.dailyFor(ds);
   ui.showMenu({ level: G.level, stars: save.starsFor(G.level), dailyNum: dailyNumber(), dailyBest: best ? best.tons : 0, theme: scenery.theme.name });
@@ -716,6 +748,7 @@ function lobbyBounce() {
 
 // ---------- ÇIĞ SONSUZ ----------
 function startCigEndless(opts = {}) {
+  menus.closeAll();
   newStart();
   G.lv = null;
   hideLevelHud();
@@ -960,6 +993,7 @@ const streakSet = (v) => { try { localStorage.setItem('cigStreak', String(Math.m
 
 const DAILY_N = [5, 7, 8, 10, 12, 13, 15];   // the daily mountain's tier by weekday (Sun..Sat): the same for every save, ~90 s
 function startCigLevel(arg, opts = {}) {
+  menus.closeAll();
   const daily = !!(arg && typeof arg === 'object' && arg.daily);
   const force = !!opts.force || DEBUG;
   if (daily && !force && !save.cigDailyOpen()) { ui.toast?.("Günün Dağı için DAĞ 3'ü bitir"); return; }
@@ -1059,13 +1093,15 @@ function finishCigLevel() {
     save.recordRun(r.tons); notifSync(true);
     if (daily) save.recordDaily(G.dailySeed, { tons: r.tons, pct: 1, stars });
     meta.track('cig_end', { level: n, stars, tons: r.tons, pct: plan.town ? st.townPct || 0 : 0.9, reached: true, daily, theme: scenery.theme.id, endless: false });
+    const seasonT = meta.awardSeasonRun({ mode: 'cig', stars });
+    const trophy = !daily && firstClear && n % 5 === 0 && meta.addTrophy(n / 5);   // a world's last town conquered: its KALE / KULE joins the YETİ KÖYÜ plaza
     meta.track('cig_progress', { tons: r.tons, dist: peakD });
     const hasNext = !daily && n < MAX_DAG;
     const townOk = townPct >= 0 && townPct >= Math.round(100 * plan.town.need);   // below the town goal: a neutral banner and the shortfall first (not "TOWN 0% DESTROYED")
     menus.showLevelComplete({
       level: planAsLevel(plan), stars, goalsMet, rewards: { coins, crystals }, hasNext,
       labels: { banner: townOk ? 'KASABA %' + townPct + ' YIKILDI' : 'DAĞ TAMAM!', bossBanner: 'PATRON YENİLDİ!', next: 'SONRAKİ KASABA ▶', map: 'KASABALAR', retry: '↻ TEKRAR' },
-      chips: (townPct >= 0 ? [!daily && !firstClear ? '🏘️ %' + townPct + ' · rekor %' + Math.max(townPct, prevBest) : '🏘️ ' + townPct + '%' + (townOk ? '' : ' / ' + Math.round(100 * plan.town.need) + '%')] : []).concat(newBest ? ['YENİ REKOR! +' + newBest + ' ❄️'] : [], townPct >= 100 ? ['KASABA DÜMDÜZ!'] : []).concat(['⚪ ' + fmtD(2 * G.finalR) + ' m', '⚖️ ' + tonsCompact(r.tons), '⏱ ' + clock(st.time)]).concat(comboC ? ['🔥 +' + comboC] : [], plan.bigBoss && firstClear ? ['👑 PATRON ÖDÜLÜ'] : [], lootChip ? [lootChip] : []),
+      chips: (townPct >= 0 ? [!daily && !firstClear ? '🏘️ %' + townPct + ' · rekor %' + Math.max(townPct, prevBest) : '🏘️ ' + townPct + '%' + (townOk ? '' : ' / ' + Math.round(100 * plan.town.need) + '%')] : []).concat(newBest ? ['YENİ REKOR! +' + newBest + ' ❄️'] : [], townPct >= 100 ? ['KASABA DÜMDÜZ!'] : []).concat(['⚪ ' + fmtD(2 * G.finalR) + ' m', '⚖️ ' + tonsCompact(r.tons), '⏱ ' + clock(st.time)]).concat(comboC ? ['🔥 +' + comboC] : [], plan.bigBoss && firstClear ? ['👑 PATRON ÖDÜLÜ'] : [], lootChip ? [lootChip] : [], trophy ? ['🏆 KUPA KÖYÜNDE!'] : [], seasonT ? ['🧣 +' + seasonT + ' SEZON'] : []),
       special: !daily && firstClear && n === 10 ? '∞ ÇIĞ SONSUZ AÇILDI!' : !daily && firstClear && n === MAX_DAG ? '🏆 TÜM DAĞLAR TAMAM!' : null,
     }, {
       onNext: () => playCigLevel(n + 1),
@@ -1428,7 +1464,7 @@ function updateCamera(dt, snap = false) {
   if (menu) {
     // Lobby: the ball is the hero — close, centred, slowly orbited, spinning on the snow.
     const t = performance.now() * 0.00025;
-    back = 2.6 + r * 2.2; up = 0.55 + r * 0.9; ox = b.x + Math.sin(t) * 1.4;
+    back = 5.4 + r * 1.2; up = 1.25 + r * 1.6; ox = b.x + Math.sin(t) * 0.6;   // (high enough to see over the ledge into YETİ KÖYÜ)
     ball.spin.rotateY(dt * 0.7);
   }
   ball.rim.visible = menu;
@@ -1444,13 +1480,13 @@ function updateCamera(dt, snap = false) {
   world.camBack = camBack; world.camXlo = Math.min(camera.position.x, b.x); world.camXhi = Math.max(camera.position.x, b.x);
   const lead = menu || ending ? 0 : Math.min(3.5, ball.speed * 0.1);   // the smoothed camera trails a fast ball by speed/6 m: lead it, or the ball shrinks into the distance
   camPos.set(ox, b.y + up, -(b.d - back + lead));
-  camPos.y = Math.max(camPos.y, world.groundY(camPos.x, -camPos.z) + (menu ? 1.2 : 3) + r);
+  if (!menu) camPos.y = Math.max(camPos.y, world.groundY(camPos.x, -camPos.z) + 3 + r);   // (the lobby stands on YETI KÖYÜ's ledge, not on the slope)
   const k = snap ? 1 : 1 - Math.exp(-dt * 7);
   camera.position.lerp(camPos, k);
   // look down the slope: the look-at point follows the slope's drop, so the pitch stays steep over the ball
   const ahead = 8 + r * 2.6;
   _v.set(b.x * 0.92, b.y - (world.baseY(b.d) - world.baseY(b.d + ahead)), -(b.d + ahead));
-  if (menu) _v.set(b.x, b.y + r * 0.35, -(b.d - 0.2));
+  if (menu) _v.set(b.x, b.y + 0.3, -b.d);   // (aimed a touch over the ball: it sits low, the trophy plaza clears the record card)
   if (ending) _v.set(b.x, b.y, -b.d);
   camLook.lerp(_v, snap ? 1 : 1 - Math.exp(-dt * 8));
   plus ? plus.lookAt(camera, camLook) : camera.lookAt(camLook);
@@ -1466,6 +1502,7 @@ function updateCamera(dt, snap = false) {
   const cd = camera.position.distanceTo(ball.group.position);   // a big ball's camera sits 10+ radii back: fog starts past the ball
   scene.fog.near = Math.max(70 + r * 6, cd + 40) * fs;
   scene.fog.far = Math.min(1500, Math.max(300 + r * 9, cd + 400)) * fs;
+  if (menu) { scene.fog.near = 110; scene.fog.far = 420; }   // the trophy plaza stands 80 m out
   const wantNear = Math.max(0.5, r * 0.12);
   if (Math.abs(camera.near - wantNear) > 0.05 * wantNear) { camera.near = wantNear; camera.updateProjectionMatrix(); }
   // what the camera shows around the ball (for steering gain); uses the base FOV so power-up FOV kicks don't change it
@@ -1641,7 +1678,7 @@ let crownEl = null;
 // ---------- loop ----------
 let last = performance.now();
 let frameErrors = 0, frameErrorShown = false;
-let fpsT = 0, frames = 0, fps = 0, ticks = 0, due = 0;
+let fpsT = 0, frames = 0, fps = 0, ticks = 0, due = 0, renders = 0;
 
 /** A full-screen opaque panel is up (on) / gone (off): the game under it is drawn once more, then nothing runs until it closes. */
 export function setFrozen(on) { frozen = !!on; frozenDrawn = false; }
@@ -1664,7 +1701,8 @@ function frame(now) {
   // 60 fps cap (a 120 Hz phone would burn twice the battery for nothing); the menu and result screens barely move: 30.
   // A schedule, not a minimum gap: on 90 Hz a 15.5 ms gap would give 45 fps, the schedule gives 60 (2 ms slack for rAF jitter).
   const calm = G.state === 'menu' || G.state === 'result' || (G.mode === 'runner' && (runner?.state === 'over' || runner?.state === 'finished'));
-  const step = calm ? 1000 / 30 : 1000 / 60;
+  const lobby = G.state === 'menu' && G.mode === 'cig';
+  const step = lobby && now > menuHot ? 1000 / 15 : calm ? 1000 / 30 : 1000 / 60;   // (the lobby is a slow orbit: 15 fps until a touch)
   if (now < due - 2) return;
   due = Math.max(due + step, now + step - 8);
   if (frozen) { if (frozenDrawn) { last = now; return; } frozenDrawn = true; }
@@ -1693,6 +1731,8 @@ function frame(now) {
   // a lost GL context draws nothing; a paused screen is static: draw it once, then the CPU and GPU rest until resume (resize() redraws it)
   if (glLost || (G.mode === 'cig' && !world)) return;
   if (G.paused) { if (pausedDrawn) return; pausedDrawn = true; } else pausedDrawn = false;
+  const wantDpr = lobby ? Math.min(dpr, 1) : dpr;   // the lobby is a backdrop under the menu: pixel ratio 1 at most
+  if (renderer.getPixelRatio() !== wantDpr) { renderer.setPixelRatio(wantDpr); resize(); }
 
   // widen the FOV with speed (endless modes)
   let wantFov = baseFov + (camera.userData.fovBoost || 0);
@@ -1713,6 +1753,7 @@ function frame(now) {
   if (!calm) adaptResolution(rawMs);   // (30 fps by choice is not a slow phone)
 
   if (DEBUG) {
+    renders++;
     frames++;
     fpsT += dt;
     if (fpsT > 0.5) { fps = Math.round(frames / fpsT); frames = 0; fpsT = 0; }
@@ -1831,7 +1872,8 @@ if (DEBUG) {
     },
     agar: () => startAgar(),
     get agarMode() { return agar; },
-    get ticks() { return ticks; },      // rAF ticks that did work (the 60 / 30 fps caps)
+    get ticks() { return ticks; },
+    get renders() { return renders; },      // frames actually drawn (0 while an opaque panel is up)      // rAF ticks that did work (the 60 / 30 fps caps)
     get programs() { return renderer.info.programs?.length ?? 0; },
     gpu: GPU, setFrozen,
     get runner() { return runner; },
@@ -1919,8 +1961,8 @@ async function boot() {
     if (DEBUG) console.log(`[boot] programs before compile ${p0}, after ${renderer.info.programs?.length ?? 0}`);
     lift();
   }
-  // idle prefetch of the runner chunk, after the models (on a slow link they must not compete with them)
-  modelsP.then(() => { try { (window.requestIdleCallback || ((f) => setTimeout(f, 1500)))(() => { loadEndless().catch(() => {}); }); } catch { /* optional */ } });
+  // the runner chunk is prefetched on the first touch after the models (most touches lead to OYNA; a look-only visit downloads nothing more)
+  window.addEventListener('pointerdown', () => { modelsP.then(() => loadEndless()).catch(() => {}); }, { once: true, passive: true });
   // repeat web visits load the assets from the cache (Capacitor serves local files already)
   if (!platform.isNative && !import.meta.env.DEV && 'serviceWorker' in navigator) {
     // a first visit fetched its files before the worker existed: hand it what already loaded (and the models once they are in) to cache

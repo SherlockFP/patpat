@@ -1664,6 +1664,7 @@ body:has(.ag-card) #toast-soft { visibility: hidden; }   /* arena result card: n
 @media (prefers-reduced-motion: reduce) { #cig-crush.pop, .cw-mk.near b { animation: none; } }
 /* ÇIĞ mountains: the combo pill is a compact chip under the gauge (it also carries the KOMBO ÖDÜLÜ coins), clear of the gate choice */
 #hud.cig-lvl .cmb { top: calc(var(--sat) + 84px); left: 8px; width: auto; }
+body:has(#cig-crush.on) #hud.cig-lvl .cmb { top: calc(var(--sat) + 124px); }   /* the town-crush counter owns that corner: the combo chip steps below it (they used to overlap) */
 #hud.cig-lvl .cmb .ch.k em { font-size: 24px; }
 #hud.cig-lvl .cmb .ch.k em::before { -webkit-text-stroke-width: 5px; }
 #hud.cig-lvl .cmb.tierup::after { display: none; }
