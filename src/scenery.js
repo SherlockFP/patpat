@@ -1087,13 +1087,13 @@ export class Scenery {
     const dMin = this.endless ? -64 : -70;
     const dc = d < dMin ? dMin : d > dEnd ? dEnd : d;
     const q = d < dMin ? dMin - d : d > dEnd ? d - dEnd : 0;
-    const X = Math.abs(x);
+    const X0 = Math.max(100, W.halfWidth(dc)), X = Math.abs(x) - (X0 - 100);   // the ridges start at the slope's edge: a late 200-300 m slope was buried under them (two rock walls round the town)
     let y;
     if (X <= 100) y = W.groundY(x, dc);
     else {
       const side = x < 0 ? 0 : 1;
       const base = W.baseY(dc);
-      const b100 = W.groundY(side ? 100 : -100, dc) - base;
+      const b100 = W.groundY(side ? X0 : -X0, dc) - base;
       const cr = b100 + 55 + 120 * fbm1(dc * 0.0052 + side * 31.7, sd + side * 5);
       const xc = 200 + 70 * fbm1(dc * 0.0041 + 9.3 + side * 17.1, sd + 3);
       let rel;

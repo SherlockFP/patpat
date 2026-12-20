@@ -45,9 +45,10 @@ export const TOWN_THEMES = [
   { id: 'harbour', name: 'Buz Limanı', houses: ['shop', 'house', 'barn', 'kiosk', 'k_house_b', 'k_house_d', 'k_house_g', 'k_house_k'], otel: 'apartment', kule: 'water_tower', kale: 'ship', plaza: ['k_canoe', 'bench', 'snowman'], dress: ['k_barrel', 'k_crate', 'k_lantern', 'k_fence'], cars: ['truck', 'k_delivery', 'k_van', 'k_garbage_truck', 'k_pickup'], ground: 0xb8cadc, road: 0x6f8296 },
   { id: 'castle', name: 'Kale Kasabası', houses: KH.concat(['house', 'house_tall', 'barn']), otel: 'hotel', kule: 'clocktower', kale: 'castle', plaza: ['k_flag', 'snowman', 'bench'], dress: ['k_fence', 'k_flag', 'k_lantern', 'k_planter'], cars: ['k_tractor', 'k_pickup', 'k_van', 'car'], ground: 0xc9c2c4, road: 0x857c80 },
   { id: 'downtown', name: 'Şehir Merkezi', houses: ['apartment', 'shop', 'house_tall', 'k_house_c', 'k_house_e', 'k_house_i', 'k_house_l'], otel: 'skyscraper', kule: 'radio_tower', kale: 'stadium', plaza: ['ferris_wheel', 'bench', 'k_lantern'], dress: ['k_lantern', 'traffic_cone', 'k_planter', 'bench'], cars: CARS.concat(['bus', 'k_ambulance', 'k_firetruck']), ground: 0xa9adbb, road: 0x4f5668 },
-  { id: 'colony', name: 'Uzay Kolonisi', houses: ['kiosk', 'cabin', 'water_tower', 'k_tent', 'k_tent_small', 'apartment'], otel: 'apartment', kule: 'radio_tower', kale: 'rocket_pad', plaza: ['wind_turbine', 'k_lantern', 'snowman'], dress: ['k_lantern', 'k_hex_block', 'k_hex_block_low', 'traffic_cone'], cars: ['snowmobile', 'k_ambulance', 'k_van', 'car_blue'], ground: 0xb3a9c8, road: 0x6a5f86 },
+  { id: 'colony', name: 'Uzay Kolonisi', houses: ['apartment', 'skyscraper', 'water_tower', 'house_tall', 'kiosk'], otel: 'apartment', kule: 'radio_tower', kale: 'rocket_pad', plaza: ['wind_turbine', 'k_lantern', 'snowman'], dress: ['k_lantern', 'k_hex_block', 'k_hex_block_low', 'traffic_cone'], cars: ['snowmobile', 'k_ambulance', 'k_van', 'car_blue'], ground: 0xb3a9c8, road: 0x6a5f86 },
+  { id: 'metro', name: 'Megakent', houses: ['skyscraper', 'apartment', 'house_tall', 'shop'], otel: 'skyscraper', kule: 'radio_tower', kale: 'stadium', plaza: ['ferris_wheel', 'wind_turbine', 'k_lantern'], dress: ['k_lantern', 'traffic_cone', 'k_hex_block'], cars: ['bus', 'k_taxi', 'k_firetruck', 'k_ambulance'], ground: 0x9a9fb0, road: 0x3c4254 },
 ];
-const THEME_OF_WORLD = [0, 1, 2, 3, 4, 4, 5, 5];   // worlds 5-6 (DAĞ 26-35, neon) stay downtown, 7-8 (space) the colony
+const THEME_OF_WORLD = [0, 1, 2, 3, 4, 4, 6, 5];   // worlds 5-6 (DAĞ 21-30) downtown, 7 (DAĞ 31-35) the skyscraper megacity, 8 (space) the colony
 export const townTheme = (n) => TOWN_THEMES[THEME_OF_WORLD[Math.min(7, Math.floor((n - 1) / 5))]];
 const tNomOf = (n) => Math.min(90, Math.round(45 + 1.5 * (n - 1)));
 export const blitzPar = (n) => Math.round(1.55 * (22 + 0.4 * Math.min(n, 38)) * (1 + TOWN_SECS / tNomOf(n)));
@@ -375,6 +376,9 @@ function build(n, daily, assist, opts) {
       }
     }
     P.tierEnd = tier;
+    // DAĞ 30+: past the final gate the valley opens 1.5x for the megacity (a ~60 m ball on a 4-ball-wide chute saw only two rock walls)
+    const lw = P.widths[P.widths.length - 1];
+    if (n >= 30 && townLen && lw) P.widths.push({ d0: dF + 4, d1: dF + 4 + Math.max(60, Math.min(160, townLen * 0.2)), from: lw.to, to: Math.round(1.5 * lw.to), tier: lw.tier, scale: lw.scale });
   }
   makeTerrain(P, n, seed, daily, boss);
 
