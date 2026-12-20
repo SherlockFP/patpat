@@ -991,6 +991,21 @@ const CSS = `
 .fm-cgq b { font-size: 24px; line-height: 1.05; }
 .fm-cgq small { font-size: 14px; opacity: 0.92; letter-spacing: 0.04em; font-weight: 800; }
 .fm-cgrid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px 6px; justify-items: center; padding: 6px 0 26px; }
+/* the mountain path map: theme bands, a winding snow road, nodes on it, a town beside every boss */
+.fm-cmap { position: relative; width: 100%; margin: 6px 0 12px; border-radius: 20px; border: 3px solid var(--ink); overflow: hidden; background: #8cc4f2; }
+.fm-cband { position: absolute; left: 0; right: 0; background: linear-gradient(180deg, var(--b1), var(--b2)); }
+.fm-cband::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 56px; opacity: 0.35; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 40' preserveAspectRatio='none'%3E%3Cpath d='M0 40 L0 26 L22 12 L36 22 L58 4 L80 24 L98 14 L122 28 L146 8 L166 22 L184 14 L200 24 L200 40Z' fill='%23fff'/%3E%3C/svg%3E") top / 100% 100% no-repeat; }
+.fm-cband .bt.r { left: auto; right: 10px; }
+.fm-cband .bt { position: absolute; left: 10px; top: 8px; padding: 2px 9px 3px; border-radius: 10px; background: rgba(8, 22, 48, 0.72); color: #fff; font-size: 12px; font-weight: 900; letter-spacing: 0.04em; text-shadow: none; }
+.fm-cmap svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.fm-cmap svg path { fill: none; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.fm-cmap .road { stroke: rgba(255, 255, 255, 0.55); stroke-width: 22px; }
+.fm-cmap .base { stroke: rgba(10, 25, 55, 0.35); stroke-width: 6px; stroke-dasharray: 1 12; }
+.fm-cmap .prog { stroke: var(--gold); stroke-width: 6px; stroke-dasharray: 1 12; }
+.fm-cmap .fm-cgn { position: absolute; margin: -28px 0 0 -28px; z-index: 1; }
+.fm-cmap .fm-cgn.boss { margin: -31px 0 0 -31px; }
+.fm-ctown { position: absolute; margin: -20px 0 0 -20px; width: 40px; height: 40px; display: grid; place-items: center; font-size: 30px; line-height: 1; pointer-events: none; filter: drop-shadow(0 3px 0 rgba(10, 25, 55, 0.45)); }
+.fm-ctown.lk { filter: grayscale(1) opacity(0.55); }
 .fm-cgn {
   --nc1: #ffffff; --nc2: #cfe2f7; --nsh: #7d96b8; position: relative; width: 56px; height: 56px; margin-bottom: 14px; padding: 0; cursor: pointer; border-radius: 50%; border: 3px solid var(--ink);
   display: grid; place-items: center; font-size: 21px; line-height: 1; color: #fff; text-shadow: var(--ol-sm);
@@ -3306,6 +3321,15 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
 
   function shake(b) { b.classList.add('fm-shake'); sfx('error'); setTimeout(() => b.classList.remove('fm-shake'), 340); }
 
+  // ÇIĞ map theme bands (8 mountains each): sky colours top -> bottom of the band
+  const CIG_BANDS = [
+    { name: 'KARLI ZİRVELER', c: ['#cfe9ff', '#8cc4f2'] },
+    { name: 'GÜN BATIMI', c: ['#ffd9a8', '#f39a6a'] },
+    { name: 'PEMBE ŞAFAK', c: ['#f9d2ea', '#c99ae0'] },
+    { name: 'GECE', c: ['#5a6fc0', '#2c3577'] },
+    { name: 'YANARDAĞ', c: ['#c7795e', '#5c2f36'] },
+  ];
+
   // the ÇIĞ panel: next mountain button, the 30-mountain grid, endless (opens with DAĞ 10) and the daily mountain (opens with DAĞ 3)
   function openCigLevels(focus) {
     sfx('click');
@@ -3317,7 +3341,32 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
     add(q, el('b', '', cleared >= DAG_COUNT ? 'SON KASABA ▶' : 'SONRAKİ KASABA ▶'), el('small', '', 'DAĞ ' + next + ' · ' + np.name));
     list.appendChild(q);
 
-    const grid = el('div', 'fm-cgrid');
+    // the mountain path: one winding SVG trail down the 40 mountains, 8 per theme band (zig-zag per band), a town beside every 5th (boss) node
+    const ROW = 78, TOP = 46, BANDS = CIG_BANDS, H = TOP + DAG_COUNT * ROW + 10;
+    const map = el('div', 'fm-cmap');
+    setCss(map, 'height', H + 'px');
+    const pts = [];
+    for (let n = 1; n <= DAG_COUNT; n++) { const i = n - 1, k = i % 8, dir = Math.floor(i / 8) % 2 ? -1 : 1; pts.push([+(50 + dir * 30 * Math.sin((k + 0.5) / 8 * Math.PI * 2)).toFixed(1), TOP + i * ROW + ROW / 2]); }
+    for (let bi = 0; bi * 8 < DAG_COUNT; bi++) {
+      const B = BANDS[bi % BANDS.length], band = el('div', 'fm-cband');
+      setCss(band, 'top', (bi ? TOP + bi * 8 * ROW : 0) + 'px'); setCss(band, 'height', (bi ? 8 * ROW : TOP + 8 * ROW) + 'px');
+      setCss(band, '--b1', B.c[0]); setCss(band, '--b2', B.c[1]);
+      const bt = el('span', 'bt' + (bi % 2 ? ' r' : ''), (bi * 8 + 1) + '-' + Math.min(DAG_COUNT, bi * 8 + 8) + ' · ');   // (right-hand label where the band's first node sits on the left)
+      bt.appendChild(el('b', '', B.name));
+      band.appendChild(bt);
+      map.appendChild(band);
+    }
+    if (typeof document.createElementNS === 'function') {
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.setAttribute('viewBox', '0 0 100 ' + H); svg.setAttribute('preserveAspectRatio', 'none'); svg.setAttribute('aria-hidden', 'true');
+      for (const [cls, upto] of [['road', DAG_COUNT], ['base', DAG_COUNT], ['prog', Math.min(DAG_COUNT, cleared + 1)]]) {
+        const d = curvePath(pts.slice(0, upto));
+        if (!d) continue;
+        const pa = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        pa.setAttribute('class', cls); pa.setAttribute('d', d); svg.appendChild(pa);
+      }
+      map.appendChild(svg);
+    }
     let focusEl = null;
     for (let n = 1; n <= DAG_COUNT; n++) {
       const st = save.cigLvStars(n);
@@ -3326,7 +3375,8 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
       const state = locked ? 'lk' : n === cleared + 1 ? 'cur' : 'done';
       const b = el('button', 'fm-cgn ' + state + (boss ? ' boss' : ''));
       b.setAttribute('type', 'button');
-      b.setAttribute('aria-label', 'Dağ ' + n + ': ' + dagPlan(n).name + (st ? ', ' + st + ' yıldız' : locked ? ', kilitli' : ''));
+      b.setAttribute('aria-label', tr('Dağ') + ' ' + n + ': ' + tr(dagPlan(n).name) + (st ? ', ' + st + ' ' + tr('yıldız') : locked ? ', ' + tr('kilitli') : ''));
+      setCss(b, 'left', pts[n - 1][0] + '%'); setCss(b, 'top', pts[n - 1][1] + 'px');
       add(b, el('span', 'n', locked ? '🔒' : boss ? '👹' : String(n)));
       if (!locked && isNewMtn(n)) { b.classList.add('fm-new'); b.setAttribute('data-new', tr('YENİ!')); }
       if (boss && !locked) b.appendChild(el('span', 'bn', String(n)));
@@ -3342,9 +3392,15 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
         openCigCard(p, n);
       });
       if (n === focus || (!focus && n === next)) focusEl = b;
-      grid.appendChild(b);
+      map.appendChild(b);
+      if (boss) {   // the town this boss guards sits beside the trail, on the outer side of the bend
+        const tw = el('span', 'fm-ctown' + (locked ? ' lk' : st ? ' done' : ''), st ? '🏚️' : n % 10 ? '🏘️' : '🏰');
+        const x = pts[n - 1][0];
+        setCss(tw, 'left', (x < 50 ? x + 17 : x - 17) + '%'); setCss(tw, 'top', pts[n - 1][1] + 'px');
+        map.appendChild(tw);
+      }
     }
-    list.appendChild(grid);
+    list.appendChild(map);
 
     const endOpen = save.cigEndlessOpen();
     const eb = save.cigEndlessBest ? save.cigEndlessBest() : { tons: 0 };

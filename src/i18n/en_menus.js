@@ -8,6 +8,8 @@ export const words = {
   'kasaba yıkıldı': 'town destroyed', 'SONRAKİ DAĞ ▶': 'NEXT TOWN ▶', '↻ TEKRAR': '↻ RETRY', '⌂ MENÜ': '⌂ MENU',
   'PAYLAŞ': 'SHARE', 'DURDU': 'PAUSED', '▶ DEVAM': '▶ RESUME', 'AKIŞ': 'FLOW', 'Durdur': 'Pause', 'Ses': 'Sound',
   'Titreşim': 'Vibration', 'Müzik': 'Music', 'Görünüm': 'Look', 'Dolap': 'Wardrobe', 'Boyut': 'Size',
+  // ---- ÇIĞ mountain map bands
+  'Dağ': 'Mountain', 'yıldız': 'stars', 'kilitli': 'locked', 'KARLI ZİRVELER': 'SNOWY PEAKS', 'GÜN BATIMI': 'SUNSET', 'PEMBE ŞAFAK': 'PINK DAWN', 'GECE': 'NIGHT', 'YANARDAĞ': 'VOLCANO',
   // ---- general
   'ÇIĞ': 'AVALANCHE', 'MACERA': 'ADVENTURE', 'BUGÜN': 'TODAY', 'OYNA': 'PLAY', 'DİĞER': 'MORE',
   'TAMAM': 'OK', 'ANLADIM!': 'GOT IT!', 'YENİ!': 'NEW!', 'SIRADAKİ': 'NEXT', 'ÖDÜLÜN': 'YOUR REWARD', 'ÖDÜL': 'REWARD', 'KAZANDIN': 'YOU WON',
