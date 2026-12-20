@@ -49,6 +49,7 @@ export function obsItem(k, start, rng, n) {
 }
 
 let SEEN = null;   // kinds whose one-word label was shown once (kept across runs)
+export const resetObsSeen = () => { SEEN = null; };   // (headless sims: every run starts as a fresh install, scripts/sim-cig.mjs)
 function seen(k, add) {
   if (!SEEN) { SEEN = {}; try { SEEN = JSON.parse(localStorage.getItem('cig.obsSeen') || '{}') || {}; } catch { SEEN = {}; } }
   if (add) { SEEN[k] = 1; try { localStorage.setItem('cig.obsSeen', JSON.stringify(SEEN)); } catch { /* ignore */ } }

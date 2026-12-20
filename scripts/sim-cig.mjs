@@ -24,13 +24,18 @@ const { World } = await import('../src/world.js');
 const { Ball } = await import('../src/ball.js');
 const { CigPlus, CigGame } = await import('../src/cigplus.js');
 const { dagPlan } = await import('../src/cigplan.js');
+const { resetObsSeen } = await import('../src/cigobs.js');
 
 const lib = buildPropLibrary();
 const noUi = new Proxy({}, { get: () => () => {} });
 
 // plays one mountain with the greedy bot; opts: { noise, latency, maxT, daily: {seed, dailyNo} }. Nothing is saved.
 export function simMountain(n, opts = {}) {
-  const plan = opts.plan || dagPlan(n, opts.daily ? { daily: true, ...opts.daily } : {});
+  // every run starts from the same state as an isolated process (the hazard labels seen, the tips, the clock): no leak between runs
+  simNow = 1000; resetObsSeen();
+  if (globalThis.localStorage && globalThis.localStorage._d) globalThis.localStorage._d = {};
+  else try { for (const k of ['cig.obsSeen', 'patpat.cig.tips']) globalThis.localStorage?.removeItem?.(k); } catch { /* ignore */ }
+  const plan = opts.plan || dagPlan(n, opts.daily ? { daily: true, ...opts.daily } : opts.kabus ? { kabus: true } : {});
   const scene = new THREE.Scene();
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
   const ball = new Ball(scene, lib, mat);
@@ -96,6 +101,10 @@ export function simMountain(n, opts = {}) {
   game.dispose?.(); plus.dispose(); world.dispose();
   return out;
 }
+
+// warm-up: the first run builds the shared caches (materials, geometries: three's uuids draw Math.random), which shifted the first
+// run's dice against every later one in the same process. One throw-away second here makes run 1 = run N = an isolated process.
+{ const r = Math.random; let a = 1; Math.random = () => ((a = (a * 16807) % 2147483647) / 2147483647); simMountain(8, { maxT: 1 }); Math.random = r; }
 
 if (process.argv[1] && process.argv[1].endsWith('sim-cig.mjs')) {
   const ns = process.argv.slice(2).map(Number).filter(Boolean);

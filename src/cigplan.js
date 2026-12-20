@@ -179,7 +179,7 @@ export const SIG = {
   32: { crate: ['crateLine'], poolW: { ramp: 3, mush: 2 }, obs: ['fence', 'logs', 'groomer'] },   // Fırtına Gözü (BOWLİNG)
   33: { sky: 'sunset', crate: ['crateLine', 'crateWall'], poolW: { golden: 5, mush: 1 }, obs: ['rock', 'groomer'], look: 'gold' },   // Altın Vadi (HAZİNE)
   34: { terrain: 'plateau', crate: ['iceWall', 'crateLine'], poolW: { golden: 2, patch: 2 }, obs: ['icicle', 'crev', 'lake'], look: 'ice' },   // Kristal Zirve
-  35: { crate: ['crateWall'], poolW: { army: 4, cannon: 3 }, obs: ['wall', 'logs'], look: 'army' },   // Zirve Bekçisi
+  35: { crate: ['crateWall'], poolW: { army: 4, cannon: 3 }, obs: ['logs', 'rock', 'icicle'], look: 'army' },   // Zirve Bekçisi
   36: { crate: ['crateLine'], poolW: { patch: 3, ramp: 2 }, obs: ['lake', 'fence'], look: 'ice' },   // Kutup Işığı (BOWLİNG)
   37: { terrain: 'canyon', crate: ['crateLine'], poolW: { ramp: 4, army: 1 }, obs: ['groomer', 'fence', 'wall'] },   // Şimşek Geçidi (ŞİMŞEK)
   38: { crate: ['crateWall', 'crateLine'], poolW: { golden: 5, ramp: 1 }, obs: ['rock', 'logs'], look: 'gold' },   // Hazine Dağı (HAZİNE)
