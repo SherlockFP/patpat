@@ -711,10 +711,10 @@ function makeTerrain(P, n, seed, daily, boss) {
     const d0 = g.d - L.gatePre - 30, d1 = d0 + 40, h = clamp(1.6 * planAt(P, d0), 5, 40);
     if (d0 > 150 && free(d0, d1)) T.push({ type: 'drop', d0, d1, h: +h.toFixed(2) });
   }
-  const kinds = ['plateau', 'bowl', 'canyon'], want = [];
-  if (sig && sig.terrain) want.push(sig.terrain);
+  const calm = P.mod && P.mod.special, kinds = calm ? ['plateau'] : ['plateau', 'bowl', 'canyon'], want = [];   // (set pieces stay on open ground: rolling balls or a blitz clock in a canyon is a coin flip)
+  if (sig && sig.terrain && !calm) want.push(sig.terrain);
   if (sig && sig.terrain === 'drop') want.length = 0;
-  for (let k = 0; k < (n >= 12 ? 2 : 1); k++) want.push(kinds[R.int(0, 2)]);
+  for (let k = 0; k < (n >= 12 ? 2 : 1); k++) want.push(kinds[R.int(0, kinds.length - 1)]);
   for (const type of want) {
     if (type === 'drop') continue;
     const len = type === 'canyon' ? R.int(80, 150) : type === 'bowl' ? R.int(60, 100) : R.int(80, 140);

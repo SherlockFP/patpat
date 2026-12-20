@@ -2328,12 +2328,13 @@ export class World {
     for (let i = 0; i < meshes.length; i++) { meshes[i].userData.prev = meshes[i].count; meshes[i].count = 0; meshes[i].userData.nd = 0; }
     const d0 = ballD - Math.min(this.behind, Math.max(this.camBack + 8, 26)), d1 = ballD + this.ahead;   // (the camera trails the ball by camBack: what is further behind is out of view)
     const tR = this.tintR, tE = this.tintEat;
+    // the camera corridor (between the camera and the ball, widening with the view): nothing there is drawn, so no crate wall, bank tree
+    // or flying chunk beside the lens covers a third of the screen (statics, decor, movers and toppling props, in this same matrix pass)
+    this._cD = ballD - this.camBack - 2; this._cE = ballD - Math.max(0.3, 0.6 * this.ballR);
     const st = this.statics;
     for (let i = lbD(st, d0), n = lbD(st, d1); i < n; i++) {
       const p = st[i];
-      if (!p.alive) continue;
-      // keep decor out of the camera corridor (between camera and ball / bottom of the view)
-      if (p.d < ballD - 0.3 && p.d > ballD - this.camBack * 1.7 - 3 && p.r > 0.5 && p.x > this.camXlo - 4 - p.r && p.x < this.camXhi + 4 + p.r) continue;
+      if (!p.alive || this.occ(p)) continue;
       const dd = p.d - ballD;
       if (dd > CULL_K * p.r || (p.r < SPECK_K * this.ballR && dd > 4 + 2 * this.ballR)) continue;   // a few pixels at this range / a speck of a tier long passed: no instance (and no draw call for a type that only has these)
       const mesh = this.getMesh(p.type);
@@ -2346,7 +2347,7 @@ export class World {
     const dc = this.decor;
     for (let i = lbD(dc, d0), n = lbD(dc, d1); i < n; i++) {
       const p = dc[i];
-      if (!p.alive) continue;
+      if (!p.alive || this.occ(p)) continue;
       const dd = p.d - ballD;
       if (dd > CULL_K * p.r || (dd > THIN_D && thinOut(p, dd))) continue;
       const mesh = this.getMesh(p.type);
@@ -2359,7 +2360,7 @@ export class World {
     const mv = this.movers;
     for (let i = 0; i < mv.length; i++) {
       const p = mv[i];
-      if (!p.alive || p.d < d0 || p.d > d1) continue;
+      if (!p.alive || p.d < d0 || p.d > d1 || this.occ(p)) continue;
       const mesh = this.getMesh(p.type);
       if (mesh.count >= MESH_CAP) continue;
       mesh.userData.nd = 0;
@@ -2388,7 +2389,7 @@ export class World {
     const fl = this.falls;
     for (let i = 0; i < fl.length; i++) {
       const p = fl[i];
-      if (p.d < d0 || p.d > d1) continue;
+      if (p.d < d0 || p.d > d1 || this.occ(p)) continue;
       const mesh = this.getMesh(p.type);
       if (mesh.count >= MESH_CAP) continue;
       mesh.userData.nd = 0;
@@ -2410,14 +2411,13 @@ export class World {
       if (mesh.count <= SPARSE_N && mesh.userData.nd > SPARSE_D) mesh.count = 0;   // a type with only a few far stragglers: not worth a draw call
       mesh.visible = mesh.count > 0; // empty types cost no draw call
       if (!mesh.count && !mesh.userData.prev) continue;
-      const k = Math.max(1, mesh.count);
+      const k = Math.max(1, mesh.count), u = mesh.userData;
+      const rm = u.rm || (u.rm = { start: 0, count: 0 }), rc = u.rc || (u.rc = { start: 0, count: 0 });   // one reused range object per attribute (addUpdateRange allocated two a mesh a frame)
       const attr = mesh.instanceMatrix;
-      attr.clearUpdateRanges();
-      attr.addUpdateRange(0, k * 16);
+      rm.count = k * 16; attr.updateRanges.length = 0; attr.updateRanges.push(rm);
       attr.needsUpdate = true;
       const ic = mesh.instanceColor;
-      ic.clearUpdateRanges();
-      ic.addUpdateRange(0, k * 3);
+      rc.count = k * 3; ic.updateRanges.length = 0; ic.updateRanges.push(rc);
       ic.needsUpdate = true;
     }
     this.renderBoxes(d0, d1);
@@ -2426,6 +2426,13 @@ export class World {
     const gs = this.gates, lb = this.labels;
     for (let i = 0; i < gs.length; i++) { const g = gs[i]; if (g.label && !g.broken) g.label.visible = g.d - ballD < LABEL_D && g.d - ballD > -25; }
     for (let i = 0; i < lb.length; i++) { const p = lb[i]; if (p.tag) p.tag.visible = p.d - ballD < LABEL_D && p.d - ballD > -25; }
+  }
+
+  // in the camera corridor (render): between the lens and the ball, inside the portrait view (half-width ~0.35 m a metre ahead of the lens)
+  occ(p) {
+    if (p.d >= this._cE || p.d <= this._cD || p.r <= 0.5) return false;
+    const w = 4 + p.r + 0.35 * (p.d - this._cD);
+    return p.x > this.camXlo - w && p.x < this.camXhi + w;
   }
 
   renderBoxes(d0, d1) {
