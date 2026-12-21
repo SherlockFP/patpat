@@ -170,6 +170,16 @@ function odo(el, s) {
 }
 const fmtClock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
+// one line, at most `vw` of the screen (measured after the English swap): a long text gets smaller, it never wraps or clips
+function fitLine(d, vw) {
+  if (!d?.style) return;
+  requestAnimationFrame(() => {
+    d.style.fontSize = '';
+    const max = window.innerWidth * vw, w = d.scrollWidth;
+    if (w > max) d.style.fontSize = `${Math.floor(parseFloat(getComputedStyle(d).fontSize) * max / w)}px`;
+  });
+}
+
 export class UI {
   constructor() {
     this.el = {
@@ -394,7 +404,7 @@ export class UI {
     if (pct > (this._chP || 0) && !e.classList.contains('pulse')) { e.classList.add('pulse'); setTimeout(() => e.classList.remove('pulse'), 450); }
     this._chP = pct;
     e.classList.toggle('bonus', !!i.chapterBonus); e.classList.toggle('dirty', !i.chapterClean); e.classList.toggle('near', near);   // (the flag at the end pulses inside the last 100 m)
-    e.firstChild.style.width = `${pct}%`;
+    e.firstChild.style.transform = `scaleX(${pct / 100})`;
     const lb = i.chapterBonus ? 'BONUS' : 'BÖL ' + i.chapter;      // micro-label left of the bar (en: CH n): the bar is the chapter progress
     if (lb !== this._chL) { this._chL = lb; e.lastChild.textContent = lb; this.el.goal.dataset.ch = tr(lb); }
   }
@@ -522,12 +532,16 @@ export class UI {
     const rk = recKind(isRec, score, this._best);   // _best / _bestD = records at the START of this run
     const rl = runnerResultLines(p || {}, this._best);   // the hero is the SCORE: a score record turns the screen gold
     rk.score = rl.rec;
+    // the first two runs show score, distance record, one goal, the free ball and RETRY; then one thing comes back per run
+    let runs = 9; try { runs = save.runsTotal(); } catch { /* keep */ }
+    const early = runs <= 2, showMs = runs >= 4, showRank = runs >= 5;
     const pg = p && p.prog, near = p && p.nearest ? null : pg && pg.near;   // pg: the goal layer of this run (ladder, medal, personal bests, weekly league, streak); absent while a revive is still possible
     const anyRec = rk.score;   // the badge and gold screen mean a SCORE record (the hero number); a distance record only tints the metres chip
     const badge = recTitle({ dist: false, score: rk.score });
 
     // what the soft toasts / mission rows should say (queued mid-run notices are drained here, never shown during play)
     const mrep = this.missionBlock(p && p.missions);
+    if (!showMs) { mrep.html = ''; mrep.notices = mrep.notices.filter((x) => x.kind !== 'mission' && x.kind !== 'missionset'); }
 
     const ex = this.el.resExtra;
     const tipTxt = (p && p.tip) || dt.tip;
@@ -544,7 +558,7 @@ export class UI {
     const gain = coins + (pg ? pg.coins : 0), row2 = [];
     this._gainTot = gain;
     if (gain > 0) row2.push(chip(`❄️ +${fmtN(gain)}`, ' rx-coin'));
-    if (pg && pg.rv && pg.rv.place) row2.push(chip(`🏁 #${pg.rv.place}${pg.rv.was > pg.rv.place ? ' ▲' + (pg.rv.was - pg.rv.place) : ''}`, ' cy'));
+    if (showRank && pg && pg.rv && pg.rv.place) row2.push(chip(`🏁 #${pg.rv.place}${pg.rv.was > pg.rv.place ? ' ▲' + (pg.rv.was - pg.rv.place) : ''}`, ' cy'));
     let pbTop = null;
     if (pg && pg.pb && pg.pb.improved.length) { for (const x of pg.pb.improved) if (!pbTop || x.v / x.old > pbTop.v / pbTop.old) pbTop = x; row2.push(chip(`${PB_ICON[pbTop.k]} ${tr(PB_NAME[pbTop.k])} ▲`, ' cy')); }
     if (pg && pg.streak && pg.streak.n >= 2) row2.push(chip(`🔥 ${tr('REKOR SERİSİ')} ${pg.streak.n}`, ' fire'));
@@ -574,7 +588,8 @@ export class UI {
     this._nupAfford = !!(nup && nup.afford);
     this._nupOn = showUp;   // the Next bar opens GÜÇ itself: no second GÜÇ button then
     if (showAi) html = `<button type="button" class="rx-aff"><div>${uiSvgHtml(ai.icon)} <b>${tr(ai.name)}</b></div><small class="ru-d">${tr('ALABİLİRSİN!')} ❄️ ${fmtN(ai.price)} ▶</small></button>` + html;
-    if (fts) html = `<button type="button" class="rx-up ok rx-ftue"><div>${uiSvgHtml('🎁')} ${tr('Bedava top açıldı:')} <b>${tr(fts.name)}</b></div><small class="ru-d">${tr(save.selected('skin') === fts.id ? 'TAKILDI ✓' : 'TAK ▶')}</small></button>` + html;
+    let ftsCard = '';
+    if (fts) html = (ftsCard = `<button type="button" class="rx-up ok rx-ftue${early ? ' big' : ''}"><div>${uiSvgHtml('🎁')} ${tr('Bedava top açıldı:')} <b>${tr(fts.name)}</b></div><small class="ru-d">${tr(save.selected('skin') === fts.id ? 'TAKILDI ✓' : 'TAK ▶')}</small></button>`) + html;
     if (showUp) {   // ONE next target, one number: "Next: Magnet · 120 ❄️ left" + a fill bar; amber and pulsing once it is affordable
       const left = Math.max(0, nup.price - nup.have), fr = Math.round(clamp01(nup.have / Math.max(1, nup.price)) * 100);
       html = `<button type="button" class="rx-up${nup.afford ? ' ok' : ''}"><div>${uiSvgHtml(nup.icon)} ${tr('Sıradaki:')} <b>${tr(nup.name)}</b> · ${nup.afford ? tr('ALABİLİRSİN!') + ' ▶' : fmtN(left) + ' ❄️ ' + tr('kaldı')}</div>${nup.desc ? `<small class="ru-d">${tr(nup.desc)}</small>` : ""}<div class="ru-b"><i style="width:${nup.afford ? 100 : fr}%"></i></div></button>` + html;
@@ -591,9 +606,10 @@ export class UI {
       if (pg.pb) for (const x of pg.pb.improved) lines.push(`${PB_ICON[x.k]} ${tr(PB_NAME[x.k])} ${fmtN(x.old)} → ${fmtN(x.v)}`);
       if (pg.streak && pg.streak.n >= 2) lines.push(`🔥 ${tr('REKOR SERİSİ')} ${pg.streak.n}${pg.streak.reward ? ' +' + pg.streak.reward.coins + ' ❄️' : ''}`);
       const rv = pg.rv;
-      if (rv && rv.place) {
+      if (showRank && rv && rv.place) {
         lines.push(`${tr('Haftalık sıra')} #${rv.place}${rv.was > rv.place ? ' ▲' + (rv.was - rv.place) : ''}`);
         for (const r of rv.rows) lines.push(`<span class="${r.you ? 'rv-you' : 'rv-bot'}">#${r.place} ${r.you ? tr('Sen') : r.name} · ${fmtN(r.score)}</span>`);
+        lines.push(`<small class="rv-note">${tr(rv.note || 'Bilgisayar rakipleri')}</small>`);
       }
       if (pg.dc) lines.push(`🎯 ${[0, 1, 2].map((i) => (pg.dc.claimed & (1 << i) ? '●' : '○')).join(' ')} · ${tr('Deneme')} ${Math.min(3, pg.dc.n)}/3${pg.dc.counted ? '' : ' (-)'}${pg.dc.coins ? ' +' + pg.dc.coins + ' ❄️' : ''}`);
       const st = pg.settle;
@@ -612,7 +628,7 @@ export class UI {
     let qRows = [];
     try { const r = meta.missionsReport(); qRows = (r && r.rows) || []; } catch { qRows = []; }
     if (!qRows.length && Array.isArray(p && p.missions)) qRows = p.missions.slice(0, 3);
-    qRows = qRows.slice(0, 3);
+    qRows = showMs ? qRows.slice(0, 3) : [];
     let nq = null, nf = -1;
     for (const m of qRows) { if (m.done || !(m.goal > 0)) continue; const f = (m.value || 0) / m.goal; if (f > nf) { nf = f; nq = m; } }
     if (nq) {
@@ -620,11 +636,16 @@ export class UI {
     } else det += this.goalBlock(coins, true);
     if (mrep.html) det += mrep.html;
     if (tipTxt && !rk.score) html = `<div class="rx-advice">${tr(tipTxt)}</div>` + html;
+    if (early) {
+      det = '';
+      html = `<div class="rx-line rx-dist">🏔 ${fmtN(distance)} m · ${tr('MESAFE REKORU')} ${fmtN(Math.max(this._bestD || 0, distance))} m</div>` + ftsCard;
+      this._nupOn = true; this._nupAfford = false;   // (no GÜÇ button either)
+    }
     if (det) html += `<div class="rx-qtoggle">▸ Detaylar</div><div class="rx-qlist hidden">${det}</div>`;
     // the mission line lives IN the stats card (one box, one progress fill) instead of a separate chip under the score
     const mChip = !pg && !!nq && !!rl.goal && rl.goal === p.nextGoalText && p.nextGoalKind === 'mission';
-    if (mChip && !this._nupAfford) html = `<div class="rx-ms" style="--f:${Math.round(clamp01(nf) * 100)}%">${tr(rl.goal)}<span class="rx-pips">${qRows.map((m) => (m.done ? '●' : '○')).join('')}</span></div>` + html;
-    if (pg && pg.lad) {      // rank ladder: league badge, 3 step pips filled toward the next step, points to go (the nearest-goal line says it instead when the ladder is the goal)
+    if (mChip && !early && !this._nupAfford) html = `<div class="rx-ms" style="--f:${Math.round(clamp01(nf) * 100)}%">${tr(rl.goal)}<span class="rx-pips">${qRows.map((m) => (m.done ? '●' : '○')).join('')}</span></div>` + html;
+    if (!early && pg && pg.lad && (pg.lad.info || !(pg.rv && pg.rv.place))) {      // (no 'SIRA YOK' next to a weekly rank) rank ladder: league badge, 3 step pips filled toward the next step, points to go (the nearest-goal line says it instead when the ladder is the goal)
       const li = pg.lad.info, bestNow = Math.max(this._best || 0, score), col = li ? li.col : '#d9a066';
       const toGo = pg.lad.to >= MAX_TIER ? 0 : TIER_AT[pg.lad.to] - bestNow;
       html = `<div class="rx-lad${pg.lad.up ? ' up' : ''}" style="--lc:${col}"><span class="lb">${li ? li.icon + ' ' + UP(lgName(li)) : '❄️ ' + UP(tr('SIRA YOK'))}</span><span class="lp">${ladPips(bestNow, pg.lad.to)}</span>${toGo > 0 && !(near && near.k === 'ladder') ? `<small>${tr(fmtN(toGo) + ' kaldı')}</small>` : ''}</div>` + html;
@@ -670,7 +691,8 @@ export class UI {
     }
     this._recReveal = hold ? () => { this.el.resBadge.classList.remove('hidden'); this.el.resTons.textContent = gap; } : null;
     this.el.resTons.classList.toggle('dl', pg && !rl.rec ? !!nearTxt : !!rl.delta && rl.delta[0] !== '+');
-    this.el.resSub.textContent = mChip ? '' : pg && rl.rec ? nearTxt : tr(rl.goal);
+    const noMission = !showMs && pg && nearTxt && p.nextGoalKind === 'mission';   // (until missions are back the near line is the one goal)
+    this.el.resSub.textContent = mChip || (noMission && !rl.rec) ? '' : pg && rl.rec ? nearTxt : tr(rl.goal);
     this.el.resSub.classList.remove('chip');
     this.el.resSub.style.setProperty('--f', `${Math.round(clamp01(nf) * 100)}%`);
     this.el.resCoins.classList.add('hidden');
@@ -696,10 +718,12 @@ export class UI {
     this.el.menuBtn.classList.remove('hidden');
 
     this.powerBtn();
+    if (early) { const c = document.getElementById('btn-card'), sh = document.getElementById('btn-share'); if (c) c.style.display = 'none'; if (sh) sh.style.display = 'none'; }
     this.resultEmote(anyRec);
     this.resultFx(anyRec);
     if (ftEl) ftEl.classList.remove('slidein');   // the run-1 reward is there at once: the card never shows up empty
     this.goalAnimate();
+    this.el.resPct.classList.toggle('long', fmtN(score).length > 9);
     this.countUp(score, (v) => { this.el.resPct.textContent = fmtN(v); }, 600, { tick: true, done: () => this.resultScoreDone(anyRec) });
     this.flushNotices(mrep.notices);
     if (pg && pg.dc && pg.dc.hits.length) this.timers.push(setTimeout(() => { snd(pg.dc.chest ? 'milestone' : 'chime', 4); if (pg.dc.chest) { this.confetti(60); this.toastSoft(`🎁 ${tr('GÜNLÜK HEDEF')}`, { prio: 2 }); } }, 900));
@@ -852,7 +876,7 @@ export class UI {
       const nm = String(g.name).replace(/\s*Sv\d+$/, '');
       const lv = (nm.match(/[aeıioöuüAEIİOÖUÜ](?=[^aeıioöuüAEIİOÖUÜ]*$)/) || ['e'])[0];
       const back = /[aıouAIOU]/.test(lv), endsV = /[aeıioöuüAEIİOÖUÜ]$/.test(nm);
-      const dat = `${nm}'${endsV ? 'y' : ''}${back ? 'a' : 'e'}`;
+      const dat = getLang() === 'en' ? tr(nm) + ':' : `${nm}'${endsV ? 'y' : ''}${back ? 'a' : 'e'}`;   // (the dative is Turkish only)
       h += left > 0 ? `<div class="rg-goal">${uiSvgHtml(g.icon)} ${dat} <b>${fmtN(left)} ❄️</b> kaldı</div>` : `<div class="rg-goal">${uiSvgHtml(g.icon)} ${tr(g.name)} <b>${tr('HAZIR!')}</b></div>`;
       h += bar(g.price > 0 ? Math.max(0, g.have - gained) / g.price : 0, g.frac);
       h += `<div class="rg-sub"><span>${fmtN(g.have)} / ${fmtN(g.price)} ❄️</span>${gained ? `<em>+${fmtN(gained)}</em>` : ''}</div>`;
@@ -883,6 +907,9 @@ export class UI {
       else if (x.kind === 'hunt') {
         const r = x.reward || {};
         this.timers.push(setTimeout(() => this.toastSoft(`🔤 ${tr('KELİME TAMAM!')}${r.coins ? ` · +❄️${fmtN(r.coins)}` : ''}${r.crystals ? ` +💎${r.crystals}` : ''}${r.boxes ? ' +🎁' : ''}`, { prio: 2 }), 700 + n * 900)); n++;
+      }
+      else if (x.kind === 'reward') {
+        this.timers.push(setTimeout(() => this.toastSoft(`🎁 ${tr('ÖDÜL:')} ${x.names.slice(0, 3).map((t) => tr(t)).join(' · ')}${x.names.length > 3 ? ' +' + (x.names.length - 3) : ''}`, { long: true, prio: 2 }), 700 + n * 900)); n++;
       }
       else if (x.kind === 'missionset') {
         const t = x, r = x.reward || {};
@@ -1064,7 +1091,7 @@ export class UI {
     if (mode && (mChanged || val !== this.gVal || text !== this.gTxt)) {
       this.el.goalLbl.textContent = text ? text : mode === 'clean' ? (val > 0 ? `TEMİZ KAT: ${val} m` : 'TEMİZ KAT') : mode === 'cp' ? `SIRADAKİ: ${val} m` : mode === 'rec' ? `REKORA ${val} m` : mode === 'new' ? 'YENİ REKOR!' : mode === 'cannon' ? `KAR KANONU ×${val}` : mode === 'boss' ? 'YETİ ÖNÜNDE!' : mode === 'fury' ? 'YETİ ÖFKESİ' : '⚠ YETİ ÖFKESİ';
     }
-    if (mode && (mChanged || pct !== this.gPct)) this.el.goalFill.style.width = `${pct}%`;
+    if (mode && (mChanged || pct !== this.gPct)) this.el.goalFill.style.transform = `scaleX(${pct / 100})`;   // (a width transition made one layout per frame)
     if (text && !mChanged && pct > this.gPct) this.runnerGoalPop();   // mission progress moved: the pill pulses
     this.gMode = mode; this.gVal = val; this.gPct = pct; this.gTxt = text;
   }
@@ -1101,6 +1128,7 @@ export class UI {
   runnerCard(label, text, kind, ms, sub) {
     const el = this._hudEl('hud-card', '<small></small><b></b><em></em>');
     el.children[0].textContent = label || ''; el.children[1].textContent = text || ''; el.children[2].textContent = sub || '';
+    fitLine(el.children[1], 0.86);
     el.className = 'on ' + (kind || 'goal');
     el.style.animationDuration = (ms || 1500) + 'ms';
     el.style.animation = 'none'; void el.offsetWidth; el.style.animation = '';
@@ -1222,11 +1250,12 @@ export class UI {
     this.scoreReset();
   }
 
-  hint(on, text = 'sürükle') {
+  hint(on, text = 'sürükle', ms = 2000) {
     this.el.hint.classList.toggle('hidden', !on);
     if (on) this.el.hint.lastElementChild.textContent = text;
     clearTimeout(this._hintT);
-    if (on) this._hintT = setTimeout(() => this.el.hint.classList.add('hidden'), 2000);
+    if (on) this._hintT = setTimeout(() => this.el.hint.classList.add('hidden'), Math.min(ms, 3500));   // no tip outstays 3.5 s
+    if (on) fitLine(this.el.hint.lastElementChild, 0.7);
   }
 
   setTons(t) {
@@ -2062,7 +2091,10 @@ export class UI {
     this.el.resCoins.innerHTML = coins ? `❄️ +${fmtN(coins)}` : '';
     const dt = runnerDeathText(cause);
     const rec = !!(isBest || newBest);
+    let runs = 9; try { runs = save.runsTotal(); } catch { /* keep */ }
+    const early = runs <= 2;   // see showRunnerResult: a first result is score, record, one goal, RETRY
     const mrep = this.missionBlock(null);
+    if (runs < 4) { mrep.html = ''; mrep.notices = mrep.notices.filter((x) => x.kind !== 'mission' && x.kind !== 'missionset'); }
 
     if (isEndless) {
       const dd = dist != null ? dist : distance || 0;
@@ -2073,27 +2105,30 @@ export class UI {
       this.el.resLabel.textContent = tierName ? 'ulaşılan kademe: ' + UP(tierName) : 'çığ boyutu';
       this.el.resSub.textContent = rec ? '' : bt > 0 ? `REKOR ${fmtTons(bt)}${bd > 0 ? ` · ${fmtN(bd)} m` : ''}` : sub || '';
       this.el.next.classList.add('hidden');
-      this.shareCardBtn({ mode: 'ÇIĞ', big: fmtTons(tons), unit: tierName ? String(tierName) : 'çığ boyutu', isRec: rec, challenge: 'Beni geçebilir misin? 🏔️' });
+      if (early) for (const id of ['btn-card', 'btn-share']) { const b = document.getElementById(id); if (b) b.style.display = 'none'; }
+      if (!early) this.shareCardBtn({ mode: 'ÇIĞ', big: fmtTons(tons), unit: tierName ? String(tierName) : 'çığ boyutu', isRec: rec, challenge: 'Beni geçebilir misin? 🏔️' });
       let html = (!rec && (tip || dt.tip)) ? `<div class="rx-dim">${tip || dt.tip}</div>` : '';
-      if ((this._bestCombo || 0) >= 3) html += `<div class="rx-line rx-combo">\u{1F525} EN \u0130Y\u0130 KOMBO x${this._bestCombo}</div>`;
-      html += mrep.html + this.goalBlock(coins);
+      if (!early && (this._bestCombo || 0) >= 3) html += `<div class="rx-line rx-combo">\u{1F525} EN \u0130Y\u0130 KOMBO x${this._bestCombo}</div>`;
+      html += mrep.html + this.goalBlock(coins, early);
       this.el.resExtra.innerHTML = html;
       this.el.resExtra.classList.toggle('hidden', !html);
       this.resultFx(rec);
       this.goalAnimate();
+      this.el.resPct.classList.toggle('long', fmtTons(tons).length > 7);
       this.countUp(tons, (v) => { this.el.resPct.textContent = fmtTons(v); this.el.resTons.textContent = `${fmtN(dd * (v / Math.max(tons, 0.0001)))} m`; }, 1200, { tick: true, done: () => this.resultScoreDone(rec) });
       this.flushNotices(mrep.notices);
       return;
     }
 
     { const cb = document.getElementById('btn-card'); if (cb) cb.style.display = 'none'; const os = document.getElementById('btn-share'); if (os) os.style.display = ''; }
+    this.el.resPct.classList.remove('long');
     this.el.resBadge.classList.add('hidden');
     this.el.resTitle.textContent = title;
     this.el.resSub.textContent = sub || '';
     this.el.resLabel.textContent = 'kasaba yıkıldı';
     this.el.next.textContent = 'SONRAKİ KASABA ▶';
     this.el.next.classList.toggle('hidden', !hasNext);
-    const lh = mrep.html + this.goalBlock(coins);
+    const lh = mrep.html + this.goalBlock(coins, early);
     this.el.resExtra.innerHTML = lh;
     this.el.resExtra.classList.toggle('hidden', !lh);
     this.goalAnimate();

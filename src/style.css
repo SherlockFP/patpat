@@ -177,7 +177,8 @@ html, body {
 .res-stars { font-size: 56px; display: flex; gap: 8px; margin: 2px 0; }
 .res-stars span { color: rgba(255, 255, 255, 0.25); text-shadow: 0 3px 0 var(--ink); transform: scale(0.6); transition: transform 0.3s cubic-bezier(.2, 1.8, .4, 1), color 0.1s; }
 .res-stars span.on { color: var(--gold); transform: scale(1.15); }
-.res-pct { font-size: 70px; line-height: 1; margin-top: 4px; }
+.res-pct { font-size: 70px; line-height: 1; margin-top: 4px; white-space: nowrap; }
+#result .res-pct.long { font-size: min(52px, 14vw); }   /* '94.780 ton' stays on one line */
 .res-label { font-weight: 800; font-size: 15px; opacity: 0.9; margin-top: -2px; letter-spacing: 0.08em; }
 .res-tons { font-size: 26px; color: #e3f3ff; margin-top: 4px; }
 .res-sub:empty { display: none; }
@@ -387,7 +388,7 @@ body.blast #speedlines { opacity: 0.25 !important; }
   width: 156px; height: 20px; border-radius: 10px; overflow: hidden; pointer-events: none;
   background: rgba(23, 52, 92, 0.45); border: 2px solid var(--ink);
 }
-.hud-goal .goal-fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: linear-gradient(90deg, #7fc2ff, #ffffff); transition: width 0.15s linear; }
+.hud-goal .goal-fill { position: absolute; left: 0; top: 0; bottom: 0; width: 100%; transform: scaleX(0); transform-origin: left; background: linear-gradient(90deg, #7fc2ff, #ffffff); transition: transform 0.15s linear; }
 .hud-goal .goal-lbl {
   position: relative; display: block; text-align: center; font-weight: 900; font-size: 11px; line-height: 16px; letter-spacing: 0.04em; color: #fff; white-space: nowrap;
   text-shadow: 0 1px 0 var(--ink), 1px 1px 0 var(--ink), -1px 1px 0 var(--ink), 1px -1px 0 var(--ink), -1px -1px 0 var(--ink);
@@ -997,7 +998,7 @@ body:has(.perk-pick:not(.out)) #hint, body:has(.perk-pick:not(.out)) .rtag, body
 .ftue-splash .fs-tap{margin-top:42px;padding:16px 34px;border-radius:40px;background:#ff7a2f;color:#fff;font-size:clamp(22px,7vw,34px);font-weight:900;box-shadow:0 6px 0 #c55414;animation:ftpulse 1s ease-in-out infinite}
 @keyframes ftpulse{50%{transform:scale(1.07)}}
 .fm-ftue{position:absolute;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;background:rgba(10,25,50,.6);padding:20px}
-.fm-ftcard{width:min(340px,100%);background:#fff;color:var(--ink,#17345c);border-radius:22px;padding:22px 18px;text-align:center;box-shadow:0 10px 40px rgba(0,0,0,.35)}
+.fm-ftcard{text-shadow:none;width:min(340px,100%);background:#fff;color:var(--ink,#17345c);border-radius:22px;padding:22px 18px;text-align:center;box-shadow:0 10px 40px rgba(0,0,0,.35)}
 .ftc-ic{font-size:54px;line-height:1.1}.ftc-t{font-size:26px;font-weight:900;margin:4px 0}.ftc-d{font-size:15px;opacity:.85;margin-bottom:14px}.ftc-step{font-size:12px;font-weight:800;opacity:.5}
 .ftc-skin{background:#eef6ff;border-radius:14px;padding:10px;margin-bottom:14px;display:flex;flex-direction:column;gap:6px;font-size:14px}
 .ftc-skin .gb{display:block;height:8px;border-radius:6px;background:#cfe0f5;overflow:hidden}.ftc-skin .gb i{display:block;height:100%;background:#ff7a2f}
@@ -1284,7 +1285,7 @@ html .fm-main > .fm-best .bv { font-size: 22px; }
 #hud.rush.rush.rush .hud-goal { top: calc(var(--sat) + 90px); width: min(334px, calc(100vw - 124px)); height: 26px; border-radius: 13px; border-width: 2px; background: #08162f; }
 #hud.rush.rush.rush .hud-goal .goal-lbl { -webkit-text-stroke: 3px rgba(8, 22, 48, 0.92); paint-order: stroke fill; display: block; font-size: 15px; line-height: 22px; letter-spacing: 0.02em; overflow: hidden; text-overflow: ellipsis; padding: 0 6px; }
 .chap-bar { position: absolute; left: 0; right: 0; margin: 0 auto; top: calc(var(--sat) + 116px); width: 206px; height: 4px; border-radius: 2px; background: rgba(8, 22, 48, 0.5); overflow: hidden; pointer-events: none; }
-.chap-bar i { display: block; height: 100%; width: 0; background: #6dff8f; transition: width 0.15s linear; }
+.chap-bar i { display: block; height: 100%; width: 100%; transform: scaleX(0); transform-origin: left; background: #6dff8f; transition: transform 0.15s linear; }
 .chap-bar.dirty i { background: #8fd0ff; }
 .chap-bar.bonus i { background: #ffd23a; }
 .chap-pill { white-space: nowrap; position: absolute; left: 50%; top: calc(var(--sat) + 132px); transform: translateX(-50%); opacity: 0; pointer-events: none; padding: 4px 14px 5px; border-radius: 14px; background: rgba(10, 25, 55, 0.92); color: #ffd23a; font-weight: 900; font-size: clamp(11px, 4vw, 15px); letter-spacing: 0.05em; white-space: normal; text-align: center; line-height: 1.15; max-width: min(86vw, 330px); box-sizing: border-box; text-shadow: 0 1px 0 var(--ink); background: rgba(8, 18, 42, 0.96); border: 1px solid rgba(255, 210, 58, 0.45); box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45); }
@@ -1408,7 +1409,7 @@ body:has(.fm-ov) #result { visibility: hidden; }   /* a panel (GÜÇ ...) over t
 .hud-goal .chap-bar i, .hud-goal .chap-bar::after, .hud-goal .chap-bar b { border-radius: 0; }
 .hud-goal .chap-bar::after, .hud-goal .chap-bar b { display: none; }
 .hud-goal .chap-bar.near i { box-shadow: 0 0 8px #fff; }
-.hud-goal[data-ch]::after { content: attr(data-ch); position: absolute; right: 4px; top: 3px; padding: 0 5px; border-radius: 8px; background: #08162f; font-size: 11px; line-height: 14px; z-index: 2; font-weight: 900; letter-spacing: 0.04em; color: #b8f5c8; text-shadow: 0 1px 0 var(--ink), 1px 0 0 var(--ink), -1px 0 0 var(--ink); }
+.hud-goal[data-ch]::after { content: attr(data-ch); flex: none; align-self: center; position: relative; margin: 0 4px; padding: 0 5px; border-radius: 8px; background: #08162f; font-size: 11px; line-height: 14px; z-index: 2; font-weight: 900; letter-spacing: 0.04em; color: #b8f5c8; text-shadow: 0 1px 0 var(--ink), 1px 0 0 var(--ink), -1px 0 0 var(--ink); }
 .hud-goal:has(.chap-bar[hidden])::after { display: none; }
 #result.rr { justify-content: flex-start; }   /* Rush result: the score block floats in the free space, the card hugs RETRY (no empty gap between them) */
 #result.rr .res-top { margin: auto 0; }
@@ -1442,6 +1443,7 @@ body:has(.fm-ov) #result { visibility: hidden; }   /* a panel (GÜÇ ...) over t
 #hud.rush.rush.rush .hud-goal { top: calc(var(--sat) + 72px); }
 #hud.rush.rush.rush .chap-pill { top: calc(var(--sat) + 108px); max-width: calc(100vw - 20px); font-size: 13px; letter-spacing: 0.03em; }
 #hud.rush.rush.rush:has(.hud-goal.rage:not(.hidden), .hud-goal.fury:not(.hidden)) .chap-pill { top: calc(var(--sat) + 118px); }   /* the RAGE / FURY pill stays up during a chapter name: the name drops under it */
+#hud.goal-intro.rush.rush.rush .chap-pill { top: calc(var(--sat) + 140px); }   /* so does the first goal, two lines tall and scaled up */
 #hud.rush.rush.rush ~ #toast-soft:not(.res) { top: calc(var(--sat) + 108px); }
 #hud.rush.rush.rush ~ #danger, #hud.rush.rush.rush.has-goal ~ #danger { top: calc(var(--sat) + 102px); font-size: 12px; padding: 1px 9px 2px; white-space: nowrap; letter-spacing: 0.04em; opacity: 0.92; animation: none; }   /* a one-line chip under the mission pill, never a slab over the lane */
 
@@ -1671,3 +1673,24 @@ body:has(#cig-crush.on) #hud.cig-lvl .cmb { top: calc(var(--sat) + 124px); }   /
 body:has(#pause:not(.hidden)) #toast-soft, body:has(#pause:not(.hidden)) #banner, body:has(#pause:not(.hidden)) .rk-tick { visibility: hidden; }   /* nothing talks over the pause card */
 #result.rr #btn-card.btn.big { min-height: 44px; }   /* the share chip: a full 44 px tap target */
 .hud-coins .hc-n { margin-left: 0.25em; }
+
+/* goal strip: the chapter badge is in the row beside the text, not on top of it */
+#hud.rush.rush.rush .hud-goal[data-ch]:not(.hidden) { display: flex !important; align-items: center; }
+#hud.rush.rush.rush .hud-goal[data-ch] .goal-lbl { flex: 1; min-width: 0; padding-right: 4px; }
+#hud.rush.rush.rush .hud-goal:has(.chap-bar[hidden])[data-ch] .goal-lbl { padding-right: 8px; }
+/* one-line tips and banners (ui.js fitLine shrinks a long one) */
+#hint > div:last-child { white-space: nowrap; max-width: none; }
+#hud-card { max-width: 96vw; }
+#hud-card b { white-space: nowrap; }
+/* boss bar (main.js bossEl) under the progress bar; messages park below the whole block */
+.cig-boss { top: calc(var(--sat, 0px) + 96px); }
+#hud.bossfight.bossfight.bossfight.bossfight.bossfight ~ #toast-soft:not(.res), #hud.bossfight ~ #banner { top: calc(var(--sat, 0px) + 168px); }
+/* result chips never clip on a 360 px screen */
+.res-extra .rx-row { flex-wrap: wrap; }
+.res-extra .rx-row .rx-c { max-width: 100%; white-space: normal; }
+/* first results: the free ball is the one big card */
+.rx-up.rx-ftue.big { padding: 20px 14px; font-size: 19px; }
+.rx-up.rx-ftue.big b { display: block; font-size: 26px; }
+.rx-up.rx-ftue.big small { font-size: 16px; }
+.res-extra .rx-dist { font-weight: 900; font-size: 14px; white-space: nowrap; }
+.res-extra .rv-note { font-size: 11px; opacity: 0.85; }

@@ -79,9 +79,9 @@ ok('purchases do not all come from one branch', new Set(bought).size >= 4, bough
 ok('goal layer: the whole ladder pays under 4000 flakes (a small slice of the shop) and 25 runs of it under 800 (this sim breaks the record on 2 of 3 runs, twice the real rate)', promotion(0, 1e9).coins < 4000 && goalPay.total < 800 && goalPay.total / Math.max(1, runs) < 35, `${goalPay.total} in ${runs} runs`);
 ok('economy is not trivial: at most 6 purchases in session 1 and 14 by session 5', perSession[0] <= 6 && perSession[4] <= 14, perSession.join(','));
 
-// ---- level-gated unlocks (new save): Bölümler 2, ÇIĞ 3, Günlük 4, Arena 5, Sezon 6; reachable at a sane pace
-ok('unlock levels are 2/3/4/5/6', UNLOCK_LV.map === 2 && UNLOCK_LV.cig === 3 && UNLOCK_LV.daily === 4 && UNLOCK_LV.arena === 5 && UNLOCK_LV.season === 6 && UNLOCK_LV_MAX === 6);
-ok('Bölümler open by run 2, ÇIĞ by 4, Günlük by 7, Arena by 10, Sezon by 15', lvAt.map <= 2 && lvAt.cig <= 4 && lvAt.daily <= 7 && lvAt.arena <= 10 && lvAt.season <= 15, JSON.stringify(lvAt));
+// ---- level-gated unlocks (new save): ÇIĞ 2, Bölümler 3, Günlük 4, Arena 5, Sezon 6; reachable at a sane pace
+ok('unlock levels: ÇIĞ 2, MACERA 3, then 4/5/6', UNLOCK_LV.cig === 2 && UNLOCK_LV.map === 3 && UNLOCK_LV.daily === 4 && UNLOCK_LV.arena === 5 && UNLOCK_LV.season === 6 && UNLOCK_LV_MAX === 6);
+ok('ÇIĞ open by run 2, MACERA by 4, Günlük by 7, Arena by 10, Sezon by 15', lvAt.cig <= 2 && lvAt.map <= 4 && lvAt.daily <= 7 && lvAt.arena <= 10 && lvAt.season <= 15, JSON.stringify(lvAt));
 ok('the first mission set is bunny hop / turn / stomp (never a card mission: cards start in run 3)', (() => { store.clear(); meta.init(mkSave()); const r = meta.missions(); return r.length === 3 && r.map((x) => x.id).sort().join() === 'hop,stomp,turn'; })());
 ok('a new save starts with the five systems closed', (() => { store.clear(); meta.init(mkSave()); return Object.keys(UNLOCK_LV).every((k) => !meta.unlocked(k)); })());
 ok('any other id is always open', meta.unlocked('shop') === true);
@@ -101,6 +101,56 @@ ok('veteran has everything open', Object.keys(UNLOCK_LV).every((k) => meta.unloc
 store.set('freemon.meta.v1', '{not json');
 meta.init(mkSave());
 ok('corrupt blob falls back to a fresh state', meta.level === 1 && meta.upgradeLevel('topSize') === 0);
+
+{
+  store.clear();
+  store.set('freemon.meta.v1', JSON.stringify({ v: 1, xp: 60, ug: {}, st: { runs: 1 } }));   // level 2 under the old table (MACERA was open)
+  meta.init(mkSave());
+  ok('an old level-2 save keeps MACERA after it moved to level 3', meta.level === 2 && meta.unlocked('map') && meta.unlocked('cig'));
+}
+
+// ---- milestones and crowns: every row changes ownership or state, once
+{
+  const { REWARDS, levelRoad, addKabusCrown, addActCrown } = await import('../src/meta.js');
+  store.clear();
+  const sv4 = mkSave();
+  meta.init(sv4);
+  const levels = REWARDS.filter((r) => r.at), crowns = REWARDS.filter((r) => r.kabus || r.act);
+  ok('one milestone row on every 5th level up to 100, ids unique', levels.length === 20 && levels.every((r, i) => REWARDS.some((x) => x.at === 5 * (i + 1))) && new Set(REWARDS.map((r) => r.id)).size === REWARDS.length);
+  const state = () => JSON.stringify([meta.crystals, meta.village().slots.map((x) => x.level), REWARDS.filter((r) => r.cos && sv4.isOwned(r.cos[0], r.cos[1])).map((r) => r.id)]);
+  const dead = [];
+  const xpFor = (L) => meta.xpAt(L);
+  meta.flush();
+  for (const r of levels.slice().sort((a, b) => a.at - b.at)) {
+    const before = state();
+    const blob = JSON.parse(store.get('freemon.meta.v1'));
+    Object.assign(blob, { xp: xpFor(r.at), lp: r.at, uv: 2 });
+    store.set('freemon.meta.v1', JSON.stringify(blob));
+    meta.init(sv4);
+    if (state() === before) dead.push(r.id);
+  }
+  ok('every level milestone changes ownership or state (retroactive on load)', dead.length === 0, dead.join());
+  const s1 = state(); meta.init(sv4);
+  ok('a second load grants nothing', state() === s1);
+  let k = 0, a = 0;
+  const deadC = [];
+  for (const r of crowns) {
+    const before = state();
+    while (r.kabus && k < r.kabus) addKabusCrown(++k);
+    while (r.act && a < r.act) addActCrown(++a);
+    if (state() === before) deadC.push(r.id);
+  }
+  const road = meta.crownRoad();
+  ok('every crown reward changes ownership or state, and crownRoad() says it was got', deadC.length === 0 && road.length === crowns.length && road.every((x) => x.got && x.at > 0 && x.id), deadC.join());
+  ok('an owned milestone item pays crystals instead', (() => {
+    store.clear(); const w = mkSave(); w.own('emote', 'em_selam');
+    store.set('freemon.meta.v1', JSON.stringify({ v: 1, xp: xpFor(5), lp: 5 }));
+    meta.init(w); return meta.crystals === REWARDS.find((r) => r.id === 'lv5').dup;
+  })());
+  store.clear(); store.set('freemon.meta.v1', JSON.stringify({ v: 1, xp: xpFor(130), lp: 130 })); meta.init(mkSave());
+  const lr = levelRoad();
+  ok('past 100: the road goes on, every 10th level is a prestige ring', lr.length === meta.level + 20 && meta.prestige() === 3 && lr[139].milestone?.type === 'prestige' && !lr[134].milestone);
+}
 
 // ---- level rewards
 store.clear();
@@ -192,6 +242,7 @@ ok('new UI strings have English entries and are not swallowed by catch-alls', ba
   const seenIds = [], bad = [], unobt = [], capBad = [], names = new Set();
   let total = 0, nNew = 0;
   const cheap = [];
+  const REWARD_ITEMS = new Set((await import('../src/meta.js')).REWARDS.filter((r) => r.cos).map((r) => r.cos.join(':')));
   for (const kd of KINDS) {
     const L = catalog(kd.k), ids = new Set();
     if (!(L.length >= 5 && L[0].price === 0 && !L[0].unlock)) bad.push(kd.k + ': needs >= 5 items and a free default first');
@@ -202,14 +253,14 @@ ok('new UI strings have English entries and are not swallowed by catch-alls', ba
       if (it.new) nNew++;
       const u = it.unlock || {};
       const ach = u.challenge ? ACHIEVEMENTS.find((a) => a.id === u.challenge) : null;
-      const ok2 = it.price > 0 || (u.stars > 0 && u.stars <= MAX_STARS) || (u.challenge && ach && ach.reward && ach.reward[kd.k] === it.id) || u.secret || u.act || (it === L[0]);
+      const ok2 = it.price > 0 || (u.stars > 0 && u.stars <= MAX_STARS) || (u.challenge && ach && ach.reward && ach.reward[kd.k] === it.id) || u.secret || u.act || (u.shelf && it.cr >= 30 && it.cr <= 150) || (u.crown && REWARD_ITEMS.has(kd.k + ':' + it.id)) || (it === L[0]);
       if (!ok2) unobt.push(kd.k + ':' + it.id);
       if (it.price > (CAP[it.rarity] || 0)) capBad.push(`${kd.k}:${it.id} ${it.price} > ${CAP[it.rarity]}`);
       if (it.price > 0) { total += it.price; if (!u.stars && !u.secret) cheap.push(it.price); }
     }
   }
   ok('wardrobe: unique ids, a free default per kind, valid rarity / preview', bad.length === 0, JSON.stringify(bad));
-  ok('wardrobe: nothing is unobtainable (price, stars <= 200, matching challenge, secret or act)', unobt.length === 0, JSON.stringify(unobt));
+  ok('wardrobe: nothing is unobtainable (price, stars <= 200, matching challenge, secret, act, crystal shelf or crown)', unobt.length === 0, JSON.stringify(unobt));
   ok('wardrobe: price caps per rarity (no legendary priced above 7000: kristal / güneş tacı were 7500 / 9000)', capBad.length === 0, JSON.stringify(capBad));
   const kindsWithItems = KINDS.filter((kd) => catalog(kd.k).length >= 5).length;
   ok('wardrobe: 10 sellable kinds (incl. hats + yeti gear), at least 40 new sellable items', kindsWithItems === 10 && nNew >= 40, `${kindsWithItems} kinds, ${nNew} new items`);
@@ -226,7 +277,7 @@ ok('new UI strings have English entries and are not swallowed by catch-alls', ba
   ok('bundles: every piece exists and the set is cheaper than its pieces', bi.every((b, i) => b.pcs.length === BUNDLES[i].pcs.length && b.price < b.was), bi.map((b) => `${b.pcs.length}pc ${b.was}->${b.price}`).join(', '));
   // English: every new item name and tab label has a dictionary entry
   const dict = new Set();
-  for (const m of ['en_shop', 'en_ui', 'en_menus', 'en_runner', 'en_agar']) { const mod = await import(`../src/i18n/${m}.js`); for (const k of Object.keys(mod.words || {})) dict.add(k.trim()); }
+  for (const m of ['en_shop', 'en_ui', 'en_menus', 'en_runner', 'en_agar', 'en_w5_meta']) { const mod = await import(`../src/i18n/${m}.js`); for (const k of Object.keys(mod.words || {})) dict.add(k.trim()); }
   for (const kd of KINDS) { names.add(kd.n); for (const it of catalog(kd.k)) if (it.new) names.add(it.name); }
   const miss = [...names].filter((n) => !dict.has(n));
   ok('wardrobe: every new item name and tab label has an English entry', miss.length === 0, JSON.stringify(miss));
@@ -354,9 +405,17 @@ function session(day) {
   return save.coins - start;
 }
 
+let extraTax = 0, incomeSum = 0;
 console.log('90-day model | day | income | spent | wallet | level | power tiers');
 for (let day = 1; day <= 365 && (day <= 91 || !exhausted); day++) {
+  const v = meta.village(), was = 20 + v.slots.reduce((t, x) => t + x.level * 4, 0) + Object.keys(v.trophies).length * 5;   // the tax before this change
   const income = session(day);
+  if (day <= 90) { extraTax += v.daily - was; incomeSum += income; }
+  if (day === 60) {
+    const { SKINS, TRAILS } = await import('../src/skins.js');
+    const shelf = [...SKINS, ...TRAILS].filter((x) => x.cr).reduce((t, x) => t + x.cr, 0);
+    ok('the crystal shelf takes at least 40 % of the crystals earned by day 60', shelf >= 0.4 * meta.crystals, `shelf ${shelf} vs ${meta.crystals} 💎`);
+  }
   spend(day, income);
   if (day <= 90) console.log([day, income, purchases.at(-1), save.coins, meta.level, upgrades].map((n) => String(n).padStart(6)).join(' | '));
   clock = new Date(2026, 0, day + 1, 12).getTime();
@@ -364,6 +423,15 @@ for (let day = 1; day <= 365 && (day <= 91 || !exhausted); day++) {
 globalThis.Date = RealDate;
 for (const d of [1, 7, 30, 90]) ok('permanent purchase within two sessions from day ' + d, purchases[d - 1] + purchases[d] > 0);
 ok('permanent content outlasts day 90', exhausted > 90);
+ok('the village adds at most 15 % to daily income', extraTax <= 0.15 * (incomeSum - extraTax), `+${Math.round(extraTax / 90)} a day on ${Math.round((incomeSum - extraTax) / 90)}`);
+// payback: only the Köy Konağı is an income building (the others pay in their perk); its levels pay back in 30 days or less
+{
+  store.clear(); meta.init(save);
+  save.addCoins(20000);
+  const days = [];
+  for (let i = 0; i < 5; i++) { const x = meta.village(), c = x.slots[0].cost; meta.buyVillage(0); days.push(c / (meta.village().daily - x.daily)); }
+  ok('every Köy Konağı level pays back within 30 days', days.length === 5 && days.every((d) => d > 0 && d <= 30), days.map((d) => d.toFixed(0)).join('/'));
+}
 ok('GÜÇ lasts at least 30 days', powerDay >= 30, 'max day ' + powerDay);
 console.log('content-exhaustion day (power, permanent upgrades, village and purchasable wardrobe): ' + (exhausted || '>365'));
 

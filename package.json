@@ -23,8 +23,10 @@
     "test:e2e": "node scripts/smoke-e2e.mjs",
     "build:kits": "node scripts/build-models.mjs --kit",
     "check:kits": "node scripts/check-kits.mjs",
+    "check:i18n": "node scripts/check-i18n.mjs",
+    "check:phase": "node scripts/check-cigplay.mjs && node scripts/check-yetiride.mjs && node scripts/check-arena-town.mjs && node scripts/check-album.mjs",
     "check:bundle": "vite build --logLevel warn && node scripts/check-bundle.mjs",
-    "check": "npm run check:camera && npm run check:visuals && npm run check:audio && npm run check:ui && npm run check:goals && npm run check:feel && npm run check:levels && npm run check:arena && npm run check:economy && npm run check:save && npm run check:kits && npm run check:bundle"
+    "check": "npm run check:camera && npm run check:visuals && npm run check:audio && npm run check:ui && npm run check:goals && npm run check:feel && npm run check:levels && npm run check:arena && npm run check:economy && npm run check:save && npm run check:kits && npm run check:i18n && npm run check:phase && npm run check:bundle"
   },
   "dependencies": {
     "@capacitor/app": "^8.1.2",

@@ -73,7 +73,7 @@ function fit(c, text, x, y, maxW, size, fill, lw) {
   outlined(c, text, x, y, s, fill, lw);
 }
 
-export function drawCard({ mode, big, unit, isRec, challenge }) {
+export function drawCard({ mode, big, unit, isRec, challenge, photo, line }) {
   const sk = skinInfo();
   const cv = document.createElement('canvas');
   cv.width = W; cv.height = H;
@@ -81,7 +81,7 @@ export function drawCard({ mode, big, unit, isRec, challenge }) {
   c.textAlign = 'center'; c.textBaseline = 'middle';
 
   // background: game snapshot (cover) or stylised gradient with the skin colour
-  const snap = snapshot();
+  const snap = photo ? null : snapshot();
   const g = c.createLinearGradient(0, 0, 0, H);
   g.addColorStop(0, '#6ec6ff'); g.addColorStop(0.55, '#bfe6ff'); g.addColorStop(1, '#f4fbff');
   c.fillStyle = g; c.fillRect(0, 0, W, H);
@@ -110,6 +110,22 @@ export function drawCard({ mode, big, unit, isRec, challenge }) {
   { const cols = ['#ffd23f', '#ff5a3c', '#2f9bff', '#43d17a', '#ffffff'];
     for (let i = 0; i < (isRec ? 46 : 22); i++) { c.save(); c.translate((i * 241 + 70) % W, 330 + ((i * 173) % 640)); c.rotate(i); c.fillStyle = cols[i % 5]; c.globalAlpha = 0.85; c.fillRect(-9, -5, 18, 10); c.restore(); } }
 
+  if (photo) {   // SİLKELEN!: the heap is the picture, the score rides its top edge and the list of what fell out its bottom
+    const k = Math.max(900 / photo.width, 660 / photo.height), sw = 900 / k, sh = 660 / k;
+    c.save(); rr(c, 90, 310, 900, 660, 48); c.clip();
+    c.drawImage(photo, (photo.width - sw) / 2, (photo.height - sh) * 0.55, sw, sh, 90, 310, 900, 660);
+    c.restore();
+    c.strokeStyle = INK; c.lineWidth = 14; rr(c, 90, 310, 900, 660, 48); c.stroke();
+    outlined(c, mode, W / 2, 370, 52, '#2f9bff', 12);
+    fit(c, big, W / 2, 450, W - 300, 96, '#ff5a3c', 16);
+    if (line) {   // (up to three rows)
+      const parts = line.split(' · '), rows = [];
+      c.font = '900 40px system-ui, sans-serif';
+      for (const part of parts) { const last = rows[rows.length - 1]; if (last && c.measureText(last + ' · ' + part).width < W - 180) rows[rows.length - 1] = last + ' · ' + part; else rows.push(part); }
+      c.fillStyle = INK; rr(c, 60, 975, W - 120, 30 + 46 * Math.min(3, rows.length), 30); c.fill();
+      c.fillStyle = '#ffffff'; rows.slice(0, 3).forEach((row, i) => c.fillText(row, W / 2, 1013 + i * 46));
+    }
+  } else {
   // result panel (with a drop shadow so it reads on any snapshot)
   c.save(); c.shadowColor = 'rgba(10,30,70,0.45)'; c.shadowBlur = 40; c.shadowOffsetY = 18;
   c.fillStyle = 'rgba(255,255,255,0.96)'; c.strokeStyle = INK; c.lineWidth = 14;
@@ -141,9 +157,11 @@ export function drawCard({ mode, big, unit, isRec, challenge }) {
   outlined(c, sk.name, 350, 990, 46, '#ffffff', 10);
   c.textAlign = 'center';
 
+  }
+
   // challenge + url
-  c.fillStyle = 'rgba(20,33,61,0.55)'; rr(c, 60, 1060, W - 120, 100, 50); c.fill();
-  fit(c, challenge, W / 2, 1110, W - 200, 64, '#ffffff', 12);
+  if (!photo || !line) { c.fillStyle = 'rgba(20,33,61,0.55)'; rr(c, 60, 1060, W - 120, 100, 50); c.fill(); }
+  fit(c, challenge, W / 2, photo && line ? 1150 : 1110, W - 200, photo && line ? 44 : 64, '#ffffff', 12);
   const url = shareUrl();
   c.fillStyle = INK; rr(c, 90, 1190, W - 180, 96, 40); c.fill();
   c.fillStyle = '#ffd23f'; c.font = '900 40px system-ui, sans-serif';

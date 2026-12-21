@@ -58,4 +58,18 @@ for (const [i, blob] of ['garbage', '[]', 'null', '{"owned":null,"perm":"bad"}',
     assert.ok(v === 5 ? s.permCost(k) === null : Number.isFinite(s.permCost(k)));
   }
 }
+// a truncated main save: aside as .corrupt and back from the mirror; with no usable mirror a fresh start, the bytes still kept
+store.clear();
+save.addCoins(0);
+const good = JSON.stringify({ [key]: JSON.stringify({ v: 1, coins: 777 }) }), cut = '{"v":1,"coins":7';
+for (const [i, [mir, coins]] of [[good, 777], [null, 0], [good.slice(0, 20), 0]].entries()) {
+  store.clear();
+  store.set(key, cut);
+  if (mir) store.set(mirror, mir);
+  await import('../src/backup.js?cut=' + i);   // (recover() runs on import, before save.js reads)
+  assert.equal(store.get(key + '.corrupt'), cut);
+  const { save: s } = await import('../src/save.js?cut=' + i);
+  assert.equal(s.coins, coins, 'case ' + i);
+  if (mir === good) assert.equal(store.get(mirror), good, 'the good mirror survives');
+}
 console.log('check-save: all ok');

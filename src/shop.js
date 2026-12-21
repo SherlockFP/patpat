@@ -84,6 +84,8 @@ const wobRing = (n, hMin, hRange, from = 0, span = 360) => ringOf(n, 'td', (i) =
   '--d': `-${((i * 0.43) % 1.7).toFixed(2)}s`,
 }));
 const PARTS = {
+  shard: { behind: ringOf(14, 'qu', (i) => ({ '--r': `${Math.round((360 / 14) * i)}deg`, '--h': `${14 + ((i * 5) % 9)}px` })) },
+  crown: { behind: [-32, -16, 0, 16, 32].map((r, i) => P('dgs crn', { '--x': `${18 + i * 16}%`, '--r': `${r}deg` })) },
   tendrils: { behind: wobRing(11, 14, 9) },
   flame: {
     behind: ringOf(9, 'fl', (i) => ({
@@ -352,6 +354,8 @@ export function openShop({ save, onClose, onSelect } = {}) {
   const collB = h('div', 'cs-collb');
   const collI = h('i');
   collB.appendChild(collI);
+  const gemT = h('span', 'cs-gems');   // the 💎 purse: the header only shows ❄️
+  coll.appendChild(gemT);
   coll.appendChild(collT);
   coll.appendChild(collB);
   const filtBar = h('div', 'cs-filt');
@@ -443,10 +447,11 @@ export function openShop({ save, onClose, onSelect } = {}) {
     const selected = curId() === it.id;
     const owned = selected || save.isOwned(kind, it.id);
     const secret = !owned && secretGate; // hidden until the meta module grants it
-    const locked = !owned && (secret || !!ch || need > stars);
-    const needsBuy = !owned && !locked && it.price > 0;
-    const canAfford = save.coins >= priceOf(it);
-    return { stars, need, selected, owned, locked, secret, needsBuy, canAfford, ch };
+    const crown = !!(it.unlock && it.unlock.crown);   // meta.js REWARDS hands it out
+    const locked = !owned && (secret || !!ch || crown || need > stars);
+    const needsBuy = !owned && !locked && (it.price > 0 || it.cr > 0);
+    const canAfford = it.cr ? save.crystals() >= it.cr : save.coins >= priceOf(it);
+    return { stars, need, selected, owned, locked, secret, needsBuy, canAfford, ch, crown };
   }
 
   // The challenge behind a locked item: its title, text and progress (value/goal), from the achievements engine.
@@ -485,7 +490,7 @@ export function openShop({ save, onClose, onSelect } = {}) {
     }
     let bought = false;
     if (st.needsBuy) {
-      if (!(save.shopCharge ? save.shopCharge(basePriceOf(it)) : save.spend(priceOf(it)))) { anim(card, 'shake', 340); return; }
+      if (!(it.cr ? save.spendCrystals(it.cr) : save.shopCharge ? save.shopCharge(basePriceOf(it)) : save.spend(priceOf(it)))) { anim(card, 'shake', 340); return; }
       save.own(kind, it.id);
       bought = true;
     } else if (!st.owned) {
@@ -496,6 +501,7 @@ export function openShop({ save, onClose, onSelect } = {}) {
     pv = it;
     render(it.id, bought);
     showCoins(save.coins, bought);
+    gemT.textContent = '💎 ' + save.crystals();
     if (onSelect) onSelect(kind, it.id);
   }
 
@@ -505,7 +511,9 @@ export function openShop({ save, onClose, onSelect } = {}) {
     if (st.owned) return { label: 'SEÇ', cls: 'pick' };
     if (st.secret) return { label: 'GİZLİ', cls: 'lock' };
     if (st.ch) return { label: st.ch.done ? '🏆 Ödülü Başarımlardan al' : '🏆 Görev gerekli', cls: 'lock' };
+    if (st.crown) return { label: '👑 Taç ödülü', cls: 'lock' };
     if (st.locked) return { label: `⭐ ${st.need} gerekli`, cls: 'lock' };
+    if (st.needsBuy && it.cr) return { label: `💎 ${it.cr}`, cls: st.canAfford ? '' : 'poor' };
     if (st.needsBuy) return { label: `❄️ ${fmt(priceOf(it))}`, was: priceOf(it) < basePriceOf(it) ? basePriceOf(it) : 0, cls: st.canAfford ? '' : 'poor' };
     return { label: 'SEÇ', cls: 'pick' };
   }
@@ -529,6 +537,7 @@ export function openShop({ save, onClose, onSelect } = {}) {
         nd.appendChild(document.createTextNode(`${fmt(Math.min(st.ch.value, st.ch.goal))}/${fmt(st.ch.goal)}`));
         nd.title = st.ch.desc;
       } else if (st.secret) nd.appendChild(h('span', '', 'Gizli ödül'));
+      else if (st.crown) nd.appendChild(h('span', '', it.unlock.crown === 'KABUS' ? '40 KABUS tacı' : '10 perde tacı'));
       else nd.textContent = `⭐ ${Math.min(st.stars, st.need)}/${st.need}`;
       card.appendChild(nd);
       card.appendChild(h('span', 'cs-lockbadge', '🔒'));
@@ -642,6 +651,7 @@ export function openShop({ save, onClose, onSelect } = {}) {
     const all = sortCatalog(catalog(kind));
     const own = (it) => { const st = stateOf(it); return st.owned; };
     const n0 = all.filter(own).length;
+    gemT.textContent = '💎 ' + save.crystals();
     collT.textContent = `KOLEKSİYON ${n0}/${all.length} · %${Math.round((n0 / Math.max(1, all.length)) * 100)}`;
     collI.style.width = `${Math.round((n0 / Math.max(1, all.length)) * 100)}%`;
     const list = all.filter((it) => {
@@ -671,20 +681,21 @@ export function openShop({ save, onClose, onSelect } = {}) {
   let pzTimer = 0;
   const miniOf = (k, it) => { const w = h('div', 'ui mini'); w.appendChild(previewFor(k, it, false)); return w; };
   function offerRow(prev, name, desc, price, cur, done, doneLabel, onBuy) {
-    const afford = cur === 'crystals' ? save.crystals() >= save.shopPrice(price) : save.coins >= (save.shopPrice ? save.shopPrice(price) : price);
-    const op = save.shopPrice ? save.shopPrice(price) : price;
+    const gem = cur === 'gem';   // the crystal shelf: no coupon
+    const op = !gem && save.shopPrice ? save.shopPrice(price) : price;
+    const afford = gem || cur === 'crystals' ? save.crystals() >= op : save.coins >= op;
     const row = h('div', 'cs-up');
     row.appendChild(prev);
     const mid = h('div', 'um');
     mid.appendChild(h('div', 'un', name));
     { const ud = h('div', 'ud'); String(desc).split(' · ').forEach((p, i) => { if (i) ud.appendChild(document.createTextNode(' · ')); ud.appendChild(h('span', '', p)); }); mid.appendChild(ud); }
     row.appendChild(mid);
-    const btn = h('button', done ? 'cs-btn on' : 'cs-btn' + (afford ? '' : ' poor'), done ? doneLabel : (cur === 'crystals' ? '💎 ' + op : '❄️ ' + fmt(op)));
+    const btn = h('button', done ? 'cs-btn on' : 'cs-btn' + (afford ? '' : ' poor'), done ? doneLabel : (gem || cur === 'crystals' ? '💎 ' + op : '❄️ ' + fmt(op)));
     if (!done && op < price) btn.prepend(h('s', 'cs-was', fmt(price)));
     btn.setAttribute('type', 'button');
     if (!done) btn.addEventListener('click', () => {
       let ok = false;
-      try { ok = afford && (save.shopCharge ? save.shopCharge(price, cur === 'crystals' ? 'crystals' : 'coins') : (cur === 'crystals' ? save.spendCrystals(price) : save.spend(price))); if (ok) onBuy(); } catch { ok = false; }
+      try { ok = afford && (gem ? save.spendCrystals(price) : save.shopCharge ? save.shopCharge(price, cur === 'crystals' ? 'crystals' : 'coins') : (cur === 'crystals' ? save.spendCrystals(price) : save.spend(price))); if (ok) onBuy(); } catch { ok = false; }
       if (!ok) { anim(row, 'shake', 340); sfx(); return; }
       sfx();
       showCoins(save.coins, true);
@@ -700,6 +711,11 @@ export function openShop({ save, onClose, onSelect } = {}) {
     const wk = isoWeekInfo();
     const bought = pzBought(wk);
     clearInterval(pzTimer);
+    // crystal shelf: the only place 💎 buy something that stays
+    const gh = h('div', 'cs-sec', 'KRİSTAL RAFI');
+    gh.appendChild(h('span', 'cs-left', '💎 ' + save.crystals()));
+    plist.appendChild(gh);
+    for (const [k, list] of [['skin', SKINS], ['trail', TRAILS]]) for (const it of list) if (it.cr) plist.appendChild(offerRow(miniOf(k, it), it.name, RARITY[it.rarity].label, it.cr, 'gem', save.isOwned(k, it.id), 'SENDE ✓', () => save.own(k, it.id)));
     // daily offer
     const dh = h('div', 'cs-sec', 'GÜNÜN FIRSATI');
     const dl = h('span', 'cs-left', '⏳ ' + fmtLeft(dayLeft()));

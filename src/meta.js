@@ -89,7 +89,7 @@ export const DAILY_REWARDS = [
 export const UNLOCKS = { shop: 1, daily: 1, tasks: 2, cig: 2, map: 2, gems: 3, rails: 3, globe: 3, post: 3, pass: 4, arena: 4 };
 export const UNLOCK_END = 5; // the gate switches off here: everything is visible
 // PLAN_V3 8.4: these five open by PLAYER LEVEL (new saves; anyone who already had the system by run count keeps it: S.ug, see sanitize).
-export const UNLOCK_LV = { map: 2, cig: 3, daily: 4, arena: 5, season: 6 };
+export const UNLOCK_LV = { cig: 2, map: 3, daily: 4, arena: 5, season: 6 };
 export const UNLOCK_LV_MAX = 6;
 export const isUnlocked = (id, runs) => (runs | 0) >= (UNLOCKS[id] || 0);
 // Welcome economy (session 1): first-run bonus + wheel gift, so the 50% wheel coupon is never held with an empty wallet.
@@ -136,6 +136,54 @@ export const ACT_CHEST = [
   { coins: 250, trail: 'gold' }, { coins: 300, skin: 'kofte' }, { coins: 300, skin: 'ice', crystals: 1 }, { coins: 350, skin: 'pamuk' },
   { coins: 400, skin: 'disko', crystals: 1 }, { coins: 600, skin: 'lav', crystals: 3, boxes: 2 },
 ];
+
+// ---- REWARDS: every milestone, crown and album reward in ONE table, each paid once per id (S.paid), also retroactively (sweep).
+// Trigger: at (player level) | kabus / act (crowns held) | album + pct. Pays: crystals | cos [kind, item] (`dup` 💎 if already owned) | build (a free building level).
+// To re-point a level to something new AND pay the saves that are already past it, give the row a new id.
+const cosRow = (id, when, name, kind, item, dup) => ({ id, ...when, name, cos: [kind, item], dup });
+export const REWARDS = [
+  ...[[5, 'Selam', 'emote', 'em_selam', 1], [15, 'Çift Halka', 'hop', 'hop_cift', 1], [20, 'Kar Tanesi İzi', 'trail', 'kar_tanesi_izi', 2], [30, 'Konfeti Patlaması', 'stomp', 'ezme_konfeti', 4],
+    [35, 'Konfeti Çöküşü', 'death', 'olum_konfeti', 3], [45, 'Mavi Alev', 'blast', 'aura_mavi', 5], [50, 'Şimşek Zinciri', 'trail', 'simsek_zincir', 9], [60, 'Buz Yeti', 'yeti', 'yeti_buz', 5],
+    [65, 'Roket', 'emote', 'em_roket', 5], [75, 'Yıldız Uçuşu', 'death', 'olum_yildiz', 7], [80, 'Altın Yağmuru', 'death', 'olum_altin', 8], [90, 'Zafer Zıplaması', 'emote', 'em_zafer', 4],
+    [95, 'Elmas Tozu', 'trail', 'elmas_tozu', 19]].map(([at, ...x]) => cosRow('lv' + at, { at }, ...x)),
+  ...[10, 25, 40, 55, 70, 85, 100].map((at) => ({ id: 'lv' + at, at, name: 'Bedava Köy Binası', build: 1 })),
+  { id: 'k5', kabus: 5, name: 'Kristal', crystals: 8 },
+  cosRow('k10', { kabus: 10 }, 'Taç', 'hat', 'hat_tac', 9),
+  cosRow('k20', { kabus: 20 }, 'Ay Tozu', 'trail', 'ay_tozu', 8),
+  { id: 'k30', kabus: 30, name: 'Kristal', crystals: 25 },
+  cosRow('k40', { kabus: 40 }, 'Kâbus Tacı', 'skin', 'tac_kabus', 20),
+  { id: 'a3', act: 3, name: 'Kristal', crystals: 10 },
+  { id: 'a6', act: 6, name: 'Kristal', crystals: 20 },
+  cosRow('a10', { act: 10 }, 'Perde Ustası', 'skin', 'tac_perde', 20),
+  ...[1, 2, 3].flatMap((album) => [25, 50, 75, 100].map((pct) => ({ id: `al${album}_${pct}`, album, pct, crystals: 2 }))),
+];
+// past level 100 every 10th level is a prestige step: 3 💎 and one gold ring
+const prestigeRow = (L) => ({ id: 'pr' + L, at: L, name: `Altın Halka ${(L - 100) / 10} · +3 💎`, crystals: 3 });
+const rowAt = (L) => (L > 100 ? (L % 10 === 0 ? prestigeRow(L) : null) : REWARDS.find((r) => r.at === L) || null);
+
+// ---- YETİ KÖYÜ: slot order = menus.js VB_NAME (Konak, Fırın, Kızak, Çikolata, Kayak, Hamam, Postane, Gözlemevi). Each building feeds ONE thing.
+const SLOT_LV = [1, 3, 6, 10, 16, 24, 34, 46];
+const BUILD_COSTS = [150, 400, 900, 1800, 3500];
+const HALL_TAX = [5, 14, 30, 60, 117];   // ❄️/day added by each Köy Konağı level (cost / 30); every other level adds 4
+const PERK = [null, ['topSize', 0.03], null, ['topMelt', 0.02], ['topMagnet', 0.15], ['flakes', 0.02], ['chest', 0.01], ['xp', 0.02]];
+const PERK_ICON = ['🏛️', '🌱', '🛷', '🧊', '🧲', '❄️', '🎁', '⭐'];
+const pc = (v) => Math.round(v * 100);
+const hallTax = (l) => HALL_TAX.slice(0, l).reduce((a, b) => a + b, 0);
+// shortcut: the Rush reads upgradeLevel (not upgradeValue) for size / melt / magnet, so those three say ÇIĞ; drop the word once runner.js reads the value.
+const perkText = (i, l) => [
+  `Vergi +${hallTax(l)} ❄️/gün`, `ÇIĞ başlangıç boyu +%${pc(l * 0.03)}`, `Günde 1 bedava kızak (en çok ${Math.min(3, l)})`, `ÇIĞ erime -%${pc(l * 0.02)}`,
+  `ÇIĞ mıknatıs +${(l * 0.15).toFixed(2).replace('.', ',')} m`, `Koşu sonu kar tanesi +%${pc(l * 0.02)}`, `Sandık şansı +%${pc(l * 0.01)}`, `XP +%${pc(l * 0.02)}`,
+][i];
+const perkOf = (i, l) => ({ icon: PERK_ICON[i], now: l ? perkText(i, l) : 'Henüz yok', next: l < 5 ? perkText(i, l + 1) : null });
+
+// ---- YUTTUKLARIM (album.js): the prop types that are counted; the list is also the save whitelist
+export const EAT_TYPES = ('pebble bush_small penguin rabbit gift traffic_cone person skier snowman sled bench fence pine_small car car_blue snowmobile deer kiosk pine yeti boulder cabin bus lift_pylon truck pine_big hotel gondola_station water_tower rock_big '
+  + 'house house_tall shop apartment clocktower barn skyscraper stadium castle ship airplane wind_turbine radio_tower ferris_wheel rocket_pad cruise_ship iceberg dam mountain_peak planet robot crate crate_gold k_police k_taxi k_firetruck k_ambulance k_tractor k_lantern k_barrel').split(' ');
+const EAT = new Set(EAT_TYPES);
+const eatType = (t) => (EAT.has(t) ? t : typeof t !== 'string' || !t.startsWith('k_') ? null : /^k_house/.test(t) ? 'house' : /sedan|suv|van|pickup/.test(t) ? 'car' : /delivery|truck/.test(t) ? 'truck' : /tree/.test(t) ? 'pine_small' : /snowman/.test(t) ? 'snowman' : null);
+// town theme of a ÇIĞ mountain (copy of cigplan.js THEME_OF_WORLD: meta must not import the lazy plan chunk)
+export const WORLD_TOWN = ['alpine', 'ski', 'harbour', 'castle', 'downtown', 'downtown', 'metro', 'colony'];
+const townOf = (n) => WORLD_TOWN[Math.min(7, Math.floor((n - 1) / 5))];
 
 // ---- holidays (fixed-date only; moving religious holidays are intentionally not here) ----
 export const HOLIDAYS = [
@@ -383,7 +431,7 @@ export const MISSION_TPL = [
 ];
 const TPL_BY_ID = Object.fromEntries(MISSION_TPL.map((t) => [t.id, t]));
 // Runtime-only live counters for the current run (reconciled with the *_end payloads) + the notice queue (never saved).
-const RT = { turns: 0, stomps: 0, buffs: 0, doneRun: [], finished: null, notices: [], lastCigEnd: -1e9, lastStomp: -1e9, bonus: { coins: 0, chest: 0, xp: 0 }, gx: 0 };
+const RT = { turns: 0, stomps: 0, buffs: 0, doneRun: [], finished: null, notices: [], lastCigEnd: -1e9, lastStomp: -1e9, bonus: { coins: 0, chest: 0, xp: 0 }, gx: 0, chain: 0 };
 const MISSION_EVENTS = new Set();
 for (const t of MISSION_TPL) for (const ev of Object.keys(t.on)) MISSION_EVENTS.add(ev);
 
@@ -405,7 +453,8 @@ function fresh() {
   for (const k of SET_KEYS) sets[k] = [];
   return {
     v: 1, born: 0, xp: 0, cr: 0, boxes: 0, sleds: 0,
-    village: { levels: [0, 0, 0, 0, 0, 0, 0, 0], trophies: {}, last: '' },
+    village: { levels: [0, 0, 0, 0, 0, 0, 0, 0], trophies: {}, last: '', sled: '' },
+    paid: {}, eat: {}, town: {}, uv: 2,
     mastery: { kabus: {}, acts: {} },
     st, sets, a: {}, eggs: {}, hol: {}, sp: {}, po: { day: '', open: 0 },
     d: { last: '', streak: 0, pos: 0, total: 0 },
@@ -460,6 +509,10 @@ function sanitize(p) {
   if (isObj(p.shT)) for (const k of Object.keys(p.shT)) if (/^\d{1,3}$/.test(k) && p.shT[k]) s.shT[k] = 1;
   if (isObj(p.ug)) { for (const k of Object.keys(UNLOCK_LV)) if (p.ug[k]) s.ug[k] = 1; }
   else if (isObj(p.st)) for (const k of Object.keys(UNLOCK_LV)) if (isUnlocked(k === 'season' ? 'rails' : k, nz(p.st.runs))) s.ug[k] = 1; // run-count era: whatever the player already had stays open
+  if (!(p.uv >= 2) && levelFor(s.xp) >= 2) s.ug.map = 1;   // MACERA moved from level 2 to 3: who had it keeps it
+  if (isObj(p.paid)) for (const k of Object.keys(p.paid).slice(0, 500)) if (p.paid[k] && /^[a-z0-9_]{1,12}$/.test(k)) s.paid[k] = 1;
+  if (isObj(p.eat)) for (const k of EAT_TYPES) { const n = Math.floor(nz(p.eat[k])); if (n) s.eat[k] = n; }
+  if (isObj(p.town)) for (const k of WORLD_TOWN) { const e = p.town[k]; if (isObj(e)) s.town[k] = { chain: Math.min(999, Math.floor(nz(e.chain))), fin: e.fin ? 1 : 0 }; }
   if (isObj(p.m)) {
     s.m.n = Math.floor(nz(p.m.n));
     s.m.mult = Math.min(MAX_MULT, Math.max(1, Math.floor(num(p.m.mult, 1))));
@@ -518,6 +571,7 @@ function sanitize(p) {
   const V = s.village, v = p.village;
   if (Array.isArray(v?.levels)) V.levels = V.levels.map((_, i) => Math.min(5, Math.floor(nz(v.levels[i]))));
   if (/^\d{4}-\d{2}-\d{2}$/.test(v?.last)) V.last = v.last;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(v?.sled)) V.sled = v.sled;
   for (let i = 1; i <= 40; i++) {
     if (p.mastery?.kabus?.[i]) s.mastery.kabus[i] = 1;
     if (i <= 10 && (p.mastery?.acts?.[i] || s.c.perfect[i - 1])) s.mastery.acts[i] = 1;
@@ -625,7 +679,50 @@ function addXp(n) {
 }
 
 // ---- GÜÇ values, run-end bonuses, level rewards, KARAKTER shards ----
-const upVal = (id) => { const u = GUC_BY_ID[id]; return u ? u.values[Math.min(MAX_UP, S.u[id] | 0)] : 0; };
+// GÜÇ value + what the village adds to the same id
+const upVal = (id) => {
+  const u = GUC_BY_ID[id];
+  if (!u) return 0;
+  let v = u.values[Math.min(MAX_UP, S.u[id] | 0)];
+  for (let i = 1; i < PERK.length; i++) if (PERK[i]?.[0] === id) v += PERK[i][1] * S.village.levels[i];
+  return Math.round(v * 1000) / 1000;
+};
+// pays one REWARDS row if it was never paid; returns what it gave or null
+function pay(r) {
+  if (S.paid[r.id]) return null;
+  S.paid[r.id] = 1;
+  const out = grant({ crystals: r.crystals });
+  if (r.cos) {
+    const [kind, id] = r.cos;
+    if (wallet().isOwned(kind, id)) Object.assign(out, grant({ crystals: r.dup }), { converted: { kind, id } });
+    else { wallet().own(kind, id); out.cos = r.cos; }
+  }
+  if (r.build) {   // the cheapest open plot gets a level for free
+    const V = S.village, L = levelFor(S.xp);
+    let at = -1;
+    for (let i = 0; i < 8; i++) if (L >= SLOT_LV[i] && V.levels[i] < MAX_UP && (at < 0 || V.levels[i] < V.levels[at])) at = i;
+    if (at < 0) Object.assign(out, grant({ crystals: 5 }));
+    else { V.levels[at]++; out.built = at; }
+  }
+  return out;
+}
+// every reward that is due and unpaid (claimed levels, crowns held): the retroactive payout and the normal one are the same code
+function sweep() {
+  const kn = Object.keys(S.mastery.kabus).length, an = Object.keys(S.mastery.acts).length, names = [];
+  const lp = Math.min(S.lp, levelFor(S.xp));   // (claimed AND really reached)
+  for (const r of REWARDS) if ((r.at <= lp || r.kabus <= kn || r.act <= an) && pay(r)) names.push(r.name);
+  for (let L = 110; L <= lp; L += 10) { const r = prestigeRow(L); if (pay(r)) names.push(r.name); }
+  if (names.length) pushNotice({ kind: 'reward', names });
+  return names.length;
+}
+// Kızak Atölyesi: one free sled a day while you hold fewer than its level (at most 3)
+function freeSled() {
+  const max = Math.min(3, S.village.levels[2]), day = dateKey();
+  if (!max || S.village.sled === day || S.sleds >= max) return;
+  S.village.sled = day;
+  S.sleds++;
+  markDirty();
+}
 const CHARS = Object.keys(ABILITIES).filter((id) => !ABILITIES[id].myth); // never award unowned mythics
 const SHARD_AT = [0, 3, 8, 15, 25]; // shards needed for KARAKTER level 1..5
 const charLv = (n) => { let l = 1; for (let i = 1; i < SHARD_AT.length; i++) if (n >= SHARD_AT[i]) l = i + 1; return l; };
@@ -649,7 +746,12 @@ export function levelReward(L) {
   if (un) { r.unlock = un; r.coins = 50; }
   else if (L % 2 === 1) r.shard = { id: shardPick(L), n: L > 20 ? 2 : 1 };
   else r.coins = Math.min(400, 40 + L * 8);
-  if (L % 5 === 0) { r.crystals = 1; if (L <= 100) r.milestone = milestone(L); }
+  if (L % 5 === 0) {
+    r.crystals = 1;
+    const m = rowAt(L);
+    if (m) r.milestone = { type: m.build ? 'village' : L > 100 ? 'prestige' : 'wardrobe', id: m.id, name: m.name };
+    if (L > 100 && m) delete r.crystals;   // (the prestige row pays its own 3)
+  }
   return r;
 }
 // Run XP goes through the XP multiplier (GÜÇ > KAZANÇ); every run end also rolls the flake bonus and the chest chance (RT.bonus, shown by the result screen).
@@ -929,7 +1031,7 @@ function rollBox() {
 // =================================================================================================== event handlers
 
 function onRunStart(d) {
-  RT.turns = 0; RT.stomps = 0; RT.buffs = 0; RT.doneRun.length = 0;
+  RT.turns = 0; RT.stomps = 0; RT.buffs = 0; RT.doneRun.length = 0; RT.chain = 0;
   RT.bonus = { coins: 0, chest: 0, xp: 0 }; RT.gx = 0;
   resetRunMissions();
   rollMissions();
@@ -1059,6 +1161,8 @@ function playDay() {
   markDirty();
 }
 
+function countEaten(type) { const k = eatType(type); if (k) S.eat[k] = (S.eat[k] || 0) + 1; }
+
 function handle(ev, d, newly) {
   const st = S.st;
   // The same ÇIĞ SONSUZ run may be reported twice (save.recordCigEndless hook + a direct 'cig_end'): count it once.
@@ -1069,7 +1173,7 @@ function handle(ev, d, newly) {
     ev = 'cig_endless_end';
   }
   switch (ev) {
-    case 'session': st.sessions++; rollHunt(); rollMissions(); playDay(); break;
+    case 'session': st.sessions++; rollHunt(); rollMissions(); playDay(); freeSled(); break;
     case 'run_start': onRunStart(d); break;
     case 'run_progress': break;
     case 'cig_progress': break;
@@ -1089,14 +1193,22 @@ function handle(ev, d, newly) {
     case 'arena_end': st.arenaRuns++; break;
     case 'arena_feed': st.arenaFeeds++; break;
     case 'arena_bounty': break; // KRAL AVI done: only the ch_podium3 rule counts it
-    case 'cig_end': onCigEnd(d); break;
+    case 'cig_end': {
+      onCigEnd(d);
+      const lv = Math.floor(num(d.level));
+      if (lv >= 1 && (d.reached !== false || RT.chain)) { const t = S.town[townOf(lv)] ||= { chain: 0, fin: 0 }; t.chain = Math.max(t.chain, Math.min(999, RT.chain)); }
+      RT.chain = 0;
+      break;
+    }
+    case 'town_chain': RT.chain = Math.max(RT.chain, Math.floor(num(d.links, num(d.n)))); break;
+    case 'town_finale': if (WORLD_TOWN.includes(d.theme)) (S.town[d.theme] ||= { chain: 0, fin: 0 }).fin = 1; break;
     case 'endless_end': onEndlessEnd(d); break;
-    case 'swallow': st.swallowed++; if (d.type === 'k_police') st.police++; break;
+    case 'swallow': st.swallowed++; if (d.type === 'k_police') st.police++; countEaten(d.type); break;
     case 'destroy': st.destroyed++; break;
     case 'milestone': if (d.r === undefined || num(d.r) >= 9.5 || num(d.level) < 5) st.maxMilestone = Math.max(st.maxMilestone, num(d.level)); break;
     case 'tier_up': st.tierUps++; st.maxTier = Math.max(st.maxTier, num(d.tier)); break;
     case 'crash': st.crashes++; break;
-    case 'smash': st.smashed++; break;
+    case 'smash': st.smashed++; countEaten(d.type); break;
     case 'powerup': st.powerups++; addSet('powers', d.kind); break;
     case 'close_call': st.closeCalls++; break;
     case 'perfect': st.perfects++; break;
@@ -1191,35 +1303,26 @@ const POST_LINES = [
 // =================================================================================================== public API
 
 export const deprecated = Object.freeze({ globe: true, post: true, freeMissionSwap: true });
-const WARDROBE = ['hop', 'stomp', 'blast', 'yeti', 'death', 'emote'];
-function milestone(L) {
-  const i = Math.floor((L - 5) / 15);
-  if (L % 15 === 5) return { type: 'arena', id: i + 1, name: 'Arena Haritası ' + (i + 1) };
-  if (L % 15 === 10) return { type: 'village', id: i + 1, name: 'Köy Arsası ' + (i + 2) };
-  return { type: 'wardrobe', id: WARDROBE[i], name: ['Halka', 'Ezme', 'Aura', 'Yeti', 'Ölüm', 'Kutlama'][i] };
-}
 export function levelRoad() {
   const current = levelFor(S.xp);
-  return Array.from({ length: 100 }, (_, i) => {
+  return Array.from({ length: Math.max(100, current + 20) }, (_, i) => {
     const level = i + 1, reward = i ? levelReward(level) : {};
     return { level, xp: xpAt(level), reward, milestone: reward.milestone, unlocked: level <= current, claimed: level <= S.lp };
   });
 }
 
-const buildingCosts = [150, 400, 900, 1800, 3500];
 export function village(ms) {
   const V = S.village, current = levelFor(S.xp);
-  const slots = V.levels.map((level, id) => {
-    const unlock = id ? 10 + (id - 1) * 15 : 1;
-    return { id, level, unlock, open: current >= unlock, cost: buildingCosts[level] ?? null };
-  });
-  const coins = V.levels.reduce((sum, l) => sum + l * 4, 20) + Object.keys(V.trophies).length * 5;
-  return { slots, trophies: { ...V.trophies }, coins, last: V.last, available: V.last < dateKey(ms) };
+  const slots = V.levels.map((level, id) => ({ id, level, unlock: SLOT_LV[id], open: current >= SLOT_LV[id] || level > 0, cost: BUILD_COSTS[level] ?? null, perk: perkOf(id, level) }));
+  const daily = V.levels.reduce((sum, l, i) => sum + (i ? l * 4 : hallTax(l)), 20) + Object.keys(V.trophies).length * 5;
+  const today = dateKey(ms), days = V.last ? Math.max(0, Math.min(3, dayDiff(V.last, today))) : 1;   // up to 3 days wait to be collected
+  return { slots, trophies: { ...V.trophies }, daily, coins: daily * Math.max(1, days), last: V.last, available: days > 0 };
 }
 export function buyVillage(slot) {
   const s = village().slots[slot];
   if (!s?.open || !s.cost || !wallet().spend(s.cost)) return false;
   S.village.levels[slot]++;
+  freeSled();
   persistNow();
   return true;
 }
@@ -1238,8 +1341,23 @@ function recordWin(map, id, max) {
   return true;
 }
 export const addTrophy = (world) => recordWin(S.village.trophies, world, 8);
-export const addKabusCrown = (mountain) => recordWin(S.mastery.kabus, mountain, 40);
-export const addActCrown = (act) => recordWin(S.mastery.acts, act, 10);
+const crowned = (ok) => { if (ok && sweep()) persistNow(); return ok; };
+export const addKabusCrown = (mountain) => crowned(recordWin(S.mastery.kabus, mountain, 40));
+export const addActCrown = (act) => crowned(recordWin(S.mastery.acts, act, 10));
+export const crownRoad = () => REWARDS.filter((r) => r.kabus || r.act).map((r) => ({ at: r.kabus || r.act, kind: r.kabus ? 'kabus' : 'act', id: r.id, name: r.name, got: !!S.paid[r.id] }));
+/** album.js: what was swallowed and which towns were seen (an old save already has the towns of its cleared mountains). */
+export function album() {
+  const towns = {};
+  const c = Math.max(Math.floor(nz(wallet().cigCleared?.())), ...Object.keys(S.village.trophies).map((w) => w * 5));
+  for (let w = 0; w < Math.min(8, Math.ceil(c / 5)); w++) towns[WORLD_TOWN[w]] = { chain: 0, fin: 0 };
+  return { eat: { ...S.eat }, towns: Object.assign(towns, S.town), paid: { ...S.paid } };
+}
+/** pays the 25 / 50 / 75 / 100 % rows of an album page reached by `frac`; returns the percentages paid now */
+export function claimAlbum(page, frac) {
+  const got = REWARDS.filter((r) => r.album === page && r.pct <= frac * 100 && pay(r)).map((r) => r.pct);
+  if (got.length) persistNow();
+  return got;
+}
 export const mastery = () => ({ kabus: { ...S.mastery.kabus }, acts: { ...S.mastery.acts } });
 
 export function todayCard() {
@@ -1253,6 +1371,7 @@ export function todayCard() {
 }
 
 export const meta = {
+  album, claimAlbum, crownRoad, prestige: () => Math.max(0, Math.floor((S.lp - 100) / 10)),
   deprecated, levelRoad, village, buyVillage, collectVillage, addTrophy, mastery, addKabusCrown, addActCrown, todayCard,
   awardSeasonRun,
   // ---- lifecycle ----
@@ -1271,6 +1390,8 @@ export const meta = {
       rollMissions();
       derive(null);
       stampCheck('init', EMPTY);
+      sweep();   // what an older save was promised and never got
+      freeSled();
     } finally { quiet = false; }
     persistNow();
     try {
@@ -1288,7 +1409,7 @@ export const meta = {
   flush() { if (dirty) persistNow(); },
   // Re-derive things that depend on save.js (coins, owned skins, levels) and re-arm daily things. Call when the menu opens.
   refresh() {
-    try { rollHunt(); rollMissions(); derive([]); stampCheck('refresh', EMPTY); markDirty(); } catch { /* ignore */ }
+    try { freeSled(); rollHunt(); rollMissions(); derive([]); stampCheck('refresh', EMPTY); markDirty(); } catch { /* ignore */ }
   },
 
   // ---- events ----
@@ -1313,12 +1434,10 @@ export const meta = {
   // KIŞ PASAPORTU: [{id, icon, name, desc, got}]; stamp(id) lets other modules award one directly (e.g. 'avalanche' after surviving the Çığ Olayı)
   stamps() { try { stampCheck('refresh', EMPTY); } catch { /* ignore */ } return STAMPS.map((x) => ({ ...x, got: !!S.sp[x.id] })); },
   stamp(id) { try { return stampEarn(id); } catch { return false; } },
-  onLevelUp(cb) { return meta.on('levelup', cb); },
 
   // ---- player level rewards + level-gated unlocks (PLAN_V3 8.4) ----
   // unlocked('map'|'cig'|'daily'|'arena'|'season'): player level >= UNLOCK_LV[id], or already owned from the run-count era. Any other id -> true.
   unlocked(id) { return !UNLOCK_LV[id] || levelFor(S.xp) >= UNLOCK_LV[id] || !!S.ug[id]; },
-  unlockLevel(id) { return UNLOCK_LV[id] || 0; },
   // level-ups not yet claimed on the reward screen: [{ level, reward }]; claimLevelUp() pays the first one and returns { level, coins?, crystals?, shard?, unlock? } (null if none)
   pendingLevelUps() { const out = []; for (let L = S.lp + 1; L <= levelFor(S.xp) && out.length < 12; L++) out.push({ level: L, reward: levelReward(L) }); return out; },
   claimLevelUp() {
@@ -1331,6 +1450,7 @@ export const meta = {
     if (rw.unlock) out.unlock = rw.unlock;
     if (rw.milestone) out.milestone = rw.milestone;
     out.level = L;
+    sweep();
     persistNow();
     return out;
   },
@@ -1512,19 +1632,7 @@ export const meta = {
     RT.notices.length = 0;
     return out;
   },
-  peekNotices() { return RT.notices.slice(); },
   // GÜNLÜK KAR KÜRESİ: one shake per day for a small random reward.
-  globeReady() { return S.g.day !== dateKey(); },
-  globeShake() {
-    if (S.g.day === dateKey()) return null;
-    const roll = Math.random();
-    const r = roll < 0.5 ? { coins: 40 + 10 * Math.floor(Math.random() * 9) } : roll < 0.8 ? { crystals: 1 + (Math.random() < 0.25 ? 1 : 0) } : { boxes: 1 };
-    S.g.day = dateKey();
-    S.g.n++;
-    const out = grant(r);
-    persistNow();
-    return out;
-  },
   // ---- YETİ POSTASI: one postcard per day with a small coin coupon ----
   postcard() {
     const day = dateKey();
@@ -1577,7 +1685,7 @@ export const meta = {
   upgradeLevel(kind) { const k = upId(kind); return k ? S.u[k] : 0; },
   duration(kind) { const k = upId(kind); return k && UP_BY_ID[k] ? UP_BY_ID[k].durations[S.u[k]] : 0; },
   // what the game reads: UPGRADES id -> power-up duration in s; GUC id -> values[level] (start/melt/reach/chest fractions, flakes/xp multipliers). Unknown id -> 0
-  upgradeValue(kind) { const k = upId(kind); return !k ? 0 : UP_BY_ID[k] ? UP_BY_ID[k].durations[S.u[k]] : GUC_BY_ID[k].values[S.u[k]]; },
+  upgradeValue(kind) { const k = upId(kind); return !k ? 0 : UP_BY_ID[k] ? UP_BY_ID[k].durations[S.u[k]] : upVal(k); },
   upgradeCost(kind) { const k = upId(kind); return k && S.u[k] < MAX_UP ? UPX(k).costs[S.u[k]] : null; },
   buyUpgrade(kind) {
     const k = upId(kind);
@@ -1775,6 +1883,7 @@ export const meta = {
       for (const k of ['coins', 'crystals', 'boxes']) if (p[k]) out[k] = (out[k] || 0) + p[k];
       for (const k of ['skin', 'trail', 'converted']) if (p[k]) out[k] = p[k];
     }
+    if (perfect) sweep();
     addXp(20 + stars * 15 + (lv.boss && firstClear ? 60 : 0) + (lv.bonus ? 40 : 0));
     const newly = [];
     derive(newly);

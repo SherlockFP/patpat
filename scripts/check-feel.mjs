@@ -248,5 +248,15 @@ ok('character level 1..5 = passive step 0..4', charStep(1) === 0 && charStep(5) 
   ok("goal strip text is translated (REKOR'A n PUAN)", t("REKOR'A 1.250 PUAN") === '1.250 PTS TO RECORD' && t("REKOR'A 10 PUAN") === '10 PTS TO RECORD');
 }
 
+{   // SİLKELEN!: the heap's cast and its line
+  const { pickHeap, heapLine, MAX_ITEMS, MAX_TYPES } = await import('../src/shakeout.js');
+  const eaten = { penguin: 41, person: 30, gift: 20, rabbit: 15, car: 9, bush_small: 8, pebble: 7, house: 6, k_house_a: 5, k_police: 3, hotel: 1, ghost: 99 };
+  const list = pickHeap(eaten, (type) => type !== 'ghost'), sum = list.reduce((a, e) => a + e.k, 0);
+  ok('heap: 8 types, 40 items, the rare ones in', list.length === MAX_TYPES && sum === MAX_ITEMS && list[0].type === 'hotel' && list[1].type === 'k_police' && list.every((e) => e.k >= 1 && e.k <= e.n));
+  ok('heap: a small run shows only what there is', pickHeap({ penguin: 2 }, () => true)[0].k === 2 && pickHeap(undefined, () => true).length === 0);
+  const line = heapLine(list);
+  ok('heap line: ' + line, /41\D+(penguen|penguin)/.test(line) && /1\D+(otel|hotel)/.test(line) && !line.includes('ghost'));
+}
+
 console.log(`${n} checks: ${fails ? fails + ' failed' : 'ok'}`);
 process.exit(fails ? 1 : 0);

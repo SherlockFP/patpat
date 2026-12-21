@@ -122,5 +122,21 @@ meta.init(save);
 assert.deepEqual(meta.village(), v);
 assert.deepEqual(meta.mastery(), m);
 assert.ok(meta.collectVillage(time() + 86400000));
+// ---- three stored profiles (new, day 7, day 90): nothing lost, milestones paid once, a second load pays nothing
+(await import('../src/backup.js')).guard.restored = false;   // (the restore test above stops all writes)
+for (const [name, lvl, coins, cr, items] of [['new', 1, 0, 0, []], ['day 7', 23, 1100, 14, [['skin', 'seker'], ['emote', 'em_selam']]], ['day 90', 129, 1464, 210, [['skin', 'seker'], ['trail', 'ay_tozu'], ['hat', 'hat_tac']]]]) {
+  db.clear();
+  if (lvl > 1) {
+    db.set('cig.save.v1', JSON.stringify({ v: 1, coins, owned: items.reduce((o, [k, id]) => ((o[k] ||= []).push(id), o), {}) }));
+    db.set('freemon.meta.v1', JSON.stringify({ v: 1, xp: meta.xpAt(lvl), lp: lvl, cr }));
+  }
+  const q = '?p' + lvl, sv = (await import('../src/save.js' + q)).save, m = (await import('../src/meta.js' + q)).meta;
+  m.init(sv);
+  const own = items.every(([k, id]) => sv.isOwned(k, id));
+  const after = [sv.coins, m.crystals];
+  ok(`profile ${name}: no coins, crystals or items lost`, sv.coins >= coins && m.crystals >= cr && own, JSON.stringify(after));
+  m.init(sv); m.init(sv);
+  ok(`profile ${name}: a second load grants nothing`, sv.coins === after[0] && m.crystals === after[1], `${sv.coins}/${m.crystals}`);
+}
 if (fails) { console.log(fails + ' failed'); process.exit(1); }
 console.log('check-meta: all ok');
