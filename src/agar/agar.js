@@ -418,9 +418,6 @@ export class AgarMode {
       tm.instanceMatrix.setUsage(THREE.DynamicDrawUsage); tm.count = 0; tm.frustumCulled = false; tm.renderOrder = 10; sc.add(tm);
       this.tagDirty = false; this.tagUpT = 0; this._tq = new THREE.Quaternion(); this._tm4 = new THREE.Matrix4(); this._tp = new THREE.Vector3(); this._ts = new THREE.Vector3(1, 1, 1);
     }
-    // snowball faces: the player and the biggest balls on screen get a face (one more draw call for all of them)
-    this.faces = new BallFace(NFACE); sc.add(this.faces.mesh); this.faces.mesh.visible = true;
-    this.fn = 0; this.fkp = 1; this.fci = new Int16Array(NFACE).fill(-1); this.fsc = new Float32Array(NFACE); this.fgo = new Float32Array(NFACE * 2); this.fown = new Int16Array(NFACE).fill(-1); this.fmap = new Int16Array(NFACE); this.fuse = new Uint8Array(NFACE); this.fcd = new Uint8Array(NFACE);
     // emote bubbles (4 pooled sprites) + swallow shockwave rings (3 pooled meshes)
     this.emo = [];
     for (let i = 0; i < 4; i++) {
@@ -3220,7 +3217,12 @@ export class AgarMode {
   }
 
   // ---- snowball faces: candidates are picked while the cells are drawn (player first, then the biggest on screen), expressions follow the neighbours
-  faceBegin() { const cam = this._camera; this.fn = 0; this.fkp = (this.sz.y || 1) / (2 * Math.tan(cam.fov * 0.00872665)); cam.updateMatrixWorld(); }
+  faceBegin() {
+    if (!this.faces) {   // (built on the first drawn frame, not in the constructor: THREE objects draw UUIDs from Math.random, which the seeded Arena sims count on)
+      this.faces = new BallFace(NFACE); this._scene.add(this.faces.mesh); this.faces.mesh.visible = true;
+      this.fn = 0; this.fkp = 1; this.fci = new Int16Array(NFACE).fill(-1); this.fsc = new Float32Array(NFACE); this.fgo = new Float32Array(NFACE * 2); this.fown = new Int16Array(NFACE).fill(-1); this.fmap = new Int16Array(NFACE); this.fuse = new Uint8Array(NFACE); this.fcd = new Uint8Array(NFACE);
+    }
+    const cam = this._camera; this.fn = 0; this.fkp = (this.sz.y || 1) / (2 * Math.tan(cam.fov * 0.00872665)); cam.updateMatrixWorld(); }
   faceCand(i, c, o, sx, sy) {
     if (o.hideT > 0) return;
     const cp = this._camera.position, me = c.o === this.me, px = sx * this.fkp / Math.max(1, Math.hypot(cp.x - c.x, cp.y - sy, cp.z - c.z));   // radius on screen (css px)

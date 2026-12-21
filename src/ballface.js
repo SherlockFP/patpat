@@ -62,6 +62,7 @@ function put(a, spec) {
 export const POSES = NAMES.map((n) => { const a = new Float32Array(LEN); put(a, { ...SPEC.idle, ...(n === 'idle' ? {} : { GL: 0, CK: 0, M: 0 }), ...SPEC[n] }); return a; });
 
 const reduce = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
+let _s = 20240601; const rnd = () => (_s = (Math.imul(_s, 1664525) + 1013904223) >>> 0) / 4294967296;   // private rng: the Arena sim seeds Math.random and must not see the faces
 const DUR = 0.11;                            // pose blend time (s)
 const DEPTH = 0.03;                          // radial lift: the quads float just above the lumpy snow
 
@@ -134,8 +135,8 @@ export class BallFace {
     this.ap = ap;
     this.f = [];
     for (let i = 0; i < n; i++) this.f.push({
-      cur: new Float32Array(LEN), from: new Float32Array(LEN), out: new Float32Array(LEN), to: POSES[0], pi: 0, bt: 1, time: Math.random() * 20,
-      ePi: 0, eUntil: 0, ePrio: PRIO0, lx: 0, ly: 0, wx: 0, wy: 0, wT: 1, bk: 1 + Math.random() * 2, bp: 0, wph: 0, sp: 0, shown: false,
+      cur: new Float32Array(LEN), from: new Float32Array(LEN), out: new Float32Array(LEN), to: POSES[0], pi: 0, bt: 1, time: rnd() * 20,
+      ePi: 0, eUntil: 0, ePrio: PRIO0, lx: 0, ly: 0, wx: 0, wy: 0, wT: 1, bk: 1 + rnd() * 2, bp: 0, wph: 0, sp: 0, shown: false,
       v: new Float64Array(9),
     });
     for (let i = 0; i < n; i++) { this.f[i].cur.set(POSES[0]); this.f[i].from.set(POSES[0]); this.f[i].out.set(POSES[0]); }
@@ -163,7 +164,7 @@ export class BallFace {
     out.set(cur);
     const t = f.time, calm = !!(reduce && reduce.matches), F = FB;
     // gaze: steering + idle wandering; the face itself turns a little, the pupils more
-    if ((f.wT -= dt) < 0) { f.wT = 1.1 + Math.random() * 2.4; f.wx = Math.random() < 0.3 ? 0 : (Math.random() - 0.5) * 1.6; f.wy = (Math.random() - 0.5) * 0.7; }
+    if ((f.wT -= dt) < 0) { f.wT = 1.1 + rnd() * 2.4; f.wx = rnd() < 0.3 ? 0 : (rnd() - 0.5) * 1.6; f.wy = (rnd() - 0.5) * 0.7; }
     const wa = cur[F + 9], tx = Math.max(-1, Math.min(1, gx + f.wx * wa)), ty = Math.max(-1, Math.min(1, gy + f.wy * wa)), k = Math.min(1, dt * 14);
     f.lx += (tx - f.lx) * k; f.ly += (ty - f.ly) * k;
     const lx = f.lx, ly = f.ly;
@@ -173,7 +174,7 @@ export class BallFace {
       if (j === iE || j === iE + 1) { out[o] += lx * 0.045; out[o + 1] += ly * 0.035; }   // the pupils glance further than the face turns
     }
     // blink (eyes only, and only where the pose allows it)
-    if ((f.bk -= dt) < 0) { f.bk = 2.2 + Math.random() * 3.2; f.bp = 1e-4; }
+    if ((f.bk -= dt) < 0) { f.bk = 2.2 + rnd() * 3.2; f.bp = 1e-4; }
     if (f.bp > 0) { f.bp += dt / 0.15; if (f.bp >= 1) f.bp = 0; }
     const bl = f.bp > 0 ? Math.sin(f.bp * Math.PI) * cur[F + 8] : 0;
     if (bl > 0) { out[iE * K + 3] *= 1 - 0.92 * bl; out[(iE + 1) * K + 3] *= 1 - 0.92 * bl; out[iGL * K + 3] *= 1 - bl; out[(iGL + 1) * K + 3] *= 1 - bl; }
