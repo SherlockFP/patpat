@@ -121,7 +121,7 @@ export const BAND_THEMES = [
   { ...D, id: 'volcano', name: 'Yanardağ Külü', skyTop: 0x241a34, skyMid: 0x7a3448, horizon: 0xb87478, fog: 0xb87478, hemiSky: 0xc4d0ee, hemiGround: 0x684850, hemiIntensity: 1.5, sunColor: 0xffb494, sunIntensity: 1.1, sunDir: [0.5, 0.45, 0.5], discColor: 0xffb070, discGlow: 0xff5a30, glow: 0.8, snowfall: 0.35, clouds: 0.8, cloudColor: 0x7a5a66, rock: 0x4a3840, snow: 0xe4e8f4, birds: false, fogScale: 1, pt: [1.04, 0.96, 0.92] },
   { ...THEMES[4], id: 'sakura', name: 'Sakura', skyTop: 0x6a92e0, skyMid: 0xf8b8d8, horizon: 0xffe6f0, fog: 0xffe6f0, hemiSky: 0xf6f4ff, hemiGround: 0xaab0e0, rock: 0x9a84b4, snow: 0xfbf8ff, pt: [1.04, 0.97, 1] },
   { ...D, id: 'neon', name: 'Neon', skyTop: 0x140a44, skyMid: 0x6a2aa0, horizon: 0x3a62b8, fog: 0x3a62b8, hemiSky: 0xc4ccff, hemiGround: 0x3a3a86, hemiIntensity: 1.5, sunColor: 0xc8d8ff, sunIntensity: 1.2, sunDir: [-0.4, 0.8, 0.5], disc: 'moon', discColor: 0xff9aeb, discGlow: 0x30e8ff, glow: 0.6, stars: true, aurora: true, snowfall: 0.2, birds: false, clouds: 0.3, cloudColor: 0xb89aff, rock: 0x45308c, snow: 0xe4ecff, pt: [1.02, 0.98, 1.04] },
-  { ...THEMES[2], id: 'space', name: 'Uzay', skyTop: 0x02030c, skyMid: 0x101a48, horizon: 0x34508c, fog: 0x34508c, hemiSky: 0xbac8f4, hemiGround: 0x32406c, hemiIntensity: 1.55, sunColor: 0xd8e2ff, disc: 'moon', discSize: 260, rock: 0x283464, snow: 0xe4ecff, snowfall: 0.12, clouds: 0.1, ufo: false, pt: [1.06, 1, 0.96] },
+  { ...THEMES[2], id: 'space', name: 'Uzay', skyTop: 0x02030c, skyMid: 0x101a48, horizon: 0x34508c, fog: 0x34508c, hemiSky: 0xbac8f4, hemiGround: 0x32406c, hemiIntensity: 1.55, sunColor: 0xd8e2ff, disc: 'moon', discSize: 260, rock: 0x4a5c92, snow: 0xe4ecff, snowfall: 0.12, clouds: 0.1, ufo: false, pt: [1.06, 1, 0.96] },
 ];
 // KABUS (the harder remix): a red-black night over any mountain. Ember snow, a low red light from behind as a rim, lit windows.
 export const KABUS_THEME = { ...THEMES[2], id: 'kabus', name: 'Kabus', skyTop: 0x0c0308, skyMid: 0x3a0814, horizon: 0x6e2030, fog: 0x6e2030, hemiSky: 0xaab4e4, hemiGround: 0x60242c, hemiIntensity: 1.45, sunColor: 0xff4a38, sunIntensity: 1.5, sunDir: [0.85, 0.3, -0.45], discColor: 0xff6a50, discGlow: 0xff2a20, glow: 0.5, snowfall: 0.45, flake: 0xff9a48, aurora: false, stars: true, ufo: false, birds: false, clouds: 0.4, cloudColor: 0x4a1a24, rock: 0x3a1c28, snow: 0xdfe4f6, pt: [1.02, 0.94, 0.96] };
@@ -389,6 +389,11 @@ const RIDGE = {
   nightcity: { h: 0.75, jag: 0.35, open: 1 }, volcano: { h: 1.25, jag: 0.8 }, sakura: { h: 0.5, jag: 0.1, forest: 1 }, neon: { h: 0.95, jag: 0.15, shelf: 34 },
   space: { h: 0.25, jag: 0.6 }, kabus: { h: 1.1, jag: 0.9 },
 };
+function lowerBound(a, v) {
+  let lo = 0, hi = a.length;
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (a[mid] < v) lo = mid + 1; else hi = mid; }
+  return lo;
+}
 const terrace = (v, s) => { const k = v / s, f = Math.floor(k); return (f + smooth(0.55, 1, k - f)) * s; };
 
 // Scenery materials live as long as the page: a retry or the next mountain links no new program. (Textures of sprites and points too.)
@@ -701,6 +706,9 @@ export class Scenery {
     if (this.endless) {
       this.initEndlessRidges();
       this.buildBirds();
+      // a DAĞ takes this path too (streamed ridges) but has a known length: it gets the bank groves, rock walls and landmarks.
+      // shortcut: ÇIĞ SONSUZ (no length) has no bank dressing of its own; build it per chunk when it needs one.
+      if (W.lvl && this.planBank(W.lvl.length)) this.planSetPieces();
     } else {
       this.buildRidges();
       this.planGates();
@@ -947,7 +955,9 @@ export class Scenery {
     const tall = this.rp.h;
     const crest = [];
     for (let i = 0; i < N; i++) crest.push((i & 1 ? rr.range(25, 60) : rr.range(60, 135)) * (0.55 + 0.45 * tall) * (0.7 + 0.6 * noise2(i * 0.17, 3.3, this.sd)));
-    const tri = (a, b, c, col) => acc.triOut(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2], 0, 0, 0, col);
+    // (below the horizon every face is the haze colour: seen from high up, coloured wedges there read as a striped tent)
+    const fade = (p, col) => (p[1] > 0 ? col : hor);
+    const tri = (a, b, c, col) => acc.triOut(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2], 0, 0, 0, fade(a, col), fade(b, col), fade(c, col));
     const sunRight = sunDir.x >= 0 ? 1 : 0;
     for (let i = 0; i < N; i += 2) {
       const l = crest[(i + N - 1) % N], h = crest[i], rg = crest[(i + 1) % N];
@@ -1189,8 +1199,8 @@ export class Scenery {
       const env = smooth(110, 330, q) * (1 - 0.65 * smooth(330, 480, q));
       const nz = noise2(x * 0.011 + which * 7.1, q * 0.011, sd + 31);
       const lat = 1 - 0.35 * smooth(250, 430, X);
-      const jag = (ridged(noise2(x * 0.04 + 5, q * 0.04 + which * 11, sd + 41)) - 0.5) * 90;
-      y += Math.max(0, env * ((105 + 160 * nz) * lat + jag));
+      const jag = (ridged(noise2(x * 0.026 + 5, q * 0.026 + which * 11, sd + 41)) - 0.5) * 90 * this.rp.jag;
+      y += Math.max(0, env * ((105 + 160 * nz) * lat * (0.35 + 0.65 * this.rp.h) + jag));
     }
     // Hide the seam under the terrain mesh edge.
     if (X <= (this.endless ? 100.01 : 80.01)) {
@@ -1322,7 +1332,7 @@ export class Scenery {
     else if (P.shelf && ny < 0.62) tmp.copy(K.ice[hz < 0.5 ? 0 : 1]);
     else if (score > 0) tmp.copy(K.snow).lerp(K.snowShade, hz * 0.5);
     else tmp.copy(K.rockDark).lerp(K.rockLight, clamp(0.2 + ny * 0.7 + hz * 0.4, 0, 1));
-    tmp.lerp(K.hor, smooth(180, 440, X) * 0.4);
+    tmp.lerp(K.hor, Math.max(smooth(180, 440, X) * 0.4, this.endless ? 0 : smooth(0, 60, cd - W.dEnd) * 0.45));   // (the wall behind the town recedes into the haze)
     return tmp;
   }
 
@@ -1574,36 +1584,10 @@ export class Scenery {
     return best;
   }
 
-  coneGroves(push) {
-    const W = this.world, rng = this.rng, L = W.L, dEnd = W.dEnd;
-    const greens = [new THREE.Color(0x1b8048), new THREE.Color(0x219555), new THREE.Color(0x29aa62), new THREE.Color(0x17703f)];
-    const tip = new THREE.Color(0xe6f1fb);
-    for (const side of [-1, 1]) {
-      for (let d = -45; d < dEnd + 40; d += rng.range(8, 15)) {
-        const cluster = rng.int(1, 2);
-        for (let c = 0; c < cluster; c++) {
-          const dd = d + rng.range(-5, 5);
-          const hw = W.halfWidth(dd);
-          const x = side * Math.min(hw + rng.range(40, 78), 99);
-          const s = rng.range(1.0, 2.3) * (1 + 0.5 * clamp(dd / L, 0, 1));
-          const g1 = greens[rng.int(0, greens.length - 1)];
-          const y = Math.min(this.surfaceY(x - 1.5 * s, dd), this.surfaceY(x + 1.5 * s, dd), this.surfaceY(x, dd - 1.5 * s), this.surfaceY(x, dd + 1.5 * s)) - 0.1;
-          const rot = rng.next() * 3;
-          push(dd, (a) => {
-            const z = -dd;
-            a.cone(x, y + 0.2 * s, z, 1.7 * s, 2.5 * s, 5, rot, g1, tip);
-            a.cone(x, y + 1.5 * s, z, 1.25 * s, 2.2 * s, 5, rot + 0.4, g1, tip);
-            a.cone(x, y + 2.6 * s, z, 0.85 * s, 1.9 * s, 5, rot + 0.8, g1, tip);
-          });
-        }
-      }
-    }
-  }
-
-  planBank() {
+  planBank(dEnd) {
     const defs = BANK_KITS.map(kitDef);
     if (defs.some((d) => !d || !d.geometry)) return false;
-    const W = this.world, rng = this.rng, L = W.L, dEnd = W.dEnd, th = this.theme;
+    const W = this.world, rng = this.rng, L = dEnd, th = this.theme;
     const lists = BANK_KITS.map(() => []);
     const lowest = (x, dd, rx, rd) => Math.min(this.surfaceY(x - rx, dd), this.surfaceY(x + rx, dd), this.surfaceY(x, dd - rd), this.surfaceY(x, dd + rd), this.surfaceY(x, dd));
     const add = (type, x, dd, s, yaw, sink, tint, rx = 1.5 * s, rd = rx) => lists[BANK_KITS.indexOf(type)].push({ d: dd, x, y: lowest(x, dd, rx, rd) - sink, s, yaw, tint });
@@ -1633,7 +1617,7 @@ export class Scenery {
           const type = WALL_KITS[k], s = rng.range(1.5, 2.3) * grow(dd) * (type === 'rock_large' ? 1.5 : type === 'snow_bank' ? 1.8 : 1);
           const x = side * Math.min(W.halfWidth(dd) + off + rng.range(-3, 3), 96);
           const half = (type === 'rock_large' ? 2 : type === 'snow_bank' ? 2.6 : 4) * s;
-          if (this.clearOfStatics(x, dd, half * 0.6)) add(type, x, dd, s, -side * Math.PI / 2 + rng.range(-0.25, 0.25), 0.9 * s, type === 'snow_bank' ? [1, 1, 1] : tint, s * 1.2, half * 0.5);
+          add(type, x, dd, s, -side * Math.PI / 2 + rng.range(-0.25, 0.25), 0.9 * s, type === 'snow_bank' ? [1, 1, 1] : tint, s * 1.2, half * 0.5);
           dd += half * 1.7;
         }
         tree(side * Math.min(W.halfWidth(dd) + off, 98), dd + 3);
@@ -1661,12 +1645,8 @@ export class Scenery {
 
   // Copy the instances inside the window to the front of each mesh (only when the window moves past one).
   updateBank(d0, d1) {
-    for (const B of this.bank || []) {
-      let i0 = 0, i1 = 0;
-      const d = B.d, n = d.length;
-      while (i0 < n && d[i0] < d0) i0++;
-      i1 = i0;
-      while (i1 < n && d[i1] < d1) i1++;
+    for (let b = 0; this.bank && b < this.bank.length; b++) {
+      const B = this.bank[b], d = B.d, i0 = lowerBound(d, d0), i1 = lowerBound(d, d1);
       if (i0 === B.i0 && i1 === B.i1) continue;
       B.i0 = i0; B.i1 = i1;
       const M = B.mesh.instanceMatrix.array, C = B.mesh.instanceColor.array;
@@ -1677,25 +1657,27 @@ export class Scenery {
     }
   }
 
-  // From DAĞ 11 one landmark stands on a bank before each gate (never on the track, nothing to hit).
-  planSetPieces(push) {
+  // From DAĞ 11 one landmark stands on a bank before each gate (never on the track, nothing to hit). Own mesh each: only those in view draw.
+  planSetPieces() {
     const W = this.world, L = W.lvl;
-    if (!L || !(L.n >= 11) || !L.gates) return;
+    if (!(L.n >= 11) || !L.gates) return;
     const list = SET_PIECES[this.theme.id] || SET_PIECES.canyon;
     L.gates.forEach((g, i) => {
       const def = kitDef(list[(this.seed + i) % list.length]);
       if (!def || !def.geometry) return;
       const d = g.d - 40, side = (this.seed + i) & 1 ? 1 : -1, s = clamp(0.75 + g.minR * 0.09, 0.8, 2.6);
       const rad = Math.max(-def.bbox[0], def.bbox[3]) * s;
-      const x = side * Math.min(W.halfWidth(d) + 14 + rad, 110), y = this.surfaceY(x, d) - 0.12 * def.height * s;
-      push(d, (a) => {
-        _m4.compose(_p3.set(x, y, -d), _q4.setFromAxisAngle(UP, -side * Math.PI / 2 * 0.7), _s3.set(s, s, s));
-        a.geo(def.geometry.index ? def.geometry.toNonIndexed() : def.geometry, _m4);
-        if (def.spin) {
-          _mA.makeTranslation(def.hub[0], def.hub[1], def.hub[2]).premultiply(_m4);
-          a.geo(def.spin.index ? def.spin.toNonIndexed() : def.spin, _mA);
-        }
-      });
+      const x = side * Math.min(W.halfWidth(d) + 14 + rad, 110);
+      const a = new Accum(4096), flat = (geo) => (geo.index ? geo.toNonIndexed() : geo);
+      _m4.makeScale(1, 1, 1);
+      a.geo(flat(def.geometry), _m4);
+      if (def.spin) a.geo(flat(def.spin), _mA.makeTranslation(def.hub[0], def.hub[1], def.hub[2]));
+      const mesh = new THREE.Mesh(a.build(true), lambert());
+      mesh.position.set(x, this.surfaceY(x, d) - 0.12 * def.height * s, -d);
+      mesh.rotation.y = -side * Math.PI / 2 * 0.7;
+      mesh.scale.setScalar(s);
+      this.group.add(mesh);
+      (this.setPieces ||= []).push({ d, x });
     });
   }
 
@@ -1767,8 +1749,29 @@ export class Scenery {
     }
 
     // pine groves and rock walls on the banks: kit models drawn instanced (the old cone trees while the pack is not in)
-    if (!this.planBank()) this.coneGroves(push);
-    this.planSetPieces(push);
+    // pine groves on the far banks
+    const greens = [new THREE.Color(0x1b8048), new THREE.Color(0x219555), new THREE.Color(0x29aa62), new THREE.Color(0x17703f)];
+    const tip = new THREE.Color(0xe6f1fb);
+    for (const side of [-1, 1]) {
+      for (let d = -45; d < dEnd + 40; d += rng.range(8, 15)) {
+        const cluster = rng.int(1, 2);
+        for (let c = 0; c < cluster; c++) {
+          const dd = d + rng.range(-5, 5);
+          const hw = W.halfWidth(dd);
+          const x = side * Math.min(hw + rng.range(40, 78), 99);
+          const s = rng.range(1.0, 2.3) * (1 + 0.5 * clamp(dd / L, 0, 1));
+          const g1 = greens[rng.int(0, greens.length - 1)];
+          const y = Math.min(this.surfaceY(x - 1.5 * s, dd), this.surfaceY(x + 1.5 * s, dd), this.surfaceY(x, dd - 1.5 * s), this.surfaceY(x, dd + 1.5 * s)) - 0.1;
+          const rot = rng.next() * 3;
+          push(dd, (a) => {
+            const z = -dd;
+            a.cone(x, y + 0.2 * s, z, 1.7 * s, 2.5 * s, 5, rot, g1, tip);
+            a.cone(x, y + 1.5 * s, z, 1.25 * s, 2.2 * s, 5, rot + 0.4, g1, tip);
+            a.cone(x, y + 2.6 * s, z, 0.85 * s, 1.9 * s, 5, rot + 0.8, g1, tip);
+          });
+        }
+      }
+    }
 
     // ski lift: pylons + cables (static); chairs are a separate InstancedMesh
     this.planLift(push);
@@ -1808,7 +1811,6 @@ export class Scenery {
     const k = 1 + ball.r * 0.4;
     const i0 = this.lowerBoundD(ball.d - 110 - 7 * ball.r);
     const i1 = this.lowerBoundD(ball.d + 340 + 14 * ball.r + k);
-    this.updateBank(ball.d - 110 - 7 * ball.r, ball.d + 340 + 14 * ball.r + k);
     if (i0 === this.decorWin0 && i1 === this.decorWin1) return;
     this.decorWin0 = i0; this.decorWin1 = i1;
     const v0 = this.decorV[i0], v1 = this.decorV[i1];
@@ -2399,6 +2401,7 @@ export class Scenery {
     if (this.snow) this.updateSnow(dt, camera, ball);
     if (this.clouds) this.updateClouds(dt, ball);
     if (this.endless) {
+      this.updateBank(ball.d - 110 - 7 * ball.r, ball.d + 340 + 14 * ball.r);
       this.updateEndlessRidges(ball);
       this.updateBirds(t, ball);
       return;
