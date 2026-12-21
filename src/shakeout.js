@@ -13,6 +13,7 @@ const EXTRA = {
   pebble: 'ÇAKIL', bush_small: 'ÇALI', rabbit: 'TAVŞAN', gift: 'HEDİYE', traffic_cone: 'KONİ', sled: 'KIZAK', bench: 'BANK', fence: 'ÇİT',
   pine_small: 'FİDAN', robot: 'ROBOT', crate: 'SANDIK', crate_gold: 'ALTIN SANDIK', rival_ball: 'RAKİP TOP',
 };
+export const PHOTO_Y = 0.55;   // where the heap sits in the frame (share card and result card crop)
 export const MAX_ITEMS = 40, MAX_TYPES = 8;
 const SHAKE = 0.5, END = 2.3, FLIGHT = 0.55;
 
@@ -59,8 +60,9 @@ export class Shakeout {
     return list.length ? new Shakeout(o, list) : null;
   }
 
-  constructor({ scene, ball, world, lib, material, eaten, camera, reduced, sfx }, list) {
-    Object.assign(this, { scene, ball, world, lib, material, sfx: sfx || (() => {}), reduced });
+  constructor({ scene, ball, world, lib, material, eaten, camera, reduced, sfx, scenery }, list) {
+    Object.assign(this, { scene, ball, world, lib, material, sfx: sfx || (() => {}), reduced, scenery });
+    this.backdrop(true);
     this.list = list;
     this.line = heapLine(list);
     this.done = false;
@@ -71,6 +73,8 @@ export class Shakeout {
     this.y = world.groundY(ball.x, ball.d) + this.r * 0.92;
     ball.y = this.y; ball.speed = 0; ball.airborne = false; ball.sync();
     for (const k of Object.keys(ball.stuck)) ball.dropSlot(k);   // shaken off the ball: they are about to fly out of it
+    world.group.traverse((o) => { if (o.isSprite) o.layers.mask = 0; });   // the finish / gate signs of the run that just ended would stand in the picture
+    for (const l of [world.statics, world.decor, world.movers]) for (const p of l) if (p.d > ball.d - this.r && p.d < ball.d + 6 * this.r && Math.abs(p.x - ball.x) < 3 * this.r + p.r) world.kill(p);   // the stage is clear
     this.from = camera.position.clone();
     this.look0 = new THREE.Vector3(ball.x, this.y, -ball.d);
     this.meshes = [];
@@ -90,6 +94,13 @@ export class Shakeout {
     this.sfx('rumble');
   }
 
+  // The camera looks back up the slope: the panorama's good side goes behind the ball (not its seam), and the far ridges, modelled to be seen from above, go away.
+  backdrop(on) {
+    const { sky, ridges, summit } = this.scenery || {};
+    if (sky) sky.rotation.y = on ? Math.PI : 0;
+    for (const m of [ridges, summit]) if (m) m.visible = !on;
+  }
+
   mesh(def, n) {
     const mesh = new THREE.InstancedMesh(def.geometry, def.kit ? (kitMat || (kitMat = kitMaterial())) : this.material, n);
     mesh.frustumCulled = false;
@@ -105,21 +116,23 @@ export class Shakeout {
     const order = items.filter((it) => it !== head).sort((a, b) => b.rare - a.rare || a.n - b.n);
     const placed = [];
     let side = 1;
+    const front = Math.max(3, Math.round(order.length * 0.45));   // how many lie in the foreground fan (portrait: that is where the room is)
     const size = (it, k) => (k * r) / Math.max(0.05, it.def.radius, it.def.height * 0.5);   // tall things (towers) are measured by height
-    head.s = size(head, 0.4);
+    head.s = size(head, 0.5);
     head.to = new THREE.Vector3(this.x, this.y + r * 0.9, -this.d);
     head.rot = -0.25;
     order.forEach((it, j) => {
-      const k = it.rare ? 0.38 : 0.25 + 0.1 * Math.random();
+      const k = it.rare ? 0.42 : 0.28 + 0.1 * Math.random();
       it.s = size(it, k);
-      const front = !it.rare && j % 4 === 3;
+      const isFront = !it.rare && j >= order.length - front;
       side = -side;
-      const x = this.x + (front ? (Math.random() - 0.5) * 2 * r : side * r * (0.95 + 0.9 * Math.random()));
-      const toward = front ? r * (1.05 + 0.6 * Math.random()) : r * (-0.3 + 1.2 * Math.random());   // towards the camera (downhill)
+      const u = Math.random();
+      const x = this.x + (isFront ? (Math.random() - 0.5) * 2 * r * (1.7 - 0.6 * u) : side * r * (0.95 + 0.85 * u));
+      const toward = isFront ? r * (1.15 + 1.35 * u) : r * (-0.3 + 1.3 * Math.random());   // towards the camera (downhill)
       const d = this.d + toward;
       let y = this.world.groundY(x, d);
-      for (const q of placed) if (Math.hypot(q.x - x, q.d - d) < (q.w + k * r) * 0.8) y = Math.max(y, q.top);
-      y = Math.min(y, this.world.groundY(x, d) + r * 1.1);
+      for (const q of placed) if (Math.hypot(q.x - x, q.d - d) < (q.w + k * r) * 0.75) y = Math.max(y, q.top);
+      y = Math.min(y, this.world.groundY(x, d) + r * (isFront ? 0.45 : 1.1));   // (the face stays clear)
       placed.push({ x, d, w: k * r, top: y + it.def.height * it.s * 0.6 });
       it.to = new THREE.Vector3(x, y, -d);
       it.rot = (Math.random() - 0.5) * 1.6;
@@ -136,7 +149,7 @@ export class Shakeout {
       _p.y += Math.sin(Math.PI * u) * r * 1.6;
       const land = (t - it.delay - FLIGHT) / 0.18;
       const bounce = land > 0 && land < 1 ? Math.sin(Math.PI * land) * 0.22 : 0;
-      _q.setFromAxisAngle(_up, it.rot * 2 + (1 - u) * 5);
+      _q.setFromAxisAngle(_up, Math.PI + it.rot + (1 - u) * 5);   // (models face +z, the camera looks along +z)
       const s = u > 0 ? it.s : 0;
       _s.set(s * (1 + bounce), s * (1 - bounce), s * (1 + bounce));
       it.mesh.setMatrixAt(it.i, _m.compose(_p, _q, _s));
@@ -156,12 +169,12 @@ export class Shakeout {
       ball.group.position.x = x + Math.sin(t * 55) * r * 0.16 * k;
       ball.group.scale.set(1 + Math.sin(t * 40) * 0.08 * k, 1 - Math.sin(t * 40) * 0.08 * k, 1 + Math.sin(t * 40) * 0.08 * k);
     } else if (was < SHAKE) { ball.group.scale.set(1, 1, 1); ball.sync(); }
-    // half width to fit: the ball and both banks
-    const dist = (r * 2.35) / (Math.tan((camera.fov * Math.PI) / 360) * camera.aspect);
+    // low in front of it: half the width fits the ball and both banks, the aim is above the ball so the town and the sky fill the top
+    const dist = (r * 2.1) / (Math.tan((camera.fov * Math.PI) / 360) * Math.min(camera.aspect, 0.8));
     const cz = -(d + dist), e = this.reduced ? 1 : smooth(Math.min(1, t / SHAKE));
-    _v.set(x, Math.max(y + r * 2.7, this.world.groundY(x, d + dist) + r * 1.2), cz);
+    _v.set(x, Math.max(y + r * 1.5, this.world.groundY(x, d + dist) + r * 1.2), cz);
     camera.position.lerpVectors(this.from, _v, e);
-    _v.set(x, y - r * 0.15, -d);
+    _v.set(x, y + r * 0.55, -d);
     camera.lookAt(_p.lerpVectors(this.look0, _v, e));
     if (camera.view) camera.clearViewOffset();
     if (t >= 1.2 && !this.lineEl && !this.done) this.banner();
@@ -174,7 +187,7 @@ export class Shakeout {
     el.className = 'shake-line';
     el.textContent = this.line;
     el.style.cssText = 'position:fixed;left:12px;right:12px;top:calc(env(safe-area-inset-top,0px) + 20px);z-index:30;pointer-events:none;text-align:center;'
-      + 'font:900 17px/1.35 system-ui,sans-serif;color:#fff;background:rgba(23,52,92,.86);border-radius:16px;padding:10px 14px';
+      + 'font-weight:900;font-size:17px;line-height:1.35;color:#fff;background:rgba(23,52,92,.86);border-radius:16px;padding:10px 14px';
     document.body.appendChild(el);
   }
 
@@ -190,7 +203,7 @@ export class Shakeout {
   again() {
     if (!this.done || this.again3 >= 3 || this.t < END) return 0;
     this.again3++;
-    this.t = 0;
+    this.t = this.reduced ? END : 0;
     this.layout();
     if (this.again3 === 3 && this.lib.crate_gold) {
       const def = this.lib.crate_gold, mesh = this.mesh(def, 1);
@@ -208,9 +221,16 @@ export class Shakeout {
     this.card = card;
     card.style.background = 'linear-gradient(rgba(10,28,60,.72), rgba(10,28,60,.42) 40%, rgba(10,28,60,.6))';
     const add = (tag, css, text) => { const el = document.createElement(tag); el.style.cssText = css; el.textContent = text; return el; };
-    const row = add('div', 'display:flex;gap:8px;align-items:center;justify-content:center;width:min(calc(100% - 24px),380px);margin:2px auto;flex:none;z-index:1', '');
+    const row = add('div', 'display:flex;gap:10px;align-items:center;justify-content:center;width:min(calc(100% - 24px),380px);margin:2px auto;flex:none;z-index:1', '');
     row.className = 'shake-row';
-    if (this.line) row.appendChild(add('div', 'font:800 13px/1.3 system-ui,sans-serif;color:#fff;text-align:center;flex:1', this.line));
+    if (this.photo) {   // the card hides the heap: a snapshot of it, like a pinned photo
+      const pic = document.createElement('canvas'), P = this.photo, sw = P.width, sh = sw * 0.75;
+      pic.width = 220; pic.height = 165;
+      pic.getContext('2d').drawImage(P, 0, (P.height - sh) * PHOTO_Y, sw, sh, 0, 0, 220, 165);
+      pic.style.cssText = 'flex:none;width:96px;height:72px;box-sizing:border-box;border:3px solid #fff;border-radius:8px;transform:rotate(-4deg);box-shadow:0 3px 8px rgba(5,12,28,.5)';
+      row.appendChild(pic);
+    }
+    if (this.line) row.appendChild(add('div', 'font-weight:800;font-size:13px;line-height:1.3;color:#fff;text-align:left;flex:1;min-width:0', this.line));
     if (onShare) {
       const b = add('button', 'flex:none;border:0;border-radius:14px;padding:9px 14px;font-size:20px;background:#fff', '📸');
       b.setAttribute('aria-label', 'PAYLAŞ');
@@ -219,6 +239,7 @@ export class Shakeout {
     }
     const at = card.querySelector('.fm-rbtns, #res-extra');
     if (at) at.parentNode.insertBefore(row, at); else card.appendChild(row);
+    if (card.scrollHeight > card.clientHeight + 1) card.classList.add('tight');   // (menus.js measured the card before this row was in it)
     this.row = row;
     this.cardTap = (e) => { if (!e.target.closest('button, a') && this.again()) onAgain?.(this.again3); };
     card.addEventListener('pointerdown', this.cardTap);
@@ -226,6 +247,7 @@ export class Shakeout {
 
   dispose() {
     this.finish();
+    this.backdrop(false);
     if (this.card) { this.card.removeEventListener('pointerdown', this.cardTap); this.card.style.background = ''; this.row.remove(); this.card = null; }
     for (const m of this.meshes) { this.scene.remove(m); m.dispose(); }
     this.meshes.length = 0;

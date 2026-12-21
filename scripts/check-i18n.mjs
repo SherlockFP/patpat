@@ -19,7 +19,7 @@ const TR = /[ğşıİĞŞ]/;
 const out = mkdtempSync(join(tmpdir(), 'patpat-i18n-'));
 const port = await new Promise((res) => { const s = net.createServer().listen(0, () => { const p = s.address().port; s.close(() => res(p)); }); });
 execSync(`npx vite build --outDir ${out} --emptyOutDir --logLevel error`, { cwd: ROOT, stdio: 'inherit' });
-const srv = spawn('npx', ['vite', 'preview', '--outDir', out, '--port', String(port), '--strictPort'], { cwd: ROOT, stdio: 'ignore' });
+const srv = spawn('npx', ['vite', 'preview', '--outDir', out, '--port', String(port), '--strictPort'], { cwd: ROOT, stdio: 'ignore', detached: true });
 const bad = new Map();
 let browser;
 try {
@@ -71,7 +71,7 @@ try {
   if (errs.length) console.log('check-i18n: page errors:', errs.slice(0, 5));
 } finally {
   if (browser) await browser.close();
-  srv.kill();
+  try { process.kill(-srv.pid); } catch { /* gone */ }   // (npx starts a child: end the group)
   rmSync(out, { recursive: true, force: true });
 }
 if (bad.size) {

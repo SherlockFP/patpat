@@ -113,11 +113,11 @@ export function drawCard({ mode, big, unit, isRec, challenge, photo, line }) {
   if (photo) {   // SİLKELEN!: the heap is the picture, the score rides its top edge and the list of what fell out its bottom
     const k = Math.max(900 / photo.width, 660 / photo.height), sw = 900 / k, sh = 660 / k;
     c.save(); rr(c, 90, 310, 900, 660, 48); c.clip();
-    c.drawImage(photo, (photo.width - sw) / 2, (photo.height - sh) / 2, sw, sh, 90, 310, 900, 660);
+    c.drawImage(photo, (photo.width - sw) / 2, (photo.height - sh) * 0.55, sw, sh, 90, 310, 900, 660);
     c.restore();
     c.strokeStyle = INK; c.lineWidth = 14; rr(c, 90, 310, 900, 660, 48); c.stroke();
     outlined(c, mode, W / 2, 370, 52, '#2f9bff', 12);
-    fit(c, `${big} ${unit ? t(unit) : ''}`.trim(), W / 2, 450, W - 300, 96, '#ff5a3c', 16);
+    fit(c, big, W / 2, 450, W - 300, 96, '#ff5a3c', 16);
     if (line) {   // (up to three rows)
       const parts = line.split(' · '), rows = [];
       c.font = '900 40px system-ui, sans-serif';

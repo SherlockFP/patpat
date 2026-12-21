@@ -164,31 +164,36 @@ try{localStorage.setItem('patpat.ftue','1')}catch(e){}})()`;
       rows.push(`menu  draw p95 ${draw}  tris p95 ${(tri / 1000).toFixed(0)}k`); ceil('menu', draw, tri, BUDGET.menu); }
     const quit = `document.getElementById('btn-quit').click()`;
     const modes = {
-      rush: { enter: `cig.skipTutorial();cig.endless()`, ready: `cig.G.mode==='runner'`, step: `cig.simEndless(1/60)`, hold: (on) => `cig.G.paused=${on}`, quit },
+      rush: { enter: `cig.skipTutorial();cig.endless()`, ready: `cig.G.mode==='runner'`, live: `window.__inv=window.__inv||setInterval(()=>{if(cig.runner)cig.runner.invulnT=9},200)`, step: `cig.simEndless(1/60)`, hold: (on) => `cig.G.paused=${on}`, quit },
       cig: { enter: `cig.cigLevel(1)`, ready: `cig.G.state==='play'`, step: `cig.sim(1/60)`, hold: (on) => `cig.setFrozen(${on})`, quit },
       arena: { enter: `cig.agar()`, ready: `!!document.querySelector('.ag-btn.go')`, go: `document.querySelector('.ag-btn.go').click()`, play: `cig.agarMode&&cig.agarMode.state==='play'`, quit: `cig.agarMode.exit()` },
     };
     for (const [k, m] of Object.entries(modes)) {
       if (process.env.GL_MODES && !process.env.GL_MODES.split(',').includes(k)) continue;
+      const lays = [];      // layouts per frame of visits 2 to 4; the middle one counts (a busy machine draws few frames, one banner then weighs a lot)
+      const layouts = async () => { const l0 = await metric('LayoutCount'); await sleep(3500); const n = (await metric('LayoutCount')) - l0; return [n / Math.max(1, await ev('window.__gl.frames.length')), n / 3.5]; };
       const live = [], draws = [], tris = [], perf = { lay: 0, kb: 0, link: 0 };
       for (let c = 0; c < 4; c++) {
         const links = await ev('window.__gl.links');
+        // the same random stream every visit: another random slope would upload geometry for the first time and read as a leak
+        await ev(`(()=>{let s=7;Math.random=()=>{s=(s+0x6D2B79F5)|0;let t=Math.imul(s^(s>>>15),1|s);t=(t+Math.imul(t^(t>>>7),61|t))^t;return((t^(t>>>14))>>>0)/4294967296}})()`);
         await ev(m.enter); await until(m.ready);
+        if (m.live) await ev(m.live);   // nobody steers: without this the window measures the count-ups of the result card
         if (m.go) { await ev(m.go); await until(m.play); }
         await sleep(1500); await ev(reset);
         if (c === 1) {      // cycle 2 = the second start: programs linked by it, then layouts over a 3.5 s window and allocation over stepped frames
           perf.link = (await ev('window.__gl.links')) - links;
-          const l0 = await metric('LayoutCount'); await sleep(3500);
-          perf.lay = ((await metric('LayoutCount')) - l0) / Math.max(1, await ev('window.__gl.frames.length'));
+          lays.push(await layouts());
           if (m.step) { await ev(m.hold(true)); perf.kb = await sampled((n) => ev(`for(let i=0;i<${n};i++)${m.step}`), STEPS); await ev(m.hold(false)); }
           else perf.kb = await sampled((n) => ev(`(()=>{cig.G.paused=true;for(let i=0;i<${n};i++)cig.agarMode.update(1/60);cig.G.paused=false})()`), STEPS);
-        } else await sleep(3500);
+        } else { const l = await layouts(); if (c) lays.push(l); }
         draws.push(...await ev('window.__gl.frames.slice()')); tris.push(...await ev('window.__gl.tf.slice()'));
         await ev(m.quit); await until(`cig.G.state==='menu'`); await sleep(1200);
         live.push(await ev('({...window.__gl.res})'));
       }
+      [perf.lay, perf.lays] = lays.sort((x, y) => x[0] - y[0])[1];
       const p95 = p95of(draws), tri = p95of(tris), db = live[3].buf - live[1].buf, dt = live[3].tex - live[1].tex, B = BUDGET[k], L = LEAK[k];
-      rows.push(`${k.padEnd(5)} draw p95 ${p95}  tris p95 ${(tri / 1000).toFixed(0)}k  second-start links ${perf.link}  layouts/frame ${perf.lay.toFixed(2)}  alloc ${perf.kb.toFixed(0)} KB/frame  live buf ${live.map((x) => x.buf).join(' ')}  tex ${live.map((x) => x.tex).join(' ')}`);
+      rows.push(`${k.padEnd(5)} draw p95 ${p95}  tris p95 ${(tri / 1000).toFixed(0)}k  second-start links ${perf.link}  layouts/frame ${perf.lay.toFixed(2)} (${perf.lays.toFixed(1)}/s)  alloc ${perf.kb.toFixed(0)} KB/frame  live buf ${live.map((x) => x.buf).join(' ')}  tex ${live.map((x) => x.tex).join(' ')}`);
       if (db > L[0]) fails.push(`${k}: live GL buffers grew ${db} between cycle 2 and 4 (budget ${L[0]})`);
       if (dt > L[1]) fails.push(`${k}: live GL textures grew ${dt} between cycle 2 and 4 (budget ${L[1]})`);
       ceil(k, p95, tri, B);

@@ -1219,7 +1219,7 @@ function finishCigLevel() {
       menus.showLevelComplete({
         level: lvK, stars, goalsMet, rewards: { coins, crystals: 0 }, hasNext: n < MAX_DAG,
         labels: { banner: 'KABUS ' + n + ' TAMAM!', bossBanner: 'PATRON YENİLDİ!', next: 'SONRAKİ KABUS ▶', map: 'KABUS', retry: '↻ TEKRAR' },
-        chips: [G.crown ? '👑 KABUS TACI!' : '👑 TAÇ YOK', '⚪ ' + fmtD(2 * G.finalR) + ' m', '⚖️ ' + tonsCompact(r.tons), '⏱ ' + clock(st.time)].concat(seasonT && meta.unlocked('season') ? ['🧣 +' + seasonT + ' SEZON'] : []),
+        chips: [G.crown ? '👑 KABUS TACI!' : '👑 TAÇ YOK', '⚪ ' + fmtD(2 * G.finalR) + ' m', '⚖️ ' + tonsCompact(r.tons), '⏱ ' + clock(st.time)].concat(seasonT && meta.unlocked('season') ? ['🧣 +' + seasonT] : []),
       }, {
         onNext: () => startCigLevel(n + 1, { kabus: true }),
         onRetry: () => startCigLevel(n, { kabus: true, retry: true }),
@@ -1264,7 +1264,7 @@ function finishCigLevel() {
     menus.showLevelComplete({
       level: planAsLevel(plan), stars, goalsMet, rewards: { coins, crystals }, hasNext,
       labels: { banner: townOk ? 'KASABA %' + townPct + ' YIKILDI' : 'DAĞ TAMAM!', bossBanner: 'PATRON YENİLDİ!', next: 'SONRAKİ KASABA ▶', map: 'KASABALAR', retry: '↻ TEKRAR' },
-      chips: (townPct >= 0 ? [!daily && !firstClear ? '🏘️ %' + townPct + ' · rekor %' + Math.max(townPct, prevBest) : '🏘️ ' + townPct + '%' + (townOk ? '' : ' / ' + Math.round(100 * plan.town.need) + '%')] : []).concat(newBest ? ['YENİ REKOR! +' + newBest + ' ❄️'] : [], townPct >= 100 ? ['KASABA DÜMDÜZ!'] : []).concat(['⚪ ' + fmtD(2 * G.finalR) + ' m', '⚖️ ' + tonsCompact(r.tons), '⏱ ' + clock(st.time)]).concat(comboC ? ['🔥 +' + comboC] : [], plan.bigBoss && firstClear ? ['👑 PATRON ÖDÜLÜ'] : [], lootChip ? [lootChip] : [], trophy ? ['🏆 KUPA KÖYÜNDE!'] : [], seasonT && meta.unlocked('season') ? ['🧣 +' + seasonT + ' SEZON'] : []),
+      chips: (townPct >= 0 ? [!daily && !firstClear ? '🏘️ %' + townPct + ' · rekor %' + Math.max(townPct, prevBest) : '🏘️ ' + townPct + '%' + (townOk ? '' : ' / ' + Math.round(100 * plan.town.need) + '%')] : []).concat(newBest ? ['YENİ REKOR! +' + newBest + ' ❄️'] : [], townPct >= 100 ? ['KASABA DÜMDÜZ!'] : []).concat(['⚪ ' + fmtD(2 * G.finalR) + ' m', '⚖️ ' + tonsCompact(r.tons), '⏱ ' + clock(st.time)]).concat(comboC ? ['🔥 +' + comboC] : [], plan.bigBoss && firstClear ? ['👑 PATRON ÖDÜLÜ'] : [], lootChip ? [lootChip] : [], trophy ? ['🏆 KUPA KÖYÜNDE!'] : [], seasonT && meta.unlocked('season') ? ['🧣 +' + seasonT] : []),
       special: !daily && firstClear && n === 10 ? '∞ ÇIĞ SONSUZ AÇILDI!' : !daily && firstClear && n === MAX_DAG ? '🏆 TÜM DAĞLAR TAMAM!' : null,
     }, {
       onNext: () => playCigLevel(n + 1),
@@ -1337,7 +1337,8 @@ function shakeFrame(dt) {
   if (window.__cigCalib || !shakeMod || (G.lv && !win) || G.endReal < (win ? 0.2 : 1.25)) return false;
   const eaten = game.stats.eaten || G.eaten;
   if (!win) { ball.setRadius(Math.max(ball.r, Math.min(G.peakR || ball.r, 40))); clearWaveVis(); }   // an endless run ends melted / buried: the ball comes back for its heap
-  shake = shakeMod.Shakeout.make({ scene, ball, world, lib, material: propMat, eaten, camera, reduced: calmMotion(), sfx: (k) => cigHost.sfx(k, 0.7, 3) });
+  try { shake = shakeMod.Shakeout.make({ scene, ball, world, lib, material: propMat, eaten, camera, reduced: calmMotion(), scenery, sfx: (k) => cigHost.sfx(k, 0.7, 3) }); }
+  catch (e) { console.error(e); shakeMod = null; }   // (the result card must come, heap or no heap)
   if (!shake) return false;
   hideEnemyBars(); hideLevelHud(); hideIntroChip();
   ui.hint(false); ui.speedLines?.(0); ui.cigReset?.(); ui.el.hud.classList.add('hidden');
@@ -1390,7 +1391,7 @@ function startHold() {
   if (!holdEl) {
     holdEl = document.createElement('div');
     holdEl.id = 'resume-count';
-    holdEl.style.cssText = 'position:fixed;left:0;right:0;top:30%;z-index:40;pointer-events:none;text-align:center;font:900 96px system-ui,sans-serif;color:#fff;-webkit-text-stroke:5px #17345C;paint-order:stroke fill';
+    holdEl.style.cssText = 'position:fixed;left:0;right:0;top:30%;z-index:40;pointer-events:none;text-align:center;font-size:96px;font-weight:900;color:#fff;-webkit-text-stroke:5px #17345C;paint-order:stroke fill';
     document.body.appendChild(holdEl);
   }
   holdEl.textContent = '3';
