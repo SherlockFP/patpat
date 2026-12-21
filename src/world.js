@@ -1242,7 +1242,7 @@ export class World {
   plainTown(it, U) {
     const P = this.lvl, T = P.town, th = T.theme || TOWN_THEMES[0], d0 = it.start, d1 = Math.min(d0 + it.len, T.d1), n = 40, H = th.houses.filter((e) => this.lib[e]);
     for (let i = 0; i < n; i++) {
-      const e = H[i % H.length], p = this.add(e, (i % 2 ? 1 : -1) * (i % 4 < 2 ? 1.7 : 3.9) * U, lerp(d0 + 2 * U, d1 - 2 * U, i / n), { s: 1.1 * U / this.lib[e].radius, sMin: 0.02, tonK: 1.5 });
+      const e = H[i % H.length], p = this.add(e, (i % 2 ? 1 : -1) * (i % 4 < 2 ? 1.2 : 3.4) * U, lerp(d0 + 2 * U, d1 - 2 * U, i / n), { s: 1.1 * U / this.lib[e].radius, sMin: 0.02, tonK: 1.5 });
       if (p) { p.twn = 1; p.lad = 0; p.tw = 1 / n; this.townVol += p.tw; }
     }
     this.zones.push({ d0: d0 - 6, d1: d1 + 6, kind: 'town' });

@@ -390,7 +390,7 @@ assert.ok(ROLL_EVERY >= 1, 'a ball every second at most');
   const dRows = [], dRuns = [], margins = [];
   for (const n of [24, 30, 31, 34, 38, 40]) {
     const P = dagPlan(n); assert.ok(!P.ters, `dag${n} is a TERS mountain`);
-    const rs = runs(n, { noise: 0.5, latency: 0.3 }, 4);
+    const rs = runs(n, { noise: 0.5, latency: 0.3 }, 12);   // (4 runs swing dag24's median 1.34-1.46 around a true 1.42, with the old towns too)
     dRuns.push(...rs);
     const m = rs.flatMap((r) => r.gateLog.map((g) => g.m)); margins.push(...m);
     const tp = median(rs.filter((r) => r.win).map((r) => r.t / r.par));
