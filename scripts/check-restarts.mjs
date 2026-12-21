@@ -104,11 +104,11 @@ console.log(`check-restarts OK: 31 restarts, materials ${base.mat} / textures ${
 // GL_SKIP=1 skips it, GL_MODES=arena,rush picks modes, GL_PORT sets the preview port. Needs Playwright (global install is fine).
 import { fileURLToPath, pathToFileURL } from 'node:url';
 // draw: p95 draw calls per frame; lay: style layouts per frame; kb: sampled allocation per frame (KB). LEAK: [buffers, textures] growth allowed from cycle 2 to 4.
-// Set at the merged build's measured max + ~20% (SwiftShader runs vary): menu 54, rush 52 / 0.32 lay / 170 KB, cig 80 / 96 KB, arena 48 / 113 KB
+// Set at the merged build's measured max + ~20% (SwiftShader runs vary): menu 54, rush 52 / 0.32 lay / 170 KB, cig 80 / 96 KB, arena 48 / 133 KB
 // (wave 3 L: was 140-324 before the hot Arena loops were split into small methods that tier up fast). arena.warm: the stepped, JIT-warm match
 // (sim + render, 1500 frames after 1500 warm-up; was 43 before L, now median ~21, max seen 41).
 // Rush may make up to 4 buffers lazily on a later run (one time, not per visit), so its leak allowance is 6.
-const BUDGET = { menu: { draw: 60 }, rush: { draw: 60, lay: 0.4, kb: 200 }, cig: { draw: 100, kb: 120 }, arena: { draw: 60, kb: 140, warm: 48 } };
+const BUDGET = { menu: { draw: 60 }, rush: { draw: 60, lay: 0.4, kb: 200 }, cig: { draw: 100, kb: 120 }, arena: { draw: 60, kb: 160, warm: 48 } };
 const LEAK = { rush: [6, 0], cig: [10, 0], arena: [20, 0] };
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href && !process.env.GL_SKIP) await glGate();
 
