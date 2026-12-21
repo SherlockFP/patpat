@@ -88,7 +88,7 @@ const LOOKS = {
   city: ['shop', 'house_tall', 'apartment', 'hotel', 'clocktower', 'k_sedan', 'k_taxi', 'k_van', 'bus', 'k_truck', 'kiosk', 'skyscraper', 'radio_tower', 'stadium'],
   ice: ['k_rock_snow', 'snowman', 'k_snowman', 'iceberg', 'boulder', 'gondola_station'],
   gold: ['gift', 'k_present_a', 'k_present_b', 'kiosk', 'hotel', 'castle'],
-  army: ['snowman', 'k_snowman_hat', 'yeti', 'castle', 'radio_tower'],
+  army: ['robot', 'snowman', 'yeti', 'castle', 'radio_tower', 'rocket_pad'],   // Robot Ordusu / ÇIĞIN EFENDİSİ: ice robots in the lanes, forts and launch towers on the banks
 };
 const STRUCT = new Set(['lift_pylon', 'water_tower', 'gondola_station', 'hotel', 'clocktower', 'apartment']);
 
@@ -874,10 +874,10 @@ export class World {
   // (Beyaz Orman: a pine forest, Kayalık Duvar: boulders, Gökdelen Vadisi: a street of shops and cars under skyscrapers)
   sigDress(d, seg, gr, hw) {
     const R = this.rng, list = this.lookList();
-    const look = this.lvl.sig.look, nb = look === 'forest' ? 3 : look === 'city' || look === 'rocks' ? 2 : 1;
+    const look = this.lvl.sig.look, nb = look === 'forest' ? 3 : look === 'city' || look === 'rocks' || look === 'army' ? 2 : 1;
     for (let i = 0; i < 3; i++) this.food1(R.range(0.3, 0.7), gr, R.sign() * R.range(0.3, 0.8) * hw, d + R.range(0, seg), hw, { list, sLo: 0.4, sHi: 3, spacing: 0.1 });
     for (let i = 0; i < 2 * nb; i++) {
-      const side = i % 2 ? 1 : -1, q = R.range(1.3, 2.6), e = this.pick(list, q * gr, 0.5, 3);
+      const giant = look === 'army' && i < 2, side = i % 2 ? 1 : -1, q = R.range(1.3, 2.6) * (giant ? 1.4 : 1), e = giant ? list.find((o) => o.type === 'robot') || this.pick(list, q * gr, 0.5, 3) : this.pick(list, q * gr, 0.5, 3);   // (army: a giant ice robot guards each bank, read mid-run)
       if (!e) continue;
       const s = clamp(q * gr / e.r, 0.3, 22), r = e.r * s;
       if (r > hw * 0.6) continue;
@@ -1226,15 +1226,16 @@ export class World {
     let houses = hp.concat(avail(th.houses.filter((n) => n.startsWith('k_')), nh - hp.length));
     if (houses.length < 3) houses = avail(this.townHouses.map((e) => e.type), nh);
     const cars = avail(th.cars, late ? 2 : 3), dress = avail(th.dress, late ? 1 : 2), plaza = avail(th.plaza, late ? 1 : 2), walk = avail(['person', 'penguin', 'skier'], late ? 1 : 2);
-    let hw = 1e9; for (let d = d0; d <= d1; d += 8) hw = Math.min(hw, this.halfWidth(d));
-    const sh = 1.2 * U, col = clamp((hw - 1 - sh - 0.2 * U) / 3.3, 0.35 * U, 1.0 * U), x0 = sh + 0.1 * U + 0.5 * col;   // main street half width, house column pitch (3+ columns a side when the slope allows), first column
+    let hw = 1e9; for (let d = d0 + (P.n >= 30 ? 0.2 * (d1 - d0) : 0); d <= d1; d += 8) hw = Math.min(hw, this.halfWidth(d));   // (DAĞ 30+: the valley is still opening at the town gate, cigplan)
+    const city = P.n >= 30;   // DAĞ 30+: a skyline, not a village: fewer, wider columns of tall blocks (the slope is only ~4 balls wide there)
+    const sh = 1.2 * U, col = clamp((hw - 1 - sh - 0.2 * U) / (city ? 2.4 : 3.3), 0.35 * U, (city ? 0.8 : 1.0) * U), x0 = sh + 0.1 * U + 0.5 * col;   // main street half width, house column pitch (3+ columns a side when the slope allows), first column
     const nc = clamp(Math.floor((hw - 1 - x0 - 0.5 * col) / col) + 1, 1, P.n <= 2 ? 3 : 4), Wt = Math.min(hw - 0.3, x0 + (nc - 0.3) * col);
     this.zones.push({ d0: d0 - 6, d1: d1 + 6, kind: 'town' });
     const tw = [], night = this.townLook && this.townLook.night;
     const put = (type, tr, x, d, rot, lad) => {
       const def = lib[type];
       if (!def) return null;
-      const p = this.add(type, clamp(x, -hw + 0.5, hw - 0.5), d, { s: clamp(tr / def.radius, 0.08, 24), sMin: 0.08, rot, tonK: 1.5, phase: Rg.range(0, 6.28) });   // (no Math.random: the late build must not shift the run's random stream)
+      const hl = Math.min(hw, this.halfWidth(d)), p = this.add(type, clamp(x, -hl + 0.5, hl - 0.5), d, { s: clamp(tr / def.radius, 0.08, 24), sMin: 0.08, rot, tonK: 1.5, phase: Rg.range(0, 6.28) });   // (no Math.random: the late build must not shift the run's random stream)
       if (!p) return null;
       p.twn = 1; p.lad = lad ? 1 : 0;
       if (!lad && night && p.kind === 'building') p.tint = [this.pt0 * 1.3, this.pt1 * 1.1, this.pt2 * 0.78];   // dusk / night: warm lit windows
@@ -1267,7 +1268,7 @@ export class World {
         if (kind[i] === 'x') continue;
         const d = dA + (i + 0.5) * pitch;
         for (const side of [-1, 1]) for (let c = kind[i] === 'p' ? 1 : 0; c < nc; c++) {
-          const tr = Math.min(trMax, Rg.range(0.3, 0.45) * U), x = side * (x0 + c * col) + Rg.range(-0.08, 0.08) * U;
+          const tr = Math.min(trMax, Rg.range(0.3, 0.45) * (city ? 1.45 : 1) * U), x = side * (x0 + c * col) + Rg.range(-0.08, 0.08) * U;
           if (!free(x, d, tr)) continue;
           const k = (side + 1) * 4 + c;
           let e = houses[Rg.int(0, houses.length - 1)];
@@ -1287,7 +1288,8 @@ export class World {
     };
     // rows: about a house per 0.95 ball radii, then 140-200 filler houses whatever the ball (the big corner buildings eat cells: re-plan once)
     let rows = Math.max(6, Math.round(L / (0.95 * U))), pl = plan(rows);
-    if (pl.nf < 140 || pl.nf > 200) { rows = Math.max(6, Math.min(Math.round(L / (0.6 * col)), Math.round(rows * clamp(180 / Math.max(1, pl.nf), 0.3, 4)))); pl = plan(rows); }
+    const nfLo = city ? 80 : 140, nfHi = city ? 120 : 200;
+    if (pl.nf < nfLo || pl.nf > nfHi) { rows = Math.max(6, Math.min(Math.round(L / ((city ? 0.42 : 0.6) * col)), Math.round(rows * clamp((nfLo + nfHi) / 2 / Math.max(1, pl.nf), 0.3, 4)))); pl = plan(rows); }
     const { pitch, crossD, plazaD } = pl;
     let ku = null;
     for (const q of pl.out) { const p = put(q[0], q[1], q[2], q[3], q[4], q[5]); if (p && q[5] === 'kule') { p.kule = 1; ku = p; } }

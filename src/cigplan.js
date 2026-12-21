@@ -45,9 +45,10 @@ export const TOWN_THEMES = [
   { id: 'harbour', name: 'Buz Limanı', houses: ['shop', 'house', 'barn', 'kiosk', 'k_house_b', 'k_house_d', 'k_house_g', 'k_house_k'], otel: 'apartment', kule: 'water_tower', kale: 'ship', plaza: ['k_canoe', 'bench', 'snowman'], dress: ['k_barrel', 'k_crate', 'k_lantern', 'k_fence'], cars: ['truck', 'k_delivery', 'k_van', 'k_garbage_truck', 'k_pickup'], ground: 0xb8cadc, road: 0x6f8296 },
   { id: 'castle', name: 'Kale Kasabası', houses: KH.concat(['house', 'house_tall', 'barn']), otel: 'hotel', kule: 'clocktower', kale: 'castle', plaza: ['k_flag', 'snowman', 'bench'], dress: ['k_fence', 'k_flag', 'k_lantern', 'k_planter'], cars: ['k_tractor', 'k_pickup', 'k_van', 'car'], ground: 0xc9c2c4, road: 0x857c80 },
   { id: 'downtown', name: 'Şehir Merkezi', houses: ['apartment', 'shop', 'house_tall', 'k_house_c', 'k_house_e', 'k_house_i', 'k_house_l'], otel: 'skyscraper', kule: 'radio_tower', kale: 'stadium', plaza: ['ferris_wheel', 'bench', 'k_lantern'], dress: ['k_lantern', 'traffic_cone', 'k_planter', 'bench'], cars: CARS.concat(['bus', 'k_ambulance', 'k_firetruck']), ground: 0xa9adbb, road: 0x4f5668 },
-  { id: 'colony', name: 'Uzay Kolonisi', houses: ['kiosk', 'cabin', 'water_tower', 'k_tent', 'k_tent_small', 'apartment'], otel: 'apartment', kule: 'radio_tower', kale: 'rocket_pad', plaza: ['wind_turbine', 'k_lantern', 'snowman'], dress: ['k_lantern', 'k_hex_block', 'k_hex_block_low', 'traffic_cone'], cars: ['snowmobile', 'k_ambulance', 'k_van', 'car_blue'], ground: 0xb3a9c8, road: 0x6a5f86 },
+  { id: 'colony', name: 'Uzay Kolonisi', houses: ['apartment', 'skyscraper', 'water_tower', 'house_tall', 'kiosk'], otel: 'apartment', kule: 'radio_tower', kale: 'rocket_pad', plaza: ['wind_turbine', 'k_lantern', 'snowman'], dress: ['k_lantern', 'k_hex_block', 'k_hex_block_low', 'traffic_cone'], cars: ['car_blue', 'bus', 'k_ambulance', 'k_van'], ground: 0xb3a9c8, road: 0x6a5f86 },
+  { id: 'metro', name: 'Megakent', houses: ['skyscraper', 'apartment', 'house_tall', 'shop'], otel: 'skyscraper', kule: 'radio_tower', kale: 'stadium', plaza: ['ferris_wheel', 'wind_turbine', 'k_lantern'], dress: ['k_lantern', 'traffic_cone', 'k_hex_block'], cars: ['bus', 'k_taxi', 'k_firetruck', 'k_ambulance'], ground: 0x9a9fb0, road: 0x3c4254 },
 ];
-const THEME_OF_WORLD = [0, 1, 2, 3, 4, 4, 5, 5];   // worlds 5-6 (DAĞ 26-35, neon) stay downtown, 7-8 (space) the colony
+const THEME_OF_WORLD = [0, 1, 2, 3, 4, 4, 6, 5];   // worlds 5-6 (DAĞ 21-30) downtown, 7 (DAĞ 31-35) the skyscraper megacity, 8 (space) the colony
 export const townTheme = (n) => TOWN_THEMES[THEME_OF_WORLD[Math.min(7, Math.floor((n - 1) / 5))]];
 const tNomOf = (n) => Math.min(90, Math.round(45 + 1.5 * (n - 1)));
 export const blitzPar = (n) => Math.round(1.55 * (22 + 0.4 * Math.min(n, 38)) * (1 + TOWN_SECS / tNomOf(n)));
@@ -300,7 +301,8 @@ function build(n, daily, assist, opts) {
   const townLen = townSecs ? round10(townSecs * base / tNom) : 0;
   const length = base + townLen;
   const dF = base - L.finalPad;
-  const gateK = (n === 1 ? 0.72 : n < 6 ? 0.78 + 0.0028 * (n - 2) : Math.min(1.2, 1.0 + 0.006 * (n - 6))) - (assist ? 0.04 : 0) + (kabus ? 0.05 : 0);
+  // (DAĞ 36+: +0.02 a mountain past the 1.2 cap, the bot cleared DAĞ 38 / 40 gates at 1.44-1.51x; KABUS already has its +0.05)
+  const gateK = (n === 1 ? 0.72 : n < 6 ? 0.78 + 0.0028 * (n - 2) : Math.min(1.2, 1.0 + 0.006 * (n - 6)) + (kabus ? 0 : 0.02 * Math.max(0, n - 35))) - (assist ? 0.04 : 0) + (kabus ? 0.05 : 0);
   const star2K = 1 + 0.005 * (n - 1);
   const hw0 = hwFor(r0);
 
@@ -345,14 +347,14 @@ function build(n, daily, assist, opts) {
   // ---- pace: chase, twist, mechanics, intro
   if (ters) P.chase = { ters: true, t0: 3, gap0: 55, k: 0.82, clamp: 1 };
   else if (n >= 3) {
-    let k = Math.min(0.78, 0.42 + 0.012 * (n - 3)), gap0 = Math.max(70, 120 - 1.5 * (n - 3)) + (n <= 5 ? 15 : 0);   // (DAĞ 3-5: a ball that only rolls still reaches its town ~55 m ahead)
-    if (n >= 26) { k += 0.04; gap0 -= 10; }   // (was +0.08 / -15 before the hazards: a stumble now eats ground too)
+    let k = Math.min(0.78, 0.42 + 0.012 * (n - 3)), gap0 = Math.max(70, 120 - 1.5 * (n - 3)) + (n === 4 || n === 5 ? 15 : 0);   // (DAĞ 3-5: a ball that only rolls still reaches its town ~55-75 m ahead; DAĞ 3 gets there by pace, its idle gap was 95)
+    if (n >= 26) { k += 0.04; gap0 -= 10; }
     if (assist) gap0 += 20;
     if (kabus) { k = Math.min(0.9, k + 0.04); gap0 -= 10; }
     if (blitz) { k = Math.min(0.9, k + 0.1); gap0 = Math.max(60, gap0 - 15); }
     const gapEnd = blitz ? 0 : n >= 26 ? 52 : n >= 10 ? 60 : 70;   // pressure gap: the wall closes in to ~gapEnd m by the town and stays in view (not in blitz: its k is already 0.9, the extra pull made the bot lose dag37)
     // pace (not blitz): the wall runs at pace x the PLAN ball's speed (cigplus _chase); a real ball rolls 1.1-1.45x faster (idle .. greedy, sim), so a ball that only rolls loses ~50 m of its lead by the town, a hungry one keeps it
-    P.chase = { t0: 6, gap0, gapEnd, k, clamp: 1.35, pace: n <= 5 ? 1.15 + 0.025 * n : n <= 15 ? Math.min(1.4, 1.1 + 0.02 * n) : 1.15 };   // (DAĞ 16+: a smaller gap0, more hazards and no free second chance already press; 1.45 there lost the perfect bot one late hit)
+    P.chase = { t0: 6, gap0, gapEnd, k, clamp: 1.35, pace: n <= 5 ? 1.15 + 0.025 * n + (n === 3 ? 0.14 : 0) : n <= 15 ? Math.min(1.4, 1.1 + 0.02 * n) : 1.15 };   // (DAĞ 16+: a smaller gap0, more hazards and no free second chance already press; 1.45 there lost the perfect bot one late hit)
   }
   // modifier twist: not on boss mountains (they stay a clean size duel) except the existing late-game rush
   P.twist = mod && mod.twist && !boss ? mod.twist : n >= 26 ? 'rush' : null;
@@ -375,6 +377,9 @@ function build(n, daily, assist, opts) {
       }
     }
     P.tierEnd = tier;
+    // DAĞ 30+: past the final gate the valley opens 1.5x for the megacity (a ~60 m ball on a 4-ball-wide chute saw only two rock walls)
+    const lw = P.widths[P.widths.length - 1];
+    if (n >= 30 && townLen && lw) P.widths.push({ d0: dF + 4, d1: dF + 4 + Math.max(60, Math.min(160, townLen * 0.2)), from: lw.to, to: Math.round(1.5 * lw.to), tier: lw.tier, scale: lw.scale });
   }
   makeTerrain(P, n, seed, daily, boss);
 

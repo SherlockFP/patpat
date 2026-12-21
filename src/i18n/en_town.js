@@ -2,7 +2,7 @@
 // (config.js LADDER / tierNames / LABEL giants), the ÇIĞ SONSUZ bands (cigplan ENDLESS_BANDS) and KABUS (cigplan kabusPlan).
 export const words = {
   'Dağ Köyü': 'Mountain Village', 'Kayak Merkezi': 'Ski Resort', 'Buz Limanı': 'Ice Harbour', 'Kale Kasabası': 'Castle Town',
-  'Şehir Merkezi': 'Downtown', 'Uzay Kolonisi': 'Space Colony', 'PATRON köyü': 'BOSS village', '🏚️ PATRON köyü': '🏚️ BOSS village',
+  'Şehir Merkezi': 'Downtown', 'Uzay Kolonisi': 'Space Colony', 'Megakent': 'Megacity', 'PATRON köyü': 'BOSS village', '🏚️ PATRON köyü': '🏚️ BOSS village',
   // ---- the size ladder past the town
   'YOLCU GEMİSİ': 'CRUISE SHIP', 'BUZDAĞI': 'ICEBERG', 'BARAJ': 'DAM', 'DAĞ': 'MOUNTAIN', 'BULUT ADASI': 'CLOUD ISLAND', 'ADA': 'ISLAND',
   'KITA YUTUCU': 'CONTINENT EATER', 'GÖK YUTUCU': 'SKY EATER', 'GALAKSİ': 'GALAXY',
