@@ -1866,6 +1866,7 @@ if (DEBUG) {
       ball.sync(); updateCamera(0, true);
       return cigSummary();
     },
+    face(n, secs = 99) { ball.emote(n, secs, 99); const p = _v.copy(ball.group.position).project(camera), r = renderer.domElement.getBoundingClientRect(); return { x: (p.x + 1) / 2 * r.width, y: (1 - p.y) / 2 * r.height }; },   // (smoke: force an expression, returns the ball's screen position)
     setR(r) { ball.setRadius(r); G.peakR = r; ball.sync(); return +ball.r.toFixed(3); },
     look(id, hat, yacc) { if (yacc !== undefined) save.select('yacc', yacc); if (id) { save.select('skin', id); refreshSkin(); } if (hat !== undefined) { save.select('hat', hat); refreshRig(); } return { skin: skinId, rig: rig.calls(), stage: rig.stage }; },      // (smoke: wear a ball / hat without the shop)
     gate() {
