@@ -102,7 +102,7 @@ const KIT_MAT = [];   // [day, night], made on first use
 const kitMat = (night) => KIT_MAT[+night] ||= kitMaterial({ glow: night ? 1 : 0.35, floor: 0.35 });
 const SHARED = new Set([MAT, SNOW_MAT, RAMP_MAT, ROAD_MAT, POLE_MAT]);
 // special buildings of a town (cigtown.js plays their effect): kind -> [first mountain, icon, kit key, old prop, size]
-const HOT = { fire: [1, '🎆', 'markethall', 'kiosk', 1.05], water: [4, '💧', null, 'water_tower', 1], toy: [6, '🎁', 'house_toyshop', 'shop', 1], power: [8, '⚡', 'robotfactory', 'barn', 1.05], mill: [13, '🌬️', 'windmill', 'wind_turbine', 1.35] };
+const HOT = { fire: [1, '🎆', 'markethall', 'kiosk', 1.05], water: [4, '💧', null, 'water_tower', 1], toy: [6, '🎁', 'house_toyshop', 'shop', 1], power: [8, '⚡', 'robotfactory', 'barn', 1.05], mill: [13, '💨', 'windmill', 'wind_turbine', 1.35] };
 const RUBBLE_N = 24;
 
 const STRUCT = new Set(['lift_pylon', 'water_tower', 'gondola_station', 'hotel', 'clocktower', 'apartment']);
@@ -1332,14 +1332,14 @@ export class World {
     const v = (x, d, k, h = 0) => { pos.push(x, y(d) + lift + h, -d); col.push(k[0], k[1], k[2]); };
     const rows = (a, b) => { const o = [a]; for (let d = (Math.floor(a / ROW) + 1) * ROW; d < b - 0.05; d += ROW) o.push(d); o.push(b); return o; };
     // a strip along d: xs = its lines across, ks = their colours
-    const strip = (xs, ks, a, b, h) => {
-      const ds = rows(a, b);
+    const strip = (xs, ks, a, b, h, fade = 0) => {
+      const ds = rows(a, b), f = (d, k) => { const u = clamp(Math.min(d - a, b - d) / fade, 0, 1); return fade ? [lerp(G[0], k[0], u), lerp(G[1], k[1], u), lerp(G[2], k[2], u)] : k; };   // (its ends run out in the snow)
       for (let j = 0; j < ds.length - 1; j++) for (let i = 0; i < xs.length - 1; i++) {
-        const A = ds[j], B = ds[j + 1], p = xs[i], q = xs[i + 1], m = ks[i], n = ks[i + 1];
-        v(p, A, m, h); v(q, A, n, h); v(p, B, m, h); v(q, A, n, h); v(q, B, n, h); v(p, B, m, h);
+        const A = ds[j], B = ds[j + 1], p = xs[i], q = xs[i + 1], m = f(A, ks[i]), n = f(A, ks[i + 1]), M = f(B, ks[i]), N = f(B, ks[i + 1]);
+        v(p, A, m, h); v(q, A, n, h); v(p, B, M, h); v(q, A, n, h); v(q, B, N, h); v(p, B, M, h);
       }
     };
-    const mound = (x, d, r) => { for (let i = 0; i < 7; i++) { const a = i / 7 * Math.PI * 2, b = (i + 1) / 7 * Math.PI * 2, p = (t, k) => [x + Math.cos(t) * r * k, d + Math.sin(t) * r * k]; const [ax, ad] = p(a, 1), [bx, bd] = p(b, 1), [cx, cd] = p(a, 0.5), [ex, ed] = p(b, 0.5); v(ax, ad, CURB); v(bx, bd, CURB); v(cx, cd, CURB, 0.26 * r); v(bx, bd, CURB); v(ex, ed, CURB, 0.26 * r); v(cx, cd, CURB, 0.26 * r); v(cx, cd, CURB, 0.26 * r); v(ex, ed, CURB, 0.26 * r); v(x, d, CURB, 0.36 * r); } };
+    const mound = (x, d, r) => { for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2, b = (i + 1) / 10 * Math.PI * 2, p = (t, k) => [x + Math.cos(t) * r * k, d + Math.sin(t) * r * k]; const [ax, ad] = p(a, 1), [bx, bd] = p(b, 1), [cx, cd] = p(a, 0.5), [ex, ed] = p(b, 0.5); v(ax, ad, CURB); v(bx, bd, CURB); v(cx, cd, CURB, 0.17 * r); v(bx, bd, CURB); v(ex, ed, CURB, 0.17 * r); v(cx, cd, CURB, 0.17 * r); v(cx, cd, CURB, 0.17 * r); v(ex, ed, CURB, 0.17 * r); v(x, d, CURB, 0.22 * r); } };
     const cr = 0.42 * pitch, X = [1.16, 1, 0.98, 0.62, 0.42, 0.22, 0], K = [G, CURB, R0, RUT, R0, MID, MID];
     for (const d of crossD) { const ds = [d - cr, d - 0.8 * cr, d + 0.8 * cr, d + cr], ks = [G, R0, R0, G]; for (let i = 0; i < 3; i++) for (let k = 0; k < 8; k++) { const p = -hw + k * hw / 4, q = p + hw / 4, A = ds[i], B = ds[i + 1]; v(p, A, ks[i]); v(q, A, ks[i]); v(p, B, ks[i + 1]); v(q, A, ks[i]); v(q, B, ks[i + 1]); v(p, B, ks[i + 1]); } }
     // the plaza: rings of paving round the KULE
@@ -1348,7 +1348,7 @@ export class World {
       const a = k / 28 * Math.PI * 2, b = (k + 1) / 28 * Math.PI * 2, p = (t, f, kk) => v(Math.sin(t) * pr * f, plazaD + Math.cos(t) * pr * f, kk, 0.02 + 0.002 * U);
       p(a, RG[i], RK[i]); p(b, RG[i], RK[i]); p(b, RG[i + 1], RK[i + 1]); p(a, RG[i], RK[i]); p(b, RG[i + 1], RK[i + 1]); p(a, RG[i + 1], RK[i + 1]);
     }
-    if (sh) strip(X.map((k) => -k * sh).concat(X.slice(0, -1).reverse().map((k) => k * sh)), K.concat(K.slice(0, -1).reverse()), d0 - 2 * U, d1 + 1.5 * U, 0.01 + 0.001 * U);
+    if (sh) strip(X.map((k) => -k * sh).concat(X.slice(0, -1).reverse().map((k) => k * sh)), K.concat(K.slice(0, -1).reverse()), d0 - 3 * U, d1 + 2.5 * U, 0.01 + 0.001 * U, Math.max(2.5 * U, ROW + 1));
     if (sh && /downtown|metro|colony/.test(th.id)) for (let d = d0; d < d1; d += 1.3 * U) if (Math.abs(d - plazaD) > pr) strip([-0.045 * U, 0.045 * U], [LINE, LINE], d, d + 0.6 * U, 0.04 + 0.004 * U);
     for (const d of crossD) for (const s of [-1, 1]) for (const e of [-1, 1]) mound(s * (sh + 0.32 * U), d + e * (cr + 0.1 * U), 0.36 * U);
     const g = new THREE.BufferGeometry();

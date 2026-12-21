@@ -9,7 +9,7 @@
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const ease = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 const F = { backK: 1, upK: 1, oxK: 1, aheadK: 0, leadK: 1, clearK: 1, aimX: 0, aimUp: 0, aimD: 0, fogNear: 0, fogFar: 0 };
-export const TOWN_CAM = { B: 8.4, H: 4.1, Y: 0.67 };
+export const TOWN_CAM = { B: 7.9, H: 3.9, Y: 0.67 };
 const HALF = Math.tan(40.5 * Math.PI / 180);   // half the usual field of view in play (62 degrees + the speed and size kicks = 78-84)
 
 // main.js updateCamera's own back / up for a ball of radius r, before its speed term: the factors divide by it.
