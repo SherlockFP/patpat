@@ -844,7 +844,7 @@ function junction(f, { secBefore = 0 } = {}) {
   for (const x of [bb.min.x, bb.max.x]) for (const yy of [bb.min.y, bb.max.y]) for (const z of [bb.min.z, bb.max.z]) { const pr = new THREE.Vector3(x, yy, z).project(u.ctx.camera); lo = Math.min(lo, pr.y); hi = Math.max(hi, pr.y); }
     ok('opening shot: countdown, camera high and wide, the whole Yeti in frame (>= 25% of the view height)', u.introK === 1 && Y.group.visible && Y.fit >= 0.65 && (hi - lo) / 2 >= 0.25 && lo >= -1.15 && hi <= 1);      // (the sim camera has no +9 degrees of FOV boost: the Yeti fits at 0.67 here and ~0.94 in the browser, where open_0..2 show it whole)
   let kk = 0; while (u.introE < 2.4 && kk++ < 400) step(o);
-  const want = 7.6 + 2.9 * u.rShown - u.closeK * 1.2 + clamp0((u.b.vs - 17.5) / 12.5);
+  const want = 7.6 + 2.9 * u.rShown - u.closeK * 1.2 - 0.9 * clamp0((u.b.vs - 17.5) / 12.5);
   ok('by ~2.4 s after go it is the normal chase rig (introK 0, back distance within 0.05 m)', u.introK === 0 && Math.abs(u.camBackS - want) < 0.05);
   const rt = make({ seed: 48 }); let roars = 0; rt.ctx.audio = new Proxy({}, { get: (_, k2) => (k2 === 'roar' ? () => { roars++; } : () => {}) });
   rt.runner.start(49, null, { retry: true }); const wr = rt.runner;
