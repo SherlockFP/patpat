@@ -10,6 +10,7 @@ import { buildPropLibrary } from './props.js';
 import { World, clamp } from './world.js';
 import { Ball } from './ball.js';
 import { Fx } from './fx.js';
+import { SpeedCues, calmMotion } from './speedcues.js';
 import { Input } from './input.js';
 import { UI, fmtTons, fmtN } from './ui.js';
 import { setShareContext, shareCard } from './sharecard.js';
@@ -1355,6 +1356,7 @@ function cigFrame(dt) {
     ball.sync();
     world.update(gdt, ball.d, cigAhead(), Math.max(CFG.viewBehind, camBack + 15), ball);
     fx.update(gdt, ball);
+    updateCues();
     updateWaveVis(gdt);
     ui.cigCrush?.(G.crushDone && (G.state === 'play' || G.state === 'end') ? G.crushTons : -1);
     if (G.crushT > 0 && ui.el.toastSoft?.firstChild) ui.el.toastSoft.querySelectorAll('.ts').forEach((e) => e.remove());   // the town-crush shot owns the screen: no leftover tip toast over it
@@ -1364,6 +1366,19 @@ function cigFrame(dt) {
     scenery.update(gdt, camera, ball);
   }
   updateEnemyBars();
+}
+
+// speed cues (gate posts + ground streaks, see speedcues.js): sized by the camera's distance, so a giant ball still sweeps past things
+let cues = null, cuesD = 0;
+const _ct = new THREE.Vector3(), _cp = (d, x, o) => { o.p.set(x, world.groundY(x, d), -d); _ct.set(0, world.groundY(x, d + 1) - o.p.y, -1).normalize(); o.t.copy(_ct); o.u.set(0, 1, 0); return true; };
+const cuePlace = (d, un, o) => d > 4 && d < (world.planEnd || Infinity) - 4 && _cp(d, un * world.halfWidth(d), o);
+function updateCues() {
+  const on = G.mode === 'cig' && G.state === 'play' && !!world;
+  if (!cues) { if (!on) return; cues = new SpeedCues(scene); }
+  if (Math.abs(ball.d - cuesD) > 80 || ball.d < cuesD - 4) cues.reset();
+  cuesD = ball.d;
+  cues.onPass = (k, sd) => audio.pass(k, sd);
+  cues.update(ball.d, ball.speed, 0.25 + 0.75 * clamp((ball.speed - 10) / 35, 0, 1), clamp(camera.position.distanceTo(ball.group.position) / 14, 1, 6), on, cuePlace);
 }
 
 const pulseButton = document.getElementById('cig-pulse');
@@ -1412,7 +1427,7 @@ function cigPlay(gdt) {
   if (b.d > G.peakD) G.peakD = b.d;
   G.progT2 = (G.progT2 || 0) + gdt;
   if (G.progT2 > 10) { G.progT2 = 0; meta.track('cig_progress', { tons: game.totalTons(), dist: b.d }); }
-  audio.setRoll(b.airborne ? 0 : clamp(b.speed / 40, 0, 1), clamp(b.r / 10, 0, 1));
+  audio.setRoll(b.airborne ? 0 : 0.12 + 0.88 * clamp((b.speed - 8) / 34, 0, 1), clamp(b.r / 10, 0, 1));
   // speed cues: wider FOV and speed lines as the ball gets heavy and fast
   const slk = G.lv ? clamp((b.speed / (CFG.baseSpeed * G.lv.speedK) - 1.1) / 0.9, 0, 1) * 0.7 : clamp((b.speed - 20) / 25, 0, 1) * 0.6;   // (levels: relative to the mountain's own speed)
   ui.speedLines?.(slk + (plus.T.rocket > 0 || game.powerT > 0 || G.stripT > 0 ? 0.4 : game.feverT > 0 ? 0.3 : 0));
@@ -1484,6 +1499,7 @@ const camPos = new THREE.Vector3();
 let camBack = 10;
 let camVisW = 8;   // metres of ground the screen shows across the ball's depth (steering gain follows it)
 let camR = 0;
+let camBank = 0;
 let camZoom = 0;   // extra zoom-out after a tier-up (decays)
 function updateCamera(dt, snap = false) {
   const b = ball;
@@ -1496,8 +1512,9 @@ function updateCamera(dt, snap = false) {
   // steep enough that <= ~20-25% of the portrait screen is sky and the path stays visible over a big ball
   const near = G.lv && G.lv.n <= 5 ? 0.72 : 0.82;
   const tight = 1 - 0.2 * clamp((2.2 - camR) / 1.4, 0, 1);   // a small ball (the opening seconds) gets a closer camera: it is not a speck in a white field
-  let back = (6.8 + rc * 2.5) * z * near * tight;
-  let up = (6.4 + rc * 3.5) * z * near * tight;
+  const spK = G.mode === 'cig' && G.state === 'play' ? clamp((ball.speed - 14) / 30, 0, 1) : 0;   // closer and lower as the speed climbs (both scale with the ball: a giant one keeps its framing)
+  let back = (6.8 + rc * 2.5) * z * near * tight * (1 - 0.08 * spK);
+  let up = (6.4 + rc * 3.5) * z * near * tight * (1 - 0.12 * spK);
   let ox = b.x * 0.88;
   if (plus && plus.bossFx && !plus.bossFx.dead) { back *= 1.1; up *= 1.28; }   // boss fight: higher camera keeps the ball and the traps readable
   const cr = G.crushT > 0 ? clamp(G.crushT / 0.5, 0, 1) : 0;   // town-crush shot: a low camera close behind the ball
@@ -1532,6 +1549,10 @@ function updateCamera(dt, snap = false) {
   if (ending) _v.set(b.x, b.y, -b.d);
   camLook.lerp(_v, snap ? 1 : 1 - Math.exp(-dt * 8));
   plus ? plus.lookAt(camera, camLook) : camera.lookAt(camLook);
+  if (spK > 0 && !calmMotion()) {      // bank into a sideways dash, a faint rumble at speed (both fade with it)
+    camBank += (clamp(-b.vx * 0.006, -0.04, 0.04) * spK - camBank) * (1 - Math.exp(-dt * 6));
+    camera.rotateZ(camBank + 0.002 * spK * Math.sin(performance.now() * 0.05));
+  } else camBank = 0;
   // real (angular) screen shake: it does not build up and looks the same at any camera distance
   if (G.shake > 0) {
     const a = 0.028 * Math.min(G.shake, 1.4);
@@ -1763,6 +1784,7 @@ function frame(now) {
     frameError('[frame]', e);
   }
 
+  if (cues && G.mode !== 'cig') cues.posts.visible = cues.streaks.visible = false;
   // AGAR owns its scene + camera: skip the normal ÇIĞ / runner render
   if (G.mode === 'agar' && agar) {
     SU.uTime.value = now / 1000;
