@@ -1,4 +1,4 @@
-import{i as e}from"./i18n-EaisKq4F.js";import{A as t,Bn as n,Dt as r,Jn as i,S as a,T as o,Tt as s,Vn as c,Vt as l,_t as u,c as d,g as f,gt as p,ir as m,kn as h,mr as g,pr as _,q as v,v as ee,vt as y,wt as b,xt as x}from"./three.core-BGjshmlF.js";import{pt as S,vt as C,yt as te}from"./index-BlPc3THE.js";var w={zT:{value:0},zDpr:{value:1},zRes:{value:new _(1,1)},zW:{value:2},zWob:{value:0},zInk:{value:new f(0)}},T=`vec3( 0.299, 0.587, 0.114 )`,E=`
+import{i as e}from"./i18n-EaisKq4F.js";import{A as t,Bn as n,Dt as r,Jn as i,S as a,T as o,Tt as s,Vn as c,Vt as l,_t as u,c as d,g as f,gt as p,ir as m,kn as h,mr as g,pr as _,q as v,v as ee,vt as y,wt as b,xt as x}from"./three.core-BGjshmlF.js";import{pt as S,vt as C,yt as te}from"./index-Duvxz6xQ.js";var w={zT:{value:0},zDpr:{value:1},zRes:{value:new _(1,1)},zW:{value:2},zWob:{value:0},zInk:{value:new f(0)}},T=`vec3( 0.299, 0.587, 0.114 )`,E=`
 uniform float zT;
 uniform float zDpr;
 uniform vec4 zBall;
