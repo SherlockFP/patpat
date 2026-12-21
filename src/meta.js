@@ -709,8 +709,9 @@ function pay(r) {
 // every reward that is due and unpaid (claimed levels, crowns held): the retroactive payout and the normal one are the same code
 function sweep() {
   const kn = Object.keys(S.mastery.kabus).length, an = Object.keys(S.mastery.acts).length, names = [];
-  for (const r of REWARDS) if ((r.at <= S.lp || r.kabus <= kn || r.act <= an) && pay(r)) names.push(r.name);
-  for (let L = 110; L <= S.lp; L += 10) { const r = prestigeRow(L); if (pay(r)) names.push(r.name); }
+  const lp = Math.min(S.lp, levelFor(S.xp));   // (claimed AND really reached)
+  for (const r of REWARDS) if ((r.at <= lp || r.kabus <= kn || r.act <= an) && pay(r)) names.push(r.name);
+  for (let L = 110; L <= lp; L += 10) { const r = prestigeRow(L); if (pay(r)) names.push(r.name); }
   if (names.length) pushNotice({ kind: 'reward', names });
   return names.length;
 }
