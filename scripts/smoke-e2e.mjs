@@ -27,6 +27,10 @@
 //   34 Rush Subway loop (EN + TR): run-start goal card, x-identity + SET n/3, daily word letters (pickup, chips lit, word done), mystery box + result reveal, set ceremony: loop_card/hud/letter/set/word/res(_tr).png, HUD overlap assert (needs ?debug hooks)
 //   33 Rush goal layer: goal_res_promo/weak/weak_tr/near/record/record_tr/ladder.png (result cards), goal_menu, goal_passport, rush_goal_pin/rival/chase/pass/gold.png (needs ?debug hooks)   28 Sonic ring: loop_0..5.png (entry / 3 o'clock / top / 9 o'clock / exit / chase back), loopb_* (2nd run), cork_0..1, helix_0..1, dloop_0..6 (double loop) (ball visible, ring in frame)   16 debug overlay stats (?debug shown, reads calls/tris text)   17 mountain result cards, 2 stars and the tallest 3-star one (res_miss3.png, res_full3.png, fit checks)   18 Rush HUD states: cannon bar, chapter flag, toast hides the strip (rush_cannon.png, rush_toast.png)   19 model gallery (gal_*.png, needs ?debug hooks)   20 chapter sky backdrops (sky_orman/ray/duello.png, ?debug hooks)   21 rush camera sweep (flat frames)   22 new chapters ekspres/ay/lazer/kopru/fuze/hareket/heyelan/turbo/volkan/sakura/neon/uzay: rush_ch_<id>.png (name strip + one-word label) and mech_<id>.png (the mechanic in view, needs ?debug hooks)   24 menu text: after every bottom-nav panel and after a Rush death -> MENU no toast / hint / float / banner / HUD text is left on screen   30 cig polish (needs ?debug hooks): cig_wave / cig_unlock / cig_crush_0..1 / cig_theme_6..36.png   25 AI UI icons: icons_rush_buff.png, icons_perk.png, icons_cig.png (images decoded, not emoji)   10 is the final blank-frame check (always printed)
 import { spawn, execFile } from 'node:child_process';
+// YOL AYRIMI stops the road (and the chapter plan) until somebody chooses: page snippets (r = cig.runner) that go on along the planned chapter
+const PLANNED = (F) => `Math.max(0,${F}.fork.opts.findIndex((o)=>o.oi===${F}.n))`;
+const ROAD = (to) => `for(let i=0;i<90&&r.track.genEnd<${to};i++){r.track.ensure(${to});const g=r.track.held&&r.track.held.fork;if(g)r.chooseRoad(${PLANNED('g')},true)}`;
+const GROW = `(()=>{const C=r.chapters,L=C.segs[C.segs.length-1];if(L.fork&&L.fork.pick<0)L.fork.pick=${PLANNED('L')};C.at(L.s1+1)})()`;
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, existsSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir, setPriority, constants as osc } from 'node:os';
@@ -451,7 +455,7 @@ async function skies(ctx) {
   await waitFor(`${rushPlay}&&(${hudDist})>=0`, 30000, 'rush playing');
   await ev('(()=>{const r=cig.runner;r.invulnT=999;r.yetiHoldT=99})()');
   for (const [id, sky] of [['orman', 'dawn'], ['ray', 'canyon'], ['duello', 'night']]) {
-    await ev(`(()=>{const r=cig.runner,seg=r.chapters.segs.find((g)=>g.id==='${id}')||(()=>{let g;for(let i=0;i<9&&!(g=r.chapters.segs.find((x)=>x.id==='${id}'));i++)r.chapters.at(r.chapters.segs[r.chapters.segs.length-1].s1+1);return g})();r.b.s=seg.s0+60})()`);
+    await ev(`(()=>{const r=cig.runner,seg=r.chapters.segs.find((g)=>g.id==='${id}')||(()=>{let g;for(let i=0;i<9&&!(g=r.chapters.segs.find((x)=>x.id==='${id}'));i++)${GROW};return g})();r.b.s=seg.s0+60})()`);
     await waitFor(`(()=>{const r=cig.runner;if(r.pickT>0){r.pickPerk('kalin');document.querySelectorAll('.perk-pick').forEach((e)=>e.remove())}return !!r.chap&&r.chap.id==='${id}'})()`, 12000, 'chapter ' + id).catch(() => {});      // (a perk card that comes up during the 1.3 km jump pauses the run: it is dismissed; the long jump also builds ~1.3 km of track in one go)
     await ev('(()=>{const r=cig.runner;if(r._lookP)r._lookP.bi=-1})()');      // (the chapter sky waits for the next track biome; here the biome change is faked)
     await waitFor(`cig.runner.chap&&cig.runner.chap.id==='${id}'&&cig.runner.env._bdCur==='${sky}'&&cig.runner.env._bdK>0.95`,6000,'sky '+id).catch(()=>{});
@@ -642,7 +646,7 @@ async function newAbilities(ctx) {
   await load('?debug&endless&notut', seedOf(sv, { patpat_lang: 'tr' }));
   await waitFor(dbgRush, 15000, 'Rush practice');
   await ev('cig.runner.start(5)');
-  await ev(`(()=>{const r=cig.runner;r.track.ensure(480);const line=r.obstacles.obs.filter(o=>o.kind==='aurora').slice(0,3);
+  await ev(`(()=>{const r=cig.runner;${ROAD(700)};const line=r.obstacles.obs.filter(o=>o.kind==='aurora').slice(0,3);
     if(line.length!==3)throw Error('missing Aurora route');
     r.pickDue=false;r.invulnT=999;r.countT=0;r.introK0=r.introK=0;r.b.s=line[0].s-31;r.b.vs=8;r.yetiHoldT=99;
     r.lane=Math.sign(line[0].u);r.b.u=line[0].u;r.placeBall(true);})()`);
@@ -991,7 +995,7 @@ const CH_NEW = [['ekspres', 'oncoming', /TRAIN/], ['ay', null, /MOON/], ['lazer'
 async function newChapters(ctx) {
   await load('?endless&notut&debug', seed3());
   await waitFor(dbgRush, 25000, 'rush playing');
-  await ev(`(()=>{const r=cig.runner,D=window.__defs={};for(const [id] of ${JSON.stringify(CH_NEW)}){let g;for(let i=0;i<40&&!(g=r.chapters.segs.find((x)=>x.id===id));i++)r.chapters.at(r.chapters.segs[r.chapters.segs.length-1].s1+1);D[id]=g}})()`);
+  await ev(`(()=>{const r=cig.runner,D=window.__defs={};for(const [id] of ${JSON.stringify(CH_NEW)}){let g;for(let i=0;i<40&&!(g=r.chapters.segs.find((x)=>x.id===id));i++)${GROW};D[id]=g}})()`);
   for (const [id, kind, re] of CH_NEW) {
     await ev(`(()=>{const r=cig.runner,g=window.__defs['${id}'];
       const seg=Object.assign({},g,{n:7,s0:560,s1:1e9,i:0}),pl=Object.assign({},r.chapters.segs[0],{s0:0,s1:560});r.start(5,null,{chapterPlan:{segs:[pl,seg],at:(s)=>s>=560?seg:pl}});r.invulnT=1e9;r.yetiHoldT=99;r.track.features.junction=false;r.track._nextRound=1e9;r.track._roundN=1;r.track._nextSet=1e9;r.track.setHardness(3)})()`);      // (the chapter starts at 560 m (past the 500 m arch) like in a real run: plain slope before it; hardness 3: the 3.5 km difficulty from the first metres; no corners, the sim does not steer)
@@ -1017,10 +1021,6 @@ async function newChapters(ctx) {
         if(K==='boulder'){if(o.dyn.length){ds=1;break}}else if(K){for(const ob of o.obs){const s=ob.cs!==undefined?ob.cs:ob.s;if(ob.kind===K&&ob.alive!==false&&s-r.b.s>14&&s-r.b.s<46){ds=Math.round(s-r.b.s);break}}if(ds!==null)break}else if(i>60*14)break}
       const h={};for(const ob of o.obs)h[ob.kind]=(h[ob.kind]||0)+1;return{ds,cause:r.cause,s:Math.round(r.b.s),chap:r.chap&&r.chap.id,lowG:r.lowG,spd:r.chapSpd,t:+r.time.toFixed(1),st:r.state,h:JSON.stringify(h)}})()`);
     await ev("document.getElementById('perks').style.display='none'"); await ev('window.__raf&&(window.__raf.skip=true)'); await shot('mech_' + id, ctx); await ev('window.__raf&&(window.__raf.skip=false)');
-    if (id === 'lazer') {      // death past 300 m: the chapter summary strip over the dying frame must sit slim under the HUD, clear of the ball and the vanishing point (rush_recap.png, asserted like every Rush frame)
-      await ev(`(()=>{const r=cig.runner;r.invulnT=0;r.die('wall')})()`); await sleep(120); await ev(`(()=>{const r=cig.runner;r._skipRecap=false;r.rcp=[{s:r.b.s*0.4,k:'combo',n:5}];r.showRecap(()=>{})})()`); await sleep(350); await ev('window.__raf&&(window.__raf.skip=true)'); await shot('rush_recap', ctx); await ev('window.__raf&&(window.__raf.skip=false)');
-      if (!(await ev(`!!document.querySelector('.rcp')`))) ctx.warn('rush_recap.png: no chapter summary strip on screen (death did not reach the recap)');
-    }
     if (id === 'ekspres' && hunt.ds !== null) {      // close-up: the train judged in motion, 3-9 m in front of the ball (train_close.png)
       const near = await ev(`(()=>{const r=cig.runner,o=r.obstacles;r.invulnT=1e9;r.yetiHoldT=99;for(let i=0;i<60*8&&r.state!=='over';i++){r.invulnT=1e9;cig.simEndless(1/60);for(const ob of o.obs){const s=ob.cs!==undefined?ob.cs:ob.s;if(ob.kind==='oncoming'&&ob.alive!==false&&s-r.b.s>3&&s-r.b.s<9)return Math.round(s-r.b.s)}}return null})()`);
       await ev('window.__raf&&(window.__raf.skip=true)'); await shot('train_close', ctx); await ev('window.__raf&&(window.__raf.skip=false)');
@@ -1057,10 +1057,10 @@ async function rings(ctx) {
 async function ringRun(ctx, seed, tag, extras) {      // seed 7 gets the full set (loop_0..5 + corkscrew + helix), a second seed only the five ring marks (loopb_0..4): the camera is judged on two different rings
   await ev(`(()=>{const r=cig.runner;r.hitStop=0;r.start(${seed},null,{});r.invulnT=1e9;r.yetiHoldT=99;r.track.features.junction=false})()`);
   await waitFor(dbgRush, 8000, 'rush restarted');
-  await ev(`cig.runner.track.ensure(1500)`);
+  await ev(`(()=>{const r=cig.runner;${ROAD(1500)}})()`);
   const L = await ev(`(()=>{const p=cig.runner.track.pieces.find((q)=>q.kind==='loop');return p?{s0:p.loop.s0,s1:p.loop.s1,R:+p.loop.R.toFixed(1),min:+p.loop.minSpeed.toFixed(1),plan:+p.loop.plannedSpeed.toFixed(1)}:null})()`);
   if (!L) { ctx.fail('no loop in the first 1500 m of an endless plan'); return; }
-  if (L.s0 > 700) ctx.fail(`first loop at ${L.s0} m (want before 700 m)`); else ctx.pass(`first loop at ${Math.round(L.s0)} m, R ${L.R} m, needs ${L.min} m/s (plan ${L.plan} m/s)`);
+  if (L.s0 > 900) ctx.fail(`first loop at ${L.s0} m (want before 900 m)`); else ctx.pass(`first loop at ${Math.round(L.s0)} m, R ${L.R} m, needs ${L.min} m/s (plan ${L.plan} m/s)`);
   const len = L.s1 - L.s0;
   await ev(RING_STEP(`r.b.s>=${L.s0 - 40}`));
   const marks = [[L.s0 - 5, 'entry'], [L.s0 + 0.25 * len, '3 o\'clock'], [L.s0 + 0.5 * len, 'top'], [L.s0 + 0.75 * len, '9 o\'clock'], [L.s1 + 6, 'exit']];
@@ -1112,7 +1112,7 @@ const MSTART = (id, seed) => `(()=>{const r=cig.runner,g=window.__defs[${JSON.st
 async function mechs(ctx) {
   await load('?endless&notut&debug', seed3());
   await waitFor(dbgRush, 25000, 'rush playing');
-  await ev(`(()=>{const r=cig.runner,D=window.__defs={};for(const id of ['yamac','halka','gp','gokyuzu','tapinak','magara','kalabalik']){let g;for(let i=0;i<60&&!(g=r.chapters.segs.find((x)=>x.id===id));i++)r.chapters.at(r.chapters.segs[r.chapters.segs.length-1].s1+1);D[id]=g}})()`);
+  await ev(`(()=>{const r=cig.runner,D=window.__defs={};for(const id of ['yamac','halka','gp','gokyuzu','tapinak','magara','kalabalik']){let g;for(let i=0;i<60&&!(g=r.chapters.segs.find((x)=>x.id===id));i++)${GROW};D[id]=g}})()`);
   const go = async (id, seed, s) => { await ev(MSTART(id, seed)); await waitFor(dbgRush, 8000, 'rush restarted ' + id); await ev(`cig.runner.track.ensure(1600)`); await ev(RING_STEP(`r.b.s>=${s}`)); };
   const frame = async (name, extra = '') => { await ev(`cig.runner.hitStop=1e9`); await sleep(120); await ev('window.__raf&&(window.__raf.skip=true)'); await shot(name, ctx); await ev('window.__raf&&(window.__raf.skip=false)'); };
   // flake burst

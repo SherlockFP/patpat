@@ -4314,6 +4314,7 @@ export class Runner {
     ui.turnCue?.(0, 0);
     ui.hint?.(false);
     ui.stompCombo?.(0);
+    this._fkCards(null); this._fkOpen = false;      // (a revive opens them again)
     this.state = 'dying';
     this.cause = cause;
     if (cause !== 'smash' && cause !== 'wall' && cause !== 'explode') this.killKind = null;       // (killKind only names what a head-on hit / the barrier / the burst was)

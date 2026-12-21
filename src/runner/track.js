@@ -1866,10 +1866,10 @@ Object.assign(Track.prototype, {
     for (let k = 0; k < 8; k++) mb.quad(L[k], R[k], R[k + 1], L[k + 1], ...up, k & 1 ? C.A : white);
     mb.tri(L[8], R[8], [(L[9][0] + R[9][0]) / 2, L[8][1], (L[9][2] + R[9][2]) / 2], ...up, C.A);
     // each half of the road takes the colour of the place it leads to, denser toward the corner
-    const cols = p.arms.map((a) => col(this._armPal(a.palDef).edge ?? 0xffffff));
-    for (let s = p.s1 - 3, d = 2.6; s > p.s1 - 62 && s > p.s0 + 4; s -= d + 1.5, d += 0.25) for (let i = 0; i < 2; i++) {
+    const cols = p.arms.map((a) => mixc(col(this._armPal(a.palDef).edge ?? 0xffffff), [1, 1, 1], 0.25));
+    for (let s = p.s1 - 3, d = 2.6; s > p.s1 - 62 && s > p.s0 + 4; s -= d + 1, d += 0.25) for (let i = 0; i < 2; i++) {
       const sg = i ? 1 : -1, a = sg * 0.5, b = sg * (p.hw - 0.75);
-      this._boxS(mb, s, s + 1.5, Math.min(a, b), Math.max(a, b), 0.0, 0.05, cols[i], cols[i]);
+      this._boxS(mb, s, s + 1, Math.min(a, b), Math.max(a, b), 0.0, 0.05, cols[i], cols[i]);
     }
   },
   _build_forkArm(p, mb, C, rng, hwf) {
