@@ -23,6 +23,8 @@ import { makeSkin, disposeSkin, trailStyle, setGoldBall } from './skins.js';
 import { BallRig } from './ballrig.js';
 import { Scenery, themeForLevel, skyOfTheme, SKY_CYCLE } from './scenery.js';
 import { loadModels, loadKitsFor } from './assets.js';
+import { applyKits } from './kitlib.js';
+import { cigFraming } from './cigcam.js';
 import { loadGlbs } from './glb.js';
 import { meta } from './meta.js';
 import { createMenus } from './menus.js';
@@ -158,7 +160,10 @@ const FTUE_FIRST = (() => { try { return !DIRECT && localStorage.getItem('patpat
 const firstP = FTUE_FIRST ? loadEndless().catch(() => {}).then(() => loadGlbs('./models/', ['yeti', 'prop_coin'])) : null;   // (the chaser and the coins are the first run's face: 0.2 MB)
 const modelsP = (firstP || Promise.resolve()).then(() => Promise.all([loadModels().then((m) => { Object.assign(lib, m); }, (e) => console.warn(e)), loadGlbs()])).then(() => { modelsDone = true; });
 // the Blender kits (assets.js) come after the models above and nothing waits for them: a world built before its pack is in uses the old models
-const kitsFor = (mode) => modelsP.then(() => loadKitsFor(mode));
+const kitsFor = (mode) => modelsP.then(() => loadKitsFor(mode)).then(() => {
+  if (applyKits(lib) && village) village.key = '';   // (same types, new geometry: the village rebuilds)
+  if (G.state === 'menu') refreshVillage();
+});
 // (the wait takes a start token: a mode tapped meanwhile wins over this one)
 const afterModels = (fn) => { if (modelsDone) return fn(); const my = ++startGen; return modelsP.then(() => { if (my === startGen) fn(); }); };
 const propMat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
@@ -278,6 +283,27 @@ async function openWardrobe() {
     onClose: () => { closeShop = null; setFrozen(false); toMenu(); },
   });
 }
+// YUTTUKLARIM (album.js, lazy): opaque like the wardrobe; Back closes it through closeShop.
+async function openAlbumPanel() {
+  const my = ++startGen;
+  let openAlbum;
+  try { ({ openAlbum } = await import('./album.js')); } catch (e) { console.error(e); ui.toast('Albüm yüklenemedi'); return; }
+  if (my !== startGen) return;
+  let album = null, closed = false;
+  const close = () => {
+    if (closed) return;
+    closed = true; closeShop = null;
+    album?.close(); setFrozen(false); toMenu();
+  };
+  album = openAlbum({
+    root: document.getElementById('app'), save, meta, lib, onClose: close,
+    onGo: (mode) => { close(); if (mode === 'rush') startEndless(); else if (mode === 'arena') startAgar(); else if (mode === 'cig') afterModels(() => playCigLevel(save.cigNext())); },
+  });
+  if (!album) return;
+  menus.hideMain();
+  setFrozen(true);
+  closeShop = close;
+}
 function cycleVisual() {
   const i = VISUAL_MODES.findIndex((v) => v.id === visualMode);
   visualMode = VISUAL_MODES[(i + 1) % VISUAL_MODES.length].id;
@@ -316,6 +342,8 @@ const menus = createMenus({
     onReward: () => menus.refresh(),
     onFrozen: (on) => setFrozen(on),
     onVillage: () => refreshVillage(),
+    onVillageFocus: (id) => village?.focus?.(id),
+    onAlbum: () => openAlbumPanel(),
     villagePick: (x, y) => (G.state === 'menu' && village ? village.pick((x / window.innerWidth) * 2 - 1, 1 - (y / window.innerHeight) * 2, camera) : null),
   },
 });
@@ -357,7 +385,7 @@ function buildWorld(seed, themeIdx, daily, plan = null) {
   if (world) world.dispose();
   world = new World(scene, lib, { seed, level: plan });
   scenery?.dispose();
-  scenery = new Scenery(scene, { world, lib, theme: themeForLevel(themeIdx, daily), onEgg: (id) => meta.egg(id) });
+  scenery = new Scenery(scene, { world, lib, theme: themeForLevel(themeIdx, daily), kabus: !!plan?.kabus, onEgg: (id) => meta.egg(id) });
   const pt = scenery.theme.pt;
   world.pt0 = pt ? pt[0] : 1; world.pt1 = pt ? pt[1] : 1; world.pt2 = pt ? pt[2] : 1;
   plus = new CigPlus(scene, world, { seed, lib, ui, hud: typeof ui.buffAdd !== 'function', level: plan });
@@ -610,6 +638,7 @@ async function startEndless(level = null, opts = {}) {
   runner.onFail = level ? (cause, stats) => levelFailed(level, cause, stats) : null;
   refreshSkin();
   zones?.tick(null, 0);      // GİZLİ BÖLGE: a retry mid-zone restores before start() disposes the old run
+  G.lastRun = null;
   runner.start(undefined, level, { retry: !!opts.retry, startChapter: opts.startChapter | 0 });
   if (!prewarmed) { prewarmed = true; fx.prewarm?.(renderer, scene, camera); }   // compile the streak shader before the first fast frame (the 383 ms hitch)
 }
@@ -631,6 +660,7 @@ function leaveEndless() {
   if (G.mode !== 'runner') return;
   ui.runnerHud(false, '');
   try { runner?.closeOut?.(); } catch (e) { console.warn(e); }
+  if (runner?.b?.s > 100) G.lastRun = { mode: 'rush', town70: false, record: !!runner.passedScore && runner.bestScore >= 100, lost: false };
   zones?.tick(null, 0);      // GİZLİ BÖLGE: originals back before dispose (else it frees the zone copies and leaks the originals; agar never ticks zones)
   runner?.dispose();
   G.mode = 'cig';
@@ -677,13 +707,19 @@ async function startAgar() {
   audio.setRoll(0, 0);
   setCigVisible(false);
   agar = new mod.AgarMode({
-    renderer, post, ui, audio, save, platform, lib, qLevel: gov.lite ? 2 : MID_GPU ? 1 : 0,
+    renderer, post, ui, audio, save, platform, lib, music, qLevel: gov.lite ? 2 : MID_GPU ? 1 : 0,
     onExit: () => { if (agar) { agar.dispose(); agar = null; } toMenu(); },
-    track: (ev, d) => { meta.track(ev, d); if (ev === 'arena_end') meta.awardSeasonRun({ mode: 'arena', place: d.fin < 99 ? d.fin : d.rank }); },
+    track: (ev, d) => {
+      meta.track(ev, d);
+      if (ev !== 'arena_end') return;
+      meta.awardSeasonRun({ mode: 'arena', place: d.fin < 99 ? d.fin : d.rank });
+      G.lastRun = { mode: 'arena', town70: false, record: !!agar?.newBest, lost: false };
+    },
   });
   G.mode = 'agar';
   G.state = 'agar';
   G.paused = false;
+  G.lastRun = null;
   agar.start();
 }
 
@@ -726,6 +762,8 @@ function toMenu() {
   // the lobby shows YETİ KÖYÜ, not the slope: the world stays (the camera swoop into a ÇIĞ run starts from it) but is not drawn
   world.group.visible = false; plus.group.visible = false;
   showVillage(true);
+  village?.light?.(scenery);
+  if (G.lastRun) { village?.react?.(G.lastRun); G.lastRun = null; }
   const ds = dailySeed();
   const best = save.dailyFor(ds);
   ui.showMenu({ level: G.level, stars: save.starsFor(G.level), dailyNum: dailyNumber(), dailyBest: best ? best.tons : 0, theme: scenery.theme.name });
@@ -770,6 +808,7 @@ function startCigEndless(opts = {}) {
   const fromMenu = G.state === 'menu' && G.mode === 'cig'; // lobby -> slope: the camera swoops out; retries cut cleanly
   leaveAgar();
   leaveEndless();
+  G.lastRun = null;
   ui.cigReset?.();
   menus.hideMain(); stopMenuMusic();
   audio.init();
@@ -793,13 +832,19 @@ function startCigEndless(opts = {}) {
   ui.startRun(daily ? `GÜNÜN DAĞI #${G.dailyNo}` : 'ÇIĞ SONSUZ');
   const showHint = !G.hinted && (save.cigTut?.() ?? 0) < 3;
   ui.hint(showHint, 'sürükle · küçükleri ye, büyüklerden kaç');
-  if (showHint) save.bumpCigTut?.();
+  if (showHint) { holdHint(); save.bumpCigTut?.(); }
   scene.fog.near = 70; scene.fog.far = 300;
   ball.sync();
   updateCamera(0, !fromMenu);
   plus.planTo(world.genD - 30);
 }
 let lastPlusPlan = -1;
+// The drag hint stays 6 s (or until the first drag, cigPlay). shortcut: ui.hint hides after 2 s and takes no duration, so its timer is replaced here; pass 6000 to ui.hint once it does.
+function holdHint() {
+  G.hintUp = true;
+  clearTimeout(ui._hintT);
+  ui._hintT = setTimeout(() => ui.el.hint.classList.add('hidden'), 6000);
+}
 
 // ---------- ÇIĞ DAĞLAR: 30 finite mountains ----------
 // HUD: progress bar (gate marks + flag) from the existing top bar, plus #cig-lv: next barrier chip, size/speed chip, chain chip.
@@ -1030,6 +1075,7 @@ function startCigLevel(arg, opts = {}) {
   const fromMenu = G.state === 'menu' && G.mode === 'cig'; // lobby -> slope: the camera swoops out; retries cut cleanly
   leaveAgar();
   leaveEndless();
+  G.lastRun = null;
   ui.cigReset?.();
   menus.hideMain(); stopMenuMusic();
   audio.init();
@@ -1065,7 +1111,7 @@ function startCigLevel(arg, opts = {}) {
   const showHint = plan.n <= 2 && (plan.n === 1 || (!G.hinted && (save.cigTut?.() ?? 0) < 3));
   ui.hint(showHint, 'sürükle · küçükleri ye, kapıyı kır');
   if (showHint && plan.n !== 1) save.bumpCigTut?.();
-  if (showHint) setTimeout(() => { if (G.state === 'play') ui.hint(false); }, 6000);
+  if (showHint && plan.n === 1) holdHint();
   scene.fog.near = 70; scene.fog.far = 300;
   ball.sync();
   updateCamera(0, !fromMenu);
@@ -1094,6 +1140,7 @@ function finishCigLevel() {
     const stars = Math.max(1, goalsMet.filter(Boolean).length);
     G.lastEval = { win, stars, goalsMet };
     if (sim) return;
+    G.lastRun = { mode: 'cig', town70: townPct >= 70, record: false, lost: false };
     if (plan.kabus) {   // KABUS: own record under plan.id, no DAĞ progress / streak / boss loot; the crown (cigplus already saved it) is the 4th star
       const prevK = (kabusRec()[plan.id] || { stars: 0 }).stars;
       kabusRecord(plan.id, { stars, tons: r.tons, size: 2 * G.finalR, time: st.time });
@@ -1108,7 +1155,7 @@ function finishCigLevel() {
       menus.showLevelComplete({
         level: lvK, stars, goalsMet, rewards: { coins, crystals: 0 }, hasNext: n < MAX_DAG,
         labels: { banner: 'KABUS ' + n + ' TAMAM!', bossBanner: 'PATRON YENİLDİ!', next: 'SONRAKİ KABUS ▶', map: 'KABUS', retry: '↻ TEKRAR' },
-        chips: [G.crown ? '👑 KABUS TACI!' : '👑 TAÇ YOK', '⚪ ' + fmtD(2 * G.finalR) + ' m', '⚖️ ' + tonsCompact(r.tons), '⏱ ' + clock(st.time)].concat(seasonT ? ['🧣 +' + seasonT + ' SEZON'] : []),
+        chips: [G.crown ? '👑 KABUS TACI!' : '👑 TAÇ YOK', '⚪ ' + fmtD(2 * G.finalR) + ' m', '⚖️ ' + tonsCompact(r.tons), '⏱ ' + clock(st.time)].concat(seasonT && meta.unlocked('season') ? ['🧣 +' + seasonT + ' SEZON'] : []),
       }, {
         onNext: () => startCigLevel(n + 1, { kabus: true }),
         onRetry: () => startCigLevel(n, { kabus: true, retry: true }),
@@ -1124,6 +1171,7 @@ function finishCigLevel() {
     const dailyRe = daily && (save.dailyFor(G.dailySeed)?.pct || 0) >= 1;   // the daily mountain pays in full once a day, 5 ❄️ after that
     let coins = daily ? 20 + 4 * n : firstClear ? 25 + 4 * n + (plan.boss ? (plan.bigBoss ? 250 : 100) : 0) : 5 + 2 * stars + Math.max(0, townPct - prevBest);
     const newBest = !daily && !firstClear && townPct > prevBest ? townPct - prevBest : 0;
+    G.lastRun.record = newBest > 0;
     const bonus = [15, 22, 30];
     for (let k = prev + 1; k <= stars; k++) coins += bonus[k - 1];
     if (dailyRe) coins = 5;
@@ -1152,7 +1200,7 @@ function finishCigLevel() {
     menus.showLevelComplete({
       level: planAsLevel(plan), stars, goalsMet, rewards: { coins, crystals }, hasNext,
       labels: { banner: townOk ? 'KASABA %' + townPct + ' YIKILDI' : 'DAĞ TAMAM!', bossBanner: 'PATRON YENİLDİ!', next: 'SONRAKİ KASABA ▶', map: 'KASABALAR', retry: '↻ TEKRAR' },
-      chips: (townPct >= 0 ? [!daily && !firstClear ? '🏘️ %' + townPct + ' · rekor %' + Math.max(townPct, prevBest) : '🏘️ ' + townPct + '%' + (townOk ? '' : ' / ' + Math.round(100 * plan.town.need) + '%')] : []).concat(newBest ? ['YENİ REKOR! +' + newBest + ' ❄️'] : [], townPct >= 100 ? ['KASABA DÜMDÜZ!'] : []).concat(['⚪ ' + fmtD(2 * G.finalR) + ' m', '⚖️ ' + tonsCompact(r.tons), '⏱ ' + clock(st.time)]).concat(comboC ? ['🔥 +' + comboC] : [], plan.bigBoss && firstClear ? ['👑 PATRON ÖDÜLÜ'] : [], lootChip ? [lootChip] : [], trophy ? ['🏆 KUPA KÖYÜNDE!'] : [], seasonT ? ['🧣 +' + seasonT + ' SEZON'] : []),
+      chips: (townPct >= 0 ? [!daily && !firstClear ? '🏘️ %' + townPct + ' · rekor %' + Math.max(townPct, prevBest) : '🏘️ ' + townPct + '%' + (townOk ? '' : ' / ' + Math.round(100 * plan.town.need) + '%')] : []).concat(newBest ? ['YENİ REKOR! +' + newBest + ' ❄️'] : [], townPct >= 100 ? ['KASABA DÜMDÜZ!'] : []).concat(['⚪ ' + fmtD(2 * G.finalR) + ' m', '⚖️ ' + tonsCompact(r.tons), '⏱ ' + clock(st.time)]).concat(comboC ? ['🔥 +' + comboC] : [], plan.bigBoss && firstClear ? ['👑 PATRON ÖDÜLÜ'] : [], lootChip ? [lootChip] : [], trophy ? ['🏆 KUPA KÖYÜNDE!'] : [], seasonT && meta.unlocked('season') ? ['🧣 +' + seasonT + ' SEZON'] : []),
       special: !daily && firstClear && n === 10 ? '∞ ÇIĞ SONSUZ AÇILDI!' : !daily && firstClear && n === MAX_DAG ? '🏆 TÜM DAĞLAR TAMAM!' : null,
     }, {
       onNext: () => playCigLevel(n + 1),
@@ -1162,6 +1210,7 @@ function finishCigLevel() {
   } else {
     G.lastEval = { win, stars: 0, goalsMet: [false, false, false] };
     if (sim) return;
+    G.lastRun = { mode: 'cig', town70: false, record: false, lost: G.cause === 'wave' };
     if (!daily && !plan.kabus) { save.cigLvFail(n); streakSet(0); }
     if (G.comboCoins) { save.addCoins(G.comboCoins | 0); G.comboCoins = 0; }   // combo coins are kept even on a loss
     save.recordRun(r.tons); notifSync(true);
@@ -1198,6 +1247,7 @@ function finishCig() {
   let isBest = false;
   if (save.recordCigEndless) isBest = !!save.recordCigEndless(rec);
   else meta.track('cig_endless_end', { ...rec, endless: true });
+  G.lastRun = { mode: 'cig', town70: false, record: isBest, lost: r.cause === 'wave' };
   const best = save.cigEndlessBest?.() || { tons: r.tons, dist: r.dist };
   meta.track('cig_progress', { tons: r.tons, dist: r.dist });
   const wave = r.cause === 'wave';
@@ -1423,7 +1473,7 @@ function updatePulseButton() {
 function cigPlay(gdt) {
   const b = ball;
   const dx = input.consumeDx();
-  if ((dx !== 0 || input.keyAxis() !== 0) && !G.hinted) { G.hinted = true; ui.hint(false); }
+  if ((dx !== 0 || input.keyAxis() !== 0) && (!G.hinted || G.hintUp)) { G.hinted = true; G.hintUp = false; ui.hint(false); }
   const hw = world.halfWidth(b.d);
   // gain follows what the camera shows (a full-screen swipe = ~1.6 visible widths), not the ball size
   const swipeM = Math.max(CFG.swipeVis * camVisW, CFG.swipeTrack * 2 * hw);
@@ -1497,6 +1547,7 @@ const _upY = new THREE.Vector3(0, 1, 0);
 // Lobby: tiny hop physics for the bounce lives in ball.js; here only the powder when it lands.
 function lobbyUpdate(dt) {
   if (lobbyPuffT > 0) lobbyPuffT -= dt;
+  village?.update?.(dt, camera);
   if ((lobbyGapT -= dt) <= 0) { lobbyGapT = 0.4; lobbyGap = menus.ballGap(); }
 }
 // The menu's free strip differs per screen shape: the ball is fitted into it, so no card ever covers its face.
@@ -1518,6 +1569,9 @@ let camVisW = 8;   // metres of ground the screen shows across the ball's depth 
 let camR = 0;
 let camBank = 0;
 let camZoom = 0;   // extra zoom-out after a tier-up (decays)
+// what cigFraming (cigcam.js, the ÇIĞ camera) and village.framing (the lobby camera) are told; one reused object each
+const camS = { r: 0, rc: 0, d: 0, x: 0, speed: 0, dt: 0, state: '', crushT: 0, finalBroken: false, plan: null, town: null, boss: null, fx: null, aspect: 1 };
+const menuS = { r: 0, gapTop: 0, gapH: 0, H: 0, W: 0, fov: 0, t: 0, dt: 0 };
 function updateCamera(dt, snap = false) {
   const b = ball;
   const r = b.r;
@@ -1537,7 +1591,16 @@ function updateCamera(dt, snap = false) {
   const cr = G.crushT > 0 ? clamp(G.crushT / 0.5, 0, 1) : 0;   // town-crush shot: a low camera close behind the ball
   if (cr) { back *= 1 - 0.3 * cr; up *= 1 - 0.62 * cr; ox *= 1 - 0.7 * cr; }   // low, and centred on the street: the buildings fill the frame
   const menu = G.state === 'menu';
-  if (menu) {
+  let L = null;   // the village's own lobby camera: ox / up / back and aimX / aimY / aimZ are offsets from the ball, dy is the view offset
+  if (menu && village?.framing) {
+    menuS.r = r; menuS.H = window.innerHeight; menuS.W = window.innerWidth; menuS.fov = camera.fov; menuS.t = performance.now() / 1000; menuS.dt = dt;
+    menuS.gapTop = lobbyGap ? lobbyGap.top : 0; menuS.gapH = lobbyGap ? lobbyGap.height : menuS.H;
+    L = village.framing(menuS);
+  }
+  if (L) {
+    back = L.back; up = L.up; ox = b.x + L.ox;
+    ball.spin.rotateY(dt * 0.7);
+  } else if (menu) {
     // Lobby: the ball is the hero — close, centred, slowly orbited, spinning on the snow.
     const t = performance.now() * 0.00025;
     // (far enough back that the ball, 1.25 r with its hop, fits 80 % of the free strip)
@@ -1554,18 +1617,27 @@ function updateCamera(dt, snap = false) {
     ox = b.x + (7 + r * 2.5) * Math.sin(a);
     up = 7 + r * 3.2 + et * 0.6;
   }
+  let F = null;
+  if (!menu && G.mode === 'cig') {
+    camS.r = r; camS.rc = rc; camS.d = b.d; camS.x = b.x; camS.speed = b.speed; camS.dt = dt; camS.state = G.state; camS.crushT = G.crushT; camS.finalBroken = !!G.finalBroken;
+    camS.plan = G.lv; camS.town = world.townInfo || null; camS.boss = world.bossProp || null; camS.fx = plus?.bossFx || null; camS.aspect = camera.aspect;
+    F = cigFraming(camS);
+    back *= F.backK; up *= F.upK; ox *= F.oxK;
+  }
   camBack = Math.abs(back);
   world.camBack = camBack; world.camXlo = Math.min(camera.position.x, b.x); world.camXhi = Math.max(camera.position.x, b.x);
-  const lead = menu || ending ? 0 : Math.min(3.5, ball.speed * 0.1);   // the smoothed camera trails a fast ball by speed/6 m: lead it, or the ball shrinks into the distance
+  const lead = menu || ending ? 0 : Math.min(3.5, ball.speed * 0.1) * (F ? F.leadK : 1);   // the smoothed camera trails a fast ball by speed/6 m: lead it, or the ball shrinks into the distance
   camPos.set(ox, b.y + up, -(b.d - back + lead));
-  if (!menu) camPos.y = Math.max(camPos.y, world.groundY(camPos.x, -camPos.z) + 3 + r);   // (the lobby stands on YETI KÖYÜ's ledge, not on the slope)
+  if (!menu) camPos.y = Math.max(camPos.y, world.groundY(camPos.x, -camPos.z) + (3 + r) * (F ? F.clearK : 1));   // (the lobby stands on YETI KÖYÜ's ledge, not on the slope)
   const k = snap ? 1 : 1 - Math.exp(-dt * 7);
   camera.position.lerp(camPos, k);
   // look down the slope: the look-at point follows the slope's drop, so the pitch stays steep over the ball
-  const ahead = 8 + r * 2.6;
+  const ahead = (8 + r * 2.6) * (F ? F.aheadK : 1);
   _v.set(b.x * 0.92, b.y - (world.baseY(b.d) - world.baseY(b.d + ahead)), -(b.d + ahead));
-  if (menu) { _v.set(b.x, b.y, -b.d); frameLobbyBall(k); } else if (camera.view) camera.clearViewOffset();
+  if (L) { _v.set(b.x + L.aimX, b.y + L.aimY, -b.d + L.aimZ); lobbyDy = L.dy; camera.setViewOffset(menuS.W, menuS.H, 0, L.dy, menuS.W, menuS.H); }
+  else if (menu) { _v.set(b.x, b.y, -b.d); frameLobbyBall(k); } else if (camera.view) camera.clearViewOffset();
   if (ending) _v.set(b.x, b.y, -b.d);
+  if (F) { _v.x += F.aimX; _v.y += F.aimUp; _v.z -= F.aimD; }
   camLook.lerp(_v, snap ? 1 : 1 - Math.exp(-dt * 8));
   plus ? plus.lookAt(camera, camLook) : camera.lookAt(camLook);
   if (spK > 0 && !calmMotion()) {      // bank into a sideways dash, a faint rumble at speed (both fade with it)
@@ -1584,7 +1656,8 @@ function updateCamera(dt, snap = false) {
   const cd = camera.position.distanceTo(ball.group.position);   // a big ball's camera sits 10+ radii back: fog starts past the ball
   scene.fog.near = Math.max(70 + r * 6, cd + 40) * fs;
   scene.fog.far = Math.min(1500, Math.max(300 + r * 9, cd + 400)) * fs;
-  if (menu) { scene.fog.near = 110; scene.fog.far = 420; }   // the trophy plaza stands 80 m out
+  if (F) { scene.fog.near = Math.max(scene.fog.near, F.fogNear); scene.fog.far = Math.max(scene.fog.far, F.fogFar); }
+  if (menu) { scene.fog.near = L ? L.fogNear : 110; scene.fog.far = L ? L.fogFar : 420; }   // the trophy plaza stands 80 m out
   const wantNear = Math.max(0.5, r * 0.12);
   if (Math.abs(camera.near - wantNear) > 0.05 * wantNear) { camera.near = wantNear; camera.updateProjectionMatrix(); }
   // what the camera shows around the ball (for steering gain); uses the base FOV so power-up FOV kicks don't change it
@@ -1609,7 +1682,8 @@ function ensureBars() {
     barPool.push({ el, fill, on: false });
   }
   bossEl = document.createElement('div');
-  bossEl.style.cssText = 'position:absolute;left:50%;top:calc(env(safe-area-inset-top,0px) + 52px);transform:translateX(-50%);width:min(66vw,400px);display:none;text-align:center;font:800 13px system-ui,sans-serif;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.7);letter-spacing:.06em;';
+  bossEl.className = 'cig-boss';
+  bossEl.style.cssText = 'position:absolute;left:50%;transform:translateX(-50%);width:min(66vw,400px);display:none;text-align:center;font:800 13px system-ui,sans-serif;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.7);letter-spacing:.06em;';
   const nm = document.createElement('div');
   nm.style.cssText = 'line-height:16px;height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
   const track = document.createElement('div');
@@ -1633,7 +1707,9 @@ function ensureBars() {
   if (!document.getElementById('cig-boss-css')) {
     const st = document.createElement('style'); st.id = 'cig-boss-css';
     // boss fight = ONE top block: hide the level strip / ETAP chip / size readout / goal, and park every message just below the block
-    st.textContent = '#hud.bossfight #cig-lv,#hud.bossfight .hud-goal,#hud.bossfight #hud-chal{display:none!important}'
+    // (:where = zero specificity: a .cig-boss rule in style.css wins over this default)
+    st.textContent = ':where(.cig-boss){top:calc(env(safe-area-inset-top,0px) + 52px)}'
+      + '#hud.bossfight #cig-lv,#hud.bossfight .hud-goal,#hud.bossfight #hud-chal{display:none!important}'
       + '#hud.bossfight.bossfight.bossfight.bossfight ~ #toast-soft:not(.res){top:calc(var(--sat,0px) + 108px)}'
       + '#hud.bossfight ~ #toast-soft .ts:nth-child(n+2){display:none}';
     document.head.appendChild(st);
