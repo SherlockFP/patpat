@@ -6,6 +6,7 @@
 // Usage: node scripts/check-town.mjs        (VERBOSE=1: one row per run)
 const seedRng = (s) => { let a = s >>> 0; Math.random = () => { a = (a + 0x6D2B79F5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
 const { simMountain } = await import('./sim-cig.mjs');
+await (await import('./node-kits.mjs')).loadTownKits();   // (the sims play the town the browser builds)
 const NS = [1, 2, 3, 6, 12], SEEDS = [1, 2, 3], MODES = ['idle', 'greedy'];
 const avg = (a) => (a.length ? a.reduce((s, v) => s + v, 0) / a.length : NaN);
 const fmt = (v, d = 0) => (Number.isFinite(v) ? v.toFixed(d) : 'no wins');   // (a set with no winning runs prints that, never NaN)
@@ -35,31 +36,44 @@ for (const n of NS) {
   }
   for (const r of I.concat(Gr)) ok(!r.capAt || r.capAt >= 0.85, `dag${n}: rCap reached at ${r.capAt} of the course (want >= 0.85 or never)`);
 }
-// the town as built in the browser (procedural props + the Kenney models): >= 6 house types on DAĞ 1, >= 100 town props on DAĞ 1 / 12 / 39 whatever ball
-// arrives (rEnd .. 2 rEnd), and >= 10 s of town at the plan's pace on DAĞ 1-2 (length x townSecs / tNom, cigplan.js)
+// The town as built in the browser (the packed Blender kits), for a ball that arrives at 1 / 1.5 / 2 x rEnd (1.5 at most past DAĞ 5): a table of its proportions in ball diameters of the
+// town's own scale U (P.town.Umax caps it: a ball far over the plan finds a town smaller than itself). Bars: median house 0.55-1.0, KULE / KALE 1.35-3.5 (a
+// stadium is broad, not tall: 0.8), 40-90 buildings (a blitz town 24), tons within 20 % of the town before the rebuild, special buildings >= 2 s apart.
 {
-  const fs = await import('node:fs');
   const THREE = await import('three');
   const { World } = await import('../src/world.js');
-  const { buildPropLibrary } = await import('../src/props.js');
-  const { parseModels } = await import('../src/assets.js');
   const { dagPlan } = await import('../src/cigplan.js');
-  const lib = buildPropLibrary(), bin = (await import('node:zlib')).gunzipSync(fs.readFileSync(new URL('../public/models/kenney.bin.gz', import.meta.url)));
-  Object.assign(lib, parseModels(JSON.parse(fs.readFileSync(new URL('../public/models/kenney.json', import.meta.url), 'utf8')), bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.byteLength)));
-  const rows = [];
-  for (const n of [1, 12, 39]) for (const k of [1, 1.5, 2]) {
-    const P = dagPlan(n), w = new World(new THREE.Scene(), lib, { seed: P.seed, level: P }), placed = [], add0 = w.add.bind(w);
-    w.add = (...a) => { const p = add0(...a); if (p) placed.push(p); return p; };
-    w.townIt = P.items.find((i) => i.kind === 'townrun');
-    w.buildTown(k * P.rEnd);
-    const tw = placed.filter((p) => p.twn), houses = new Set(tw.filter((p) => !p.lad && /house|shop|barn|cabin|apartment/.test(p.type)).map((p) => p.type));
-    rows.push(`dag${n}@${k}: ${tw.length} props ${houses.size} house types ${tw.filter((p) => p.lad).length} ladder`);
-    ok(tw.length >= 100, `dag${n}: only ${tw.length} town props with a ${k} x rEnd ball (want >= 100)`);
-    if (n === 1) ok(houses.size >= 6, `dag1: only ${houses.size} distinct house types (want >= 6)`);
+  const { townTons } = await import('../src/townplan.js');
+  const { browserLib } = await import('./node-kits.mjs');
+  const lib = await browserLib(), ms = () => Number(process.hrtime.bigint()) / 1e6;   // (sim-cig stubs performance.now)
+  for (const n of [1, 12, 24, 29, 39]) for (const k of n <= 5 ? [1, 1.5, 2] : [1, 1.25, 1.5]) {   // (past DAĞ 5 the size cap CFG.lvl.capK is 1.5 x rEnd: 2 x never arrives)
+    const P = dagPlan(n), it = P.items.find((i) => i.kind === 'townrun'), blitz = n === 29;
+    let w, best = 1e9;
+    for (let i = 0; i < 4; i++) {
+      w?.dispose();
+      w = new World(new THREE.Scene(), lib, { seed: P.seed, level: P });
+      w.placeSkyline(); w.townIt = it;
+      const t0 = ms(); w.buildTown(k * P.rEnd); best = Math.min(best, ms() - t0);
+    }
+    const tw = w.statics.filter((p) => p.twn), U = w.townInfo.U, tag = `dag${n}@${k}`, h = (p) => (p ? p.h / (2 * U) : NaN);
+    const hs = tw.filter((p) => p.kind === 'building' && !p.lad).map(h).sort((a, b) => a - b), med = hs[hs.length >> 1], kule = h(tw.find((p) => p.kule)), kale = h(tw.find((p) => p.kale));
+    const tons = tw.reduce((s, p) => s + p.mass, 0), old = townTons(n, P.rEnd, k), types = new Set(tw.filter((p) => p.kind === 'building' && !p.lad).map((p) => p.type)), all = new Set(tw.map((p) => p.type));
+    console.log(`  town ${tag.padEnd(9)} U ${U.toFixed(1).padStart(4)} m  ${String(w.townInfo.houses).padStart(2)} buildings, ${types.size} house types of ${all.size}  house ${med.toFixed(2)}  KULE ${kule.toFixed(2)}  KALE ${n < 3 ? '-' : kale.toFixed(2)} balls  ${Math.round(tons)} t (old ${Math.round(old)})  build ${best.toFixed(1)} ms`);
+    ok(w.townInfo.houses >= (blitz ? 24 : 40) && w.townInfo.houses <= 90, `${tag}: ${w.townInfo.houses} buildings (want 40-90, a blitz town >= 24)`);
+    ok(med >= 0.55 && med <= 1, `${tag}: median house height ${med.toFixed(2)} ball diameters (want 0.55-1)`);
+    ok(kule >= 1.35 && kule <= 3.5, `${tag}: KULE ${kule.toFixed(2)} ball diameters tall (want 1.35-3.5)`);
+    if (n >= 3) ok(kale >= (/stadium/.test(tw.find((p) => p.kale).type) ? 0.8 : 1.35) && kale <= 3.5, `${tag}: KALE ${kale.toFixed(2)} ball diameters tall`);
+    ok(Math.abs(tons / old - 1) <= 0.2, `${tag}: ${Math.round(tons)} t, the old town had ${Math.round(old)} (want within 20 %)`);
+    ok(types.size >= 3 && [...types].every((t) => t.startsWith('t_')), `${tag}: house types ${[...types]} (want >= 3, all from the kit)`);
+    ok(all.size <= 15, `${tag}: ${all.size} types in the town, one draw call each (want <= 15)`);
+    const hot = w.townInfo.hot.map((p) => p.d).sort((a, b) => a - b), v = (P.length - P.townLen) / P.tNom * P.town.pace;
+    ok(hot.length >= (n < 2 || k > 1 || blitz ? 1 : 3), `${tag}: ${hot.length} special buildings`);
+    for (let i = 1; i < hot.length; i++) ok((hot[i] - hot[i - 1]) / v >= 1.9, `${tag}: special buildings only ${((hot[i] - hot[i - 1]) / v).toFixed(1)} s apart (want 2)`);
+    ok(w.decor.filter((p) => p.sky && p.kind === 'building').every((p) => Math.abs(p.x) > w.halfWidth(p.d) || p.d > P.length), `${tag}: a skyline building stands where the ball can roll`);
+    aim(best < 25, `${tag}: building the town takes ${best.toFixed(0)} ms (want < 25)`);
     w.dispose();
   }
-  console.log('  town build: ' + rows.join(' | '));
-  for (const n of [1, 2]) { const P = dagPlan(n); ok(P.townLen / (P.length - P.townLen) * P.tNom >= 10 - 1e-6, `dag${n}: the town lasts ${(P.townLen / (P.length - P.townLen) * P.tNom).toFixed(1)} s at the plan pace (want >= 10)`); }
+  for (const n of [1, 2]) { const P = dagPlan(n), s = P.townLen / (P.length - P.townLen) * P.tNom / P.town.pace; ok(s >= 10, `dag${n}: the town lasts ${s.toFixed(1)} s at the plan pace (want >= 10)`); }
 }
 const lift = NS.filter((n) => avg(R.greedy[n].filter((r) => r.win).map((r) => r.pct)) - avg(R.idle[n].filter((r) => r.win).map((r) => r.pct)) >= 15).length;
 aim(lift >= 3, `greedy beats idle by >= 15 town points on only ${lift} of ${NS.length} mountains`);

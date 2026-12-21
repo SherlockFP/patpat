@@ -251,5 +251,11 @@ export const LABEL = {
   cruise_ship: 'YOLCU GEMİSİ', iceberg: 'BUZDAĞI', dam: 'BARAJ', mountain_peak: 'DAĞ', cloud_island: 'BULUT ADASI', planet: 'GEZEGEN',
   skyscraper: 'GÖKDELEN', stadium: 'STADYUM', castle: 'KALE', ship: 'GEMİ', airplane: 'UÇAK', wind_turbine: 'RÜZGAR TÜRBİNİ', radio_tower: 'RADYO KULESİ', ferris_wheel: 'DEV DOLAP', rocket_pad: 'ROKET',
   k_house_h: 'EV', k_house_i: 'EV', k_house_j: 'EV', k_house_k: 'EV', k_house_l: 'EV',
+  // the finale town's own models (world.js regKit)
+  t_house_chalet: 'DAĞ EVİ', t_house_townhouse: 'KONAK', t_house_cottage: 'EV', t_house_bakery: 'FIRIN', t_house_inn: 'HAN', t_house_toyshop: 'OYUNCAKÇI',
+  t_clocktower: 'SAAT KULESİ', t_townhall: 'BELEDİYE', t_castle: 'KALE', t_station: 'TREN GARI', t_ski_jump: 'ATLAMA KULESİ', t_markethall: 'ÇARŞI', t_lighthouse: 'DENİZ FENERİ',
+  t_galleon: 'KALYON', t_church: 'KİLİSE', t_apt_balcony: 'APARTMAN', t_apt_step: 'APARTMAN', t_apt_round: 'APARTMAN', t_theatre: 'TİYATRO', t_ferris_wheel: 'DEV DOLAP',
+  t_stadium: 'STADYUM', t_moondome: 'AY KUBBESİ', t_robotfactory: 'ROBOT FABRİKASI', t_arcade: 'OYUN SALONU', t_observatory: 'GÖZLEMEVİ', t_tower_spire: 'GÖKDELEN',
+  t_windmill: 'YEL DEĞİRMENİ', t_car: 'ARABA', t_bus: 'OTOBÜS',
 };
 export const TIER_MASS = [0.02, 0.1, 1.5, 20, 1000, 20000, 400000, 8000000, 4e7, 2e8, 1e9];

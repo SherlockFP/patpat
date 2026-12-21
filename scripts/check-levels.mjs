@@ -217,6 +217,9 @@ assert.ok(t(INTRO[1].text) !== INTRO[1].text, 'intro 1 (the town goal) has no En
   for (let n = 1; n <= DAG_COUNT; n++) if (!dagPlan(n).boss) plans.push(dagPlan(n));
   for (let s = 0; s < 12; s++) { const P = dagPlan(3 + ((s * 5) % (DAG_COUNT - 2)), { daily: true, seed: (20260101 + s * 37) * 7919 + 13, dailyNo: s + 1 }); if (!P.boss) plans.push(P); }
   let towers = 0, minProps = 1e9;
+  // twice: the old models alone (a pack that never lands), then the Blender kits; the bot runs below play the second
+  for (const kits of [0, 1]) {
+  if (kits) await (await import('./node-kits.mjs')).loadTownKits();
   for (const P of plans) {
     const w = new World(new THREE.Scene(), lib, { seed: P.seed, level: P });
     const placed = [], add0 = w.add.bind(w);
@@ -224,9 +227,8 @@ assert.ok(t(INTRO[1].text) !== INTRO[1].text, 'intro 1 (the town goal) has no En
     w.placeFinaleTown(P.items.find((i) => i.kind === 'townrun'));
     const tw = placed.filter((p) => p.twn), T = P.town, tag = P.id + (P.daily ? 'd' : '');
     minProps = Math.min(minProps, tw.length);
-    assert.ok(tw.length >= 12, `${tag}: only ${tw.length} town props`);
     assert.ok(Math.abs(w.townVol - tw.reduce((a, p) => a + p.tw, 0)) < 1e-6 && Math.abs(w.townVol - 1) < 1e-6, `${tag}: townVol (the p.tw shares sum to 1)`);
-    assert.ok(tw.length >= 50, `${tag}: only ${tw.length} town props (want >= 50 from the procedural props alone; check-town wants >= 100 with the Kenney models)`);
+    assert.ok(w.townInfo.houses >= (P.town.Umax < 1.4 * P.rEnd ? 24 : 40) && w.townInfo.houses <= 90, `${tag}: ${w.townInfo.houses} buildings in the town (want 40-90, a blitz town >= 24)`);
     const big = Math.max(...tw.map((p) => p.r));
     // BÜYÜK GEL, ÇOK YIK: the town is a size ladder from the plan's end ball Rb (the KALE needs 1.7 Rb), every rung is reachable under the size cap,
     // and a ball that cracked the final gate three times (0.88 min) still has houses to smash (TERS: the plan ball's R is the scale)
@@ -235,8 +237,9 @@ assert.ok(t(INTRO[1].text) !== INTRO[1].text, 'intro 1 (the town goal) has no En
     if (!P.ters) assert.ok(small <= SR * 0.88 * T.min, `${tag}: no house (smallest ${small.toFixed(2)}) can be smashed by a ball of ${(0.88 * T.min).toFixed(2)}`);
     assert.ok(tw.some((p) => p.kind === 'car') && tw.some((p) => p.kind === 'building'), `${tag}: town needs cars and buildings`);
     for (const p of tw) assert.ok(p.d > T.d0 && p.d < P.length && Math.abs(p.x) <= w.halfWidth(p.d) + 1e-6, `${tag}: town prop out of the course ${p.type} d${p.d.toFixed(0)} x${p.x.toFixed(1)} r${p.r.toFixed(1)} hw${w.halfWidth(p.d).toFixed(1)} d0 ${T.d0} len ${P.length}`);
-    towers += tw.some((p) => p.type === 'clocktower') ? 1 : 0;
+    towers += tw.some((p) => p.type === 'clocktower' || p.type === 't_clocktower') ? 1 : 0;
     w.dispose();
+  }
   }
   assert.ok(towers >= 10, `only ${towers} towns have a clock tower`);
   // the bot (noise 0.5, latency 0.3) must reach the star-2 share of the town on most mountains (it ignores towers, so the bar is 0.6). Needs townPct in simMountain's result (sim-cig.mjs: request), skipped without it
