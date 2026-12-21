@@ -687,7 +687,8 @@ export class UI {
     }
     this._recReveal = hold ? () => { this.el.resBadge.classList.remove('hidden'); this.el.resTons.textContent = gap; } : null;
     this.el.resTons.classList.toggle('dl', pg && !rl.rec ? !!nearTxt : !!rl.delta && rl.delta[0] !== '+');
-    this.el.resSub.textContent = mChip ? '' : pg && rl.rec ? nearTxt : !showMs && pg && nearTxt ? '' : tr(rl.goal);   // (one goal until missions are back)
+    const noMission = !showMs && pg && nearTxt && p.nextGoalKind === 'mission';   // (until missions are back the near line is the one goal)
+    this.el.resSub.textContent = mChip || (noMission && !rl.rec) ? '' : pg && rl.rec ? nearTxt : tr(rl.goal);
     this.el.resSub.classList.remove('chip');
     this.el.resSub.style.setProperty('--f', `${Math.round(clamp01(nf) * 100)}%`);
     this.el.resCoins.classList.add('hidden');
