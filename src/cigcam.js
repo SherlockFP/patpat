@@ -10,6 +10,7 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const ease = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 const F = { backK: 1, upK: 1, oxK: 1, aheadK: 0, leadK: 1, clearK: 1, aimX: 0, aimUp: 0, aimD: 0, fogNear: 0, fogFar: 0 };
 export const TOWN_CAM = { B: 7.9, H: 3.9, Y: 0.67 };
+const FAR = 12.5;   // the slope camera's greatest distance, in ball radii
 const HALF = Math.tan(40.5 * Math.PI / 180);   // half the usual field of view in play (62 degrees + the speed and size kicks = 78-84)
 
 // main.js updateCamera's own back / up for a ball of radius r, before its speed term: the factors divide by it.
@@ -29,6 +30,8 @@ export function cigFraming(S) {
   if (S.state !== 'play') { was = S.state; F.backK = F.upK = F.oxK = F.leadK = F.clearK = F.aheadK = 1; F.aimX = F.aimUp = F.aimD = 0; F.fogNear = F.fogFar = 0; return F; }
   chaseBack(rc, P ? P.r0 : 0.8, P ? P.n : 0, base);
   let B = base.b / rc, H = base.u / rc, Y = 0.63, t = 0, push = 1;
+  const D = Math.hypot(B, H), near = Math.min(1, FAR / D);   // a giant ball's camera may not run away from it (19 radii out on the last mountains: a dot on an empty sheet)
+  B *= near; H *= near;
   F.fogNear = F.fogFar = 0;
   if (P && P.town) {
     t = ease((S.d - (P.dF - 420)) / 220);
@@ -42,7 +45,7 @@ export function cigFraming(S) {
   }
   const boss = S.boss;
   if (boss && boss.alive !== false && boss.d > S.d - boss.r) {
-    const k = ease((250 - (boss.d - S.d)) / 160), q = boss.r / r;
+    const far = Math.max(250, 9 * r), k = ease((far - (boss.d - S.d)) / (0.64 * far)), q = boss.r / r;
     B += (Math.max(7.6, 5.4 + 2.2 * q) - B) * k; H += (Math.max(6.6, 4.6 + 2 * q) - H) * k; Y += (0.74 - Y) * k;   // (high enough to see it over the ball)
     F.fogNear = Math.max(F.fogNear, k * (boss.d - S.d + 6 * boss.r));
     F.fogFar = Math.max(F.fogFar, F.fogNear * 2);
