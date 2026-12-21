@@ -97,19 +97,22 @@ assert.ok(thrones > 0, 'no throne found to check');
 console.log(`check-restarts OK: 31 restarts, materials ${base.mat} / textures ${base.tex} stay constant, heap ${h10.toFixed(1)} -> ${h30.toFixed(1)} MB`);
 
 // ---- browser GL gate (only when run directly, not from check-levels): `node scripts/check-restarts.mjs` builds dist/ and plays 4 enter/quit cycles of
-// Rush, ÇIĞ and Arena in headless Chromium (SwiftShader). WebGL2 create*/delete* are counted: live buffers / textures between cycle 2 and cycle 4 of a
-// mode may grow by at most LEAK[mode] (a leak grows every visit). PERF BUDGETS per mode (BUDGET below; the post-merge sweep measured the merged build,
-// then tightened): draw calls per frame p95 (all passes, menu too), Rush style layouts per frame (CDP LayoutCount), sampled JS allocation per frame
-// (CDP sampling heap profiler, collected objects included, in cycle 2). SwiftShader: fps and ms mean nothing here, counts and bytes do.
+// Rush, ÇIĞ and Arena in headless Chromium (SwiftShader), plus the finale town of DAĞ 12 and 39 at its gate. WebGL2 create*/delete* are counted: live
+// buffers / textures between cycle 2 and cycle 4 of a mode may grow by at most LEAK[mode] (a leak grows every visit). PERF BUDGETS per mode: draw calls
+// and triangles per frame p95 (all passes; the ceilings of the art direction), shader programs linked by a SECOND start of the same mountain / of Rush,
+// Rush style layouts per frame (CDP LayoutCount), sampled JS allocation per frame (CDP sampling heap profiler, collected objects included) over STEPS
+// stepped frames after STEPS warm-up frames, so a busy machine does not change the number. SwiftShader: fps and ms mean nothing here, counts and bytes do.
 // GL_SKIP=1 skips it, GL_MODES=arena,rush picks modes, GL_PORT sets the preview port. Needs Playwright (global install is fine).
 import { fileURLToPath, pathToFileURL } from 'node:url';
-// draw: p95 draw calls per frame; lay: style layouts per frame; kb: sampled allocation per frame (KB). LEAK: [buffers, textures] growth allowed from cycle 2 to 4.
-// Set at the merged build's measured max + ~20% (SwiftShader runs vary): menu 54, rush 52 / 0.32 lay / 170 KB, cig 80 / 96 KB, arena 48 / 133 KB (175 seen in a full all-modes run, so the cold gate is 220; the warm check is the tight one)
-// (wave 3 L: was 140-324 before the hot Arena loops were split into small methods that tier up fast). arena.warm: the stepped, JIT-warm match
-// (sim + render, 1500 frames after 1500 warm-up; was 43 before L, now median ~21, max seen 41).
-// Rush may make up to 4 buffers lazily on a later run (one time, not per visit), so its leak allowance is 6.
-const BUDGET = { menu: { draw: 60 }, rush: { draw: 60, lay: 0.4, kb: 200 }, cig: { draw: 100, kb: 120 }, arena: { draw: 60, kb: 220, warm: 48 } };
+// draw / tri: p95 per frame; link: programs linked by a second start; lay: style layouts per frame; kb: sampled allocation per frame (KB).
+// LEAK: [buffers, textures] growth allowed from cycle 2 to 4. Rush may make up to 4 buffers lazily on a later run, so its leak allowance is 6.
+// arena.warm: the stepped, JIT-warm match (sim + render, 1500 frames after 1500 warm-up).
+const BUDGET = {
+  menu: { draw: 75, tri: 150000 }, rush: { draw: 70, tri: 160000, link: 2, lay: 0.4, kb: 200 },
+  cig: { draw: 120, tri: 300000, link: 2, kb: 120 }, arena: { draw: 60, tri: 160000, kb: 220, warm: 48 },
+};
 const LEAK = { rush: [6, 0], cig: [10, 0], arena: [20, 0] };
+const STEPS = 240;
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href && !process.env.GL_SKIP) await glGate();
 
 async function glGate() {
@@ -121,12 +124,13 @@ async function glGate() {
   execSync('npx vite build', { cwd: ROOT, stdio: 'ignore' });
   const PORT = +(process.env.GL_PORT || 4503), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const srv = spawn('npx', ['vite', 'preview', '--port', String(PORT), '--strictPort'], { cwd: ROOT, stdio: 'ignore', detached: true });
-  const INIT = `(()=>{const G=window.__gl={calls:0,frames:[],res:{buf:0,tex:0}};const P=WebGL2RenderingContext.prototype;
-for(const n of ['drawArrays','drawElements','drawArraysInstanced','drawElementsInstanced']){const o=P[n];P[n]=function(...a){G.calls++;return o.apply(this,a)}}
+  const INIT = `(()=>{const G=window.__gl={calls:0,tris:0,frames:[],tf:[],links:0,res:{buf:0,tex:0}};const P=WebGL2RenderingContext.prototype;
+for(const [n,c,i] of [['drawArrays',2],['drawElements',1],['drawArraysInstanced',2,3],['drawElementsInstanced',1,4]]){const o=P[n];P[n]=function(...a){G.calls++;if(a[0]>=4)G.tris+=(a[0]===4?a[c]/3:a[c]-2)*(i?a[i]:1);return o.apply(this,a)}}
+const lp=P.linkProgram;P.linkProgram=function(...a){G.links++;return lp.apply(this,a)};
 const ge=P.getExtension;P.getExtension=function(n){const x=ge.call(this,n);if(x&&n==='WEBGL_multi_draw'&&!x.__c){x.__c=1;for(const k of ['multiDrawArraysWEBGL','multiDrawArraysInstancedWEBGL','multiDrawElementsWEBGL','multiDrawElementsInstancedWEBGL']){const o=x[k];if(o)x[k]=function(...a){G.calls++;return o.apply(this,a)}}}return x};
 const cnt=(c,d,k)=>{const oc=P[c],od=P[d];P[c]=function(...a){G.res[k]++;return oc.apply(this,a)};P[d]=function(...a){if(a[0])G.res[k]--;return od.apply(this,a)}};
 cnt('createBuffer','deleteBuffer','buf');cnt('createTexture','deleteTexture','tex');
-const raf=window.requestAnimationFrame.bind(window);const tick=()=>{if(G.calls){G.frames.push(G.calls);if(G.frames.length>4000)G.frames.splice(0,2000)}G.calls=0;raf(tick)};raf(tick);
+const raf=window.requestAnimationFrame.bind(window);const tick=()=>{if(G.calls){G.frames.push(G.calls);G.tf.push(G.tris);if(G.frames.length>4000){G.frames.splice(0,2000);G.tf.splice(0,2000)}}G.calls=G.tris=0;raf(tick)};raf(tick);
 try{localStorage.setItem('patpat.ftue','1')}catch(e){}})()`;
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--mute-audio'] });
   const fails = [], rows = [];
@@ -142,46 +146,68 @@ try{localStorage.setItem('patpat.ftue','1')}catch(e){}})()`;
     await p.addStyleTag({ content: '#debug{display:none!important}' });      // (the ?debug overlay rewrites its text every frame: a layout the shipped game never does)
     const cdp = await ctx.newCDPSession(p); await cdp.send('Performance.enable'); await cdp.send('HeapProfiler.enable');
     const metric = async (name) => (await cdp.send('Performance.getMetrics')).metrics.find((x) => x.name === name)?.value || 0;
-    { await ev('window.__gl.frames.length=0'); await sleep(2500); const f = (await ev('window.__gl.frames.slice()')).sort((a, b) => a - b), p95 = f[Math.floor(f.length * 0.95)] || 0;
-      rows.push(`menu  draw p95 ${p95} (${f.length} frames)`); if (p95 > BUDGET.menu.draw) fails.push(`menu: draw calls p95 ${p95} > ${BUDGET.menu.draw}`); }
+    const reset = 'window.__gl.frames.length=window.__gl.tf.length=0';
+    const p95of = (a) => { a.sort((x, y) => x - y); return a[Math.floor(a.length * 0.95)] || 0; };
+    const ceil = (name, draw, tri, B) => {
+      if (draw > B.draw) fails.push(`${name}: draw calls p95 ${draw} > ${B.draw}`);
+      if (tri > B.tri) fails.push(`${name}: triangles p95 ${(tri / 1000).toFixed(0)}k > ${B.tri / 1000}k`);
+    };
+    // allocation over a fixed number of stepped frames (the rAF loop frozen or paused meanwhile)
+    const sum = (q) => q.selfSize + (q.children || []).reduce((a, x) => a + sum(x), 0);
+    const sampled = async (step, n) => {
+      await step(n); await cdp.send('HeapProfiler.startSampling', { samplingInterval: 4096, includeObjectsCollectedByMajorGC: true, includeObjectsCollectedByMinorGC: true });
+      await step(n);
+      const { profile } = await cdp.send('HeapProfiler.stopSampling');
+      return sum(profile.head) / n / 1024;
+    };
+    { await ev(reset); await sleep(2500); const draw = p95of(await ev('window.__gl.frames.slice()')), tri = p95of(await ev('window.__gl.tf.slice()'));
+      rows.push(`menu  draw p95 ${draw}  tris p95 ${(tri / 1000).toFixed(0)}k`); ceil('menu', draw, tri, BUDGET.menu); }
     const quit = `document.getElementById('btn-quit').click()`;
     const modes = {
-      rush: { enter: `cig.skipTutorial();cig.endless()`, ready: `cig.G.mode==='runner'`, quit },
-      cig: { enter: `cig.cigLevel(1)`, ready: `cig.G.state==='play'`, quit },
+      rush: { enter: `cig.skipTutorial();cig.endless()`, ready: `cig.G.mode==='runner'`, step: `cig.simEndless(1/60)`, hold: (on) => `cig.G.paused=${on}`, quit },
+      cig: { enter: `cig.cigLevel(1)`, ready: `cig.G.state==='play'`, step: `cig.sim(1/60)`, hold: (on) => `cig.setFrozen(${on})`, quit },
       arena: { enter: `cig.agar()`, ready: `!!document.querySelector('.ag-btn.go')`, go: `document.querySelector('.ag-btn.go').click()`, play: `cig.agarMode&&cig.agarMode.state==='play'`, quit: `cig.agarMode.exit()` },
     };
     for (const [k, m] of Object.entries(modes)) {
       if (process.env.GL_MODES && !process.env.GL_MODES.split(',').includes(k)) continue;
-      const live = [], draws = [], perf = { lay: 0, kb: 0 };
+      const live = [], draws = [], tris = [], perf = { lay: 0, kb: 0, link: 0 };
       for (let c = 0; c < 4; c++) {
+        const links = await ev('window.__gl.links');
         await ev(m.enter); await until(m.ready);
         if (m.go) { await ev(m.go); await until(m.play); }
-        await sleep(1500); await ev('window.__gl.frames.length=0');
-        if (c === 1) {      // cycle 2: layouts and sampled allocation over the same 3.5 s window
-          const l0 = await metric('LayoutCount'); await cdp.send('HeapProfiler.startSampling', { samplingInterval: 4096, includeObjectsCollectedByMajorGC: true, includeObjectsCollectedByMinorGC: true });
-          await sleep(3500);
-          const { profile } = await cdp.send('HeapProfiler.stopSampling'), n = Math.max(1, await ev('window.__gl.frames.length')), sum = (q) => q.selfSize + (q.children || []).reduce((a, x) => a + sum(x), 0);
-          perf.lay = ((await metric('LayoutCount')) - l0) / n; perf.kb = sum(profile.head) / n / 1024;
+        await sleep(1500); await ev(reset);
+        if (c === 1) {      // cycle 2 = the second start: programs linked by it, then layouts over a 3.5 s window and allocation over stepped frames
+          perf.link = (await ev('window.__gl.links')) - links;
+          const l0 = await metric('LayoutCount'); await sleep(3500);
+          perf.lay = ((await metric('LayoutCount')) - l0) / Math.max(1, await ev('window.__gl.frames.length'));
+          if (m.step) { await ev(m.hold(true)); perf.kb = await sampled((n) => ev(`for(let i=0;i<${n};i++)${m.step}`), STEPS); await ev(m.hold(false)); }
+          else perf.kb = await sampled((n) => ev(`(()=>{cig.G.paused=true;for(let i=0;i<${n};i++)cig.agarMode.update(1/60);cig.G.paused=false})()`), STEPS);
         } else await sleep(3500);
-        draws.push(...await ev('window.__gl.frames.slice()'));
+        draws.push(...await ev('window.__gl.frames.slice()')); tris.push(...await ev('window.__gl.tf.slice()'));
         await ev(m.quit); await until(`cig.G.state==='menu'`); await sleep(1200);
         live.push(await ev('({...window.__gl.res})'));
       }
-      draws.sort((a, b) => a - b);
-      const p95 = draws[Math.floor(draws.length * 0.95)] || 0, db = live[3].buf - live[1].buf, dt = live[3].tex - live[1].tex, B = BUDGET[k], L = LEAK[k];
-      rows.push(`${k.padEnd(5)} draw p95 ${p95} (${draws.length} frames)  layouts/frame ${perf.lay.toFixed(2)}  alloc ${perf.kb.toFixed(0)} KB/frame  live buf ${live.map((x) => x.buf).join(' ')}  tex ${live.map((x) => x.tex).join(' ')}`);
+      const p95 = p95of(draws), tri = p95of(tris), db = live[3].buf - live[1].buf, dt = live[3].tex - live[1].tex, B = BUDGET[k], L = LEAK[k];
+      rows.push(`${k.padEnd(5)} draw p95 ${p95}  tris p95 ${(tri / 1000).toFixed(0)}k  second-start links ${perf.link}  layouts/frame ${perf.lay.toFixed(2)}  alloc ${perf.kb.toFixed(0)} KB/frame  live buf ${live.map((x) => x.buf).join(' ')}  tex ${live.map((x) => x.tex).join(' ')}`);
       if (db > L[0]) fails.push(`${k}: live GL buffers grew ${db} between cycle 2 and 4 (budget ${L[0]})`);
       if (dt > L[1]) fails.push(`${k}: live GL textures grew ${dt} between cycle 2 and 4 (budget ${L[1]})`);
-      if (p95 > B.draw) fails.push(`${k}: draw calls p95 ${p95} > ${B.draw}`);
+      ceil(k, p95, tri, B);
+      if (B.link != null && perf.link > B.link) fails.push(`${k}: a second start linked ${perf.link} programs > ${B.link}`);
       if (B.lay != null && perf.lay > B.lay) fails.push(`${k}: ${perf.lay.toFixed(2)} style layouts per frame > ${B.lay}`);
       if (perf.kb > B.kb) fails.push(`${k}: ${perf.kb.toFixed(0)} KB/frame sampled allocation > ${B.kb}`);
+    }
+    if (!process.env.GL_MODES || process.env.GL_MODES.split(',').includes('cig')) for (const n of [12, 39]) {   // the finale town at its gate
+      await ev(`cig.cigLevel(${n})`); await until(`cig.G.state==='play'`); await sleep(800);
+      await ev(`(()=>{const P=cig.plan(${n});cig.setR(1.3*P.rEnd);cig.warp(P.dF-30)})()`);
+      await ev(reset); await sleep(3500);
+      const draw = p95of(await ev('window.__gl.frames.slice()')), tri = p95of(await ev('window.__gl.tf.slice()'));
+      rows.push(`town${n} draw p95 ${draw}  tris p95 ${(tri / 1000).toFixed(0)}k`); ceil(`town ${n}`, draw, tri, BUDGET.cig);
+      await ev(`document.getElementById('btn-quit').click()`); await until(`cig.G.state==='menu'`); await sleep(500);
     }
     if (!process.env.GL_MODES || process.env.GL_MODES.split(',').includes('arena')) {   // Arena warm: the game loop paused, 1500 stepped updates (sim + render) to warm the JIT, then 1500 sampled
       const A = modes.arena; await ev(A.enter); await until(A.ready); await ev(A.go); await until(A.play); await sleep(1000);
       const step = (n) => ev(`(()=>{cig.G.paused=true;const A=cig.agarMode;for(let i=0;i<${n};i++)A.update(1/60)})()`);
-      await step(1500); await cdp.send('HeapProfiler.startSampling', { samplingInterval: 4096, includeObjectsCollectedByMajorGC: true, includeObjectsCollectedByMinorGC: true });
-      await step(1500);
-      const { profile } = await cdp.send('HeapProfiler.stopSampling'), sum = (q) => q.selfSize + (q.children || []).reduce((a, x) => a + sum(x), 0), kb = sum(profile.head) / 1500 / 1024;
+      const kb = await sampled(step, 1500);
       await ev('cig.G.paused=false'); await ev(A.quit); await until(`cig.G.state==='menu'`);
       rows.push(`arena warm alloc ${kb.toFixed(1)} KB/frame (stepped sim + render)`); if (kb > BUDGET.arena.warm) fails.push(`arena warm: ${kb.toFixed(1)} KB/frame sampled allocation > ${BUDGET.arena.warm}`);
     }

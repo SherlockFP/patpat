@@ -645,7 +645,11 @@ function levelFailed(lv, cause, stats) {
 
 // Every mode start (and the menu) takes a new token; an async start that finds a newer token after its await gives up.
 let startGen = 0;
-function newStart() { frameErrors = 0; frameErrorShown = false; endShake(); endHold(); return ++startGen; }
+function newStart() { frameErrors = 0; frameErrorShown = false; endShake(); endHold(); pinPrograms(); return ++startGen; }
+// three.js deletes a shader program when its last material is disposed, so every restart linked the same 12 to 17 again (the start hitch). Each start
+// holds one extra use of every program there is, before the old world goes. shortcut: programs are never freed (bounded by the shader variants), free them if a mode ever makes unbounded ones.
+const pinned = new WeakSet();
+function pinPrograms() { for (const p of renderer.info.programs || []) if (!pinned.has(p)) { pinned.add(p); p.usedTimes++; } }
 
 // ---------- YETİ RUSH (endless runner) / MACERA levels ----------
 async function startEndless(level = null, opts = {}) {
@@ -761,7 +765,7 @@ async function startAgar() {
   setCigVisible(false);
   agar = new mod.AgarMode({
     renderer, post, ui, audio, save, platform, lib, music, qLevel: gov.lite ? 2 : MID_GPU ? 1 : 0,
-    onExit: () => { if (agar) { agar.dispose(); agar = null; } toMenu(); },
+    onExit: () => { pinPrograms(); if (agar) { agar.dispose(); agar = null; } toMenu(); },
     track: (ev, d) => {
       meta.track(ev, d);
       if (ev !== 'arena_end') return;
