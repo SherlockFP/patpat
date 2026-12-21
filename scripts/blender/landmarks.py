@@ -6,7 +6,7 @@ Models are authored in glTF space (metres, Y up, front +Z, origin bottom centre)
 model (the rotating wheel / blades are a child node "spin" whose origin is the hub; spin it about +Z).
 Writes assets-src/landmarks/<key>.glb + kit.json (+ preview renders into --out).
 """
-import bpy, bmesh, os, json, math, random, colorsys, argparse, tempfile
+import bpy, bmesh, os, json, struct, math, random, colorsys, argparse, tempfile
 import numpy as np
 from mathutils import Vector, Matrix, Euler
 from mathutils.bvhtree import BVHTree
@@ -26,14 +26,14 @@ def lin(h):
 SNOW, SNOW2, ICE, ICE2, ICE3 = lin(0xf6fbff), lin(0xdcecfb), lin(0xa9e4f7), lin(0x6cc4ee), lin(0x3f8fd6)
 CORAL, RED, MUSTARD, TEAL, CREAM = lin(0xff6b57), lin(0xe0413f), lin(0xffbe2e), lin(0x1fb5a8), lin(0xffedc8)
 NAVY, WOOD, WOOD2, WOOD3 = lin(0x2b3a67), lin(0xb0713c), lin(0x7c4a2a), lin(0xd89a5b)
-STONE, STONE2, STONE3 = lin(0xecd0a2), lin(0xcaa47c), lin(0x8d93ad)
+STONE, STONE2, STONE3 = lin(0xf5ddb4), lin(0xcaa47c), lin(0x8d93ad)
 WHITE, INK, WINDOW = lin(0xffffff), lin(0x26304f), lin(0xffd56a)
 PINE, PINE2, PINK, VIOLET, SKY, LAVA, LAVA2 = lin(0x2f9e6e), lin(0x1f7a5c), lin(0xff8fb0), lin(0x8b6fd6), lin(0x58b7ff), lin(0xff7a12), lin(0xffd12a)
 
 
 class Model:
     def __init__(self):
-        self.parts = []          # (verts, faces, [face colours], glow, smooth)
+        self.parts = []          # (verts, faces, [face colours], glow: False | True lit window | 'flat' | 'glass', smooth)
         self.stack = [Matrix()]
         self.spin = None         # (Model, hub position)
 
@@ -91,16 +91,18 @@ class Model:
                     pts += [(X, Y + by, Z - sz * b), (X - sx * b, Y, Z - sz * b), (X - sx * b, Y + by, Z)]
         self.hull(pts, col, **kw)
 
-    def lathe(self, prof, n, col, phase=0.0, **kw):
-        """surface of revolution. prof = [(r, y)] bottom->top; r=0 makes an apex. col(centre, seg, ring) or a colour."""
+    def lathe(self, prof, n, col, phase=0.0, mod=None, **kw):
+        """surface of revolution. prof = [(r, y)] bottom->top; r=0 makes an apex. col(centre, seg, ring) or a colour.
+        mod(seg, ring) -> (radius factor, dy) shapes scallops, puffs and fur."""
         verts, rings, faces, ids = [], [], [], []
-        for r, y in prof:
+        for q, (r, y) in enumerate(prof):
             if r <= 1e-6:
                 rings.append([len(verts)])
                 verts.append((0, y, 0))
             else:
                 rings.append(list(range(len(verts), len(verts) + n)))
-                verts += [(r * math.sin(TAU * (i + phase) / n), y, r * math.cos(TAU * (i + phase) / n)) for i in range(n)]
+                k = [mod(i, q) if mod else (1, 0) for i in range(n)]
+                verts += [(r * k[i][0] * math.sin(TAU * (i + phase) / n), y + k[i][1], r * k[i][0] * math.cos(TAU * (i + phase) / n)) for i in range(n)]
         for j in range(len(prof) - 1):
             a, b = rings[j], rings[j + 1]
             for i in range(n):
@@ -229,29 +231,49 @@ class Model:
         self.slab(outline(w, h, 0), w * .19, glass, glow=(glass == WINDOW))
         self.pop()
 
-    def gable(self, w, rise, depth, roofc, wallc, thick, snow=True, seed=3, **kw):
-        """roof over a w x depth body, ridge along Z; origin at the eave line. Oversized, thick snow with drips."""
-        at = V(kw.pop('at', (0, 0, 0)))
-        ry = kw.pop('ry', 0)
+    def gable(self, w, rise, depth, roofc, wallc, thick, snow=True, seed=3, at=(0, 0, 0), ry=0):
+        """storybook roof over a w x depth body, ridge along Z; origin at the eave line. The eaves kick out, and one
+        thick snow pillow lies over the ridge and hangs down in rounded drips, so the roof colour shows between them."""
         self.push(at, ry)
-        ov = thick * 1.6
-        half = w / 2 + ov
-        low = -ov * rise / (w / 2)
+        ov = thick * 2.2
+        half, top = w / 2 + ov, rise + thick
+        dz = depth + ov * 1.7
+        slope = rise / (w / 2)
+
+        def y_at(x): return top - slope * x if x < w / 2 else thick - slope * .4 * (x - w / 2)
         self.prism([(-w / 2, 0), (w / 2, 0), (0, rise)], depth, wallc)
-        dz = depth + 2 * ov
-        for sx in (-1, 1):
-            self.prism([(sx * half, low), (sx * half, low + thick), (0, rise + thick * 1.35), (0, rise)], dz, roofc, b=thick * .18)
-            if snow:
-                t0, t1 = .10, 1.0
-                def pt(t, up): return (sx * half * t, rise + thick * 1.3 + (low + thick - rise - thick * 1.3) * t + up)
-                self.prism([pt(0, -thick * .2), pt(t1 - t0, -thick * .2), pt(t1 - t0, thick * .75), pt(0, thick * .95)], dz * 1.02, SNOW, b=thick * .3)
-                rnd = random.Random(seed + sx)
-                n = max(3, int(dz / (thick * 2.9)))
-                for i in range(n if thick > .3 else 0):
-                    z = -dz / 2 + dz * (i + .5) / n
-                    x, y = pt(t1 - t0, 0)
-                    s = thick * rnd.uniform(.55, 1.0)
-                    self.blob(s * 1.05, SNOW, scl=(.9, rnd.uniform(1.0, 1.9), 1.1), at=(x, y - s * .2, z), top=.3)
+        xs = (-half, -w / 2, 0, w / 2, half)
+        verts = [(x, y_at(abs(x)) - d, z) for z in (dz / 2, -dz / 2) for d in (0, thick) for x in xs]
+        faces = []
+        for i in range(4):
+            faces += [[i, i + 10, i + 11, i + 1], [i + 5, i + 6, i + 16, i + 15], [i, i + 1, i + 6, i + 5], [i + 11, i + 10, i + 15, i + 16]]
+        faces += [[0, 5, 15, 10], [4, 14, 19, 9]]
+        self.add(verts, [f[::-1] for f in faces], roofc)
+        if snow:
+            rnd = random.Random(seed)
+            lobes = max(2, min(4, round(dz / (thick * 3.6))))
+            h, sz = thick * .95, dz * 1.03
+            st = [(-.5, None)] + [(-.5 + (i + u) / lobes, u) for i in range(lobes) for u in (.05, .22, .78, .95)] + [(.5, None)]
+            verts, faces, hang = [], [], {}
+            for q, (u, k) in enumerate(st):
+                for sx in (-1, 1):
+                    lobe = (int((u + .5) * lobes), sx)
+                    f = hang.setdefault(lobe, rnd.uniform(.88, 1.07))
+                    x = half * (.76 if k is None or k < .2 or k > .8 else f)
+                    hh = h * (.5 if k is None else 1.0)
+                    row = [(sx * x, y_at(x) - thick * (.8 if x > half * .97 else .1), u * sz), (sx * x * .95, y_at(x * .95) + hh, u * sz)]
+                    if thick > .4:   # a shoulder keeps the upper slope one clean sheet
+                        row.append((sx * half * .56, y_at(half * .56) + hh * 1.2, u * sz))
+                    verts += row if sx < 0 else [(0, top + hh * 1.25, u * sz)] + row[::-1]
+            w_ = len(verts) // len(st)
+            for q in range(len(st) - 1):
+                faces += [[q * w_ + i, q * w_ + w_ + i, q * w_ + w_ + 1 + i, q * w_ + 1 + i] for i in range(w_ - 1)]
+            for q, z in ((0, -sz / 2), (len(verts) - w_, sz / 2)):   # end caps follow the roof line: the gable wall stays open
+                c = len(verts)
+                verts.append((0, top - thick * .1, z))
+                half_ = [[q + i for i in range(w_ // 2 + 1)] + [c], [c] + [q + i for i in range(w_ // 2, w_)]]
+                faces += [f if q == 0 else f[::-1] for f in half_]
+            self.add(verts, faces, SNOW)
         self.pop()
 
     def pine(self, h, at, seed=0):
@@ -303,29 +325,25 @@ def bands(cols):
 
 def balloon(m, main, alt, trim):
     n = 16
-    prof = [(1.25, 5.2), (2.9, 6.5), (4.8, 8.7), (5.7, 11.2), (5.5, 13.6), (4.3, 15.7), (2.3, 17.1), (0, 17.6)]
-    def col(p, i, j):
-        if j == 2:
-            return trim
-        return main if (i // 2) % 2 == 0 else alt
-    m.lathe(prof, n, col, smooth=True)
-    m.torus(1.27, .28, n, 5, trim, at=(0, 5.2, 0))
-    m.ico(.55, trim, scl=(1, .7, 1), at=(0, 17.6, 0))
-    for i in range(8):  # scallop bunting on the equator
-        a = TAU * (i + .5) / 8
-        m.ico(.62, trim, scl=(1, 1.25, .5), at=(5.62 * math.sin(a), 11.0, 5.62 * math.cos(a)), rot=(0, a, 0))
-    m.box((2.7, 1.9, 2.7), WOOD, b=.3, taper=(1.12, 1.12), at=(0, 0, 0))
-    m.box((3.25, .45, 3.25), WOOD2, b=.18, at=(0, 1.75, 0))
-    m.box((2.95, .3, 2.95), WOOD2, b=.08, at=(0, .55, 0))
+    prof = [(1.35, 5.6), (3.0, 6.8), (5.0, 9.0), (5.9, 11.6), (5.6, 14.0), (4.3, 16.1), (2.2, 17.4), (0, 17.8)]
+    # puffy gores (seams pulled in) and a scalloped trim band cut out of the envelope itself
+    def mod(i, j):
+        return (1.05 if i % 2 else .93), (0 if j not in (2, 3) else (-.5 if i % 2 else .4) * (1 if j == 2 else -.6))
+    m.lathe(prof, n, lambda p, i, j: trim if j == 2 else (main if (i // 2) % 2 == 0 else alt), mod=mod, smooth=True)
+    m.cap(2.7, 1.5, 12, drip=1.1, at=(0, 16.95, 0), seed=4, over=1.05, round=True)
+    m.ico(.7, trim, scl=(1, .8, 1), at=(0, 18.7, 0))
+    m.torus(1.4, .36, 12, 4, trim, at=(0, 5.6, 0))
+    m.box((3.5, 2.3, 3.5), WOOD, b=.35, taper=(1.12, 1.12))
+    m.box((4.3, .6, 4.3), CORAL if trim != CORAL else TEAL, b=.2, at=(0, 2.1, 0))
+    m.box((3.4, .1, 3.4), lin(0x4a2c22), at=(0, 2.66, 0))
+    m.box((3.85, .4, 3.85), WOOD2, b=.1, at=(0, .7, 0))
     for sx in (-1, 1):
         for sz in (-1, 1):
-            m.tube([(sx * 1.35, 2.0, sz * 1.35), (sx * .86, 5.2, sz * .86)], .13, 5, CREAM)
-        m.ico(.55, CREAM, scl=(.7, 1, .7), at=(sx * 1.85, .9, 0))  # sandbags
-        m.tube([(sx * 1.55, 2.0, 0), (sx * 1.85, 1.2, 0)], .08, 4, WOOD2)
-    m.ico(.5, LAVA2, scl=(.8, 1.5, .8), at=(0, 4.2, 0), glow=True)
-    m.cyl(.6, .7, .45, 8, STONE3, at=(0, 3.3, 0))
-    for sx in (-1, 1):
-        m.tube([(sx * .6, 3.4, 0), (sx * 1.1, 3.6, 0)], .08, 4, STONE3)
+            m.tube([(sx * 1.75, 2.5, sz * 1.75), (sx * .95, 5.6, sz * .95)], .19, 4, CREAM)
+        for z in (-.9, .9):   # sandbags
+            m.ico(.6, CREAM, scl=(.75, 1, .75), at=(sx * 2.25, 1.35, z))
+    m.cyl(.7, .85, .55, 8, STONE3, at=(0, 3.5, 0))
+    m.lathe([(.55, 0), (.75, .5), (0, 1.9)], 6, lambda p, i, j: LAVA if j == 0 else LAVA2, at=(0, 4.0, 0), glow=True)
 
 
 def galata(m):
@@ -333,8 +351,10 @@ def galata(m):
     m.push(s=(1.2, 1, 1.2))
     m.mound(8.2, 1.0, n=14)
     m.lathe([(0, 0), (6.0, 0), (6.0, 2.2), (5.4, 2.7)], n, STONE2)
-    brick = lambda p, i, j: STONE if (i + j) % 5 else STONE2
-    m.lathe([(5.3, 2.4), (5.05, 6), (4.9, 9.5), (4.75, 13), (4.6, 16.5), (4.5, 20)], n, brick)
+    m.lathe([(5.3, 2.4), (4.85, 11), (4.5, 20)], n, STONE)
+    for a, y in ((.52, 4.2), (-.5, 8.2), (.95, 8.6), (.1, 14.6), (-.95, 15.0), (.55, 17.6), (2.6, 7), (3.6, 13), (4.4, 6)):   # chunky quoins
+        r = 5.35 - y * .044
+        m.slab([(-.8, 0), (.8, 0), (.8, .85), (-.8, .85)], .22, STONE2, at=(r * .975 * math.sin(a), y, r * .975 * math.cos(a)), rot=(0, a, 0))
     for y in (9.4, 16.2):
         m.torus(4.85 if y < 12 else 4.65, .28, n, 3, CREAM, at=(0, y, 0))
     # gallery
@@ -348,15 +368,15 @@ def galata(m):
         a = TAU * i / 6
         m.window(1.5, 2.8, at=(4.08 * math.sin(a), 22.6, 4.08 * math.cos(a)), rot=(0, a, 0))
     m.lathe([(4.1, 25.6), (4.9, 26), (4.9, 26.6), (3.9, 26.8)], n, CREAM)
-    m.lathe([(0, 26.6), (4.95, 26.6), (3.5, 29.4), (1.9, 32.4), (.55, 35.2), (0, 35.6)], n, stripes(CORAL, RED, 2))
-    m.cap(2.55, 4.7, 12, drip=.9, at=(0, 31.4, 0), seed=5)
+    m.lathe([(0, 26.8), (6.0, 26.2), (3.7, 29.6), (1.9, 32.8), (0, 36.2)], n, CORAL)
+    m.cap(2.9, 5.2, 12, drip=1.5, at=(0, 31.2, 0), seed=5)
     m.ico(.6, MUSTARD, at=(0, 36.4, 0))
     m.cyl(.14, .1, 2.0, 5, MUSTARD, at=(0, 36.4, 0))
     m.ico(.32, MUSTARD, at=(0, 38.4, 0))
     # oversized door and stair windows
     m.window(2.8, 4.4, glass=WOOD2, frame=CREAM, at=(0, .5, 5.75))
-    for y, a in ((6.0, .0), (11.5, .75), (11.5, -.75), (17.0, 0)):
-        r = 5.05 - (y - 6) * .04
+    for y, a in ((6.0, .0), (11.3, .52), (11.3, -.52), (17.0, 0)):
+        r = 5.2 - y * .038
         m.window(1.5, 2.4, at=(r * math.sin(a), y, r * math.cos(a)), rot=(0, a, 0))
     m.pop()
     for sx in (-1, 1):
@@ -364,7 +384,8 @@ def galata(m):
 
 
 def mosque(m):
-    m.box((24, 1.4, 19), STONE2, b=.35)
+    m.box((24, 1.0, 19), STONE3, b=.35)
+    m.box((23, .5, 18), SNOW, at=(0, .95, 0))
     m.box((17, 8, 13), CREAM, b=.4, at=(0, 1.2, -1))
     m.box((18, .9, 14), CORAL, b=.3, at=(0, 9.0, -1))
     # central dome on a windowed drum
@@ -391,13 +412,14 @@ def mosque(m):
         at = (sx * 11.0, 1.0, 5.0)
         m.push(at)
         m.box((3.0, 3.4, 3.0), STONE, b=.35)
-        m.lathe([(1.3, 3.2), (1.05, 15.5)], 8, CREAM)
+        m.lathe([(1.5, 3.2), (1.3, 15.5)], 8, CREAM)
         for y in (15.0, 21.0):
-            m.lathe([(1.0, y - 1.0), (2.05, y), (2.05, y + .7), (1.0, y + 1.0)], 8, CORAL)
-        m.lathe([(1.0, 15.6), (.9, 21)], 8, CREAM)
-        m.lathe([(.9, 21.6), (.85, 23.6)], 8, CREAM)
-        m.lathe([(0, 23.4), (1.45, 23.4), (.55, 26.8), (0, 29.0)], 8, TEAL)
-        m.ico(.3, MUSTARD, at=(0, 29.3, 0))
+            m.lathe([(1.2, y - 1.1), (2.4, y), (2.4, y + .8), (1.2, y + 1.1)], 8, CORAL)
+        m.lathe([(1.25, 15.6), (1.15, 21)], 8, CREAM)
+        m.lathe([(1.15, 21.6), (1.1, 23.6)], 8, CREAM)
+        m.lathe([(0, 23.4), (1.95, 23.2), (.75, 26.4), (0, 29.0)], 8, TEAL)
+        m.cap(.95, 2.7, 6, drip=.7, at=(0, 26.2, 0), over=1.0)
+        m.ico(.42, MUSTARD, at=(0, 29.3, 0))
         m.pop()
 
 
@@ -496,58 +518,47 @@ def galleon(m):
 
 
 def volcano(m):
-    n = 18
+    n = 16
     rnd = random.Random(21)
-    def wob(prof, amp):
-        k = [[rnd.uniform(1 - amp, 1 + amp) for _ in range(n)] for _ in prof]
-        verts = []
-        for j, (r, y) in enumerate(prof):
-            verts += [(r * k[j][i] * math.sin(TAU * i / n), y * (1 + (k[j][(i + 3) % n] - 1) * .5), r * k[j][i] * math.cos(TAU * i / n)) for i in range(n)]
-        faces = [[j * n + i, j * n + (i + 1) % n, (j + 1) * n + (i + 1) % n, (j + 1) * n + i] for j in range(len(prof) - 1) for i in range(n)]
-        return verts, faces
-    verts, faces = wob([(26, 0), (20.5, 4.5), (15.5, 10), (11.5, 16), (8.8, 20.5), (7.6, 22.5), (6.0, 22.0), (4.8, 19.6)], .09)
-    rock = [lin(0x6b4a55), lin(0x7d5660), lin(0x5a3f4e)]
-    def col(p, f):
-        j, i = f // n, f % n
-        if j == 6:
-            return lin(0x9a4a35)
-        return rock[(j * 7 + i * 3 + i // 4) % 3]
-    m.add(verts, faces, col)
-    m.lathe([(5.0, 19.9), (2.5, 20.4), (0, 20.6)], n, lambda p, i, j: LAVA if j == 0 else LAVA2, glow=True)
-    # lava tongues pouring over the rim: flat thick ribbons hugging the flanks
-    prof = [(6.0, 22.9), (7.9, 23.0), (9.4, 20.4), (12.1, 16.0), (16.0, 10.2), (21.0, 4.8), (25.5, 1.2)]
-    for a, ln, w in ((.25, 7, 2.7), (1.5, 5, 1.8), (-1.15, 6, 2.2), (2.9, 7, 2.4), (-2.4, 4, 1.8)):
-        path = []
-        for j, (r, y) in enumerate(prof[:ln]):
-            aa = a + math.sin(j * 1.9 + a * 3) * .09
-            path.append((r * 1.02 * math.sin(aa), y + .25, r * 1.02 * math.cos(aa)))
+    prof = [(26, 0), (21.5, 4.0), (15.5, 10), (11.5, 16), (9.2, 20.5), (8.6, 22.8), (6.4, 22.2), (4.8, 19.6)]
+    wob = [[(1 + rnd.uniform(-.09, .09), rnd.uniform(-.5, .5) if 0 < j < 5 else 0) for _ in range(n)] for j in range(len(prof))]
+    strata = [lin(0x5b4258), lin(0x6d4c5e), lin(0x82586a), lin(0x6d4c5e), lin(0x97626b), lin(0xb4706a), lin(0xc65a3a)]
+    m.lathe(prof, n, bands(strata), mod=lambda i, j: wob[j][i])
+    m.lathe([(5.4, 20.4), (2.5, 21.0), (0, 21.3)], n, LAVA2, glow=True)
+    # lava tongues pouring over the rim: thick ribbons hugging the flanks, ending in fat pools
+    run = [(6.0, 23.4), (8.7, 23.6), (9.8, 20.7), (12.2, 16.0), (16.2, 10.2), (22.0, 4.6), (26.5, 1.2)]
+    for a, ln, w in ((.22, 7, 3.2), (1.5, 5, 2.2), (-1.1, 6, 2.7), (2.9, 7, 2.8), (-2.4, 4, 2.2)):
+        path = [(r * 1.03 * math.sin(a + math.sin(j * 1.9 + a * 3) * .09), y + .25, r * 1.03 * math.cos(a + math.sin(j * 1.9 + a * 3) * .09)) for j, (r, y) in enumerate(run[:ln])]
         verts, fs = [], []
         for j, p_ in enumerate(path):
             p_ = V(p_)
-            side = V((math.cos(a), 0, -math.sin(a))) * w * (1.15 - .2 * j / ln + (.7 if j == len(path) - 1 else 0))
+            side = V((math.cos(a), 0, -math.sin(a))) * w * (.95 + .1 * (j % 2) + (.55 if j == ln - 1 else 0))
             out_ = V((math.sin(a), .6, math.cos(a))).normalized()
-            verts += [p_ - side - out_ * .5, p_ + out_ * .7, p_ + side - out_ * .5]
-        for j in range(len(path) - 1):
-            o = j * 3
-            fs += [[o + 3, o + 4, o + 1, o], [o + 4, o + 5, o + 2, o + 1]]
-        fs.append([len(verts) - 3, len(verts) - 2, len(verts) - 1][::-1])
-        m.add(verts, fs, lambda p__, f: LAVA2 if f % 2 == 0 and f < 6 else (LAVA if f % 4 < 2 else lin(0xff9a1c)), glow=True)
-    # smoke: big soft puffs, plus glowing bombs
-    for i, (x, y, z, r) in enumerate(((0, 24.0, 0, 3.2), (1.8, 27.6, -.5, 3.6), (-.8, 31.4, .5, 4.2), (3.0, 34.2, 0, 3.2), (-3.8, 33.6, -1, 2.4))):
-        g = [lin(0x9d8ea8), lin(0xb3a6bd), lin(0xcdc3d6), lin(0xded7e6), lin(0xc3b8cf)][i]
-        m.ico(r, g, sub=2 if r > 4 else 1, jit=.07, seed=i, at=(x, y, z), smooth=True)
-    for i, (a, rr, y) in enumerate(((.5, 9, 27), (2.3, 11, 29), (4.0, 8, 30), (5.3, 12, 25))):
-        m.ico(1.0 - .1 * i, LAVA2 if i % 2 else LAVA, at=(rr * math.sin(a), y, rr * math.cos(a)), glow=True)
+            verts += [p_ - side - out_ * .5, p_ - side * .45 + out_ * .8, p_ + side * .45 + out_ * .8, p_ + side - out_ * .5]
+        for j in range(ln - 1):
+            o = j * 4
+            fs += [[o + 4 + k, o + 5 + k, o + 1 + k, o + k] for k in range(3)]
+        fs.append([len(verts) - 1, len(verts) - 2, len(verts) - 3, len(verts) - 4][::-1])
+        m.add(verts, fs, lambda p__, f: LAVA2 if f % 3 == 1 and f < 3 * ln - 3 else LAVA, glow='flat')
+    # the eruption: a tall lava fountain, flying bombs, and a cauliflower smoke column lit orange from below
+    m.lathe([(3.6, 0), (2.4, 4.0), (3.4, 7.0), (0, 10.5)], 7, lambda p, i, j: LAVA if j == 0 else LAVA2, at=(0, 21, 0), glow='flat',
+            mod=lambda i, j: (1.25, 1.6) if j == 2 and i % 2 else (.85, -.6) if j == 2 else (1, 0))
+    glowc, s1, s2, s3 = lin(0xe8917a), lin(0xb59cb4), lin(0xd2c2d6), lin(0xefe6f2)
+    for i, (x, y, z, r, c) in enumerate(((-3.4, 28.5, -2.5, 3.2, glowc), (3.6, 29.5, -2.0, 3.6, glowc), (0, 33.5, -3.0, 5.2, s1), (-6.0, 35.5, -1.5, 4.2, s2),
+                                         (6.2, 36.5, -2.0, 4.8, s2), (.6, 40.0, -2.0, 5.6, s3))):
+        m.ico(r, c, sub=2 if r > 4.5 else 1, scl=(1.1, .85, 1), jit=.05, seed=i, at=(x, y, z), smooth=True)
+    for i, (a, rr, y) in enumerate(((.7, 11, 27), (2.3, 11, 30), (4.0, 11, 28), (5.5, 12, 25.5))):
+        m.ico(1.5 - .15 * i, LAVA2 if i % 2 else LAVA, at=(rr * math.sin(a), y, rr * math.cos(a)), glow='flat')
     for i in range(9):  # boulders and pines round the foot
         a = TAU * i / 9 + .3
         if i % 3 == 0:
-            m.pine(8.0, (28.5 * math.sin(a), 0, 28.5 * math.cos(a)), seed=i)
+            m.pine(9.5, (28 * math.sin(a), 0, 28 * math.cos(a)), seed=i)
         else:
-            m.ico(2.4, rock[i % 3], jit=.25, seed=i + 30, flat_y=-.6, at=(25.5 * math.sin(a), .8, 25.5 * math.cos(a)))
+            m.ico(3.0, strata[i % 3], jit=.2, seed=i + 30, flat_y=-.6, at=(25.5 * math.sin(a), .8, 25.5 * math.cos(a)))
 
 
 def ferris(m):
-    R, cy = 13.0, 16.5
+    R, cy = 13.0, 17.6
     m.box((17, 1.2, 9), NAVY, b=.4)
     m.box((15, .6, 7.4), CORAL, b=.2, at=(0, 1.1, 0))
     for sz in (-1, 1):
@@ -559,16 +570,16 @@ def ferris(m):
     # ticket booth
     m.box((3.2, 2.8, 2.6), CREAM, b=.25, at=(-5.0, 1.6, 4.6))
     m.lathe([(0, 0), (2.6, 0), (0, 2.0)], 8, stripes(RED, CREAM), at=(-5.0, 4.3, 4.6))
-    m.ico(.35, MUSTARD, at=(-5.0, 6.4, 4.6))
+    m.cap(1.5, 1.2, 8, drip=.5, at=(-5.0, 5.3, 4.6))
     m.slab([(-.8, 0), (.8, 0), (.8, 1.4), (-.8, 1.4)], .2, WINDOW, at=(-5.0, 2.7, 5.75), glow=True)
     w = Model()
     N = 8
     for sz in (-.95, .95):
         w.torus(R, .5, 24, 3, CREAM, rot=(math.pi / 2, 0, 0), at=(0, 0, sz))
-        w.torus(R * .5, .32, 10, 3, MUSTARD, rot=(math.pi / 2, 0, 0), at=(0, 0, sz))
+        w.torus(R * .5, .42, 8, 3, MUSTARD, rot=(math.pi / 2, 0, 0), at=(0, 0, sz))
         for i in range(N):
             a = TAU * i / N
-            w.tube([(0, 0, sz), (R * math.cos(a), R * math.sin(a), sz)], .34, 3, CORAL if i % 2 else TEAL)
+            w.tube([(0, 0, sz), (R * math.cos(a), R * math.sin(a), sz)], .44, 3, CORAL if i % 2 else TEAL)
     w.cyl(1.4, 1.4, 2.6, 8, CORAL, b=.3, at=(0, 0, -1.3), rot=(math.pi / 2, 0, 0))
     cols = [CORAL, MUSTARD, TEAL, SKY, PINK]
     for i in range(N):
@@ -576,8 +587,8 @@ def ferris(m):
         x, y = R * math.cos(a), R * math.sin(a)
         c = cols[i % 5]
         axis = (math.pi / 2, 0, 0)
-        w.lathe([(0, -1.3), (1.75, -.9), (1.75, .9), (0, 1.3)], 8, c, at=(x, y, 0), rot=axis)
-        w.lathe([(.85, .9), (.85, 1.4), (0, 1.5)], 6, CREAM, at=(x, y, 0), rot=axis)   # round window
+        w.lathe([(0, -1.6), (2.3, -1.2), (2.3, 1.2), (0, 1.6)], 8, c, at=(x, y, 0), rot=axis)
+        w.lathe([(1.15, 1.2), (1.15, 1.75), (0, 1.8)], 6, WINDOW, at=(x, y, 0), rot=axis, glow='flat')   # round window
     for i in range(12):
         a = TAU * (i + .5) / 12
         w.blob(.55, LAVA2, at=((R + .2) * math.cos(a), (R + .2) * math.sin(a), 1.35))
@@ -585,12 +596,12 @@ def ferris(m):
 
 
 def ice_spire(m, x, z, r, h, seed, base=1.0):
-    m.lathe([(r * 1.15, base), (r, base + h * .08), (r * .92, base + h * .62), (r * 1.2, base + h * .66), (r * 1.2, base + h * .71), (r * .8, base + h * .71)],
+    m.lathe([(r * 1.15, base), (r, base + h * .08), (r * .92, base + h * .62), (r * 1.25, base + h * .66), (r * 1.25, base + h * .71), (r * .8, base + h * .71)],
             7, lambda p, i, j: (ICE if i % 2 else ICE2) if j < 3 else SNOW, at=(x, 0, z), phase=.5)
-    m.lathe([(0, base + h * .70), (r * 1.12, base + h * .70), (r * .45, base + h * 1.0), (0, base + h * 1.36)],
+    m.lathe([(0, base + h * .70), (r * 1.42, base + h * .69), (r * .55, base + h * .98), (0, base + h * 1.36)],
             7, stripes(VIOLET, ICE3), at=(x, 0, z), phase=.5)
     if r > 2:
-        m.cap(r * .5, h * .12, 8, drip=r * .25, at=(x, base + h * .98, z), seed=seed, over=1.0)
+        m.cap(r * .72, h * .43, 7, drip=r * .45, at=(x, base + h * .94, z), seed=seed, over=1.0)
     m.ico(r * .22, MUSTARD, at=(x, base + h * 1.38, z))
 
 
@@ -619,46 +630,49 @@ def ice_palace(m):
 
 
 def snow_globe(m):
-    n = 20
-    # plinth
-    m.lathe([(0, 0), (8.6, 0), (9.0, .6), (8.0, 1.4), (7.2, 3.6), (8.0, 4.4), (7.6, 5.0), (0, 5.0)], 12,
-            lambda p, i, j: [WOOD2, MUSTARD, MUSTARD, CORAL, MUSTARD, MUSTARD, WOOD2, WOOD2][j])
-    m.box((5.0, 1.8, .5), CREAM, b=.18, at=(0, 1.9, 7.35))
-    for x in (-1.3, 0, 1.3):
-        m.ico(.45, TEAL, at=(x, 2.8, 7.7))
-    # inside scene
-    cy = 12.6
-    m.mound(7.0, 1.8, at=(0, 4.8, 0), n=14)
-    m.box((4.0, 3.2, 3.4), CORAL, b=.3, at=(-1.3, 6.2, .3))
-    m.gable(4.0, 2.2, 3.4, TEAL, CORAL, .4, at=(-1.3, 9.4, .3))
-    m.window(1.1, 1.9, glass=WOOD2, at=(-1.3, 6.5, 2.05))
-    for x in (-2.55, -.05):
-        m.window(.7, .9, at=(x, 7.6, 2.05))
-    m.box((.8, 1.8, .8), STONE2, b=.12, at=(-2.5, 10.6, -.5)); m.ico(.55, SNOW, scl=(1, .6, 1), at=(-2.5, 12.45, -.5))
-    m.pine(6.6, (3.4, 6.0, -1.2), seed=1); m.pine(4.4, (-4.8, 6.0, -1.6), seed=2); m.blob(1.0, SNOW, scl=(1.2, .8, 1), at=(4.4, 6.4, 2.2))
-    for y, r in ((7.2, 1.1), (8.75, .78), (9.95, .55)):
-        m.ball(r, SNOW, at=(1.9, y, 2.8), n=7, rings=3)
-    m.cone(.18, .8, 5, LAVA, at=(1.9, 9.95, 3.3), rot=(math.pi / 2, 0, 0))
+    n, R, cy = 16, 8.3, 12.2
+    m.lathe([(0, 0), (8.6, 0), (9.0, .6), (8.0, 1.4), (7.2, 3.6), (8.0, 4.4), (7.6, 5.0), (0, 5.0)], 14,
+            lambda p, i, j: [WOOD2, MUSTARD, MUSTARD, CORAL, MUSTARD, MUSTARD, WOOD2, WOOD2][j], phase=.5)
+    m.box((3.2, 1.5, .5), CREAM, at=(0, 1.75, 7.6), rot=(-.34, 0, 0))
+    for x in (-.95, 0, .95):
+        m.ico(.42, TEAL, at=(x, 2.5, 7.95))
+    # "glass": the sphere is wound inside-out, so back-face culling shows only its far inner wall behind the scene
+    lats = [math.radians(d) for d in (-58, -30, -5, 20, 45, 68)]
+    prof = [(R * math.cos(a), cy + R * math.sin(a)) for a in lats] + [(0, cy + R)]
+    air = [lin(0x7cc6f2), lin(0x8ed0f5), lin(0xa3dbf8), lin(0xb8e5fb), lin(0xcdeefd), lin(0xe0f6ff)]
+    m.lathe(prof, n, bands(air), glow='glass')
+    m.parts[-1] = (m.parts[-1][0], [f[::-1] for f in m.parts[-1][1]], *m.parts[-1][2:])
+    # the little world inside
+    m.mound(6.9, 1.8, at=(0, 4.8, 0), n=14)
+    m.push((-1.5, 6.1, -.2), s=1.25)
+    m.box((4.0, 2.8, 3.4), CORAL, b=.3)
+    m.gable(4.0, 2.4, 3.4, TEAL, CORAL, .5, at=(0, 2.8, 0))
+    m.window(1.2, 2.0, glass=WOOD2, at=(-.5, .2, 1.72))
+    m.window(.8, .9, at=(1.15, 1.0, 1.72))
+    m.pop()
+    m.pine(7.2, (4.0, 6.0, -1.6), seed=1); m.pine(4.6, (-5.2, 6.0, 1.4), seed=2)
+    for y, r in ((7.3, 1.35), (9.1, .98)):
+        m.ball(r, SNOW, at=(2.5, y, 3.0), n=8, rings=4)
+    m.cone(.24, 1.0, 5, LAVA, at=(2.5, 9.1, 3.8), rot=(math.pi / 2, 0, 0))
     for sx in (-1, 1):
-        m.ico(.1, INK, at=(1.9 + sx * .2, 10.15, 3.33))
-    m.cyl(.45, .45, .55, 8, INK, at=(1.9, 10.35, 2.8)); m.cyl(.7, .7, .12, 8, INK, at=(1.9, 10.35, 2.8))
-    for i in range(8):  # flakes
-        a, y = i * 2.4, 11.5 + (i * 37 % 60) / 10
-        r = math.sqrt(max(.1, 56 - (y - cy) ** 2)) * (.45 + (i * 13 % 10) / 20)
-        m.blob(.3, SNOW, at=(r * math.sin(a), y, r * math.cos(a)))
-    # "glass" without transparency: rim hoops + highlight arcs that read as a globe
-    m.torus(7.55, .45, 16, 4, CREAM, at=(0, 5.2, 0))
-    def arc(az, e0, e1, rad, R=8.6, col=SNOW2):
-        path = []
-        for k in range(7):
-            e = e0 + (e1 - e0) * k / 6
-            path.append((R * math.cos(e) * math.sin(az), cy + R * math.sin(e), R * math.cos(e) * math.cos(az)))
-        rr = [rad * math.sin(math.pi * (k + .6) / 7.2) for k in range(7)]
-        m.tube(path, rr, 4, col, smooth=True, glow=True)
-    for az in (math.pi * .5, -math.pi * .5, math.pi):
-        arc(az, -1.04, 1.50, .34)
-    arc(-.78, .15, 1.0, .55); arc(-.95, -.35, -.05, .35); arc(.95, -.55, -.15, .28)
-    m.ico(.75, MUSTARD, at=(0, cy + 8.75, 0))
+        m.ico(.16, INK, at=(2.5 + sx * .34, 9.4, 3.85))
+    m.cyl(.95, .95, .2, 8, INK, at=(2.5, 9.85, 3.0)); m.cyl(.62, .62, .85, 8, INK, at=(2.5, 9.9, 3.0))
+    for i in range(9):  # flakes
+        a, y = i * 2.4, 11.0 + (i * 37 % 70) / 10
+        r = math.sqrt(max(.1, (R - 1) ** 2 - (y - cy) ** 2)) * (.45 + (i * 13 % 10) / 20)
+        m.blob(.36, SNOW, at=(r * math.sin(a), y, r * math.cos(a)))
+    m.torus(7.4, .6, 16, 4, CREAM, at=(0, 5.3, 0))
+
+    def arc(az, e0, e1, rad):   # window-light streaks on the outside
+        path, k = [], 4
+        for q in range(k):
+            e = e0 + (e1 - e0) * q / (k - 1)
+            path.append(((R + .1) * math.cos(e) * math.sin(az), cy + (R + .1) * math.sin(e), (R + .1) * math.cos(e) * math.cos(az)))
+        m.tube(path, [rad * math.sin(math.pi * (q + .5) / k) for q in range(k)], 3, WHITE, glow='flat')
+    for t in range(4):
+        arc(-.62 + t * math.pi / 2, .1, 1.0, .5)
+    m.cap(4.3, 2.0, 14, drip=1.2, at=(0, cy + R - 1.2, 0), seed=6, over=1.0, round=True)
+    m.ico(.95, MUSTARD, at=(0, cy + R + 1.2, 0))
 
 
 def lighthouse(m):
@@ -802,9 +816,9 @@ def iceberg(m):
     def shard(x, z, r, h, seed, lean=(0, 0)):
         r_ = random.Random(seed)
         pts = []
-        for y, f in ((0, 1.0), (.35, .88), (.7, .55)):
-            for i in range(6):
-                a = TAU * (i + r_.uniform(-.25, .25)) / 6
+        for y, f in ((0, .92), (.3, 1.06), (.62, .82), (.84, .46)):
+            for i in range(7):
+                a = TAU * (i + r_.uniform(-.25, .25)) / 7
                 k = r * f * r_.uniform(.8, 1.18)
                 pts.append((x + k * math.sin(a) + lean[0] * y, .4 + h * y * r_.uniform(.88, 1.12), z + k * math.cos(a) + lean[1] * y))
         for _ in range(3):
@@ -820,11 +834,15 @@ def iceberg(m):
     shard(1.5, 5.2, 4.6, 4.2, 4)
     shard(9.8, -3.8, 2.8, 4.6, 5)
     shard(-9.5, -4.0, 2.4, 3.2, 6)
+    shard(-6.0, -4.2, 4.6, 13.0, 7, lean=(-1.0, -.6))
+    shard(-3.4, 6.0, 3.0, 2.6, 8)
     # a tiny penguin party for scale
-    for x, y, z, s in ((1.0, 4.4, 6.0, 1.0), (2.9, 4.1, 5.8, .8)):
+    for x, y, z, s in ((.6, 4.4, 6.0, 1.9), (3.7, 3.9, 6.0, 1.4)):
         m.push((x, y, z), s=s)
-        m.ico(.75, NAVY, sub=2, scl=(1, 1.35, 1), at=(0, .9, 0), smooth=True)
-        m.ico(.56, SNOW, scl=(1, 1.3, .6), at=(0, .75, .48), smooth=True)
+        m.ball(.8, NAVY, scl=(1, 1.35, 1), at=(0, .9, 0), n=8, rings=5)
+        m.ball(.6, SNOW, scl=(1, 1.3, .6), at=(0, .75, .48), n=8, rings=4)
+        for sx in (-1, 1):
+            m.blob(.12, INK, at=(sx * .3, 1.6, .72))
         m.cone(.18, .45, 5, MUSTARD, at=(0, 1.45, .6), rot=(math.pi / 2, 0, 0))
         for sx in (-1, 1):
             m.ico(.3, MUSTARD, scl=(1, .4, 1.4), at=(sx * .35, -.05, .3))
@@ -846,23 +864,20 @@ def sky_castle(m):
         faces += [[a + i, a + (i + 1) % n, a + n + (i + 1) % n, a + n + i] for i in range(n)]
     faces = [f if len(f) != 3 else f[::-1] for f in faces]
     m.add(verts, faces, lambda p, f: [lin(0xb07a62), lin(0x97654f), lin(0xc4906f)][(f * 5 + f // n) % 3])
-    m.lathe([(12.0, 13.8), (13.4, 14.6), (13.0, 15.8), (9, 16.5), (0, 16.7)], n, lambda p, i, j: TEAL if j == 0 else SNOW, smooth=True)
-    for i in range(7):
-        a = TAU * (i + .5) / 7
-        s = 1.5 * rnd.uniform(.7, 1.6)
-        m.blob(s * 1.15, SNOW, scl=(1, rnd.uniform(1.0, 1.8), 1), at=(12.7 * math.sin(a), 14.6 - s * .4, 12.7 * math.cos(a)), top=.3)
+    m.lathe([(13.7, 14.2), (14.0, 15.6), (13.0, 16.4), (0, 16.8)], 16, SNOW, smooth=True,
+            mod=lambda i, j: (1, (-2.9 if i % 4 == 1 else -1.7) if i % 2 else .7) if j == 0 else (1, 0))
     for x, y, z, r in ((10, 6.5, -3, 1.8),):  # floating pebbles
         m.ico(r, lin(0xb07a62), jit=.25, seed=int(r * 10), at=(x, y, z))
         m.ico(r * .75, SNOW, scl=(1.1, .45, 1.1), at=(x, y + r * .7, z), smooth=True)
     # clouds
-    for x, y, z, r in ((-12, 9, -2, 3.0), (-9.5, 8.4, 1.0, 2.2), (11.5, 10, 5, 2.6), (13.8, 9.4, 3, 1.8)):
-        m.ico(r, lin(0xeaf2ff), sub=1, scl=(1, .7, 1), at=(x, y, z), smooth=True)
+    for x, y, z, r in ((-11.5, 8.6, 1, 3.6), (-7.6, 7.6, 3.0, 2.8), (10.5, 9.6, 5, 3.2), (13.8, 9.0, 3, 2.4)):
+        m.ico(r, SNOW, scl=(1.15, .75, 1), jit=.06, seed=int(r * 10), at=(x, y, z))
     # castle
     def tower(x, z, r, h, roofc, seed, win=True):
         m.lathe([(r * 1.08, 16.3), (r, 17.2), (r, 16.3 + h), (r * 1.3, 16.3 + h + .6), (r * 1.3, 16.3 + h + 1.2), (0, 16.3 + h + 1.2)], 7, CREAM, at=(x, 0, z))
         m.lathe([(0, 0), (r * 1.55, 0), (r * .7, r * 1.6), (0, r * 3.4)], 7, stripes(roofc, roofc), at=(x, 16.3 + h + 1.2, z))
-        if r > 2:
-            m.cap(r * .75, r * 1.35, 7, drip=r * .35, at=(x, 16.3 + h + 1.2 + r * 1.55, z), seed=seed, over=1.0)
+        if r > 1.5:
+            m.cap(r * .85, r * 1.95, 7, drip=r * .45, at=(x, 16.3 + h + 1.2 + r * 1.5, z), seed=seed, over=1.0)
         m.ico(r * .25, MUSTARD, at=(x, 16.3 + h + 1.2 + r * 3.55, z))
         if win:
             m.window(r * .55, r * .95, at=(x, 16.3 + h * .62, z + r * .97))
@@ -881,35 +896,33 @@ def sky_castle(m):
 
 
 def planet(m):
-    n = 20
     C = 14.0
-    cols = [CORAL, MUSTARD, CREAM, CORAL, lin(0xff8a5c), MUSTARD, CREAM, CORAL, MUSTARD, CORAL]
-    prof = [(9 * math.cos(a), C + 9 * math.sin(a)) for a in [math.radians(d) for d in (-90, -66, -46, -30, -14, 0, 14, 30, 46, 66, 90)]]
-    prof[0], prof[-1] = (0, C - 9), (0, C + 9)
+    cols = [CORAL, MUSTARD, CREAM, lin(0xff8a5c), CORAL, MUSTARD, CREAM, CORAL, MUSTARD, CORAL]
+    prof = [(9 * math.cos(a), 9 * math.sin(a)) for a in [math.radians(d) for d in (-90, -66, -46, -30, -14, 0, 14, 30, 46, 66, 90)]]
+    prof[0], prof[-1] = (0, -9), (0, 9)
     m.push((0, C, 0), rz=.3, rx=.18)
-    m.push((0, -C, 0))
-    m.lathe(prof, 20, bands(cols), smooth=True)
-    for x, lat, r in ((.3, .35, 2.1), (2.6, -.45, 1.5), (-.9, -.1, 1.0)):
-        p = V((math.cos(lat) * math.sin(x), math.sin(lat), math.cos(lat) * math.cos(x))) * 8.75
-        m.lathe([(r, -.3), (r * .85, .25), (r * .55, .05), (0, .1)], 8, bands([lin(0xc9473f), lin(0xc9473f), lin(0x9e3440)]), at=V((0, C, 0)) + p * 1.005, rot=V((0, 1, 0)).rotation_difference(p).to_euler())
-    # thick ring (two bands), rounded cross section
-    def ring(r0, r1, col, t):
-        m.lathe([(r0, C), (r0 + .3, C - t), (r1 - .3, C - t), (r1, C), (r1 - .3, C + t), (r0 + .3, C + t), (r0, C)], n, col)
-    ring(11.0, 13.6, TEAL, .55)
-    ring(14.2, 15.8, SKY, .4)
-    for i in range(6):
+    # wavy storm bands
+    m.lathe(prof, 18, bands(cols), mod=lambda i, j: (1, .62 * math.sin(TAU * i / 6 + j * 1.3) if 1 < j < 9 else 0), smooth=True)
+    storm = V((.42, .36, .83)).normalized()
+    turn = V((0, 0, 1)).rotation_difference(storm).to_euler()
+    for r, d, c in ((2.3, .28, CREAM), (1.55, .42, CORAL), (.8, .54, MUSTARD)):   # one big friendly storm eye
+        m.slab([(r * 1.35 * math.cos(TAU * i / 10), r * .8 * math.sin(TAU * i / 10)) for i in range(10)], d, c, at=storm * 8.55, rot=turn)
+    # thick ring in two bands, with snowballs riding on it
+    for r0, r1, col, t in ((11.0, 13.9, TEAL, .6), (14.5, 16.4, SKY, .45)):
+        m.lathe([(r0, 0), (r0 + .3, -t), (r1 - .3, -t), (r1, 0), (r1 - .3, t), (r0 + .3, t), (r0, 0)], 20, col)
+    for i in range(7):
         a = i * 2.2
-        m.ico(.35 + (i % 3) * .2, SNOW, jit=.2, seed=i, at=(12.4 * math.sin(a), C + .7, 12.4 * math.cos(a)))
-    m.cap(5.2, 2.2, 14, drip=1.3, at=(0, C + 7.45, 0), over=1.0, round=True)
-    m.pop(); m.pop()
-    m.ico(2.0, lin(0xcfd6ee), sub=2, at=(-14.5, C + 8.5, 2), smooth=True)
-    for d in ((.5, .4, .75), (-.3, -.5, .8)):
+        m.ico(.6 + (i % 3) * .3, SNOW, at=(12.6 * math.sin(a), .8, 12.6 * math.cos(a)))
+    m.cap(5.4, 2.3, 14, drip=1.7, at=(0, 7.35, 0), over=1.0, round=True)
+    m.pop()
+    moon = V((-14.5, C + 8.5, 2))
+    m.ico(2.5, CREAM, sub=2, at=moon, smooth=True)
+    for d, r in (((.45, .35, .8), .85), ((-.3, -.45, .8), .6), ((.5, -.5, .6), .45)):
         p = V(d).normalized()
-        m.ico(.55, STONE3, scl=(1, 1, .4), at=V((-14.5, C + 8.5, 2)) + p * 1.75, rot=V((0, 0, 1)).rotation_difference(p).to_euler())
-    # little stars
-    for x, y, z, r in ((13.5, 24, -1, 1.2), (15.5, 7, 3, .8), (-12, 4.5, 4, 1.0)):
+        m.slab([(r * math.cos(TAU * i / 6), r * math.sin(TAU * i / 6)) for i in range(6)], .2, STONE2, at=moon + p * 2.36, rot=V((0, 0, 1)).rotation_difference(p).to_euler())
+    for x, y, z, r in ((14, 25, -1, 1.6), (16, 6.5, 3, 1.1), (-13, 4.0, 4, 1.3)):
         for rz in (0, math.pi / 2):
-            m.hull([(0, r * 1.6, 0), (0, -r * 1.6, 0), (r * .42, 0, 0), (-r * .42, 0, 0), (0, 0, r * .42), (0, 0, -r * .42)], LAVA2, at=(x, y, z), rot=(0, 0, rz), glow=True)
+            m.hull([(0, r * 1.6, 0), (0, -r * 1.6, 0), (r * .5, 0, 0), (-r * .5, 0, 0), (0, 0, r * .5), (0, 0, -r * .5)], LAVA2, at=(x, y, z), rot=(0, 0, rz), glow='flat')
 
 
 def observatory(m):
@@ -989,58 +1002,59 @@ def ski_jump(m):
 
 
 def yeti(m):
-    fur, fur2, skin = lin(0xdcedff), lin(0xbcd8f6), lin(0x5ea9e6)
-    horn = CREAM
-    m.lathe([(0, 0), (10.5, 0), (10.5, 1.4), (9.6, 2.0), (8.8, 2.0), (8.2, 3.6), (0, 3.6)], 10,
-            lambda p, i, j: STONE3 if j < 3 else (STONE if (i % 2) else STONE2))
-    m.box((7.0, 1.5, .8), MUSTARD, b=.25, at=(0, .5, 10.1))
-    m.cap(7.9, .7, 10, drip=1.0, at=(0, 3.4, 0), over=1.02)
-    s = lambda r, c, at, scl=(1, 1, 1), sub=2, rot=(0, 0, 0): m.ball(r, c, scl=scl, at=at, rot=rot, n=11 if r > 4 else 7 if sub == 2 else 6, rings=7 if r > 4 else 4 if sub == 2 else 3)
-    # body
-    s(5.6, fur, (0, 10.8, -.2), (1.05, 1.08, .88))
-    s(3.7, skin, (0, 9.8, 2.6), (1.0, 1.08, .65))
-    for sx in (-1, 1):
-        s(2.5, fur, (sx * 3.2, 5.8, 1.0), (1, 1.15, 1))
-        s(2.2, skin, (sx * 3.7, 4.4, 3.0), (1.05, .6, 1.35))
+    """monument to the game's own yeti: cream fur, navy face, curled horns, coral scarf, one paw waving"""
+    fur, fur2, skin, horn = lin(0xfff3df), lin(0xf3dcbc), lin(0x35509c), lin(0xe0964c)
+    m.lathe([(0, 0), (11, 0), (11, 1.6), (10, 2.2), (9.2, 2.2), (8.6, 3.8), (0, 3.8)], 12, lambda p, i, j: STONE3 if j < 3 else (STONE if i % 2 else STONE2), phase=.5)
+    m.box((5.0, 1.5, .8), MUSTARD, at=(0, .3, 10.6))
+    m.cap(8.4, .8, 10, drip=1.0, at=(0, 3.6, 0), over=1.02)
+    zig = lambda up, dn, k=0: (lambda i, j: (1.06, -dn) if j == 0 and (i + k) % 2 else (.97, up) if j == 0 else (1, 0))
+    m.push(s=(1, 1, .86))
+    # one neckless gumdrop body with three shaggy fur skirts
+    m.lathe([(4.6, 5.4), (6.3, 8), (6.5, 11), (5.9, 14), (5.4, 17), (5.0, 20), (3.6, 22.3), (0, 23.2)], 14, fur, smooth=True)
+    m.lathe([(6.9, 6.6), (6.4, 10.4)], 14, fur, mod=zig(.9, 1.0))
+    m.lathe([(7.2, 9.8), (6.0, 13.8)], 14, fur, mod=zig(.9, 1.0, 1))
+    m.pop()
+    for sx in (-1, 1):   # stout legs, big feet with claws
+        m.lathe([(2.5, 0), (2.7, 3.2)], 8, fur2, at=(sx * 3.0, 4.2, .4))
+        m.ball(2.3, skin, scl=(1.12, .72, 1.45), at=(sx * 3.2, 5.0, 3.4), n=8, rings=4)
         for t in (-1, 0, 1):
-            m.blob(.72, horn, scl=(1, .8, 1.1), at=(sx * 3.7 + t * 1.15, 4.1, 5.7))
-    # left arm waves high, right arm rests on the belly side
-    m.tube([(-4.8, 13.4, 0), (-8.0, 14.2, .6), (-9.2, 17.6, 1.0), (-9.0, 19.8, 1.0)], [2.3, 1.8, 1.55, 1.6], 6, fur, smooth=True)
-    s(2.1, skin, (-8.9, 20.8, 1.1), (1, 1.1, .8))
-    for dx in (-.9, .9):   # two stubby fingers + thumb
-        m.tube([(-8.9 + dx * .8, 21.6, 1.1), (-8.9 + dx * 1.2, 23.3 - abs(dx) * .35, 1.2)], [.72, .55], 5, skin, smooth=True)
-    m.tube([(-7.6, 20.4, 1.3), (-6.4, 21.3, 1.5)], [.8, .55], 5, skin, smooth=True)
-    m.tube([(4.8, 13.4, 0), (7.6, 11.6, .8), (7.3, 8.8, 2.4), (6.0, 7.6, 3.6)], [2.3, 1.8, 1.6, 1.6], 6, fur, smooth=True)
-    s(1.95, skin, (5.6, 7.4, 4.0), (1, .95, 1))
-    # head
-    H = 18.4
-    s(4.7, fur, (0, H, .6), (1.08, .98, .95))
-    s(3.35, skin, (0, H - .45, 3.3), (1.15, .98, .6))
+            m.cone(.55, 1.4, 4, CREAM, at=(sx * 3.2 + t * 1.35, 4.7, 5.9 - abs(t) * .35), rot=(1.75, 0, 0))
+    # waving arm / hanging arm: forearms fatter than shoulders
+    for path, rr in (([(-4.4, 13.6, 0), (-8.6, 14.4, .6), (-9.8, 19.0, 1.0)], [2.2, 2.1, 2.5]), ([(4.4, 13.6, 0), (8.4, 11.8, .6), (8.9, 8.0, 1.6)], [2.2, 2.1, 2.5])):
+        m.tube(path, rr, 7, fur, smooth=True)
+    m.ball(2.2, skin, scl=(1.1, 1.05, .7), at=(-9.9, 20.6, 1.1), n=8, rings=4)
+    for dx, h in ((-1.55, 2.4), (0, 2.9), (1.55, 2.4)):
+        m.tube([(-9.9 + dx * .8, 21.4, 1.1), (-9.9 + dx * 1.25, 21.4 + h, 1.3)], [.85, .7], 6, skin)
+    m.tube([(-8.4, 20.2, 1.3), (-6.6, 21.4, 1.6)], [.85, .65], 6, skin)
+    m.ball(2.1, skin, scl=(1, .95, 1), at=(9.0, 6.2, 1.9), n=8, rings=4)
+    for dx in (-1.1, 0, 1.1):
+        m.cone(.45, 1.2, 4, CREAM, at=(9.0 + dx, 5.0, 3.3), rot=(2.5, 0, 0))
+    # face
+    m.ball(3.9, skin, scl=(1.08, .82, .5), at=(0, 18.0, 3.3), n=8, rings=4)
     for sx in (-1, 1):
-        s(1.0, WHITE, (sx * 1.5, H + .35, 5.05), (1, 1.12, .55))
-        s(.55, INK, (sx * 1.42, H + .28, 5.55), (1, 1.15, .6), sub=1)
-        m.ico(.18, WHITE, at=(sx * 1.25, H + .6, 5.9), glow=True)
-        m.blob(1.0, fur, scl=(1.45, .6, .7), at=(sx * 1.65, H + 1.75, 4.75))   # brows
-        m.blob(.7, PINK, scl=(1, .8, .5), at=(sx * 2.9, H - .9, 4.65))
-        s(1.15, fur2, (sx * 4.9, H + .2, .6), (.6, 1, 1), sub=1)
-        m.tube([(sx * 2.9, H + 2.9, .4), (sx * 4.8, H + 4.2, .3), (sx * 5.2, H + 5.9, .6)], [1.15, .8, .22], 5, horn, smooth=True)
-    s(.75, lin(0x3f7fbf), (0, H - .55, 5.35), (1.2, .85, .9), sub=1)
-    m.prism([(-1.55, 0), (1.55, 0), (1.0, -.85), (0, -1.15), (-1.0, -.85)], .5, INK, b=.12, at=(0, H - 1.45, 5.0), rot=(-.12, 0, 0))
-    for sx in (-1, 1):
-        m.cone(.32, .7, 4, WHITE, at=(sx * .85, H - 1.45, 5.3), rot=(math.pi, 0, 0))
-    for x0, lean, h in ((0, .9, 2.3), (-1.3, -.8, 1.5)):   # tuft of hair
-        m.tube([(x0, H + 4.0, .9), (x0 + lean * .3, H + 4.2 + h * .6, 1.1), (x0 + lean, H + 4.1 + h, 1.4)], [.95, .6, .12], 5, fur, smooth=True)
-    # scarf
-    m.torus(3.85, .95, 10, 4, CORAL, at=(0, 14.9, .6), rot=(.1, 0, 0), smooth=True)
-    m.box((2.0, 4.6, .8), CORAL, b=.3, at=(2.6, 10.2, 4.35), rot=(-.12, 0, .1))
-    for y in (11.4,):
-        m.box((2.15, .55, .95), MUSTARD, b=.1, at=(2.6 - (y - 10.2) * .1, y, 4.35 - (y - 10.2) * .12), rot=(-.12, 0, .1))
+        m.ball(1.25, WHITE, scl=(1, 1.1, .55), at=(sx * 1.6, 18.5, 4.95), n=8, rings=3)
+        m.ball(.68, INK, scl=(1, 1.15, .6), at=(sx * 1.45, 18.45, 5.55), n=6, rings=3)
+        m.ico(.24, WHITE, at=(sx * 1.2, 18.85, 5.95), glow='flat')
+        m.box((3.1, 1.25, 1.5), fur, b=.35, at=(sx * 1.8, 19.6, 4.7), rot=(0, 0, sx * -.12))
+        m.cone(.62, 2.2, 5, WHITE, at=(sx * 2.3, 15.4, 5.35))
+        m.tube([(sx * 3.4, 20.6, 0), (sx * 6.2, 21.4, .2), (sx * 7.4, 23.6, .8), (sx * 6.5, 25.6, 1.4)], [1.5, 1.25, .85, .15], 5, lambda p, f: horn if f < 10 else CREAM, smooth=True)
+    m.ball(.85, lin(0x5b7fd6), scl=(1.25, .85, .9), at=(0, 17.4, 5.3), n=6, rings=3)
+    m.hull([(x, 15.9 + y, z) for x, y in ((-1.9, .7), (1.9, .7), (1.2, -.4), (-1.2, -.4)) for z in (4.4, 5.35)], INK)
+    m.box((1.0, .75, .4), WHITE, at=(0, 15.95, 5.2))
+    m.box((7.0, 1.6, 2.4), fur, b=.55, at=(0, 14.2, 3.9))   # broad lower jaw
+    m.lathe([(1.7, 0), (0, -2.2)][::-1], 6, fur, at=(0, 14.7, 4.5))   # beard
+    for x0, lean, h in ((-1.6, -1.2, 2.2), (0, .3, 3.2), (1.6, 1.4, 2.4)):
+        m.tube([(x0, 21.8, .4), (x0 + lean, 22.6 + h, .9)], [1.15, .1], 5, fur)
+    # scarf with a fringed tail
+    m.torus(5.75, 1.05, 14, 4, CORAL, at=(0, 13.3, 0), s=(1, 1, .9))
+    m.box((2.4, 5.2, .9), CORAL, b=.25, at=(4.0, 7.9, 5.6), rot=(-.12, .25, .1))
+    m.box((2.6, .8, 1.1), MUSTARD, at=(3.95, 8.9, 5.5), rot=(-.12, .25, .1))
 
 
 def village_house(m, stage):
     """the menu hub's main house: 1 = snug cabin, 2 = family lodge, 3 = grand hall with clock turret"""
     wall, roofc, door = [(WOOD3, CORAL, TEAL), (CREAM, CORAL, TEAL), (CREAM, CORAL, TEAL)][stage - 1]
-    W, D, H = [(6.4, 5.4, 3.4), (8.4, 6.2, 5.6), (9.6, 6.8, 6.4)][stage - 1]
+    W, D, H = [(6.4, 5.4, 3.1), (8.2, 6.2, 5.3), (9.4, 6.8, 5.6)][stage - 1]
     base = 1.0
     m.box((W + .8, base + .2, D + .8), STONE3, b=.3)
     m.box((W, H, D), wall, b=.35, at=(0, base, 0))
@@ -1054,16 +1068,16 @@ def village_house(m, stage):
                 m.box((.6, H, .6), WOOD, b=.14, at=(sx * W / 2, base, sz * D / 2))
         m.box((W + .45, .5, D + .45), WOOD, b=.14, at=(0, base + 2.9, 0))
     top = base + H
-    rise = [3.3, 3.9, 4.4][stage - 1]
-    m.gable(W, rise, D, roofc, wall, .55, at=(0, top, 0))
+    rise = [3.9, 4.6, 5.0][stage - 1]
+    m.gable(W, rise, D, roofc, wall if stage == 1 else WOOD3, .68, at=(0, top, 0), seed=stage)
     # timber tie + attic window in the front gable
     m.box((W * .9, .35, .3), WOOD, b=.08, at=(0, top - .1, D / 2 + .05))
-    m.window(1.25, 1.6, at=(0, top + .7, D / 2 + .05))
+    m.window(1.5, 1.8, at=(0, top + .75, D / 2 + .05))
     # door with its own little porch roof
     dx = 0 if stage != 1 else -1.0
     m.window(1.8, 2.7, glass=door, frame=WOOD2, at=(dx, base + .05, D / 2 + .15))
     m.ico(.17, MUSTARD, at=(dx + .55, base + 1.3, D / 2 + .5))
-    m.gable(2.7, .8, .7, TEAL if stage > 1 else roofc, wall, .24, at=(dx, base + 3.05 if stage > 1 else base + 2.95, D / 2 + .5))
+    m.gable(2.6, 1.1, .8, TEAL, wall, .32, at=(dx, base + 2.95, D / 2 + .55))
     m.box((2.8, .45, 1.2), STONE, b=.14, at=(dx, .55, D / 2 + .8))
     m.box((3.4, .4, 1.6), STONE, b=.14, at=(dx, .2, D / 2 + 1.0))
     m.ico(.32, LAVA2, at=(dx + 1.55, base + 2.6, D / 2 + .45), glow=True)
@@ -1076,12 +1090,12 @@ def village_house(m, stage):
         for k in ((-.55, 0, .55) if stage < 3 else ()):
             m.blob(.28, [CORAL, SNOW, PINK][int(k * 2) + 1], at=(x + k, base + .82, D / 2 + .42))
         if stage > 1:
-            m.window(1.2, 1.5, frame=TEAL, at=(x, base + 3.8, D / 2 + .12))
+            m.window(1.2, 1.4, frame=TEAL, at=(x, base + 3.55, D / 2 + .12))
     for sx in ((-1, 1) if stage < 3 else ()):
         for k, y in enumerate([base + 1.0] if stage < 3 else [base + 1.0, base + 3.8]):
             m.window(1.2, 1.5, frame=CREAM if stage == 1 else TEAL, at=(sx * (W / 2 + .12), y, -.6), rot=(0, sx * math.pi / 2, 0))
     # fat chimney with smoke
-    cx, cz, cy = -W * .28, -D * .2, top + rise * .25
+    cx, cz, cy = -W * (.28 if stage < 3 else .36), -D * .2, top + rise * .25
     ch = rise * .75 + 1.2
     m.box((1.25, ch, 1.25), CORAL if stage == 1 else STONE2, b=.2, at=(cx, cy, cz))
     m.box((1.65, .45, 1.65), STONE3, b=.14, at=(cx, cy + ch, cz))
@@ -1100,7 +1114,7 @@ def village_house(m, stage):
         wx = W / 2 + 1.7
         m.box((3.4, 3.2, 4.6), wall, b=.3, at=(wx, .6, -.3))
         m.box((3.8, .8, 5.0), STONE3, b=.2, at=(wx, 0, -.3))
-        m.gable(4.6, 2.2, 3.4, TEAL, wall, .4, at=(wx, 3.8, -.3), ry=math.pi / 2)
+        m.gable(4.6, 2.5, 3.4, TEAL, wall, .5, at=(wx, 3.8, -.3), ry=math.pi / 2)
         m.window(1.5, 1.5, arch=False, frame=TEAL, at=(wx, 1.6, 2.1))
         # string of festive bulbs along the eave
         for i in range(7 if stage == 2 else 0):
@@ -1112,21 +1126,22 @@ def village_house(m, stage):
         tz = D * .12
         m.box((3.0, 4.4, 3.0), CREAM, b=.3, at=(0, ty, tz))
         m.box((3.5, .45, 3.5), WOOD, b=.14, at=(0, ty + 4.3, tz))
-        m.cyl(.95, .95, .3, 8, WOOD2, at=(0, ty + 2.8, tz + 1.4), rot=(math.pi / 2, 0, 0))
-        m.cyl(.75, .75, .12, 8, SNOW, at=(0, ty + 2.8, tz + 1.7), rot=(math.pi / 2, 0, 0))
-        m.slab([(-.08, -.08), (.45, -.08), (.45, .08), (.08, .08), (.08, .55), (-.08, .55)][:4], .08, INK, at=(0, ty + 2.8, tz + 1.77))
-        m.slab([(-.08, 0), (.08, 0), (.08, .58), (-.08, .58)], .09, INK, at=(0, ty + 2.8, tz + 1.77))
-        m.lathe([(0, 0), (2.7, 0), (1.3, 1.8), (0, 4.2)], 4, stripes(TEAL, TEAL), at=(0, ty + 4.7, tz), phase=.5)
-        m.cap(1.25, 1.9, 8, drip=.5, at=(0, ty + 6.55, tz), over=1.0)
-        m.ico(.4, MUSTARD, at=(0, ty + 9.1, tz))
-        # banners + left tower bay
+        m.cyl(.95, .95, .3, 8, WOOD2, at=(0, ty + 3.15, tz + 1.4), rot=(math.pi / 2, 0, 0))
+        m.cyl(.75, .75, .12, 8, SNOW, at=(0, ty + 3.15, tz + 1.7), rot=(math.pi / 2, 0, 0))
+        m.slab([(-.08, -.08), (.45, -.08), (.45, .08), (.08, .08), (.08, .55), (-.08, .55)][:4], .08, INK, at=(0, ty + 3.15, tz + 1.77))
+        m.slab([(-.08, 0), (.08, 0), (.08, .58), (-.08, .58)], .09, INK, at=(0, ty + 3.15, tz + 1.77))
+        m.lathe([(0, 0), (3.2, -.3), (1.5, 1.7), (0, 4.4)], 4, TEAL, at=(0, ty + 4.9, tz), phase=.5)
+        m.cap(1.62, 3.1, 8, drip=.8, at=(0, ty + 6.4, tz), over=1.05)
+        m.ico(.5, MUSTARD, at=(0, ty + 9.7, tz))
+        # left tower bay
         lx = -W / 2 - 1.7
-        m.cyl(1.7, 1.6, 6.0, 7, CREAM, b=.2, at=(lx, .6, D * .42))
-        m.lathe([(0, 0), (2.35, 0), (1.0, 2.0), (0, 3.8)], 7, stripes(CORAL, RED), at=(lx, 6.5, D * .42))
-        m.cap(1.05, 1.7, 8, drip=.4, at=(lx, 8.4, D * .42), over=1.0)
-        m.ico(.35, MUSTARD, at=(lx, 10.25, D * .42))
+        m.cyl(1.7, 1.6, 6.6, 8, CREAM, at=(lx, 0, D * .3))
+        m.cyl(2.0, 1.9, 1.1, 8, STONE3, at=(lx, 0, D * .3))
+        m.lathe([(0, 0), (2.7, -.35), (1.1, 1.9), (0, 3.9)], 8, CORAL, at=(lx, 6.5, D * .3))
+        m.cap(1.5, 2.6, 8, drip=.7, at=(lx, 8.0, D * .3), over=1.05)
+        m.ico(.4, MUSTARD, at=(lx, 10.75, D * .3))
         for y in (3.6,):
-            m.window(.9, 1.3, frame=TEAL, at=(lx, y, D * .42 + 1.66))
+            m.window(.9, 1.3, frame=TEAL, at=(lx, y, D * .3 + 1.6))
 
 
 # key -> (builder, height_m, kind, theme)
@@ -1172,7 +1187,12 @@ def flatten(model, offset=V((0, 0, 0))):
         dh, dv = rnd.uniform(-.008, .008), rnd.uniform(.95, 1.05)
         n = len(verts)
         verts += [v + offset for v in vs]
+        y0, y1 = min(v.y for v in vs), max(v.y for v in vs)
         for f, c in zip(fs, cs):
+            if g is True:   # lit glass glows from orange at the sill to yellow at the top
+                c = [V((c[0], c[1] * (.62 + .38 * t), c[2] * (.35 + .65 * t))) for t in ((vs[i].y - y0) / max(1e-6, y1 - y0) for i in f)]
+                faces.append([n + i for i in f]); cols.append(c); glow.append(g); smooth.append(sm)
+                continue
             h, s, v = colorsys.rgb_to_hsv(*c)
             faces.append([n + i for i in f])
             cols.append(V(colorsys.hsv_to_rgb((h + dh) % 1, s, v * dv)) if not g else V(c))
@@ -1208,6 +1228,9 @@ def bake(verts, faces, cols, glow, smooth, bvh, H, ymin):
     corner, dead = [], []
     for fi, f in enumerate(faces):
         N = normals[fi]
+        if glow[fi] == 'glass':
+            corner.append([1] * len(f)); dead.append(False)
+            continue
         cen = sum((verts[i] for i in f), V()) / len(f)
         q = V((0, 0, 1)).rotation_difference(N).to_matrix()
         vals = []
@@ -1259,12 +1282,13 @@ def bake(verts, faces, cols, glow, smooth, bvh, H, ymin):
             c = cols[fi]
             if not glow[fi]:
                 t = min(1, max(0, (verts[i].y - ymin) / H))
-                light = (.72 + .32 * t) * (1 + .09 * N.y)
-                a = min(1.0, ao / .9) ** 1.7
-                # occluded areas cool towards blue-violet instead of going grey
-                lo = V((.24, .27, .46))
-                tint = lo.lerp(V((1, 1, 1)), a)
-                c = V((min(1, c.x * tint.x * light), min(1, c.y * tint.y * light), min(1, c.z * tint.z * light)))
+                light = (.86 + .20 * t) * (1 + .10 * N.y)
+                a = min(1.0, ao / .88) ** 1.5
+                # shade by raising to a power (cream turns honey, coral turns red) times a faint violet: never grey
+                tint = V((.50, .43, .56)).lerp(V((1, 1, 1)), a)
+                c = V([min(1, c[q] ** (1 + .55 * (1 - a)) * tint[q] * light) for q in range(3)])
+            elif isinstance(c, list):
+                c = c[k]
             row.append(c)
         out.append(row)
     keep = [i for i in range(len(faces)) if not dead[i]]
@@ -1284,6 +1308,7 @@ def material():
     nt.links.new(at.outputs['Color'], bsdf.inputs['Base Color'])
     bsdf.inputs['Roughness'].default_value = 1.0
     bsdf.inputs['Specular IOR Level'].default_value = 0.0
+    mat.use_backface_culling = True   # doubleSided: false in the GLB (the snow globe relies on it)
     return mat
 
 
@@ -1334,7 +1359,8 @@ def build(key):
     if spin:
         tf += [[len(tv) + i for i in f] for f in spin[1]]
         tv += spin[0]
-    bvh = BVHTree.FromPolygons(tv, tf)
+    solid = [g != 'glass' for g in main[3] + (spin[3] if spin else [])]
+    bvh = BVHTree.FromPolygons(tv, [f for f, ok in zip(tf, solid) if ok])
 
     def obj(name, data, origin=V((0, 0, 0))):
         faces, cc, sm = bake(*data, bvh, target_h, 0.0)
@@ -1364,6 +1390,38 @@ def export(obs, path):
                               export_animations=False, export_materials='EXPORT')
 
 
+def check(path, info):
+    """re-read the GLB the way the game will and assert the kit's contract"""
+    raw = open(path, 'rb').read()
+    n = struct.unpack_from('<I', raw, 12)[0]
+    g, blob = json.loads(raw[20:20 + n]), raw[28 + n:]
+
+    def acc(i):
+        a = g['accessors'][i]
+        t = {5123: np.uint16, 5125: np.uint32, 5126: np.float32, 5121: np.uint8}[a['componentType']]
+        w = {'SCALAR': 1, 'VEC3': 3, 'VEC4': 4}[a['type']]
+        off = g['bufferViews'][a['bufferView']].get('byteOffset', 0) + a.get('byteOffset', 0)
+        return np.frombuffer(blob, t, a['count'] * w, off).reshape(-1, w)
+    root = g['nodes'][g['scenes'][0]['nodes'][0]]
+    kids = [g['nodes'][i] for i in root.get('children', [])]
+    assert len(g['scenes'][0]['nodes']) == 1 and root['name'] == info['key'] and [k['name'] for k in kids] in ([], ['spin']), 'stray nodes'
+    assert len(g['materials']) == 1 and not g['materials'][0].get('doubleSided') and 'images' not in g
+    assert not any(root.get('translation', [0])), 'root moved'
+    tris, pts = 0, []
+    for node in [root] + kids:
+        prims = g['meshes'][node['mesh']]['primitives']
+        assert len(prims) == 1 and {'POSITION', 'NORMAL', 'COLOR_0'} <= set(prims[0]['attributes'])
+        for k, i in prims[0]['attributes'].items():
+            assert np.isfinite(acc(i)).all(), k
+        tris += len(acc(prims[0]['indices'])) // 3
+        pts.append(acc(prims[0]['attributes']['POSITION']) + np.array(node.get('translation', [0, 0, 0])))
+    p = np.concatenate(pts)
+    lo, hi = p.min(0), p.max(0)
+    assert tris == info['tris'] <= 1500, f"{info['key']}: {tris} triangles"
+    assert abs(lo[1]) < .02 and abs(hi[1] - info['height_m']) < .02, f"{info['key']}: base {lo[1]}, top {hi[1]}"
+    assert max(abs(lo[0] + hi[0]), abs(lo[2] + hi[2])) < .3 * max(hi[0] - lo[0], hi[2] - lo[2]), f"{info['key']} off centre {lo} {hi}"
+
+
 # =============================================================================
 # PREVIEW
 # =============================================================================
@@ -1375,25 +1433,29 @@ def emit_mat(name, color_socket_builder):
     nt.nodes.remove(nt.nodes['Principled BSDF'])
     em = nt.nodes.new('ShaderNodeEmission')
     nt.links.new(color_socket_builder(nt), em.inputs['Color'])
-    nt.links.new(em.outputs[0], nt.nodes['Material Output'].inputs['Surface'])
+    geo, mix, clear = [nt.nodes.new('ShaderNode' + t) for t in ('NewGeometry', 'MixShader', 'BsdfTransparent')]
+    nt.links.new(geo.outputs['Backfacing'], mix.inputs[0])
+    nt.links.new(em.outputs[0], mix.inputs[1])
+    nt.links.new(clear.outputs[0], mix.inputs[2])
+    nt.links.new(mix.outputs[0], nt.nodes['Material Output'].inputs['Surface'])
     return mat
 
 
 def game_look(nt):
-    """mimics a game Lambert: vertex colour x (cool ambient + warm sun), no extra AO"""
+    """mimics the game's flat-shaded Lambert: vertex colour x (cool ambient + warm sun), no extra AO, back faces culled"""
     vc = nt.nodes.new('ShaderNodeVertexColor')
     vc.layer_name = 'Col'
     geo = nt.nodes.new('ShaderNodeNewGeometry')
     dot = nt.nodes.new('ShaderNodeVectorMath'); dot.operation = 'DOT_PRODUCT'
     dot.inputs[1].default_value = to_bl(V((.45, .75, .48)).normalized())
-    nt.links.new(geo.outputs['Normal'], dot.inputs[0])
+    nt.links.new(geo.outputs['True Normal'], dot.inputs[0])
     cl = nt.nodes.new('ShaderNodeClamp')
     nt.links.new(dot.outputs['Value'], cl.inputs[0])
     sun = nt.nodes.new('ShaderNodeVectorMath'); sun.operation = 'SCALE'
-    sun.inputs[0].default_value = (.55, .48, .38)
+    sun.inputs[0].default_value = (.62, .54, .42)
     nt.links.new(cl.outputs[0], sun.inputs['Scale'])
     amb = nt.nodes.new('ShaderNodeVectorMath'); amb.operation = 'ADD'
-    amb.inputs[1].default_value = (.43, .49, .63)
+    amb.inputs[1].default_value = (.46, .50, .60)
     nt.links.new(sun.outputs[0], amb.inputs[0])
     mul = nt.nodes.new('ShaderNodeVectorMath'); mul.operation = 'MULTIPLY'
     nt.links.new(vc.outputs['Color'], mul.inputs[0])
@@ -1401,7 +1463,7 @@ def game_look(nt):
     return mul.outputs[0]
 
 
-def render(obs, info, path, px, label=True):
+def render(obs, info, path, px, label=True, az=30):
     sc = bpy.context.scene
     for o in obs:
         o.data.materials[0] = bpy.data.materials.get('look') or emit_mat('look', game_look)
@@ -1409,7 +1471,7 @@ def render(obs, info, path, px, label=True):
     lo = V([min(p[i] for p in pts) for i in range(3)])
     hi = V([max(p[i] for p in pts) for i in range(3)])
     cen = (lo + hi) / 2
-    az, el = math.radians(30), math.radians(15)
+    az, el = math.radians(az), math.radians(15)
     d = V((math.sin(az) * math.cos(el), -math.cos(az) * math.cos(el), math.sin(el)))
     rot = d.to_track_quat('Z', 'Y')
     right, up = rot @ V((1, 0, 0)), rot @ V((0, 1, 0))
@@ -1487,7 +1549,7 @@ def scene_setup():
     w.node_tree.nodes['Background'].inputs['Color'].default_value = (*lin(0x9fc6ee), 1)
 
 
-def sheet(tiles, path, cols):
+def sheet(tiles, path, cols, up=1):
     px = None
     arr = []
     for t in tiles:
@@ -1495,8 +1557,8 @@ def sheet(tiles, path, cols):
         w, h = im.size
         a = np.empty(w * h * 4, dtype=np.float32)
         im.pixels.foreach_get(a)
-        arr.append(a.reshape(h, w, 4))
-        px = w
+        arr.append(a.reshape(h, w, 4).repeat(up, 0).repeat(up, 1))
+        px = w * up
         bpy.data.images.remove(im)
     rows = math.ceil(len(arr) / cols)
     out = np.ones((rows * px, cols * px, 4), dtype=np.float32)
@@ -1519,11 +1581,12 @@ def main():
     ap.add_argument('--only', default='')
     ap.add_argument('--out', default=os.path.join(tempfile.gettempdir(), 'kit-landmarks'))
     ap.add_argument('--no-render', action='store_true')
-    ap.add_argument('--px', type=int, default=360)
+    ap.add_argument('--px', type=int, default=420)
+    ap.add_argument('--az', type=float, default=30, help='camera azimuth of the sheet; 210 shows the backs')
     a = ap.parse_args()
     keys = [k for k in a.only.split(',') if k] or list(KIT_DEF)
     os.makedirs(KIT, exist_ok=True)
-    infos, tiles = [], []
+    infos, tiles, small = [], [], []
     scene_setup()
     for key in keys:
         for o in list(bpy.data.objects):
@@ -1532,13 +1595,17 @@ def main():
             bpy.data.meshes.remove(me)
         obs, info = build(key)
         export(obs, os.path.join(KIT, key + '.glb'))
+        check(os.path.join(KIT, key + '.glb'), info)
         infos.append(info)
         print(f"KIT {key} tris={info['tris']} h={info['height_m']} r={info['radius_m']}", flush=True)
         if not a.no_render:
             os.makedirs(os.path.join(a.out, 'tiles'), exist_ok=True)
             tp = os.path.join(a.out, 'tiles', key + '.png')
-            render(obs, info, tp, a.px)
+            render(obs, info, tp, a.px, az=a.az)
             tiles.append(tp)
+            sp = os.path.join(a.out, 'tiles', key + '_60.png')
+            render(obs, info, sp, 72, label=False)
+            small.append(sp)
             if key in HEROES or a.only:
                 render(obs, info, os.path.join(a.out, f'hero_{key}.png'), 800, label=False)
     if not a.only:
@@ -1546,8 +1613,7 @@ def main():
             f.write('[\n' + ',\n'.join('  ' + json.dumps(i) for i in infos) + '\n]\n')
     if tiles:
         sheet(tiles, os.path.join(a.out, 'sheet.png' if not a.only else 'partial.png'), 5 if len(tiles) > 6 else min(3, len(tiles)))
-    over = [i['key'] for i in infos if i['tris'] > 1500]
-    assert not over, f'over the 1500 triangle budget: {over}'
+        sheet(small, os.path.join(a.out, 'phone_60px.png'), 8, up=3)   # 60 px models, shown at 3x
 
 
 main()
