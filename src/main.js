@@ -1935,6 +1935,7 @@ if (DEBUG) {
     get programs() { return renderer.info.programs?.length ?? 0; },
     gpu: GPU, setFrozen,
     get runner() { return runner; },
+    get cues() { return cues; },      // (debug: the speed cues, toggled by the measuring script)
     get plus() { return plus; },
     get ui() { return ui; },
     get menus() { return menus; },
