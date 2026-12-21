@@ -16,9 +16,9 @@ def lin(h):
     return np.array([(c / 12.92 if c <= .04045 else ((c + .055) / 1.055) ** 2.4) for c in (int(h[i:i+2], 16) / 255 for i in (0, 2, 4))])
 
 C = {k: lin(v) for k, v in dict(
-    coral='F2644B', red='D8403C', mustard='F5B426', teal='1FA29C', dteal='14706F', cream='FBE6BE', blue='3D7FD6', navy='2C4478',
+    coral='F2644B', scarf='F04A2C', red='D8403C', mustard='F5B426', teal='1FA29C', dteal='14706F', cream='FBE6BE', blue='3D7FD6', navy='2C4478',
     purple='8A62C8', pink='F27FA4', green='3C9E62', brown='9A5B33', dbrown='62391F', tan='D39A5C', antler='E9C486',
-    snow='F4F9FF', ice='BCDCF5', fur='F6E5C4', furd='D9C29C', belly='FFF4D8', hide='4F5F86', hided='333D5C', mouth='8E2F3C',
+    snow='F4F9FF', ice='BCDCF5', fur='FBF0DC', furd='E3D2B4', belly='FFFAEC', hide='3F72CC', hided='294C96', mouth='8E2F3C',
     skin='F5B48C', skin2='B87750', black='222234', white='FFFDF6', orange='F5861F', grey='A9B0C2', dgrey='4A5168', cub='F6DFB6',
     fox='B4D8F6', wood='B5763F', pane='7FD0F0', glow='FFE27A', cyan='45E0F0', bread='E29A40').items()}
 
@@ -40,8 +40,9 @@ class Model:
         if recalc: bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
         bmesh.ops.triangulate(bm, faces=bm.faces[:])
         R = Euler(rot).to_matrix() if rot else None
-        col = np.asarray(C[col] if isinstance(col, str) else col) * s.rng.uniform(.955, 1.045)
+        col = np.asarray(C[col] if isinstance(col, str) else col) * s.rng.uniform(.96, 1.04) * [s.rng.uniform(.98, 1.02) for _ in range(3)]
         for f in bm.faces:
+            if f.calc_area() < 1e-6: continue      # collinear rim points of the snow slabs
             tri = []
             for v in f.verts:
                 p = v.co.copy()
@@ -151,7 +152,7 @@ class Model:
         # banded: one colour per segment, shared rings so there are no ledges (every segment has as many faces as sides)
         per = len(faces) // len(col)
         for b, c in enumerate(col):
-            fs = faces[b * per:(b + 1) * per]
+            fs = faces[b * per:(b + 1) * per] + ([rings[0][::-1]] if b == 0 and caps[0] else []) + ([rings[-1]] if b == len(col) - 1 and caps[1] and len(rings[-1]) > 1 else [])
             used = sorted({i for f in fs for i in f}); q = {o: j for j, o in enumerate(used)}
             s.add([verts[i] for i in used], [[q[i] for i in f] for f in fs], c, **k)
 
@@ -175,14 +176,41 @@ class Model:
                 verts.append(((rx + r * math.cos(b)) * math.sin(a), r * math.sin(b), (rz + r * math.cos(b)) * math.cos(a)))
         s.add(verts, [(i*m+j, ((i+1) % n)*m+j, ((i+1) % n)*m+(j+1) % m, i*m+(j+1) % m) for i in range(n) for j in range(m)], col, rot=rot, at=at)
 
-    def cap(s, at, rx, rz, h, col='snow', n=8, drips=(), rot=None):
-        """thick snow cap with soft drips hanging from the rim"""
-        s.lathe([(.93, -h * .25), (1.04, h * .15), (.82, h * .75), (0, h)], col, at=at, n=n, sx=rx, sz=rz, rot=rot)
-        for a, l in drips:
-            p = Vector((math.sin(a) * rx * .96, 0, math.cos(a) * rz * .96))
-            if rot: p = Euler(rot).to_matrix() @ p
-            p += Vector(at)
-            s.tube([p, p - Vector((0, l, 0))], [h * .42, h * .2], col, n=5, caps=(False, True))
+    def poly(s, pts, col, at, yaw=0, pitch=0, ao=False):
+        """flat decal: a counter-clockwise outline facing +Z, then pitched (+ = down) and turned (+ = towards +X)"""
+        s.add([(x, y, 0) for x, y in pts], [range(len(pts))], col, rot=(pitch, yaw, 0), at=at, ao=ao, recalc=False)
+
+    def disc(s, at, rx, ry, col, n=8, **k):   # eyes, buttons, pads: n-2 triangles and still round when tiny
+        s.poly([(rx * math.cos(TAU * (i + .5) / n), ry * math.sin(TAU * (i + .5) / n)) for i in range(n)], col, at, **k)
+
+    def loft(s, rings, col, at=(0, 0, 0), caps=(True, True), rot=None, **k):
+        """rounded block: stacked chamfered rectangles (y, half x, half z, chamfer[, z shift]); 16 tris a band, 6 a cap"""
+        v = []
+        for y, x, z, b, *d in rings:
+            o = d[0] if d else 0
+            v += [(px, y, pz + o) for px, pz in ((-x + b, z), (x - b, z), (x, z - b), (x, -z + b), (x - b, -z), (-x + b, -z), (-x, -z + b), (-x, z - b))]
+        q = len(rings)
+        fs = [(r * 8 + i, r * 8 + (i + 1) % 8, r * 8 + 8 + (i + 1) % 8, r * 8 + 8 + i) for r in range(q - 1) for i in range(8)]
+        s.add(v, fs + ([list(range(8))[::-1]] if caps[0] else []) + ([list(range(q * 8 - 8, q * 8))] if caps[1] else []), col, rot=rot, at=at, **k)
+
+    def extrude(s, pts, d, col, at=(0, 0, 0), rot=None):
+        n = len(pts)
+        s.add([(x, y, z) for z in (d / 2, -d / 2) for x, y in pts], [range(n), range(2 * n - 1, n - 1, -1)] + [(i, i + n, (i + 1) % n + n, (i + 1) % n) for i in range(n)], col, at=at, rot=rot)
+
+    def paint(s, start, col, pred):
+        """recolour triangles added since `start` by centroid and normal: bellies, aprons and hair without extra geometry"""
+        for i in range(start, len(s.tris)):
+            a, b, c = (Vector(p) for p in s.tris[i])
+            if pred((a + b + c) / 3, (b - a).cross(c - a).normalized()): s.cols[i] = np.asarray(C[col])
+
+    def cap(s, at, rx, rz, h, drip=(.1,), b=None, col='snow'):
+        """thick snow slab that folds over the roof edge; the rim itself hangs down in soft drips (12 rim points, 58 tris)"""
+        b = min(rx, rz) * .45 if b is None else b
+        o = [(0, 1), (1 - b / rx, 1), (1, 1 - b / rz), (1, 0), (1, -1 + b / rz), (1 - b / rx, -1), (0, -1), (-1 + b / rx, -1), (-1, -1 + b / rz), (-1, 0), (-1, 1 - b / rz), (-1 + b / rx, 1)]
+        v = [(x * rx * 1.02, -drip[i % len(drip)], z * rz * 1.02) for i, (x, z) in enumerate(o)]
+        v += [(x * rx * 1.02, h * .45, z * rz * 1.02) for x, z in o] + [(x * rx * .74, h, z * rz * .74) for x, z in o]
+        fs = [(r * 12 + i, r * 12 + (i + 1) % 12, r * 12 + 12 + (i + 1) % 12, r * 12 + 12 + i) for r in (0, 1) for i in range(12)]
+        s.add(v, fs + [range(24, 36)], col, at=at, recalc=False)
 
 # ------------------------------------------------------------------------------------------------ yeti
 def yeti():
@@ -193,36 +221,34 @@ def yeti():
     B('chest')
     m.lathe([(0, .98), (.74, 1.12), (.95, 1.45), (1.18, 1.95), (1.08, 2.36), (.66, 2.62), (0, 2.7)], 'fur', at=(0, 0, -.08), n=11, sz=.72)
     m.ball((0, 1.52, .42), (.66, .56, .28), 'belly', n=10, m=5)
-    for x, y, z, tx, ty, tz, r in [(-.55, 2.45, -.45, -.85, 2.85, -.78, .27), (0, 2.5, -.58, 0, 2.96, -.95, .32), (.55, 2.45, -.45, .85, 2.85, -.78, .27),
-                                   (-.8, 2.0, -.6, -1.2, 2.02, -1.0, .27), (0, 2.02, -.72, 0, 1.98, -1.22, .31), (.8, 2.0, -.6, 1.2, 2.02, -1.0, .27),
-                                   (-.45, 1.55, -.64, -.66, 1.3, -1.06, .24), (.45, 1.55, -.64, .66, 1.3, -1.06, .24)]:
-        m.spike((x, y, z), (tx, ty, tz), r, 'fur', n=5)
+    for x, y, z, tx, ty, tz, r in [(-.62, 1.95, -.6, -1.0, 1.58, -1.2, .33), (0, 1.92, -.74, 0, 1.5, -1.34, .38), (.62, 1.95, -.6, 1.0, 1.58, -1.2, .33),
+                                   (-.32, 1.68, -.66, -.42, 1.22, -1.2, .32), (.32, 1.68, -.66, .42, 1.22, -1.2, .32)]:   # shaggy back: big locks hanging in rows
+        m.tube([(x, y, z), ((x + tx) / 2, y - .02, (z + tz) / 2 - .1), (tx, ty, tz)], [r, r * .8, 0], 'fur', n=5, caps=(False, False))
     for x in (-.34, 0, .34):   # chest ruff under the scarf
         m.spike((x, 1.72, .62), (x * 1.3, 1.32, .84), .17, 'belly')
-    # scarf: a fat coral loop sagging to the front, one mustard-striped tail flying back over the shoulder
-    m.ring((0, 2.0, .26), .72, .6, .17, 'coral', n=12, m=5, rot=(.42, 0, 0))
-    tail = [(-.45, 1.78, .76), (-.98, 2.14, .52), (-.92, 2.42, -.2), (-.82, 2.14, -.98), (-.7, 1.66, -1.3)]
-    for i, col in enumerate(['coral', 'mustard', 'coral', 'mustard']):
-        m.tube(tail[i:i+2], [.23, .24], col, n=6, flat=.4)
-    for dx in (-.14, 0, .14):
-        m.spike((-.7 + dx, 1.68, -1.3), (-.66 + dx * 1.3, 1.45, -1.4), .08, 'cream')
+    # scarf: a fat coral loop under the chin, knotted at the side, two striped tails swinging over the belly
+    m.ring((0, 1.97, .03), .9, .96, .215, 'scarf', n=11, m=5, rot=(.36, 0, 0))
+    m.ball((.52, 1.62, 1.02), (.24, .22, .17), 'red', n=6, m=3)
+    for dx, l, sw in ((-.06, .72, -.1), (.2, .55, .22)):
+        top = Vector((.5 + dx, 1.6, 1.06)); d = Vector((sw, -l, .1))
+        m.tube([top, top + d * .45, top + d * .7, top + d], [.13, .19, .2, .2], ['scarf', 'mustard', 'scarf'], n=4, flat=.4)
     B('head')
     m.ball((0, 2.43, .42), (.68, .58, .58), 'fur', n=11, m=5)
-    for x, y, tx, ty in [(-.2, 2.9, -.3, 3.18), (.04, 2.94, .1, 3.3), (.27, 2.88, .38, 3.1)]:   # quiff
-        m.spike((x, y, .55), (tx, ty, .78), .16, 'fur', n=5)
+    for x, y, tx, ty in [(-.2, 2.78, -.32, 3.06), (.04, 2.8, .1, 3.16), (.27, 2.76, .4, 3.0)]:   # quiff
+        m.spike((x, y, .5), (tx, ty, .74), .2, 'fur', n=5)
     for sx in (-1, 1):
         m.spike((sx * .52, 2.2, .55), (sx * 1.02, 1.98, .55), .23, 'fur', n=5)     # cheek tufts
         m.spike((sx * .56, 2.45, .45), (sx * 1.0, 2.42, .28), .18, 'fur', n=5)
         # curled horns: thick, ringed
-        h = [(sx * .42, 2.75, .48), (sx * .82, 2.9, .46), (sx * 1.06, 3.17, .5), (sx * .99, 3.42, .66), (sx * .76, 3.47, .84)]
-        m.tube(h, [.21, .18, .14, .09, 0], ['tan', 'antler', 'tan', 'antler'], n=7)
+        h = [(sx * .4, 2.7, .48), (sx * .82, 2.78, .46), (sx * 1.08, 2.98, .5), (sx * 1.06, 3.2, .64), (sx * .86, 3.27, .8)]
+        m.tube(h, [.22, .2, .16, .1, 0], ['tan', 'antler', 'tan', 'antler'], n=7)
     m.ball((0, 2.29, .9), (.53, .39, .22), 'hide', n=10, m=4)                      # face mask
     for sx in (-1, 1):
-        m.ball((sx * .22, 2.44, 1.085), (.155, .155, .08), 'white', n=8, m=4)
-        m.ball((sx * .19, 2.425, 1.155), (.072, .085, .04), 'black', n=6, m=3, ao=False)
-        m.gem((sx * .215, 2.458, 1.19), .025, 'white', ao=False)
+        m.ball((sx * .2, 2.45, 1.08), (.19, .2, .09), 'white', n=9, m=4)
+        m.disc((sx * .16, 2.43, 1.185), .085, .1, 'black')
+        m.disc((sx * .16 + .03, 2.47, 1.2), .03, .034, 'white', n=5)
         # one heavy brow each, tilted into a cheeky scowl
-        m.tube([(sx * .06, 2.55, 1.1), (sx * .27, 2.67, 1.1), (sx * .53, 2.66, .93)], [.07, .11, .05], 'belly', n=6)
+        m.tube([(sx * .05, 2.6, 1.12), (sx * .26, 2.7, 1.12), (sx * .54, 2.73, .9)], [.07, .12, .05], 'belly', n=6)
     m.ball((0, 2.27, 1.13), (.18, .125, .12), 'hided', n=8, m=4)                   # nose
     m.ball((0, 2.1, .93), (.4, .1, .17), 'mouth', n=10, m=4)
     for sx in (-.26, -.09, .09, .26):                                              # upper teeth
@@ -235,11 +261,13 @@ def yeti():
     for x in (-.11, .11):
         m.box((x, 2.08, 1.23), (.11, .12, .07), 'white')
     m.spike((0, 1.82, 1.1), (0, 1.5, 1.14), .2, 'belly', n=5)                      # goatee
+    piv = Vector((0, 2.2, .4))                                                      # a face you can read from across the street
+    m.tris = [[tuple(piv + (Vector(p) - piv) * 1.16 + Vector((0, .06, .06))) for p in t] if b in ('head', 'jaw') else t for t, b in zip(m.tris, m.bones)]
     for name, sx in (('armL', 1), ('armR', -1)):
         B(name)
         m.ball((sx * 1.12, 2.02, -.02), (.52, .47, .5), 'fur', n=10, m=5)
-        for dz, ty in ((-.25, 2.52), (.12, 2.58)):
-            m.spike((sx * 1.18, 2.25, dz), (sx * 1.66, ty, dz - .12), .25, 'fur', n=5)
+        for dz, y, r in ((-.26, 2.18, .25), (.2, 2.22, .27)):                       # drooping shoulder tufts
+            m.tube([(sx * 1.16, y, dz), (sx * 1.6, y + .08, dz * 1.15), (sx * 1.86, y - .34, dz * 1.3)], [r, r * .7, 0], 'fur', n=5, caps=(False, False))
         m.tube([(sx * 1.14, 2.05, 0), (sx * 1.56, 1.45, -.02), (sx * 1.66, .98, .12), (sx * 1.7, .55, .25)], [.38, .33, .46, .36], 'fur', n=9)
         for a in (-2.3, -.9, .5, 1.9):                                             # fur cuff
             d = Vector((math.cos(a) * sx, 0, math.sin(a)))
@@ -247,8 +275,8 @@ def yeti():
             m.spike(p + d * .26, p + d * .6 + Vector((0, -.42, 0)), .19, 'fur')
         m.rbox((sx * 1.72, .34, .3), (.78, .5, .72), 'hide', b=.17)                # ham fist
         for i, dx in enumerate((-.25, 0, .25)):
-            m.rbox((sx * 1.72 + dx, .23, .7), (.23, .4, .3), 'hide', b=.08)
-            m.spike((sx * 1.72 + dx, .15, .82), (sx * 1.72 + dx, .02, .95), .065, 'cream')
+            m.tube([(sx * 1.72 + dx, .4, .62), (sx * 1.72 + dx, .22, .78), (sx * 1.72 + dx, .04, .72)], [.13, .15, .11], 'hide', n=6)   # sausage fingers
+            m.spike((sx * 1.72 + dx, .15, .86), (sx * 1.72 + dx, .02, 1.02), .07, 'cream')
         m.tube([(sx * 1.4, .45, .4), (sx * 1.26, .24, .66)], [.16, .12], 'hide', n=6)   # thumb
     for name, sx in (('legL', 1), ('legR', -1)):
         B(name)
@@ -263,241 +291,242 @@ def yeti():
     return m
 
 # ------------------------------------------------------------------------------------------------ villagers
-def person(seed, coat, pants, boots='dbrown', skin='skin', mitt=None, lean=.14, arms=None, legs=True, mouth=True):
-    """running pose, 1.7 m: big head, short body. arms = {side: (elbow, hand)} overrides the swing"""
-    m = Model(seed, lod=.65); mitt = mitt or coat
-    if legs:
-        for sx, knee, foot, tilt in ((1, (.17, .47, .3), (.18, .17, .4), -.15), (-1, (-.17, .42, -.14), (-.18, .31, -.46), .95)):
-            m.tube([(sx * .13, .72, 0), knee, foot], [.14, .115, .1], pants, n=5, caps=(False, False))
-            m.box((foot[0], foot[1] - .05, foot[2] + .05), (.22, .18, .34), boots, rot=(tilt, 0, 0), taper=(.75, .7))
-    m.lathe([(.2, .62), (.31, .74), (.27, 1.07), (.14, 1.17)], coat, at=(0, 0, .02), n=8, sz=.82, rot=(lean * .55, 0, 0))
-    hz = lean + .04
-    pose = arms or {1: ((.42, .93, -.16), (.45, .86, -.4)), -1: ((-.43, .93, .2), (-.39, 1.12, .46))}
-    for sx, (el, hand) in pose.items():
-        m.tube([(sx * .22, 1.06, hz * .7), el, hand], [.11, .09, .08], coat, n=5, caps=(True, False))
-        m.hull([Vector(hand) + Vector(d) * .11 for d in ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1))], mitt)
-    head = Vector((0, 1.4, hz))
-    m.ball(head, (.27, .26, .25), skin, n=10, m=6)
+def person(seed, coat, pants, boots='dbrown', skin='skin', mitt=None, arms=None, hair='dbrown', skirt=False, mouth=True, glasses=False, brows=True, leg=5):
+    """fleeing pose, about 1.7 m: huge blocky head, bean body, big boots, wide eyes. arms = {side: (elbow, hand)}. Returns (model, head centre)"""
+    m = Model(seed, lod=.99); mitt = mitt or coat
+    # +x leg kicks forward, -x leg pushes off behind with the sole showing
+    for sx, pts, foot, tilt in ((1, [(.15, .55, .02), (.18, .45, .3), (.18, .24, .42)], (.18, .19, .5), -.42), (-1, [(-.15, .55, .02), (-.17, .36, -.12), (-.18, .27, -.4)], (-.18, .2, -.47), 1.05)):
+        if skirt: pts = [(pts[0][0], .5, sx * .1), pts[2]]
+        m.tube(pts, [.14] * len(pts), pants, n=leg, caps=(False, False))
+        m.box(foot, (.25, .2, .4), boots, rot=(tilt, 0, 0), taper=(.8, .72))
+    m.body = len(m.tris)
+    m.lathe([(.28, .43), (.36, .64), (.18, 1.0)], coat, at=(0, 0, -.02), n=8, sz=.86, rot=(.12, 0, 0), caps=False)
+    arms = arms or {1: ((.46, .74, -.1), (.5, .72, -.38)), -1: ((-.48, .8, .14), (-.46, 1.0, .4))}
+    for sx, (el, hand) in arms.items():
+        m.tube([(sx * .2, .9, .08), el, hand], [.105, .125, .11], coat, n=4, caps=(False, False))
+        m.ball(hand, .135, mitt, n=4, m=3)
+    h = Vector((0, 1.27, .15)); k = len(m.tris)
+    m.loft([(-.3, .2, .19, .08), (-.17, .35, .31, .14), (.2, .36, .32, .14)], skin, at=h, caps=(True, False))      # open top: every villager wears a hat
+    m.paint(k, hair, lambda c, n: n.z < .3 and c.y > h.y - .2 and c.z < h.z + .16)
     for sx in (-1, 1):
-        m.gem(head + Vector((sx * .1, .02, .235)), (.033, .045, .03), 'black', ao=False)
-    m.gem(head + Vector((0, -.04, .255)), (.05, .04, .06), skin)
-    if mouth:
-        m.gem(head + Vector((0, -.11, .23)), (.085, .024, .03), 'mouth', ao=False)
-    return m, head
+        if glasses: m.disc(h + Vector((sx * .125, .02, .335)), .115, .115, 'mustard')
+        m.disc(h + Vector((sx * .12, .02, .345)), .082, .09 if glasses else .1, 'white')
+        m.disc(h + Vector((sx * .105, .01, .36)), .038, .048, 'black', n=6)
+        if brows and not glasses:                                                   # worried brows
+            m.poly([(sx * a, b) for a, b in ((.04, .17), (.04, .125), (.2, .08), (.2, .125))][::-sx], hair, h + Vector((0, 0, .35)))
+    m.gem(h + Vector((0, -.07, .3)), (.055, .05, .11), skin)
+    if mouth: yell(m, h)
+    return m, h
+
+def yell(m, h, w=.1, d=.1):
+    m.poly([(-w, 0), (-w * .6, -d * .75), (0, -d), (w * .6, -d * .75), (w, 0)], 'mouth', h + Vector((0, -.135, .325)))
 
 def villager_baker():
-    m, h = person(11, 'white', 'navy', arms={1: ((.45, .92, .06), (.44, .98, .38)), -1: ((-.42, .93, -.14), (-.46, .9, -.38))})
-    m.rbox((0, .84, .27), (.34, .42, .07), 'coral', b=.025, rot=(.08, 0, 0))                          # apron
-    m.lathe([(.22, 0), (.2, .14), (.3, .22), (.27, .38), (0, .44)], 'white', at=tuple(h + Vector((0, .17, -.02))), n=8, rot=(-.12, 0, 0))
+    m, h = person(11, 'white', 'navy', arms={1: ((.5, .82, .04), (.5, 1.08, .24)), -1: ((-.48, .74, -.08), (-.54, .74, -.34))}, mouth=False)
+    m.paint(m.body, 'coral', lambda c, n: n.z > .55 and c.y < .9 and abs(c.x) < .26)                       # apron
+    m.lathe([(.42, 0), (.37, .14), (.47, .28), (.4, .47), (0, .56)], 'white', at=h + Vector((0, .15, -.02)), n=8, caps=False, rot=(-.05, 0, .05))   # mushroom hat
     for sx in (-1, 1):
-        m.tube([h + Vector((0, -.08, .26)), h + Vector((sx * .1, -.1, .25)), h + Vector((sx * .18, -.05, .2))], [.04, .045, 0], 'dbrown', n=4)
-    a, b = Vector((.56, .82, .12)), Vector((.33, 1.3, .66))                                            # baguette
-    m.tube([a, a.lerp(b, .15), a.lerp(b, .85), b], [.03, .09, .09, .03], 'bread', n=6)
-    for t in (.33, .55, .76):
+        m.tube([h + Vector((0, -.11, .33)), h + Vector((sx * .11, -.14, .35)), h + Vector((sx * .25, -.05, .3))], [.05, .075, 0], 'dbrown', n=3, caps=(False, False))
+    a, b = Vector((.56, .74, .12)), Vector((.5, 1.62, .46))                                                # baguette like a club
+    m.tube([a, a.lerp(b, .14), a.lerp(b, .86), b], [.04, .125, .125, .04], 'bread', n=5)
+    for t in (.56, .78):
         p = a.lerp(b, t)
-        m.box(tuple(p + Vector((.0, .04, .06))), (.13, .035, .05), 'cream', rot=(.3, 0, -.5))
+        m.poly([(-.085, -.045), (.085, .015), (.085, .06), (-.085, 0)], 'cream', p + Vector((0, 0, .122)), pitch=.35)
     return m
 
 def villager_mail():
-    m, h = person(12, 'blue', 'navy', arms={1: ((.46, 1.1, .02), (.44, 1.4, .2)), -1: ((-.43, .92, -.1), (-.45, .8, -.3))})
-    m.lathe([(.27, 0), (.3, .12), (.24, .2), (0, .22)], 'navy', at=tuple(h + Vector((0, .12, -.01))), n=8)
-    m.rbox(tuple(h + Vector((0, .14, .24))), (.32, .05, .2), 'navy', b=.02, rot=(.25, 0, 0))
-    m.ring(tuple(h + Vector((0, .15, -.01))), .28, .28, .025, 'mustard', n=8, m=4)
-    m.rbox((-.36, .78, -.05), (.2, .3, .4), 'brown', b=.05, rot=(0, 0, -.12))                          # satchel
-    m.box((-.47, .84, -.05), (.03, .12, .36), 'tan', rot=(0, 0, -.12))
-    m.tube([(-.34, .9, .1), (-.02, 1.0, .33), (.24, 1.14, .12)], [.035, .035, .035], 'brown', n=4, caps=(False, False))
-    m.box((.47, 1.54, .22), (.34, .23, .04), 'cream', rot=(0, -.2, -.25))                             # the letter, held high
-    m.gem((.47, 1.54, .25), (.05, .05, .03), 'red')
+    m, h = person(12, 'blue', 'navy', mitt='cream', skin='skin2', hair='black', brows=False, arms={1: ((.52, .96, .06), (.56, 1.22, .18)), -1: ((-.48, .76, -.06), (-.55, .72, -.32))})
+    m.lathe([(.37, 0), (.47, .15), (0, .25)], 'blue', at=h + Vector((0, .14, -.02)), n=8, rot=(-.08, 0, 0))   # postman's cap
+    m.lathe([(.385, -.02), (.4, .07)], 'mustard', at=h + Vector((0, .13, -.02)), n=8, caps=False)
+    m.hull([h + Vector(p) for p in ((-.24, .15, .3), (.24, .15, .3), (-.2, .1, .52), (.2, .1, .52), (-.24, .1, .3), (.24, .1, .3))], 'navy')
+    m.box((-.44, .62, .02), (.2, .36, .44), 'brown', rot=(0, 0, -.12))                                    # satchel
+    m.poly([(-.23, -.1), (.23, -.1), (.23, .13), (-.23, .13)], 'tan', (-.555, .69, .02), yaw=-math.pi / 2, ao=True)
+    m.poly([(-.3, -.12), (-.26, -.2), (.22, .1), (.17, .17)], 'brown', (0, .82, .33), pitch=-.25, ao=True)
+    m.box((.58, 1.46, .22), (.48, .33, .06), 'cream', rot=(0, 0, -.16))                                   # the letter, held high
+    m.poly([(-.23, .135), (0, -.04), (.23, .135)], 'tan', (.6, 1.47, .262))
+    m.disc((.6, 1.44, .275), .06, .06, 'red', n=6)
     return m
 
 def villager_skier():
-    m, h = person(13, 'teal', 'coral', boots='navy', mitt='navy', arms={1: ((.45, 1.0, .16), (.34, 1.14, .36)), -1: ((-.42, .92, -.14), (-.48, .86, -.38))})
-    m.lathe([(.29, 0), (.28, .14), (.18, .23), (0, .25)], 'mustard', at=tuple(h + Vector((0, .05, -.015))), n=10)
-    m.rbox(tuple(h + Vector((0, .11, .235))), (.4, .14, .1), 'navy', b=.04)
-    for sx in (-1, 1):
-        m.box(tuple(h + Vector((sx * .085, .11, .29))), (.13, .085, .02), 'cyan', ao=False)
-    m.lathe([(.2, -.05), (.15, .07)], 'cream', at=(0, 1.15, .1), n=10, caps=False)
-    m.box((0, .9, .29), (.3, .07, .04), 'cream', rot=(.08, 0, 0))
-    for dx, col in ((.0, 'red'), (.14, 'mustard')):                                                    # skis over the shoulder
-        a, b = Vector((.3 + dx, .88, .92)), Vector((.4 + dx, 1.36, -.85))
-        d = b - a
-        ang = math.atan2(d.y, -d.z)
-        m.box(tuple(a.lerp(b, .5)), (.11, .055, d.length), col, rot=(ang, 0, 0))
-        m.box(tuple(b + Vector((0, .09, -.04))), (.11, .055, .2), col, rot=(ang + .7, 0, 0))
+    m, h = person(13, 'teal', 'coral', boots='navy', mitt='navy', hair='orange', arms={1: ((.46, .78, .14), (.42, .98, .34)), -1: ((-.48, .76, -.08), (-.56, .74, -.34))})
+    m.loft([(0, .39, .35, .15), (.16, .36, .32, .15), (.29, .18, .16, .07)], 'mustard', at=h + Vector((0, .12, -.01)), caps=(False, True))
+    m.box(h + Vector((0, .22, .32)), (.56, .19, .1), 'navy')                                              # goggles pushed up
+    m.poly([(-.23, -.06), (.23, -.06), (.23, .06), (-.23, .06)], 'cyan', h + Vector((0, .22, .385)))
+    for x, col in ((.36, 'red'), (.54, 'mustard')):                                                       # fat skis on the shoulder
+        m.tube([(x, .84, .8), (x + .04, 1.42, -.62), (x + .05, 1.66, -.84)], [.115, .115, .1], col, n=4, flat=.5)
+    m.lathe([(.385, 0), (.345, .13)], 'cream', at=(0, .66, .06), n=8, sz=.86, rot=(.12, 0, 0), caps=False)
     return m
 
 def villager_grandma():
-    m, h = person(14, 'purple', 'purple', boots='navy', arms={1: ((.45, 1.14, .06), (.46, 1.46, .2)), -1: ((-.4, .9, .12), (-.3, .86, .4))}, mouth=False)
-    m.lathe([(.43, .42), (.36, .6), (.24, .88)], 'purple', n=10, rot=(-.08, 0, 0))                      # skirt
-    m.lathe([(.34, 0), (.27, .11), (.17, .17)], 'teal', at=(0, .97, .09), n=8, sz=.85)                  # shawl
-    m.lathe([(.27, -.04), (.27, .14), (0, .27)], 'grey', at=tuple(h + Vector((0, .04, -.06))), n=10)
-    m.lathe([(0, -.11), (.14, .0), (0, .12)], 'grey', at=tuple(h + Vector((0, .33, -.12))), n=8)
-    for sx in (-1, 1):
-        m.lathe([(.085, 0), (.062, .025)], 'mustard', at=tuple(h + Vector((sx * .105, .015, .235))), n=10, rot=(math.pi / 2, 0, 0), caps=False)
-    m.gem(h + Vector((0, -.13, .22)), (.05, .045, .03), 'mouth', ao=False)                             # "hey!"
-    a, b = Vector((.5, 1.4, .08)), Vector((.4, 1.62, .5))                                              # raised rolling pin
-    m.tube([a, b], [.035, .035], 'dbrown', n=5)
-    m.tube([a.lerp(b, .2), a.lerp(b, .8)], [.095, .095], 'tan', n=8)
+    m, h = person(14, 'purple', 'purple', boots='navy', mitt='skin', hair='grey', skirt=True, glasses=True, arms={1: ((.52, .96, .06), (.55, 1.22, .16)), -1: ((-.48, .78, .14), (-.42, .9, .38))})
+    m.lathe([(.52, .26), (.45, .5), (.26, .78)], 'purple', n=8, sz=1.06, rot=(.03, 0, 0), caps=False)                # bell skirt
+    m.lathe([(.39, 0), (.18, .22)], 'teal', at=(0, .84, .07), n=8, sz=.95, caps=False)                    # shawl
+    m.loft([(0, .4, .375, .15), (.2, .32, .29, .13)], 'grey', at=h + Vector((0, .12, -.015)), caps=(False, True))
+    m.ball(h + Vector((0, .42, -.06)), (.17, .15, .17), 'grey', n=6, m=3)                                 # bun
+    a, b = Vector((.56, 1.3, .16)), Vector((.6, 1.86, .3))
+    m.tube([a.lerp(b, .12), a.lerp(b, .82)], [.12, .12], 'tan', n=6)
+    m.tube([a.lerp(b, .82), b], [.055, .055], 'dbrown', n=4, caps=(False, True))
     return m
 
 def villager_firefighter():
-    m, h = person(15, 'mustard', 'navy', boots='black', mitt='dbrown', arms={1: ((.44, .9, .04), (.43, .9, .34)), -1: ((-.42, .93, -.16), (-.47, .9, -.38))})
-    for y, r in ((.84, .325),):
-        m.lathe([(r, 0), (r, .07)], 'cream', at=(0, y, .02 + (y - .72) * .06), n=8, sz=.82, caps=False)
-    m.lathe([(.29, 0), (.27, .15), (.17, .26), (0, .29)], 'red', at=tuple(h + Vector((0, .09, -.02))), n=10)
-    m.lathe([(.38, 0), (.3, .06)], 'red', at=tuple(h + Vector((0, .09, -.05))), n=10, sz=1.1)
-    m.rbox(tuple(h + Vector((0, .24, .23))), (.14, .14, .06), 'mustard', b=.03)
-    for x in (.47, .71):                                                                               # ladder under the arm
-        m.box((x, .98, -.02), (.05, .07, 1.5), 'red', rot=(-.1, 0, 0))
-    for i in range(4):
-        z = -.55 + i * .37
-        m.box((.59, .98 + z * .1, z - .02), (.22, .045, .07), 'cream')
+    m, h = person(15, 'mustard', 'navy', boots='black', mitt='dbrown', skin='skin2', hair='black', brows=False, leg=4, arms={1: ((.5, .78, .06), (.56, .8, .32)), -1: ((-.5, .84, .1), (-.5, 1.06, .36))})
+    m.lathe([(.385, 0), (.345, .13)], 'cream', at=(0, .66, .06), n=8, sz=.86, rot=(.12, 0, 0), caps=False)
+    m.loft([(0, .37, .35, .15), (.2, .32, .3, .14), (.33, .13, .16, .06)], 'red', at=h + Vector((0, .15, -.02)), caps=(False, True))
+    m.loft([(-.02, .47, .5, .2, -.05), (.07, .36, .34, .15)], 'red', at=h + Vector((0, .13, -.02)), caps=(True, False))
+    m.poly([(0, -.1), (.1, 0), (.08, .13), (-.08, .13), (-.1, 0)], 'mustard', h + Vector((0, .27, .335)), pitch=-.2)
+    for x in (.5, .84):                                                                                  # stubby ladder under the arm
+        m.box((x, .86, .05), (.085, .12, 1.5), 'red', rot=(-.16, 0, 0))
+    for i in range(3):
+        z = -.5 + i * .47
+        m.tube([(.52, .86 + z * .16, z + .05), (.82, .86 + z * .16, z + .05)], [.075, .075], 'cream', n=3, caps=(False, False))
     return m
 
 def villager_child():
-    m, h = person(16, 'coral', 'teal', boots='navy', mitt='mustard', arms={1: ((.42, .98, .24), (.34, 1.16, .46)), -1: ((-.38, .88, -.14), (-.34, .72, -.34))})
-    m.lathe([(.3, 0), (.28, .14), (.16, .25), (0, .27)], 'teal', at=tuple(h + Vector((0, .08, -.02))), n=10)
-    m.lathe([(.31, 0), (.31, .09)], 'cream', at=tuple(h + Vector((0, .06, -.02))), n=10)
-    m.hull([h + Vector((0, .42, -.02)) + Vector(d) * .125 for d in ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1))], 'cream')
-    m.lathe([(.22, -.05), (.16, .08)], 'mustard', at=(0, 1.14, .1), n=9, caps=False)
-    m.tube([(.08, 1.17, -.08), (.24, 1.27, -.55)], [.07, .09], 'mustard', n=4, flat=.4)
-    n = len(m.tris)
-    for x in (-.27, .27):                                                                             # sled dragged behind on a rope
-        m.tube([(x, .04, -1.62), (x, .04, -.86), (x, .2, -.7)], [.04, .04, .035], 'mustard', n=4)
-        m.plate((x, .12, -1.22), .5, .14, 'brown', side=1 if x > 0 else -1)
-    for i in range(3):
-        m.box((0, .22, -1.5 + i * .27), (.68, .07, .21), 'red')
-    m.tube([(-.34, .72, -.36), (0, .24, -.83)], [.022, .022], 'cream', n=4, caps=(False, False))
-    k = .8                                                                                             # a child: 0.8 scale of the runner...
-    m.tris = [[tuple(c * k for c in p) for p in t] for t in m.tris[:n]] + [[tuple(c * k for c in p) for p in t] for t in m.tris[n:]]
+    m, h = person(16, 'coral', 'teal', boots='navy', mitt='mustard', hair='brown', brows=False, leg=4, arms={1: ((.48, .92, .12), (.52, 1.16, .26)), -1: ((-.44, .74, -.1), (-.38, .62, -.36))})
+    m.loft([(.03, .4, .36, .15), (.18, .39, .35, .16), (.36, .2, .18, .08)], 'teal', at=h + Vector((0, .1, -.01)), caps=(False, True))
+    m.paint(len(m.tris) - 38, 'cream', lambda c, n: c.y < h.y + .24)                                     # turned-up brim
+    m.ball(h + Vector((0, .53, -.02)), .15, 'cream', n=4, m=3)
+    m.lathe([(.3, -.06), (.2, .1)], 'mustard', at=(0, .97, .07), n=8, caps=False)                         # scarf streaming behind
+    m.tube([(.12, 1.0, -.14), (.34, 1.12, -.62)], [.1, .13], 'mustard', n=3, flat=.6, caps=(False, True))
+    m.box((0, .25, -1.32), (.72, .13, .86), 'red')                                               # sled on a rope
+    for sx in (-1, 1):
+        m.tube([(sx * .25, .06, -1.76), (sx * .25, .06, -.92), (sx * .25, .32, -.74)], [.08, .08, .07], 'mustard', n=3, caps=(False, False))
+    m.tube([(-.38, .62, -.4), (0, .28, -.9)], [.035, .035], 'cream', n=3, caps=(False, False))
+    m.tris = [[tuple(c * .8 for c in p) for p in t] for t in m.tris]                                      # a child is 0.8 of the adult
     return m
 
 # ------------------------------------------------------------------------------------------------ animals
-def prop_snowman():
-    m = Model(21)
-    m.ball((0, .62, 0), (.64, .64, .6), 'snow', n=10, m=5)
-    m.ball((0, 1.45, 0), (.47, .45, .44), 'snow', n=10, m=5)
-    m.ball((0, 2.07, .02), (.39, .37, .37), 'snow', n=10, m=5)
-    m.ring((0, 1.79, .01), .3, .29, .1, 'coral', n=10, m=4)
-    m.tube([(.16, 1.8, .33), (.27, 1.55, .5), (.3, 1.22, .5)], [.11, .12, .12], 'coral', n=4, flat=.45)
-    m.box((.3, 1.3, .515), (.2, .07, .06), 'mustard')
-    m.tube([(0, 2.04, .36), (.02, 2.02, .6), (.05, 1.96, .82)], [.085, .055, 0], 'orange', n=6)
+def eyes(m, x, y, z, rx, ry, yaw=.25, pitch=0, white=False):
+    """big round eyes; white = eyeball with a pupil, else a dark button with a glint"""
     for sx in (-1, 1):
-        m.gem((sx * .13, 2.18, .355), (.05, .065, .045), 'black', ao=False)
+        d = Euler((pitch, sx * yaw, 0)).to_matrix() @ Vector((0, 0, 1))
+        p = Vector((sx * x, y, z)); k = max(rx, ry)
+        m.disc(p, rx, ry, 'white' if white else 'black', yaw=sx * yaw, pitch=pitch)
+        if white: m.disc(p + d * k * .15 - Vector((sx * rx * .2, 0, 0)), rx * .5, ry * .55, 'black', n=6, yaw=sx * yaw, pitch=pitch)
+        else: m.disc(p + d * k * .2 + Vector((rx * .3, ry * .35, 0)), rx * .32, ry * .28, 'white', n=4, yaw=sx * yaw, pitch=pitch)
+
+def prop_snowman():
+    m = Model(21, lod=.99)
+    m.lathe([(.48, 0), (.7, .3), (.66, .74), (.36, 1.08)], 'snow', n=8, caps=False)
+    m.lathe([(.36, .96), (.54, 1.25), (.46, 1.6), (.26, 1.76)], 'snow', n=8, caps=False)
+    m.lathe([(.26, 1.72), (.51, 1.95), (.5, 2.2), (.32, 2.44)], 'snow', at=(0, 0, .03), n=8, caps=False)
+    m.ring((0, 1.73, .02), .36, .35, .135, 'coral', n=8, m=4)
+    m.tube([(.2, 1.74, .4), (.31, 1.46, .6), (.33, 1.12, .62)], [.12, .15, .15], 'coral', n=4, flat=.45)
+    m.box((.325, 1.25, .625), (.24, .1, .1), 'mustard')
+    m.tube([(0, 2.05, .4), (.06, 1.98, .98)], [.12, 0], 'orange', n=6, caps=(False, False))
+    eyes(m, .18, 2.19, .505, .06, .08, yaw=.2)
     for i in range(4):
-        a = -.375 + i * .25
-        m.gem((math.sin(a) * .2, 1.93 - math.cos(a) * .06 + .02, .335 - abs(a) * .05), .03, 'black', ao=False)
-    for y in (1.55, 1.32):
-        m.gem((0, y, .45), .06, 'navy')
-    m.lathe([(.42, 0), (.42, .08), (.27, .09), (.3, .52), (0, .54)], 'navy', at=(.04, 2.32, 0), n=10, rot=(0, 0, -.14))
-    m.lathe([(.29, 0), (.3, .12)], 'mustard', at=(.055, 2.42, 0), n=10, rot=(0, 0, -.14), caps=False)
-    m.cap((.11, 2.86, 0), .25, .25, .11)
-    for sx, hand in ((1, (.82, 1.9, .06)), (-1, (-.8, 1.3, .14))):
-        m.tube([(sx * .4, 1.52, 0), (sx * .65, 1.66 if sx > 0 else 1.42, .04), hand], [.06, .05, .045], 'dbrown', n=4)
-        m.ball(hand, (.14, .16, .13), 'teal', n=6, m=4)
+        a = -.6 + i * .4
+        m.disc((math.sin(a) * .22, 1.95 - math.cos(a) * .1 + .06, .51), .038, .038, 'black', n=5)
+    for y, z in ((1.5, .505), (1.24, .53)):
+        m.disc((-.02, y, z), .07, .07, 'navy', n=6, pitch=-.1)
+    R = (0, 0, -.16)
+    m.lathe([(.56, 0), (.54, .1), (.33, .11), (.39, .62), (0, .66)], 'navy', at=(.03, 2.36, .0), n=9, rot=R)
+    m.lathe([(.35, 0), (.375, .16)], 'mustard', at=(.052, 2.48, 0), n=9, rot=R, caps=False)
+    for sx, hand in ((1, (.98, 1.86, .1)), (-1, (-.96, 1.2, .18))):
+        m.tube([(sx * .4, 1.45, 0), hand], [.085, .065], 'dbrown', n=4, caps=(False, False))
+        m.ball(hand, (.17, .19, .16), 'teal', n=6, m=3)
     return m
 
 def critter_robot():
-    m = Model(22)
+    m = Model(22, lod=.99)
     for sx in (-1, 1):
-        m.rbox((sx * .14, .09, .03), (.2, .18, .28), 'dgrey', b=.06)
-    m.lathe([(.2, .17), (.27, .28), (.25, .52), (.17, .58)], 'teal', n=8)
-    m.rbox((0, .41, .24), (.24, .17, .06), 'cream', b=.02)
-    m.gem((-.05, .41, .28), .032, 'coral', ao=False); m.gem((.05, .41, .28), .032, 'mustard', ao=False)
-    m.rbox((0, .78, 0), (.6, .4, .42), 'ice', b=.11)
-    m.rbox((0, .77, .2), (.44, .2, .08), 'navy', b=.03)
+        m.rbox((sx * .15, .09, .04), (.24, .18, .34), 'dgrey', b=.07)
+    m.lathe([(.22, .15), (.3, .27), (.27, .48), (.17, .56)], 'teal', n=8, sz=.9)
+    m.poly([(-.12, -.08), (.12, -.08), (.12, .08), (-.12, .08)], 'cream', (0, .37, .275), pitch=-.1, ao=True)
+    for x, c in ((-.055, 'coral'), (.055, 'mustard')): m.disc((x, .37, .285), .035, .035, c, n=6, pitch=-.1)
+    m.loft([(-.21, .27, .19, .08), (-.13, .34, .25, .1), (.13, .34, .25, .1), (.21, .27, .19, .08)], 'ice', at=(0, .77, 0))
+    m.loft([(-.13, .25, .02, .015), (.13, .25, .02, .015)], 'navy', at=(0, .77, .26))
     for sx in (-1, 1):
-        m.gem((sx * .1, .77, .245), (.062, .062, .02), 'cyan', ao=False)
-        m.ball((sx * .32, .77, 0), (.07, .1, .1), 'coral', n=8, m=3)
-        m.tube([(sx * .24, .5, 0), (sx * .35, .42, .05)], [.065, .055], 'dgrey', n=5)
-        m.ball((sx * .38, .34, .07), .11, 'snow', n=7, m=4)
-    m.cap((0, .985, 0), .29, .22, .1, drips=((-.55, .1), (.75, .07), (2.6, .09)))
-    m.tube([(.07, 1.05, 0), (.1, 1.17, 0)], [.025, .025], 'dgrey', n=4)
-    m.ball((.105, 1.19, 0), .06, 'mustard', n=6, m=4, ao=False)
+        m.disc((sx * .115, .79, .29), .062, .075, 'cyan')
+        m.lathe([(.12, 0), (.08, .09)], 'coral', at=(sx * .33, .77, 0), n=7, rot=(0, 0, -sx * math.pi / 2))
+        m.tube([(sx * .24, .46, 0), (sx * .4, .34 if sx < 0 else .52, .08)], [.07, .06], 'dgrey', n=5, caps=(False, False))
+        m.ball((sx * .43, .3 if sx < 0 else .59, .1), .115, 'coral', n=6, m=3)                            # one mitten waves
+    m.poly([(-.06, 0), (-.03, -.035), (.03, -.035), (.06, 0)], 'cyan', (0, .7, .29))
+    m.cap((0, .96, 0), .3, .22, .11, drip=(.01, .08, .02, .06, .015), b=.1)
+    m.tube([(.09, 1.03, 0), (.12, 1.17, 0)], [.03, .03], 'dgrey', n=4, caps=(False, False))
+    m.ball((.125, 1.2, 0), .075, 'mustard', n=6, m=3, ao=False)
     return m
 
 def critter_penguin():
-    m = Model(23)
-    m.lathe([(0, .04), (.23, .09), (.31, .28), (.3, .52), (.22, .63), (.26, .76), (.22, .9), (.12, .97), (0, .99)], 'navy', n=10, sz=.82)
-    m.ball((0, .37, .1), (.23, .29, .18), 'belly', n=10, m=5)
+    m = Model(23, lod=.99)
+    m.lathe([(.2, .05), (.34, .18), (.36, .36), (.27, .56), (.31, .72), (.27, .88), (.13, .98)], 'navy', n=10, sz=.88)
+    m.paint(0, 'belly', lambda c, n: abs(math.atan2(n.x, n.z)) < .75 and (c.y < .56 or abs(math.atan2(n.x, n.z)) < .7) and c.y < .87)
+    eyes(m, .1, .775, .282, .07, .085, yaw=.2)
+    m.tube([(0, .71, .22), (0, .67, .43)], [.1, 0], 'orange', n=6, caps=(False, False))
     for sx in (-1, 1):
-        m.ball((sx * .09, .76, .165), (.11, .115, .06), 'belly', n=8, m=4)
-        m.gem((sx * .085, .775, .23), (.038, .05, .025), 'black', ao=False)
-        m.tube([(sx * .27, .57, 0), (sx * .37, .42, .02), (sx * .42, .25, .06)], [.09, .09, 0], 'navy', n=6, flat=.45)
-        m.rbox((sx * .12, .045, .13), (.18, .09, .26), 'orange', b=.035, rot=(0, sx * .25, 0))
-    m.tube([(0, .71, .2), (0, .69, .33)], [.075, 0], 'orange', n=6)
-    m.ring((0, .61, 0), .24, .2, .045, 'coral', n=10, m=4)
-    m.tube([(.11, .6, .21), (.2, .46, .3)], [.06, .065], 'coral', n=4, flat=.45)
-    m.lathe([(.2, 0), (.17, .08), (0, .13)], 'mustard', at=(0, .93, 0), n=8)
-    m.ball((0, 1.07, 0), .055, 'cream', n=6, m=3)
+        m.tube([(sx * .28, .55, 0), (sx * .45, .4 if sx < 0 else .52, .02), (sx * .55, .26 if sx < 0 else .66, .06)], [.09, .13, 0], 'navy', n=5, flat=.5, caps=(False, False))
+        m.disc((sx * .19, .665, .268), .045, .03, 'pink', n=6, yaw=sx * .6)
+        m.hull([(sx * x, y, z) for x, y, z in ((.05, 0, .02), (.25, 0, .02), (.03, 0, .36), (.31, 0, .36), (.17, 0, .42), (.09, .1, .08), (.21, .1, .08), (.09, .06, .33), (.25, .06, .33))], 'orange')
+    m.ring((0, .575, 0), .275, .235, .06, 'coral', n=10, m=4)
+    m.tube([(.12, .54, .27), (.19, .33, .37)], [.075, .09], 'coral', n=4, flat=.45, caps=(False, True))
+    m.lathe([(.305, 0), (.28, .1), (.12, .2)], 'mustard', at=(0, .855, 0), n=10, sz=.92)                     # bobble hat
+    m.ball((0, 1.1, 0), .075, 'cream', n=6, m=3)
     return m
 
 def critter_arcticfox():
-    m = Model(24)
-    m.ball((0, .36, -.08), (.2, .19, .32), 'fox', n=8, m=5)
-    for x, z in ((-.12, .14), (.12, .14), (-.13, -.28), (.13, -.28)):
-        m.tube([(x, .32, z), (x * 1.05, .05, z + .02)], [.075, .055], 'fox', n=5)
-        m.ball((x * 1.05, .045, z + .05), (.07, .045, .085), 'navy', n=6, m=3)
-    m.ball((0, .39, .13), (.15, .17, .14), 'white', n=8, m=4)
-    m.ball((0, .6, .23), (.2, .17, .17), 'fox', n=8, m=5)
-    m.tube([(0, .56, .34), (0, .545, .48)], [.095, .03], 'white', n=6)
-    m.gem((0, .56, .49), .038, 'black', ao=False)
+    m = Model(24, lod=.99)
+    m.tube([(0, .34, -.36), (0, .34, -.2), (0, .35, .08), (0, .4, .2)], [.13, .2, .19, .13], 'fox', n=7)
+    m.paint(0, 'white', lambda c, n: c.z > .08)
+    for x, z in ((-.12, .1), (.12, .1), (-.13, -.25), (.13, -.25)):
+        m.tube([(x * .55, .37, z * .85), (x * 1.05, .1, z + .02), (x * 1.08, 0, z + .04)], [.085, .07, .085], ['fox', 'navy'], n=5, caps=(False, False))
+    k = len(m.tris); h = Vector((0, .6, .24))                                                             # head: wide cheeks, flat brow
+    m.loft([(-.17, .13, .12, .05, .02), (-.05, .29, .19, .11), (.07, .26, .19, .1), (.17, .15, .12, .05, -.02)], 'fox', at=h)
+    m.paint(k, 'white', lambda c, n: c.y < h.y - .06)
+    m.tube([h + Vector((0, -.06, .14)), h + Vector((0, -.085, .31))], [.125, .06], 'white', n=6)
+    m.gem(h + Vector((0, -.055, .3)), (.05, .042, .05), 'black', ao=False)
+    eyes(m, .125, h.y + .035, h.z + .205, .042, .058, yaw=.1)
     for sx in (-1, 1):
-        m.gem((sx * .085, .63, .385), (.028, .04, .025), 'black', ao=False)
-        m.spike((sx * .15, .59, .27), (sx * .3, .52, .24), .07, 'white')
-        a, b = Vector((sx * .12, .71, .2)), Vector((sx * .2, .92, .17))
-        m.tube([a, a.lerp(b, .6)], [.09, .045], 'fox', n=4, caps=(False, False))
-        m.spike(a.lerp(b, .6), b, .045, 'navy')
-        m.spike(a + Vector((0, .02, .045)), a.lerp(b, .6) + Vector((0, 0, .03)), .045, 'pink')
-    m.tube([(0, .4, -.34), (0, .52, -.5), (0, .68, -.6)], [.09, .17, .16], 'fox', n=8, caps=(False, False))
-    m.tube([(0, .68, -.6), (0, .86, -.66)], [.16, 0], 'white', n=8, caps=(False, False))
-    m.ring((0, .48, .17), .13, .12, .04, 'coral', n=8, m=4, rot=(.55, 0, 0))
-    m.gem((0, .41, .3), .045, 'mustard')
+        a, b = h + Vector((sx * .16, .1, -.02)), h + Vector((sx * .25, .36, -.04))
+        m.tube([a, a.lerp(b, .62)], [.115, .062], 'fox', n=4, caps=(False, False))
+        m.spike(a.lerp(b, .62), b, .062, 'navy')
+        m.poly([(sx * p, q) for p, q in ((-.045, 0), (.05, 0), (.055, .13))][::sx], 'pink', a + Vector((0, .02, .1)), ao=True)
+    t = [(0, .38, -.34), (.05, .4, -.56), (.09, .62, -.72), (.08, .86, -.66), (.03, 1.0, -.5)]            # tail as big as the fox
+    m.tube(t, [.07, .17, .2, .15, 0], ['fox', 'fox', 'fox', 'white'], n=7, caps=(False, False))
+    m.ring((0, .43, .19), .15, .13, .055, 'coral', n=8, m=3, rot=(.55, 0, 0))
+    m.disc((0, .365, .345), .05, .05, 'mustard', n=6)
     return m
 
 def critter_polarcub():
-    m = Model(25)
-    m.lathe([(0, 0), (.24, .06), (.27, .22), (.19, .44), (0, .52)], 'cub', at=(0, 0, -.06), n=11)   # sitting pear body
-    m.ball((0, .24, .12), (.17, .19, .11), 'belly', n=9, m=5)
+    m = Model(25, lod=.99)
+    m.lathe([(.24, 0), (.3, .12), (.27, .3), (.17, .5)], 'cub', at=(0, 0, -.06), n=10)                     # sitting pear body
+    m.paint(0, 'belly', lambda c, n: n.z > .75 and c.y < .46)
     for sx in (-1, 1):
-        m.tube([(sx * .17, .12, -.05), (sx * .2, .085, .24)], [.11, .09], 'cub', n=8)                # legs out in front
-        m.gem((sx * .2, .09, .33), (.06, .065, .025), 'coral')
-        m.tube([(sx * .18, .4, .0), (sx * (.34 if sx > 0 else .25), .42 if sx > 0 else .22, .14)], [.085, .07], 'cub', n=7)   # one paw waves
-    m.ball((0, .66, .02), (.27, .235, .23), 'cub', n=11, m=6)
-    m.ball((0, .595, .23), (.13, .1, .09), 'belly', n=9, m=5)
-    m.gem((0, .635, .325), (.055, .042, .03), 'dbrown', ao=False)
+        m.tube([(sx * .17, .12, 0), (sx * .23, .11, .26)], [.12, .13], 'cub', n=7, caps=(False, True))     # legs out in front
+        m.disc((sx * .235, .105, .28), .075, .08, 'coral', n=7, yaw=sx * .22)
+        hand = (.42, .5, .12) if sx > 0 else (-.33, .22, .14)                                             # one paw waves
+        m.tube([(sx * .17, .4, 0), hand], [.09, .085], 'cub', n=6, caps=(False, False))
+        m.ball(hand, .1, 'cub', n=6, m=3)
+    h = Vector((0, .69, .03))
+    m.lathe([(.16, -.22), (.32, -.08), (.32, .08), (.2, .21)], 'cub', at=h, n=10, sz=.86)
+    m.lathe([(.16, 0), (.14, .08), (.07, .12)], 'belly', at=h + Vector((0, -.07, .23)), n=8, sz=.78, rot=(math.pi / 2, 0, 0), caps=True)
+    m.disc(h + Vector((0, -.03, .36)), .06, .042, 'dbrown', n=6)
+    m.poly([(-.045, 0), (0, -.045), (.045, 0)], 'mouth', h + Vector((0, -.09, .358)))
+    eyes(m, .15, h.y + .055, h.z + .272, .045, .06, yaw=.35)
     for sx in (-1, 1):
-        m.gem((sx * .12, .695, .235), (.033, .048, .025), 'black', ao=False)
-        m.ball((sx * .19, .865, -.01), (.1, .1, .055), 'cub', n=9, m=5)
-        m.gem((sx * .19, .865, .046), (.055, .055, .02), 'coral')
-    m.ring((0, .475, -.02), .18, .15, .055, 'teal', n=11, m=4, rot=(.15, 0, 0))
-    m.tube([(.11, .47, .15), (.14, .3, .24)], [.06, .07], 'teal', n=4, flat=.45)
+        m.lathe([(.115, -.04), (.115, .04)], 'cub', at=h + Vector((sx * .24, .2, -.03)), n=6, rot=(math.pi / 2, 0, 0))
+        m.disc(h + Vector((sx * .24, .2, .025)), .065, .065, 'coral', n=6)
+    m.ring((0, .475, -.02), .2, .17, .065, 'teal', n=9, m=3, rot=(.12, 0, 0))
+    m.tube([(.12, .46, .17), (.15, .27, .28)], [.075, .09], 'teal', n=4, flat=.45, caps=(False, True))
     return m
 
 def moose():
-    m = Model(26)
-    m.ball((0, 1.18, -.25), (.45, .45, .72), 'brown', n=9, m=4)
-    m.ball((0, 1.4, .08), (.44, .42, .38), 'brown', n=8, m=4)                        # hump
-    for x, z in ((-.27, .22), (.27, .22), (-.27, -.72), (.27, -.72)):   # knobbly stilts
-        m.tube([(x, 1.05, z), (x * 1.08, .6, z + .03), (x * 1.1, .14, z + .02)], [.17, .11, .1], 'brown', n=5, caps=(False, False))
-        m.box((x * 1.1, .09, z + .04), (.23, .18, .27), 'dbrown', taper=(.75, .75))
-    m.tube([(0, 1.35, .28), (0, 1.68, .55)], [.29, .22], 'brown', n=7, caps=(False, False))
-    m.rbox((0, 1.8, .66), (.52, .46, .5), 'brown', b=.16)
-    m.rbox((0, 1.66, 1.02), (.46, .38, .44), 'tan', b=.14, rot=(.3, 0, 0))           # great big nose
+    m = Model(26, lod=.99)
+    m.tube([(0, 1.16, -1.02), (0, 1.16, -.74), (0, 1.24, -.05), (0, 1.38, .32), (0, 1.62, .55), (0, 1.86, .66)], [.3, .5, .56, .5, .36, .27], ['brown', 'brown', 'brown', 'coral', 'brown'], n=8, caps=(True, False))   # one bean from rump to neck, scarf painted in
+    for x, z in ((-.28, .22), (.28, .22), (-.28, -.72), (.28, -.72)):                                     # stumpy legs, pale socks
+        m.tube([(x * .75, 1.1, z * .85), (x * 1.08, .5, z + .02), (x * 1.1, .16, z + .02)], [.23, .18, .165], ['brown', 'tan'], n=5, caps=(False, False))
+        m.box((x * 1.1, .1, z + .05), (.32, .2, .36), 'dbrown', taper=(.76, .76))
+    m.loft([(-.28, .2, .2, .08, .08), (-.05, .28, .32, .11, .02), (.26, .24, .27, .1, -.04)], 'brown', at=(0, 1.96, .74))
+    m.loft([(-.2, .24, .2, .1), (-.02, .36, .29, .13), (.17, .28, .24, .11, -.04)], 'tan', at=(0, 1.78, 1.15), rot=(.12, 0, 0))   # great big nose
+    m.poly([(-.15, 0), (0, -.07), (.15, 0)], 'mouth', (0, 1.68, 1.445), pitch=.3)
     for sx in (-1, 1):
-        m.gem((sx * .1, 1.71, 1.255), (.04, .055, .03), 'dbrown', ao=False)
-        m.gem((sx * .19, 1.92, .9), (.085, .095, .05), 'white')
-        m.gem((sx * .18, 1.915, .94), (.036, .048, .025), 'black', ao=False)
-        m.tube([(sx * .23, 1.99, .55), (sx * .45, 2.04, .46)], [.08, 0], 'brown', n=5)
-        # antler: a thick shovel with three fat tines
-        m.tube([(sx * .15, 1.98, .62), (sx * .46, 2.2, .55)], [.09, .09], 'antler', n=5)
-        pal = [(.38, 2.14, .6), (.64, 2.12, .56), (.95, 2.36, .5), (.85, 2.56, .46), (.55, 2.4, .5)]
-        m.hull([(sx * x, y, z + d) for x, y, z in pal for d in (-.055, .055)], 'antler')
-        for a, b in (((.55, 2.36, .5), (.5, 2.72, .54)), ((.8, 2.45, .48), (.92, 2.84, .48)), ((.9, 2.32, .5), (1.2, 2.52, .52))):
-            m.tube([(sx * a[0], a[1], a[2]), (sx * b[0], b[1], b[2])], [.095, 0], 'antler', n=5)
-    m.spike((0, 1.55, .72), (0, 1.25, .76), .09, 'dbrown')                            # beard
-    m.ball((0, 1.28, -.98), .11, 'tan', n=6, m=3)
-    m.cap((0, 1.62, -.28), .3, .44, .12, drips=((1.4, .13), (-1.7, .1)))
+        m.disc((sx * .13, 1.85, 1.43), .05, .06, 'dbrown', n=6, pitch=-.12)
+    eyes(m, .125, 2.1, 1.04, .1, .125, yaw=.12, pitch=-.1, white=True)
+    ant = [(0, 0), (.3, .08), (.62, .02), (.92, .22), (.8, .34), (.98, .62), (.74, .56), (.66, .86), (.48, .56), (.3, .66), (.24, .32), (0, .16)]
+    for sx in (-1, 1):
+        m.tube([(sx * .22, 2.12, .6), (sx * .5, 2.02, .54)], [.11, 0], 'brown', n=4, caps=(False, False))
+        m.extrude([(sx * x, y) for x, y in ant], .14, 'antler', at=(sx * .12, 2.12, .66), rot=(0, sx * .25, 0))    # mitten antlers
+    m.ball((0, 1.34, -1.06), .15, 'tan', n=5, m=3)
     return m
 
 # ------------------------------------------------------------------------------------------------ vehicles
@@ -511,15 +540,15 @@ def train_loco():
     """footprint of public/models/train_loco.glb: 2.08 x 2.67 x 4.0, lamps at x +-0.5, y 0.9, front +z (runner glow balls sit there)"""
     m = Model(31)
     m.box((0, .62, -.05), (1.7, .34, 3.7), 'navy')
-    m.lathe([(.6, -1.15), (.68, -1.05), (.68, .9), (.56, 1.05)], 'coral', at=(0, 1.32, .72), n=12, rot=(math.pi / 2, 0, 0))
+    m.lathe([(.68, -1.05), (.69, -.6), (.68, .9), (.56, 1.05)], 'coral', at=(0, 1.32, .72), n=12, rot=(math.pi / 2, 0, 0))
     m.lathe([(.72, -.09), (.72, .09)], 'mustard', at=(0, 1.32, 1.3), n=12, rot=(math.pi / 2, 0, 0), caps=False)
     m.lathe([(.38, 0), (.3, .08)], 'cream', at=(0, 1.32, 1.76), n=9, rot=(math.pi / 2, 0, 0))
     m.lathe([(.22, 1.9), (.19, 2.14), (.36, 2.56)], 'teal', at=(0, 0, 1.28), n=8)
-    m.cap((0, 2.57, 1.28), .34, .34, .12, n=7)
+    m.lathe([(.38, -.03), (.3, .1), (0, .15)], 'snow', at=(0, 2.57, 1.28), n=8)
     m.lathe([(.32, -.05), (.24, .2), (0, .3)], 'mustard', at=(0, 1.93, .36), n=8)
     m.box((0, 1.5, -1.1), (1.86, 1.5, 1.6), 'teal')                          # cab
     m.box((0, 2.3, -1.12), (2.08, .2, 1.84), 'red')
-    m.cap((0, 2.47, -1.12), 1.0, .9, .2, n=10, drips=((1.3, .2), (-1.45, .16)))
+    m.cap((0, 2.4, -1.12), 1.05, .93, .27, drip=(.05, .16, .07, .13, .04))
     for sx in (-1, 1):
         m.plate((sx * .945, 1.78, -1.1), .9, .6, 'cream', side=sx)
         m.plate((sx * .965, 1.78, -1.1), .72, .44, 'pane', side=sx, ao=False)
@@ -533,13 +562,14 @@ def train_loco():
 
 def snowplough():
     m = Model(32)
-    m.rbox((0, .78, -.35), (1.7, .4, 3.3), 'navy', b=.1)
-    m.rbox((0, 1.68, .28), (1.8, 1.4, 1.35), 'mustard', b=.22, taper=(.92, .88))     # cab
-    m.rbox((0, 1.95, .93), (1.4, .52, .1), 'pane', b=.03, rot=(-.07, 0, 0), ao=False)
+    m.box((0, .78, -.35), (1.7, .4, 3.3), 'navy')
+    m.loft([(.98, .9, .68, .22), (1.4, .9, .68, .22), (1.75, .88, .66, .22), (2.38, .83, .6, .2)], 'mustard', at=(0, 0, .28))     # cab
+    for x, y, z, c in ((.6, .3, .985, 'cream'), (.52, .23, 1.0, 'pane')):
+        m.poly([(-x, -y), (x, -y), (x, y), (-x, y)], c, (0, 1.95, z - .035), pitch=-.12)
     for sx in (-1, 1):
-        m.plate((sx * .89, 1.95, .28), .8, .5, 'pane', side=sx, ao=False)
+        m.plate((sx * .905, 1.95, .28), .76, .5, 'pane', side=sx, ao=False)
         m.lathe([(.16, 0), (.1, .1)], 'glow', at=(sx * .55, 1.3, 1.44), n=8, rot=(math.pi / 2, 0, 0), ao=False)
-    m.cap((0, 2.42, .26), .86, .66, .2, n=8, drips=((.6, .17), (-1.1, .13)))
+    m.cap((0, 2.36, .26), .86, .63, .26, drip=(.03, .13, .05, .1, .03))
     m.lathe([(.17, 0), (.17, .08), (.13, .22), (0, .26)], 'orange', at=(0, 2.6, .26), n=8, ao=False)
     m.rbox((0, 1.25, -1.2), (1.9, .65, 1.55), 'teal', b=.12)                          # hopper with its own snow
     m.lathe([(.82, 0), (.55, .32), (0, .45)], 'snow', at=(0, 1.55, -1.2), n=9, sz=.82)
@@ -553,9 +583,9 @@ def snowplough():
         m.hull([bp(x, y, z - t) for x in (-1.35, 1.35) for y, z in ((y0, z0), (y1, z1)) for t in (0, .14)], 'coral' if i != 1 else 'cream')
     m.tube([bp(-1.36, 1.27, 2.06), bp(1.36, 1.27, 2.06)], [.09, .09], 'dgrey', n=6)
     for sx in (-1, 1):
-        m.tube([(sx * .6, .8, 1.3), bp(sx * .7, .65, 1.8)], [.11, .11], 'dgrey', n=5, caps=(False, False))
+        m.tube([(sx * .6, .8, 1.3), bp(sx * .7, .65, 1.8)], [.12, .12], 'dgrey', n=4, caps=(False, False))
         for z in (.55, -1.3):
-            wheel(m, sx * .98, .56, z, .56, .4, n=11)
+            wheel(m, sx * .98, .56, z, .56, .4, n=10)
     return m
 
 def gondola_cabin():
@@ -565,12 +595,12 @@ def gondola_cabin():
     m.box((0, 1.28, 0), (1.72, .72, 1.72), 'pane', ao=False)
     for x in (-.86, .86):
         for z in (-.86, .86):
-            m.rbox((x, 1.28, z), (.24, .74, .24), 'coral', b=.07)
+            m.rbox((x, 1.28, z), (.24, .74, .24), 'coral', b=.07, ao=False)
     for sx in (-1, 1):
         m.box((sx * .87, 1.28, 0), (.05, .72, .1), 'cream'); m.box((0, 1.28, sx * .87), (.1, .72, .05), 'cream')
     m.box((0, .97, 0), (2.0, .09, 2.0), 'cream')
     m.rbox((0, 1.74, 0), (2.04, .28, 2.04), 'mustard', b=.11)
-    m.cap((0, 1.93, 0), .98, .98, .24, n=10, drips=((.45, .22), (1.0, .11), (2.3, .18), (-1.2, .14), (-2.5, .2)))
+    m.cap((0, 1.87, 0), 1.03, 1.03, .3, drip=(.05, .2, .08, .15, .04), b=.4)
     m.tube([(0, 2.05, 0), (0, 3.02, 0)], [.14, .11], 'dgrey', n=6, caps=(False, False))
     m.rbox((0, 3.08, 0), (.34, .26, .62), 'navy', b=.08)
     for z in (-.2, .2):
@@ -578,20 +608,22 @@ def gondola_cabin():
     return m
 
 def lift_chair():
+    """a sofa on a hook: no bar thinner than 0.16 m, so it does not shimmer at a distance"""
     m = Model(34)
-    for i, (y, z) in enumerate(((.62, .28), (.66, 0), (.62, -.28))):
-        m.rbox((0, y - .02, z), (1.9, .13, .25), 'coral' if i != 1 else 'mustard', b=.05)
-    for y in (1.02, 1.3):
-        m.rbox((0, y, -.45 - (y - 1.0) * .15), (1.9, .2, .11), 'coral', b=.045, rot=(-.14, 0, 0))
-    m.cap((0, 1.47, -.52), .9, .11, .11, n=10, drips=((.25, .12), (-.5, .09)))
+    m.rbox((0, .62, .02), (1.9, .24, .84), 'coral', b=.09)                            # bench cushions
+    m.rbox((0, 1.22, -.46), (1.9, .74, .2), 'coral', b=.08, rot=(-.14, 0, 0))
+    for x in (-.32, .32):
+        m.poly([(-.05, -.37), (.05, -.37), (.05, .37), (-.05, .37)], 'mustard', (x, 1.225, -.345), pitch=-.14, ao=True)
+        m.poly([(-.05, -.42), (.05, -.42), (.05, .42), (-.05, .42)], 'mustard', (x, .75, .02), pitch=-math.pi / 2, ao=True)
+    m.cap((0, 1.6, -.51), .9, .15, .14, drip=(.03, .12, .05, .2, .04), b=.1)
     for sx in (-1, 1):
-        m.tube([(sx * .98, .55, .36), (sx * .98, .56, -.36), (sx * .98, 1.4, -.52), (sx * .9, 1.9, -.36)], [.085, .085, .085, .085], 'dteal', n=6)
-        m.tube([(sx * .98, .95, -.42), (sx * .98, 1.0, .3), (sx * .98, .62, .4)], [.065, .065, .065], 'dteal', n=5)
-        m.tube([(sx * .72, .58, .36), (sx * .72, .12, .66)], [.055, .055], 'grey', n=5, caps=(False, False))
-    m.tube([(-.95, .12, .66), (.95, .12, .66)], [.07, .07], 'mustard', n=6)
-    m.tube([(-.9, 1.9, -.36), (.9, 1.9, -.36)], [.08, .08], 'dteal', n=6)
-    m.tube([(0, 1.9, -.36), (0, 2.5, -.34), (0, 2.85, -.08), (0, 3.0, 0)], [.11, .1, .1, .1], 'grey', n=6)
-    m.rbox((0, 3.06, 0), (.26, .24, .52), 'navy', b=.08)
+        m.tube([(sx * 1.0, .5, .4), (sx * 1.0, .5, -.42), (sx * 1.0, 1.5, -.56), (sx * .84, 2.0, -.36)], [.11, .11, .11, .11], 'dteal', n=6)
+        m.tube([(sx * 1.0, 1.02, -.5), (sx * 1.0, 1.05, .4)], [.1, .1], 'mustard', n=6)     # armrest
+        m.tube([(sx * .6, .56, .36), (sx * .6, .14, .68)], [.08, .08], 'dteal', n=5, caps=(False, False))
+    m.tube([(-.9, .13, .7), (.9, .13, .7)], [.11, .11], 'mustard', n=6)
+    m.tube([(-.88, 2.0, -.36), (.88, 2.0, -.36)], [.11, .11], 'dteal', n=6)
+    m.tube([(0, 2.0, -.36), (0, 2.6, -.3), (0, 3.0, 0)], [.14, .13, .13], 'dgrey', n=6)
+    m.rbox((0, 3.1, 0), (.36, .3, .66), 'navy', b=.1)
     return m
 
 # key: (builder, kind, theme, ground contact AO, tri budget)
@@ -844,13 +876,15 @@ def main():
     for key in only:
         fn, kind, theme, ground, budget = KIT[key]
         m = fn()
+        if key != 'yeti':   # origin: bottom centre
+            lo = min(v[1] for t in m.tris for v in t); m.tris = [[(x, y - lo, z) for x, y, z in t] for t in m.tris]
         if key in FIT_H:
             f = FIT_H[key] / max(v[1] for t in m.tris for v in t)
             m.tris = [[tuple(c * f for c in v) for v in t] for t in m.tris]
         P, N, Col = shade(m, ground)
         if key == 'yeti': Col = Col / YETI_TINT
         assert len(m.tris) <= budget, f'{key}: {len(m.tris)} tris > {budget}'
-        assert not ground or P[:, :, 1].min() > -.08, f'{key} sinks: {P[:, :, 1].min()}'
+        assert abs(P[:, :, 1].min()) < .005 and all(np.isfinite(a).all() for a in (P, N, Col)) and 0 <= Col.min() <= Col.max() <= 1, f'{key}: origin, NaN or colour range'
         path = os.path.join(OUT, key + '.glb')
         if key == 'yeti':
             export_yeti(path, m, P, N, Col)
@@ -873,9 +907,12 @@ def main():
         tiles.append(f)
     if len(only) == len(KIT):
         sheet(os.path.join(prev, 'sheet.png'), tiles, 6)
+    for key, (m, P, vc) in done.items():   # how a phone shows it: about 60 px tall
+        render(os.path.join(prev, f'px60_{key}.png'), [(P, vc, (0, 0, 0))], (76, 76), samples=32)
+    if len(only) == len(KIT): sheet(os.path.join(prev, 'px60.png'), [os.path.join(prev, f'px60_{k}.png') for k in KIT], 9)
     if 'yeti' in done:
         m, P, vc = done['yeti']
-        render(os.path.join(prev, 'hero_yeti.png'), [(P, vc, (-2.6, 0, 0)), (P, vc, (2.6, 0, 0))] if False else [(P, vc, (0, 0, 0))], (1000, 1000), view=(.4, .22, 1), samples=32)
+        render(os.path.join(prev, 'hero_yeti.png'), [(P, vc, (0, 0, 0))], (1000, 1000), view=(.4, .22, 1), samples=32)
         render(os.path.join(prev, 'hero_yeti_back.png'), [(P, vc, (0, 0, 0))], (700, 700), view=(-.55, .45, -1))
         poses = [posed(m, P, 'run', t) for t in (0, .25, .5)] + [posed(m, P, 'roar', t) for t in (.3, .6)]
         render(os.path.join(prev, 'yeti_anim.png'), [(q, vc, (i * 5.0, 0, -i * .2)) for i, q in enumerate(poses)], (2000, 500), view=(.45, .2, 1), fill=1.05, samples=16)
