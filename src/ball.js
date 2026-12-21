@@ -43,38 +43,15 @@ export class Ball {
     this.badge = new THREE.Mesh(_badgeGeo[0], new THREE.MeshBasicMaterial({ color: BADGE_COL[0], transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }));
     this.badge.visible = false; this.badge.frustumCulled = false; this.badge.renderOrder = 2;
     this.group.add(this.badge);
-    // Classic face. The features sit on the sphere and stay upright through
-    // the camera orbit and banked turns. One instanced draw, including glints.
-    this.eyes = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 12, 8), new THREE.MeshBasicMaterial(), 9);
-    const d = new THREE.Object3D(), color = new THREE.Color();
-    const feature = (i, x, y, depth, width, height, ink, roll = 0) => {
-      d.position.set(x, y, Math.sqrt(1 - x * x - y * y) + depth);
-      d.lookAt(x * 2, y * 2, d.position.z * 2);
-      d.rotateZ(roll);
-      d.scale.set(width, height, 0.035);
-      d.updateMatrix();
-      this.eyes.setMatrixAt(i, d.matrix);
-      this.eyes.setColorAt(i, color.setHex(ink));
-    };
-    const ink = 0x10264c;
-    for (let i = 0; i < 2; i++) {
-      const side = i ? 1 : -1;
-      feature(i, side * 0.32, 0.035, 0.016, 0.115, 0.156, ink);
-      feature(i + 2, side * 0.32 - 0.038, 0.095, 0.055, 0.036, 0.044, 0xffffff);
-      feature(i + 4, side * 0.475, -0.145, 0.012, 0.124, 0.061, 0xff859b);
-      feature(i + 6, side * 0.068, -0.139, 0.013, 0.069, 0.028, ink, side * 0.55);
-    }
-    feature(8, 0, -0.166, 0.014, 0.064, 0.028, ink);
-    this.eyes.visible = false; this.eyes.frustumCulled = false;
-    this.eyes.onBeforeRender = (r, s, cam) => {
-      const e = this.eyes, g = this.group;
-      e.position.copy(g.position);
-      e.up.set(0, 1, 0).applyQuaternion(cam.quaternion);
-      e.lookAt(cam.position);
-      if (g.visible && g.parent) e.scale.copy(this.snow.scale).multiply(g.scale); else e.scale.setScalar(1e-6);
-      e.updateMatrixWorld();
-    };
-    scene.add(this.eyes);
+    // Classic face (ballface.js): expressive SDF features on the sphere, camera-facing, ONE instanced draw. Only the classic skin gets it (the others have their own face or none).
+    this.face = null; this.eyes = null; this.ids = null;   // (a lazy chunk: the entry bundle stays small, the face appears a moment after boot)
+    this._fp = new THREE.Vector3(); this._ft = performance.now(); this._fa = 0; this._fpk = 0; this.fsIn = 0;
+    import('./ballface.js').then((m) => {
+      if (this._dead) return;
+      this.face = new m.BallFace(1); this.ids = m.ID; this.eyes = this.face.mesh;
+      this.eyes.onBeforeRender = (r, s, cam) => this.faceFrame(cam);
+      scene.add(this.eyes); this.applyScale();
+    }).catch(() => {});
     this._bl = 0; this._bt = 0;
     this.pp = 0; this.pv = 0; // scale punch spring (growth feedback)
     this.sq = 0; this.sqv = 0; // squash spring (landing / bounce): >0 = flattened
@@ -113,11 +90,11 @@ export class Ball {
     for (const f of this.flee) f.m.parent && f.m.parent.remove(f.m);
     this.flee.length = 0;
     if (this.group.parent) this.group.parent.remove(this.group);
-    this.eyes.removeFromParent();
+    this._dead = true; this.eyes?.removeFromParent();
     if (this.snow.geometry === this._ownGeo) this._ownGeo.dispose();
     if (this.snow.material === this._ownMat) this._ownMat.dispose();
     this.badge.material.dispose();   // (the five ring geometries are shared module-wide)
-    this.eyes.geometry.dispose(); this.eyes.material.dispose(); this.eyes.dispose();
+    this.face?.dispose();
   }
 
   // ---- EKİP TOPU: cute mini snowmen on top of the ball
@@ -142,7 +119,31 @@ export class Ball {
 
   applyScale() {
     this.snow.scale.setScalar(this.r * (1 + this.pp) * this.visK);
-    this.eyes.visible = this.snow.material?.userData?.skinId === 'classic';
+    if (this.eyes) this.eyes.visible = this.snow.material?.userData?.skinId === 'classic';   // (faceFrame also hides it when the group is hidden)
+  }
+
+  /** one-shot expression: ball.emote('scared', 1.2, 3); a lower priority never cuts a higher one (priority 1 = flavour, 3 = danger, 5 = hit, 6 = end of run) */
+  emote(name, secs = 1, prio = 1) { const id = this.ids?.[name]; if (id !== undefined) this.face.emote(0, id, secs, prio); }
+
+  // the face pose that follows from the ball's own state (an emote overrides it)
+  faceFrame(cam) {
+    const e = this.eyes, g = this.group, fc = this.face, ID = this.ids, now = performance.now(), dt = Math.min(0.05, (now - this._ft) / 1000); this._ft = now;
+    const vis = g.visible && !!g.parent, ss = this.snow.scale, gs = g.scale;
+    if (!vis) { e.scale.setScalar(1e-6); e.updateMatrixWorld(); return; }
+    _v.copy(g.position);
+    // lateral speed on screen (camera right) steers the eyes
+    const er = cam.matrixWorld.elements, dx = ((_v.x - this._fp.x) * er[0] + (_v.y - this._fp.y) * er[1] + (_v.z - this._fp.z) * er[2]) / Math.max(dt, 1e-3);
+    this._fp.copy(_v);
+    const gaze = dt > 0 ? Math.max(-1, Math.min(1, dx / 7)) : 0, v = Math.max(this.speed, this.fsIn); this.fsIn = 0;
+    const air = this.airborne; this._fa = air ? this._fa + dt : 0;
+    const sqz = 1 - gs.y, up = this.pp > 0.03 && this.pv > 0;
+    if (up && this._fpk <= 0) { fc.emote(0, ID.yum, 0.55, 1); this._fpk = 0.4; } else this._fpk -= dt;
+    const menu = this.rim.visible && v < 0.5;   // (the lobby shows the rim; the Rush never hides it again, but it always has a speed)
+    const base = menu ? (this.hopping ? ID.happy : ID.sleepy) : this._fa > 0.4 ? ID.wow : sqz > 0.16 ? ID.effort : v > 26 ? ID.determined : ID.idle;
+    fc.step(0, dt, base, gaze, 0);
+    fc.place(0, 0, 0, 0, 1, 1, 1, null);
+    e.position.copy(_v); e.up.set(0, 1, 0).applyQuaternion(cam.quaternion); e.lookAt(cam.position);   // (the billboard rides the object matrix: instance data would reach the GPU a frame late)
+    e.scale.copy(ss).multiply(gs); e.updateMatrixWorld();
   }
 
   // Growth punch: a quick springy overshoot of the snowball's scale (peak about 0.9 * a, settles in ~0.25 s).

@@ -475,6 +475,7 @@ function comboMilestone(n) {
   G.comboCoins = (G.comboCoins | 0) + coins;
   if (plus.feverT < CM_FEVER[k]) plus.feverT = CM_FEVER[k];
   ball.punch?.(0.05 + 0.03 * k);
+  ball.emote(k > 1 ? 'victory' : 'happy', 1.2, 3);
   for (let i = 0; i <= k; i++) fx.burst(ball.x, ball.y + ball.r * (0.8 + 0.3 * i), ball.d, 14, 0xffd23a, 7 + 2 * i, 0.22, 7 + 2 * i);
   G.shake += 0.15 + 0.1 * k; camZoom = Math.max(camZoom, 0.1); G.fovKick = Math.max(G.fovKick, 5 + 2 * k);
   audio.milestone(1 + k); audio.pop(0.9, CM_AT[k]);
@@ -748,6 +749,7 @@ let lobbyPuffT = 0;
 function lobbyBounce() {
   if (G.state !== 'menu') return;
   ball.bounce(6.5 + Math.random() * 1.5);
+  ball.emote(['laugh', 'love', 'wow', 'happy', 'smug', 'dizzy', 'yum'][(Math.random() * 7) | 0], 1.4, 2);   // tap the ball: a random reaction
   fx?.burst(ball.x, ball.y - ball.r * 0.6, ball.d, 8, 0xffffff, 2.5, 0.12 + ball.r * 0.05, 3);
   lobbyPuffT = 0.12;
 }
@@ -1876,6 +1878,7 @@ if (DEBUG) {
       ball.sync(); updateCamera(0, true);
       return cigSummary();
     },
+    face(n, secs = 99) { ball.emote(n, secs, 99); const p = _v.copy(ball.group.position).project(camera), r = renderer.domElement.getBoundingClientRect(); return { x: (p.x + 1) / 2 * r.width, y: (1 - p.y) / 2 * r.height }; },   // (smoke: force an expression, returns the ball's screen position)
     setR(r) { ball.setRadius(r); G.peakR = r; ball.sync(); return +ball.r.toFixed(3); },
     look(id, hat, yacc) { if (yacc !== undefined) save.select('yacc', yacc); if (id) { save.select('skin', id); refreshSkin(); } if (hat !== undefined) { save.select('hat', hat); refreshRig(); } return { skin: skinId, rig: rig.calls(), stage: rig.stage }; },      // (smoke: wear a ball / hat without the shop)
     gate() {
