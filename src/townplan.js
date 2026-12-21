@@ -179,5 +179,10 @@ export function skyline({ d0, d1, length, hwAt, Ut, theme: T, rng, def, kale }) 
     out.push({ type: e, r: 3.6 * Ut * q.radius / q.height, x: side * (0.55 * r + 2 * Ut), d: D - 0.6 * Ut, rot: -side * 0.5, role: 'sky' });
     if (T.pine) for (let i = 0; i < 4; i++) out.push({ type: T.pine, r: rng.range(0.8, 1.2) * Ut, x: side * (0.5 * r + (0.6 + i * 1.15) * Ut), d: D - (1.6 + (i % 2) * 0.7) * Ut, rot: i, role: 'sky' });
   }
+  // houses up its face on both sides, the middle stays open: a ball that wins still rolls a little way past the finish
+  for (const side of [-1, 1]) for (let i = 0; i < 5; i++) {
+    const e = T.houses[(i + (side > 0 ? 2 : 0)) % T.houses.length], q = def(e), row = i % 2;
+    out.push({ type: e, r: Math.min(2.6 * Ut * q.radius / q.height, 1.7 * Ut), x: side * (2.9 + i * 0.95) * Ut, d: length + (1.2 + row * 1.5) * Ut, rot: -side * 0.4, role: 'sky' });
+  }
   return out;
 }

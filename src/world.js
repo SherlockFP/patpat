@@ -1267,6 +1267,7 @@ export class World {
     this.rng = r0;
     const l = this.makeLabel('🏘️ ' + T.name, '#ffb347', 560);
     if (l) {
+      l.material.depthTest = false;   // (no cloud in front of the name)
       this.townSign = l;   // the name floats over the monument on the hill, like a pin on a map
       l.userData.y = hill.y + hill.h;
       l.position.set(0, l.userData.y, -hill.d);
@@ -1383,7 +1384,7 @@ export class World {
 
   // take the playable part down again (its skyline stays): buildTown can run once more
   clearTown() {
-    for (const p of this.statics) if (p.twn) { p.alive = false; if (p.tag) p.d = -1e6; }   // (a label whose prop is far behind is dropped by stream)
+    for (const p of this.statics) if (p.twn) p.alive = false;
     for (const p of this.movers) if (p.flee) p.alive = false;
     this.statics = this.statics.filter((p) => !p.twn);
     this.zones = this.zones.filter((z) => z.kind !== 'town');
@@ -2392,12 +2393,14 @@ export class World {
     // the camera corridor (between the camera and the ball, widening with the view): nothing there is drawn, so no crate wall, bank tree
     // or flying chunk beside the lens covers a third of the screen (statics, decor, movers and toppling props, in this same matrix pass)
     this._cD = ballD - this.camBack - 2; this._cE = ballD - Math.max(0.3, 0.6 * this.ballR);
+    // (DAĞ 13+ with the town in sight: what is under a tenth of the ball's size is not drawn, its dozen types are the draw calls the town needs)
+    const big = this.skyDone && this.ballR > 6 ? 0.1 * this.ballR : 0;
     const st = this.statics;
     for (let i = lbD(st, d0), n = lbD(st, d1); i < n; i++) {
       const p = st[i];
       if (!p.alive || this.occ(p)) continue;
       const dd = p.d - ballD;
-      if (dd > CULL_K * p.r || (p.r < SPECK_K * this.ballR && dd > 4 + 2 * this.ballR)) continue;   // a few pixels at this range / a speck of a tier long passed: no instance (and no draw call for a type that only has these)
+      if (dd > CULL_K * p.r || (p.r < SPECK_K * this.ballR && dd > 4 + 2 * this.ballR) || (big && p.r < big)) continue;   // a few pixels at this range / a speck of a tier long passed: no instance (and no draw call for a type that only has these)
       const mesh = this.getMesh(p.type);
       if (mesh.count >= MESH_CAP) continue;
       if (!mesh.count || dd < mesh.userData.nd) mesh.userData.nd = dd;
