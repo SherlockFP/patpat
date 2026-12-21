@@ -69,7 +69,7 @@ const MAX_LEVEL = 99;
 // ---------- renderer / scene ----------
 const canvas = document.getElementById('c');
 // Test browsers (navigator.webdriver) and software GL (SwiftShader / llvmpipe: the "GPU" is the CPU) get the cheapest settings from the start:
-// no MSAA, pixel ratio 1 (0.75 on software GL), "lite" extras off. Real phones get MSAA at a pixel ratio of at most 1.75 and the ladder below.
+// no MSAA, pixel ratio 1 (0.75 on software GL), "lite" extras off. Real phones get MSAA at a pixel ratio of at most 2 (1.75 on a mid-range GPU) and the ladder below.
 const HQ = DEBUG && params.has('hq');   // ?debug&hq: art screenshots at full phone quality, even on a test browser (slow there)
 const AUTOMATED = !HQ && !!(typeof navigator !== 'undefined' && navigator.webdriver);
 // (the GPU name must be known before the context exists: MSAA is a context creation flag)
@@ -85,18 +85,18 @@ const SOFTWARE_GL = !HQ && /swiftshader|llvmpipe|software|basic render/i.test(GP
 const MID_GPU = /Adreno \(TM\) [1-6]\d\d|Mali-G(5|6|7)\d|PowerVR/.test(GPU);
 const AA = !SOFTWARE_GL && !AUTOMATED;
 const dprMax0 = AUTOMATED ? 1 : Math.min(window.devicePixelRatio || 1, 2);
-const dprMax = SOFTWARE_GL ? Math.min(dprMax0, 0.75) : AA ? Math.min(dprMax0, 1.75) : dprMax0;
+const dprMax = SOFTWARE_GL ? Math.min(dprMax0, 0.75) : AA && MID_GPU ? Math.min(dprMax0, 1.75) : dprMax0;
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: AA, powerPreference: 'high-performance' });
 renderer.debug.checkShaderErrors = DEBUG || import.meta.env.DEV;   // (the status query after every link is a sync GPU round trip: release builds skip it)
 // Adaptive quality (makeGovernor, shaders.js): when the mean frame time of a 2 s window is above ADAPT_DOWN_MS the pixel ratio drops one 0.25 step
 // (floor 1), then the optional extras go ("lite": no contact shadow / glitter / streaks); a few calm windows below ADAPT_UP_MS climb back, never above dprMax.
-// The rung that held for 30 s is saved (patpat.q) and is the next launch's start; with none saved a mid-range GPU starts at dpr 1.5.
+// The rung that held for 30 s is saved (patpat.q) and is the next launch's start, but no launch starts below dpr 1.5 (a blurry first impression); with none saved a mid-range GPU starts there.
 const ADAPT_DOWN_MS = 21, ADAPT_UP_MS = 17.5, Q_KEY = 'patpat.q';
 let qSaved = null;
 try { qSaved = JSON.parse(localStorage.getItem(Q_KEY))?.level; } catch { /* ignore */ }
 if (!Number.isFinite(qSaved)) qSaved = null;
 const gov = makeGovernor({ dprMax, dprMin: SOFTWARE_GL ? 0.5 : 1, step: 0.25, downMs: ADAPT_DOWN_MS, upMs: ADAPT_UP_MS,
-  start: HQ ? 0 : qSaved ?? (MID_GPU ? Math.max(0, Math.round((dprMax - 1.5) / 0.25)) : 0) });
+  start: HQ ? 0 : Math.min(qSaved ?? (MID_GPU ? 99 : 0), SOFTWARE_GL ? 99 : Math.max(0, Math.round((dprMax - 1.5) / 0.25))) });
 let dpr = gov.dpr;
 renderer.setPixelRatio(dpr);
 
@@ -672,8 +672,9 @@ async function startAgar() {
   menus.hideMain(); stopMenuMusic();
   audio.setRoll(0, 0);
   setCigVisible(false);
+  renderer.setPixelRatio(dpr);   // (AGAR takes its base from the renderer, which may still hold the lobby's)
   agar = new mod.AgarMode({
-    renderer, post, ui, audio, save, platform, lib, qLevel: gov.level,
+    renderer, post, ui, audio, save, platform, lib, qLevel: gov.lite ? 2 : dpr < dprMax ? 1 : 0,
     onExit: () => { if (agar) { agar.dispose(); agar = null; } toMenu(); },
     track: (ev, d) => { meta.track(ev, d); if (ev === 'arena_end') meta.awardSeasonRun({ mode: 'arena', place: d.fin < 99 ? d.fin : d.rank }); },
   });
@@ -1776,7 +1777,7 @@ function frame(now) {
   // a lost GL context draws nothing; a paused screen is static: draw it once, then the CPU and GPU rest until resume (resize() redraws it)
   if (glLost || (G.mode === 'cig' && !world)) return;
   if (G.paused) { if (pausedDrawn) return; pausedDrawn = true; } else pausedDrawn = false;
-  const wantDpr = lobby ? Math.min(dpr, 1) : dpr;   // the lobby is a backdrop under the menu: pixel ratio 1 at most
+  const wantDpr = lobby ? dprMax : dpr;   // the lobby is the first thing a player sees and draws only 15-30 fps: always full resolution
   if (renderer.getPixelRatio() !== wantDpr) { renderer.setPixelRatio(wantDpr); resize(); }
 
   // widen the FOV with speed (endless modes)
@@ -1795,7 +1796,8 @@ function frame(now) {
   rig.update(dt, now / 1000, ball.snow.scale.x, _dbs.y, ball.group.visible);
   updateBallUniform();
   if (!zones?.render()) post.render(scene, camera);      // GİZLİ BÖLGE draws its own frame (+ outline pass) while active
-  if (!calm) adaptResolution(rawMs);   // (30 fps by choice is not a slow phone)
+  if (calm) warmMs = 0;   // (30 fps by choice is not a slow phone)
+  else if ((warmMs += Math.min(rawMs, 100)) > WARM_MS) adaptResolution(rawMs);   // (nor is a run's first seconds: shaders and textures still upload)
 
   if (DEBUG) {
     renders++;
@@ -1812,7 +1814,8 @@ v ${runner.b.vs.toFixed(1)} gap ${runner.gap.toFixed(0)} r ${runner.b.r.toFixed(
 }
 
 // Drop resolution (then the optional extras) when the phone struggles, creep back up when it's comfortable. The ladder lives in makeGovernor.
-let qCalm = 0;
+let qCalm = 0, warmMs = 0;
+const WARM_MS = 3000;
 function adaptResolution(rawMs) {
   if (HQ) return;
   const moved = gov.tick(rawMs);

@@ -3000,14 +3000,14 @@ export class AgarMode {
     this.props?.setQuality([1, 0.8, 0.6][l], [12, 6, 3][l]);
     this.fmask = [0, 1, 3][l];
     this.qBad = this.qGood = 0;
-    try { if (this.renderer.setPixelRatio && this.basePR) this.renderer.setPixelRatio(l === 2 ? 1 : l === 1 ? Math.min(this.basePR, 1.25) : this.basePR); } catch (e) { /* ignore */ }
+    try { if (this.renderer.setPixelRatio && this.basePR) this.renderer.setPixelRatio(l === 2 ? 1 : l === 1 ? Math.min(this.basePR, 1.5) : this.basePR); } catch (e) { /* ignore */ }
   }
 
   /** frame-time EMA: >22 ms for 2 s steps down, <15 ms for 5 s steps up */
   adaptQuality(dt) {
     const now = performance.now(), ft = this.qLast ? now - this.qLast : 16;
     this.qLast = now;
-    if (ft > 250) return; // tab switch / hitch
+    if (ft > 250 || this.time < 3) return; // tab switch / hitch, or the first seconds (uploads, shader links)
     this.qEma += (ft - this.qEma) * 0.08;
     if (this.qEma > 22) { this.qBad += dt; this.qGood = 0; } else if (this.qEma < 15) { this.qGood += dt; this.qBad = 0; } else { this.qBad = this.qGood = 0; }
     if (this.qBad > 2 && this.qLv < 2) this.setQuality(this.qLv + 1);
