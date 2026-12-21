@@ -35,6 +35,8 @@ export const RARITY = {
 //                   tendrils flame goo plasma stars scales panels quills octo pumpkin zombie pentagon seams bowl tennis
 //                   sesame baklava tile kilim donut cookie fluff penguin
 //   trail patterns: solid (a -> b gradient) | swirl (full rainbow) | bands (a / b alternating)
+// KRİSTAL RAFI (`cr` = price in 💎, the only way to get them) and the two crown balls (meta.js REWARDS). price 0 + unlock: never free, never in a box.
+const CR = (id, name, rarity, cr, a, b, c, pattern) => ({ id, name, rarity, price: 0, cr, new: true, unlock: { shelf: 1 }, preview: { a, b, c, pattern, glow: true } });
 export const SKINS = [
   // ---- SIRADAN
   { id: 'classic', name: 'Klasik Kar', rarity: 'common', price: 0, preview: { a: '#ffffff', b: '#cfe2f7', pattern: 'solid' } },
@@ -134,6 +136,15 @@ export const SKINS = [
 SKINS.push(...EFFECT_BALLS.map((d) => d.item));
 
 // KARAKTER snowballs: one small passive Rush ability each (endless Rush only; read by runner.js).
+SKINS.push(
+  CR('kr_cicek', 'Buz Çiçeği', 'rare', 30, '#2a62c8', '#ffffff', '#9fe0ff', 'dots'),
+  CR('kr_kehribar', 'Kehribar', 'rare', 45, '#ffc23a', '#c8700c', '#5a2a04', 'facets'),
+  CR('kr_kutup', 'Kutup Gecesi', 'epic', 90, '#101c4a', '#3dffb0', '#a060ff', 'swirl'),
+  CR('kr_yumak', 'Kristal Yumak', 'legendary', 150, '#7fe3ff', '#ffffff', '#3a6cff', 'facets'),
+  { id: 'tac_kabus', name: 'Kâbus Tacı', rarity: 'mythic', price: 0, new: true, unlock: { crown: 'KABUS' }, preview: { a: '#3a1a5a', b: '#120820', c: '#ffcc3a', pattern: 'tiles', glow: true } },
+  { id: 'tac_perde', name: 'Perde Ustası', rarity: 'legendary', price: 0, new: true, unlock: { crown: 'PERDE' }, preview: { a: '#c8142c', b: '#7a0618', c: '#ffcc3a', pattern: 'stripes', glow: true } },
+);
+
 export const ABILITIES = {
   kofte: { icon: '🧲', text: 'Mıknatıs %30 daha uzun sürer' },
   simit: { icon: '🥯', text: 'Her koşuda ilk çarpma affedilir' },
@@ -198,6 +209,9 @@ export const TRAILS = [
   { id: 'mor_ates', name: 'Mor Ateş', rarity: 'epic', price: 1600, new: true, preview: { a: '#e0b0ff', b: '#5a1aaa', pattern: 'bands', glow: true } },
   { id: 'ay_tozu', name: 'Ay Tozu', rarity: 'epic', price: 1500, new: true, preview: { a: '#f4f8ff', b: '#8aa4d8', pattern: 'solid', glow: true } },
   { id: 'disko_izi', name: 'Disko İzi', rarity: 'epic', price: 1800, new: true, preview: { a: '#ff6ad5', b: '#6ad5ff', pattern: 'swirl', glow: true } },
+  // ---- KRİSTAL RAFI
+  { ...CR('kr_iz_kutup', 'Kutup Işığı İzi', 'epic', 60, '#3dffb0', '#a060ff', undefined, 'swirl') },
+  { ...CR('kr_iz_safir', 'Safir İzi', 'legendary', 120, '#bfe0ff', '#1a48d0', undefined, 'bands') },
   // ---- GÖREVLER ödülü (özel), bkz. SKINS
   { id: 'lg_kp', name: 'Kartopu Ligi İzi', rarity: 'rare', price: 0, unlock: { challenge: 'lg_kp' }, preview: { a: '#9fd0ff', b: '#ffffff', pattern: 'solid', glow: true } },
   { id: 'rs_iz', name: 'Rekor İzi', rarity: 'epic', price: 0, unlock: { challenge: 'rs_5' }, preview: { a: '#ffe681', b: '#ff7a1a', pattern: 'solid', glow: true } },
@@ -207,6 +221,8 @@ export const TRAILS = [
 ];
 
 const TRAIL_STYLES = {
+  kr_iz_kutup: { color: 0x3dffb0, color2: 0xa060ff, rainbow: true, glow: true, palette: [0x3dffb0, 0x35e6ff, 0xa060ff, 0x35e6ff], emit: { s: 'glint', rate: 8, cols: [0x3dffb0, 0xd0b0ff], size: 0.4, up: 1.6, sp: 1.4, life: 1.1, add: 1 } },
+  kr_iz_safir: { color: 0xbfe0ff, color2: 0x1a48d0, rainbow: true, glow: true, palette: [0xbfe0ff, 0x4a80ff, 0x1a48d0], emit: { s: 'star', rate: 10, cols: [0xffffff, 0x8ab8ff], size: 0.42, up: 0.8, sp: 2.2, life: 0.9, add: 1, spin: 1 } },
   classic: { color: 0xbcd3ee, rainbow: false, glow: false },
   rainbow: { color: 0xffffff, rainbow: true, glow: false },
   gold: { color: 0xffcf3a, rainbow: false, glow: true },
@@ -2590,7 +2606,61 @@ function skinAyTopu() {
 }
 
 export const TK = { buildSphere, noise3, fbm3, smooth, clamp01, hash3, lambert, phong };
+// ---------- crystal shelf + crown balls: one merged mesh each ----------
+const D12 = [-1, 1].flatMap((i) => [-1.618, 1.618].flatMap((j) => [[0, i, j], [i, j, 0], [j, 0, i]])).map(norm3);
+const glossy = (geometry, puff, extra) => ({ geometry, material: phong({ shininess: 90, specular: 0x8899aa, ...extra }), puff });
+const col = (h) => new THREE.Color(h);
+// cones standing on a unit ball along `dirs`, merged with the core
+const spiked = (core, dirs, r, h, paint, sink = 0.9) => mergeGeos([core, ...dirs.map((d, i) => tint(aim(cone(r, h * (i % 2 ? 0.75 : 1), 5, false), d, [d[0] * sink, d[1] * sink, d[2] * sink]), paint(i)))]);
+function skinCicek() {
+  const deep = col(0x1c4aa8), sky = col(0x3f8ae0), white = col(0xffffff), heart = col(0x9fe0ff);
+  const frames = D12.map((d) => { const u = norm3(cross3(d, Math.abs(d[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0])); return [d, u, cross3(d, u)]; });
+  const petal = (x, y, z) => {
+    for (const [d, u, v] of frames) {
+      const c = x * d[0] + y * d[1] + z * d[2];
+      if (c < 0.9) continue;
+      const a = Math.acos(Math.min(1, c)), th = Math.atan2(x * v[0] + y * v[1] + z * v[2], x * u[0] + y * u[1] + z * u[2]);
+      if (a < 0.1) return 2;
+      return a < 0.4 * (0.35 + 0.65 * Math.abs(Math.cos(th * 3))) ? 1 : 0;
+    }
+    return 0;
+  };
+  return glossy(buildSphere({ detail: 9, shape: (x, y, z) => (petal(x, y, z) ? 0.05 : 0), paint: (x, y, z, c) => { const k = petal(x, y, z); c.copy(k === 2 ? heart : k ? white : deep); if (!k) c.lerp(sky, clamp01(y * 0.5 + 0.5)); } }), 0xbfe0ff);
+}
+function skinKehribar() {
+  const a = col(0xffcf4a), b = col(0xe8860c), dark = col(0x4a2004);
+  return glossy(buildSphere({ detail: 3, shape: (x, y, z) => (noise3(x * 3, y * 3, z * 3) - 0.5) * 0.12, paint: (x, y, z, c) => c.copy(a).lerp(b, noise3(x * 2 + 4, y * 2, z * 2)).lerp(dark, noise3(x * 4, y * 4 + 7, z * 4) > 0.66 ? 0.75 : 0) }), 0xffc860, { shininess: 140, specular: 0xfff0c0, emissive: 0x3a1c00 });
+}
+function skinKutup() {
+  const night = col(0x0c1440), mint = col(0x3dffb0), violet = col(0xa060ff), star = col(0xffffff);
+  return glossy(buildSphere({ detail: 9, paint: (x, y, z, c) => {
+    const lon = Math.atan2(z, x), band = Math.abs(y - 0.3 * Math.sin(lon * 2) - 0.1 * Math.sin(lon * 5)), low = Math.abs(y + 0.55 - 0.15 * Math.sin(lon * 3 + 1));
+    c.copy(night);
+    if (band < 0.32) c.lerp(mint, 1 - band / 0.32).lerp(violet, clamp01(y * 1.6));
+    else if (low < 0.14) c.lerp(violet, 1 - low / 0.14);
+    else if (hash3(Math.floor(x * 13), Math.floor(y * 13), Math.floor(z * 13)) > 0.975) c.copy(star);
+  } }), 0x7affd0, { emissive: 0x0a1030 });
+}
+function skinYumak() {
+  const core = buildSphere({ detail: 2, shape: () => -0.18, paint: (x, y, z, c) => c.set(0x3a6cff).lerp(col(0x7fe3ff), clamp01(y * 0.5 + 0.5)) });
+  const cols = [0xe8fcff, 0x7fe3ff, 0x9ab8ff];
+  return glossy(spiked(core, fibDirs(30, rng(77), 0.15), 0.2, 0.62, (i) => cols[i % 3], 0.68), 0xbff3ff, { shininess: 150, specular: 0xffffff, emissive: 0x10305a });
+}
+function skinTacKabus() {
+  const a = col(0x241040), b = col(0x4a2274), ember = col(0xff5ac8);
+  const core = buildSphere({ detail: 4, paint: (x, y, z, c) => { const h = hash3(Math.floor(x * 5) + 9, Math.floor(y * 5) + 9, Math.floor(z * 5) + 9); c.copy(h > 0.93 ? ember : h > 0.5 ? b : a); } });
+  const ring = tint(new THREE.TorusGeometry(0.8, 0.11, 5, 20).rotateX(Math.PI / 2).translate(0, 0.62, 0), 0xffc83a);
+  const points = Array.from({ length: 8 }, (_, i) => { const t = (i / 8) * TAU; return norm3([Math.cos(t) * 0.75, 0.72, Math.sin(t) * 0.75]); });
+  return glossy(mergeGeos([spiked(core, points, 0.16, 0.62, () => 0xffd84a, 0.95), ring]), 0xb070ff, { specular: 0xffd890, emissive: 0x14062a });
+}
+function skinTacPerde() {
+  const red = col(0xd01a34), dark = col(0x7a0618), gold = col(0xffcc3a);
+  const core = buildSphere({ detail: 9, shape: (x, y, z) => (Math.abs(y) < 0.13 ? 0.07 : Math.abs(Math.sin(Math.atan2(z, x) * 8)) * 0.09 - 0.05), paint: (x, y, z, c) => { if (Math.abs(y) < 0.13) c.copy(gold); else c.copy(dark).lerp(red, Math.abs(Math.sin(Math.atan2(z, x) * 8))); } });
+  return glossy(spiked(core, D12.filter((d) => Math.abs(d[1]) > 0.5), 0.14, 0.34, () => 0xffd84a, 0.96), 0xff8a9a, { shininess: 60, specular: 0xffc0a0 });
+}
+
 const BUILDERS = {
+  kr_cicek: skinCicek, kr_kehribar: skinKehribar, kr_kutup: skinKutup, kr_yumak: skinYumak, tac_kabus: skinTacKabus, tac_perde: skinTacPerde,
   lahmacun: () => skinGen('dots', 0xe9b26a, 0xb5501f, 0x6fb23c, 0xf0b070),
   kiraz: () => skinGen('dots', 0xff3b5c, 0x8a0820, 0xffe0e6, 0xff7a8a),
   kavun: () => skinGen('stripes', 0xf7e27a, 0x6aa84f, 0x6aa84f, 0xffef9a),
