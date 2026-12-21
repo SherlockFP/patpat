@@ -1,6 +1,6 @@
 // Node check (no WebGL): every model of the Blender kits (assets-src/<kit>) reaches the game intact through the real loader (src/assets.js loadKit):
 // all keys there, the packs match their sources (position, colour, triangle count), sane bounds, flat normals that agree with the faces, the wheel /
-// blades and the yeti's rig kept; a missing file gives {} and a retry, never an exception.
+// blades kept; a missing file gives {} and a retry, never an exception.
 // Usage: node scripts/check-kits.mjs      (packs are made by: node scripts/build-models.mjs --kit)
 import fs from 'node:fs';
 import * as THREE from 'three';
@@ -36,23 +36,6 @@ for (const k of KITS) {
     ok(Math.abs(def.height - src.height_m) <= 0.02 && Math.abs(def.bbox[1]) < 0.02, `${at}height ${def.height} (kit.json ${src.height_m}), base at ${def.bbox[1]}`);
     ok(def.radius > def.height / 2 - 0.01 && def.radius < 45 && def.kind === src.kind && def.theme === src.theme && def.tier >= 0 && def.tier <= 4, `${at}radius ${def.radius} kind ${def.kind} theme ${def.theme} tier ${def.tier}`);
     tris += src.tris;
-
-    if (def.scene) {   // the yeti: same rig, and a sane size in every pose of its clips
-      let sk = null;
-      def.scene.traverse((o) => { if (o.isSkinnedMesh) sk = o; });
-      ok(sk && sk.geometry.attributes.color && sk.geometry.index.count === src.tris * 3, at + 'skinned mesh, colours, triangles');
-      ok(def.clips.map((x) => x.name).sort().join() === 'roar,run', at + 'clips ' + def.clips.map((x) => x.name));
-      const mx = new THREE.AnimationMixer(def.scene), box = new THREE.Box3(), s = V();
-      for (const cl of def.clips) {
-        mx.stopAllAction(); mx.clipAction(cl).play();
-        for (let i = 0; i < 4; i++) {
-          mx.setTime(cl.duration * i / 4); def.scene.updateMatrixWorld(true); sk.computeBoundingBox();
-          box.copy(sk.boundingBox).applyMatrix4(sk.matrixWorld).getSize(s);
-          ok(s.y > 2.5 && s.y < 5.5 && s.x < 6 && s.z < 6 && box.min.y > -0.6, `${at}${cl.name} pose ${i}: ${s.toArray().map((v) => v.toFixed(2))} base ${box.min.y.toFixed(2)}`);
-        }
-      }
-      continue;
-    }
 
     const raw = bakeGlb(new URL(`assets-src/${k}/${src.key}.glb`, ROOT).pathname);
     if (def.spin) {

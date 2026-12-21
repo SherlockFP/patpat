@@ -898,7 +898,7 @@ def main():
         if prev:
             vc = Col * YETI_TINT if key == 'yeti' else Col
             done[key] = (m, P, vc)
-    json.dump([man[k] for k in KIT if k in man], open(man_path, 'w'), indent=1)
+    json.dump([man[k] for k in KIT if k in man and k != 'yeti'], open(man_path, 'w'), indent=1)   # (the yeti ships as public/models/yeti.glb, not in the pack)
     if not prev: return
     os.makedirs(prev, exist_ok=True)
     for key, (m, P, vc) in done.items():

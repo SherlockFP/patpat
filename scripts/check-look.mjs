@@ -75,11 +75,38 @@ ok(SU.uTail.value === 0, 'disposing the environment switches the finish off');
   const L = (h) => 0.2126 * lin(((h >> 16) & 255) / 255) + 0.7152 * lin(((h >> 8) & 255) / 255) + 0.0722 * lin((h & 255) / 255);
   const cr = (a, b) => (Math.max(L(a), L(b)) + 0.05) / (Math.min(L(a), L(b)) + 0.05);   // WCAG contrast ratio
   const BALL = 0xe8f0ff;
+  const luma = (h) => 0.299 * ((h >> 16) & 255) + 0.587 * ((h >> 8) & 255) + 0.114 * (h & 255);      // 0-255, as measured on a screenshot
   for (const b of BIOMES) {
     const t = b.track;
-    ok(Math.min(cr(BALL, t.tileA), cr(BALL, t.tileB)) >= 2.0, `${b.id}: ball vs track contrast >= 2.0, got ${Math.min(cr(BALL, t.tileA), cr(BALL, t.tileB)).toFixed(2)}`);
-    ok(Math.min(cr(t.tileA, b.sky.horizon), cr(t.tileB, b.sky.horizon)) >= 1.4 || b.id === 'neon', `${b.id}: track vs horizon contrast >= 1.4`);
+    if (b.id === 'snow') {      // white snow track (LOOK): the 2.0 ball / 1.4 horizon ratios cannot hold on white; the 25-point luminance rule, and the blue edge carries the sky line
+      ok(Math.min(luma(BALL) - luma(t.tileA), luma(BALL) - luma(t.tileB)) >= 25, 'snow: ball >= 25 luminance points over the white track');
+      ok(cr(t.edge, b.sky.horizon) >= 3, 'snow: track edge vs horizon contrast >= 3');
+    } else {
+      ok(Math.min(cr(BALL, t.tileA), cr(BALL, t.tileB)) >= 2.0, `${b.id}: ball vs track contrast >= 2.0, got ${Math.min(cr(BALL, t.tileA), cr(BALL, t.tileB)).toFixed(2)}`);
+      ok(Math.min(cr(t.tileA, b.sky.horizon), cr(t.tileB, b.sky.horizon)) >= 1.4 || b.id === 'neon', `${b.id}: track vs horizon contrast >= 1.4`);
+    }
     ok(cr(t.tileA, t.tileB) <= 2.4 && cr(t.edge, t.tileA) >= 1.3 && cr(t.edge, t.tileB) >= 1.3, `${b.id}: tiles one family (<= 2.4), edge outlines both (>= 1.3)`);
+  }
+}
+
+// ---- ÇIĞ atmosphere table: fog is the horizon; ground, buildings and hazards are >= 25 luminance points apart (albedo x the theme's prop tint) ----
+{
+  const { readFileSync } = await import('node:fs');
+  const { gunzipSync } = await import('node:zlib');
+  const { THEMES, BAND_THEMES, KABUS_THEME } = await import('../src/scenery.js');
+  const file = (n) => readFileSync(new URL(`../public/models/${n}`, import.meta.url));
+  const kitJson = JSON.parse(file('kit_town.json')), bin = gunzipSync(file('kit_town.bin.gz'));
+  const sum = [0, 0, 0]; let n = 0;
+  for (const k of ['house_chalet', 'house_cottage', 'house_townhouse', 'house_inn']) {
+    const m = kitJson.models[k], c = new THREE.Color();
+    for (let i = 0; i < m.verts; i++, n++) { c.setRGB(bin[m.colOffset + i * 3] / 255, bin[m.colOffset + i * 3 + 1] / 255, bin[m.colOffset + i * 3 + 2] / 255, THREE.SRGBColorSpace); sum[0] += c.r; sum[1] += c.g; sum[2] += c.b; }
+  }
+  const luma = (c) => { const h = c.getHex(); return 0.299 * ((h >> 16) & 255) + 0.587 * ((h >> 8) & 255) + 0.114 * (h & 255); };
+  for (const th of [...THEMES, ...BAND_THEMES.filter(Boolean), KABUS_THEME]) {
+    ok(th.fog === th.horizon, `theme ${th.id}: fog = horizon`);
+    const pt = th.pt || [1, 1, 1], tint = (c) => { c.r *= pt[0]; c.g *= pt[1]; c.b *= pt[2]; return c; };
+    const ground = luma(new THREE.Color(th.snow)), house = luma(tint(new THREE.Color(sum[0] / n, sum[1] / n, sum[2] / n))), danger = luma(tint(new THREE.Color(0xff6b4a)));
+    ok(ground - house >= 25 && ground - danger >= 25, `theme ${th.id}: ground ${ground.toFixed(0)} vs building ${house.toFixed(0)} and hazard ${danger.toFixed(0)} (>= 25 points)`);
   }
 }
 

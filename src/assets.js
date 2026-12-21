@@ -12,7 +12,6 @@
 //     geometry   non-indexed, flat normals, linear vertex colours that already hold the baked occlusion and top light. Shared: never dispose it.
 //     kind / theme   as in assets-src/<kit>/kit.json ('house', 'landmark', 'villager' ... / 'village', 'istanbul' ...)
 //   ferris_wheel, windmill: + spin (the wheel's geometry, centred on its hub) and hub [x, y, z]: a second mesh at hub, turned about +Z.
-//   yeti: { scene, clips } instead of geometry (skinned; `GLB.yeti = kit('yeti')` feeds cloneYeti() in glb.js). Its colours expect the skin tint [2, 1.95, 2].
 //   kitMaterial({ glow, floor }) -> a new material that shows a kit as on its Blender sheet (flat Lambert, blue snow shade, a small gain): one per mode is enough for
 //                                 any number of InstancedMesh / BatchedMesh. glow lights the window-yellow vertex colours, floor = the least share of its own
 //                                 colour a model keeps in dark or tinted light. One program for all values. Keep it FrontSide (DoubleSide turns snow_globe into a solid ball), add no AO / gradient.

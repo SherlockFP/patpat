@@ -41,6 +41,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { nearFade, nearCut } from './nearfade.js';
+import { kit, kitMaterial } from '../assets.js';
+import { calmMotion } from '../speedcues.js';
 import { buildPropLibrary } from '../props.js';
 import { makeRng } from '../rng.js';
 import { SU, patchTail, setLookActive } from '../shaders.js';
@@ -130,8 +132,8 @@ export const BIOMES = [
     sun: { color: 0xffdca0, intensity: 2.14, az: 2.3, el: 0.88 },
     disc: { color: 0xfff6dc, size: 0.055, az: 0.32, el: 0.62, kind: 'sun' },
     ground: [0xd2e3f7, 0x9dbde8, 0xe6f0fc],
-    // icy blue tiles (soft difference between the two) so the white ball and the white snow banks both pop off the track
-    track: { tileA: 0x5ea2e6, tileB: 0x4686d6, edge: 0x1a50b0, rail: 0x2f86dc, glow: 0x8fe1ff, under: 0x3a6ca4 },
+    // white snow (blue shade tiles, deep blue edges): >= 25 luminance points under the white ball
+    track: { tileA: 0xbdd5f6, tileB: 0xa4c2ee, edge: 0x1a50b0, rail: 0x2f86dc, glow: 0x8fe1ff, under: 0x3a6ca4 },
     clouds: 0xffffff, stars: 0, grid: 0,
     pulse: { sky: 0.035, glow: 0, grid: 0, spark: 0.25, lava: 0 }, glowBase: 1,
     particles: {
@@ -731,9 +733,10 @@ BUILD.peak = () => {
   const m = new Mesher();
   m.add(g, (nx, ny, nz, cx, cy, cz) => {
     const h = ihash(Math.round(cx * 30), Math.round(cy * 30), Math.round(cz * 30));
-    if (cy + (h - 0.5) * 0.14 > 0.56) return [0.97, 0.98, 1.0];
-    const k = 0.72 + 0.4 * h;
-    return [0.42 * k, 0.5 * k, 0.66 * k];
+    const lit = 0.55 + 0.65 * clamp(nx * 0.8 + nz * 0.5 + 0.35, 0, 1);
+    if (cy + (h - 0.5) * 0.14 > 0.56) return [0.97 * Math.min(1, lit), 0.98 * Math.min(1, lit), Math.min(1, lit + 0.12)];
+    const k = (0.85 + 0.2 * h) * lit;
+    return [0.4 * k, 0.48 * k, 0.66 * k];
   });
   return m.build();
 };
@@ -1311,9 +1314,20 @@ BUILD.lighthouse = () => {
   return m.build();
 };
 
+BUILD.startgate = () => { // the run's start arch: two posts, a striped banner and pennants (spans the 3 lanes)
+  const m = new Mesher();
+  for (const x of [-5.2, 5.2]) {
+    m.add(CYL(0.28, 0.36, 8, 7), 0x17345c, { x, y: 3 });
+    m.add(ICO(0.55, 1), 0xf6faff, { x, y: 7.2 });
+  }
+  for (let i = 0; i < 9; i++) m.add(BOX(1.16, 1.0, 0.25), i & 1 ? 0xf6faff : 0xff6b4a, { x: -4.64 + i * 1.16, y: 6.2 });
+  for (let i = 0; i < 7; i++) m.add(new THREE.ConeGeometry(0.32, 0.8, 3).rotateX(Math.PI), i & 1 ? 0x12a594 : 0xf2b632, { x: -3.6 + i * 1.2, y: 5.25 });
+  return m.build();
+};
+
 BUILD.cloud = () => {
   const m = new Mesher();
-  const paint = (nx, ny) => (ny > 0.15 ? gray(1) : [0.86, 0.9, 0.98]);
+  const paint = (nx, ny) => { const k = clamp(ny * 0.7 + 0.55, 0, 1); return [0.62 + 0.46 * k, 0.68 + 0.4 * k, 0.84 + 0.26 * k]; };      // light top, dark foot (reads in dark chapters)
   m.add(jit(ICO(1, 1), 0.08, 1), paint, { sy: 0.62 });
   m.add(jit(ICO(1, 0), 0.08, 2), paint, { x: 0.95, y: -0.08, z: 0.1, s: 0.66, sy: 0.7 });
   m.add(jit(ICO(1, 0), 0.08, 3), paint, { x: -0.9, y: -0.1, z: -0.12, s: 0.62, sy: 0.7 });
@@ -1453,13 +1467,13 @@ const mkAllRc = (c) => { const cc = new THREE.Color(c); return () => cc; };
 // ---------------------------------------------------------------------------------------------
 const TDEF = {
   hill: { make: BUILD.hill, cap: 130 },
-  rock: { make: BUILD.rock, cap: 120 },
+  rock: { make: BUILD.rock, kit: 'rock_medium', cap: 120 },
   pond: { make: BUILD.pond, cap: 70 },
   lava: { make: BUILD.pond, cap: 70, glow: true },
   roundtree: { make: BUILD.roundtree, cap: 240, sink: 0.4 },
-  peak: { make: BUILD.peak, cap: 24 },
+  peak: { make: BUILD.peak, kit: 'peak_horn', cap: 24 },
   mesa: { make: BUILD.mesa, cap: 40 },
-  cactus: { make: BUILD.cactus, cap: 140, sink: 0.2 },
+  cactus: { make: BUILD.cactus, kit: 'cactus', cap: 140, sink: 0.2 },
   camel: { make: BUILD.camel, cap: 40 },
   palm: { make: BUILD.palm, cap: 90, sink: 0.2 },
   sunflower: { make: BUILD.sunflower, cap: 220, sink: 0.1 },
@@ -1515,6 +1529,21 @@ const TDEF = {
   arch: { make: BUILD.arch, cap: 24 },
   ferris: { make: BUILD.ferris, cap: 12 },
   tent: { make: BUILD.tent, cap: 40 },
+  // landmark heroes from the landmarks kit, scaled to the height of the procedural piece they replace (kit + make) or to h metres at scale 1.
+  // Without the pack: the procedural piece, or nothing for the extras that have none.
+  h_galata: { kit: 'galata_tower', make: BUILD.galata, cap: 2, sink: 0.5 },
+  h_mosque: { kit: 'domed_mosque', h: 9, cap: 2 },
+  h_balloon: { kit: 'balloon_coral', make: BUILD.balloon, cap: 8 },
+  h_balloon2: { kit: 'balloon_teal', make: BUILD.balloon, cap: 8 },
+  h_galleon: { kit: 'galleon', make: BUILD.ship, cap: 2 },
+  h_lighthouse: { kit: 'lighthouse', make: BUILD.lighthouse, cap: 2, sink: 0.3 },
+  h_crater: { kit: 'volcano_crater', make: BUILD.eruption, cap: 2 },
+  h_ferris: { kit: 'ferris_wheel', make: BUILD.ferris, cap: 1 },
+  h_palace: { kit: 'ice_palace', make: BUILD.icespire, cap: 2, sink: 0.3 },
+  h_globe: { kit: 'snow_globe', h: 2, cap: 2 },
+  h_mill: { kit: 'windmill', h: 1.6, cap: 1 },
+  h_castle: { kit: 'sky_castle', make: BUILD.icespire, cap: 2 },
+  h_planet: { kit: 'ringed_planet', h: 2.4, cap: 2 },
   // library props, snowy originals
   pine: { lib: 'pine', cap: 220, sink: 0.4 },
   pine_big: { lib: 'pine_big', cap: 90, sink: 0.4 },
@@ -1667,6 +1696,7 @@ const gridTexture = () => canvasTex(128, 128, (g, w, h) => {
 const FLANK_TAU = [0.04, 0.08, 0.14, 0.22, 0.33, 0.47, 0.65, 0.85, 1.0]; // flank profile points as fractions of the flank width
 const O_ROAD = { lift: 0.25, block: false };
 const O_ROADX = { lift: 0.55, block: false };
+const O_NEAR = { near: true, block: false };
 const O_HILL_SNOW = { rel: false, my: 0.24, pal: P.snowHill, ov: 0.6, lift: -0.4 };
 const O_PEAK_SNOW = { my: 1.8, pal: P.snowPeak, ov: 0.9, block: false };
 const O_PINE = { pal: P.pineTint, clump: 0.3 };
@@ -2050,22 +2080,22 @@ const lavaSlope = (s) => (52 / 150) * Math.cos(s / 150 + 2.4) + (16 / 53) * Math
 // d / u: metres ahead of the lip along its heading and to the side (+ = the hero's side); parts: [type, ahead, side, lift, scale, yaw] from that anchor. Existing decor
 // types where the biome already draws them (no extra draw call), a few at hero scale; the corridor rule (_clear) still holds, else the other side is tried.
 export const HERO = {
-  kapadokya: { name: 'KAPADOKYA BALONLARI', d: 120, u: 14, parts: [['balloon', 0, 0, 26, 7], ['balloon', -30, -22, 44, 5.5], ['balloon', 25, 18, 14, 6], ['balloon', 55, -14, 58, 7.5], ['balloon', -45, 30, 34, 4.5], ['balloon', 10, -40, 22, 5], ['balloon', 80, 26, 40, 6], ['chimney', 10, 30, 0, 13]] },
-  istanbul: { name: 'GALATA KULESİ', d: 150, u: 24, parts: [['galata', 0, 0, 0, 11, 'face'], ['minaret', -28, 26, 0, 6.5], ['minaret', -28, -22, 0, 6.5], ['minaret', 30, 34, 0, 5.5]] },
-  pirate: { name: 'KORSAN KALYONU', d: 120, u: 30, parts: [['ship', 0, 0, 0, 9, 'right'], ['lighthouse', 70, 40, 0, 4.5]] },
-  volcano: { name: 'PÜSKÜREN KRATER', d: 150, u: 0, parts: [['eruption', 0, 0, 0, 48], ['lava', -24, -16, 0.5, 16]] },
-  carnival: { name: 'DEV DÖNME DOLAP', d: 120, u: 22, parts: [['ferris', 0, 0, 0, 14, 'face'], ['tent', -18, 22, 0, 5], ['tent', 22, -16, 0, 4.5], ['balloon', -10, -24, 30, 3.5]] },
-  glacier: { name: 'BUZ SARAYI', d: 130, u: 22, parts: [['icespire', 0, 0, 0, 12], ['icespire', -16, 15, 0, 8], ['icespire', -16, -15, 0, 8], ['icespire', 14, 19, 0, 7], ['icespire', 14, -19, 0, 7], ['icespire', -30, 0, 0, 6.5]] },
-  snow: { name: 'DEV KARDAN ADAM', d: 110, u: 20, parts: [['snowman', 0, 0, 0, 13, 'face'], ['igloo', 12, 18, 0, 7], ['pine_big', -15, -14, 0, 4]] },
+  kapadokya: { name: 'KAPADOKYA BALONLARI', d: 120, u: 14, parts: [['h_balloon', 0, 0, 26, 7], ['h_balloon2', -30, -22, 44, 5.5], ['h_balloon', 25, 18, 14, 6], ['balloon', 55, -14, 58, 7.5], ['balloon', -45, 30, 34, 4.5], ['balloon', 10, -40, 22, 5], ['balloon', 80, 26, 40, 6], ['chimney', 10, 30, 0, 13]] },
+  istanbul: { name: 'GALATA KULESİ', d: 150, u: 24, parts: [['h_galata', 0, 0, 0, 11, 'face'], ['h_mosque', 34, -34, 0, 4, 'face'], ['minaret', -28, 26, 0, 6.5], ['minaret', -28, -22, 0, 6.5], ['minaret', 30, 34, 0, 5.5]] },
+  pirate: { name: 'KORSAN KALYONU', d: 120, u: 30, parts: [['h_galleon', 0, 0, 0, 9, 'right'], ['h_lighthouse', 70, 40, 0, 4.5]] },
+  volcano: { name: 'PÜSKÜREN KRATER', d: 150, u: 0, parts: [['h_crater', 0, 0, 0, 48], ['lava', -24, -16, 0.5, 16]] },
+  carnival: { name: 'DEV DÖNME DOLAP', d: 120, u: 22, parts: [['h_ferris', 0, 0, 0, 14, 'face'], ['tent', -18, 22, 0, 5], ['tent', 22, -16, 0, 4.5], ['balloon', -10, -24, 30, 3.5]] },
+  glacier: { name: 'BUZ SARAYI', d: 130, u: 22, parts: [['h_palace', 0, 0, 0, 12, 'face'], ['icespire', -16, 15, 0, 8], ['icespire', -16, -15, 0, 8], ['icespire', 14, 19, 0, 7], ['icespire', 14, -19, 0, 7], ['icespire', -30, 0, 0, 6.5]] },
+  snow: { name: 'DEV KARDAN ADAM', d: 110, u: 20, parts: [['snowman', 0, 0, 0, 13, 'face'], ['igloo', 12, 18, 0, 7], ['pine_big', -15, -14, 0, 4], ['h_globe', -4, 30, 0, 9]] },
   forest: { name: 'DEV ÇAMLAR', d: 110, u: 22, parts: [['pine_big', 0, 0, 0, 8], ['pine_big', -16, 14, 0, 6.5], ['pine_big', 14, -12, 0, 7], ['cabin', 8, 16, 0, 3, 'face']] },
-  greenhill: { name: 'ALTIN HALKA', d: 110, u: 12, parts: [['ring', 0, 0, 8, 22, 'path']] },
+  greenhill: { name: 'ALTIN HALKA', d: 110, u: 12, parts: [['ring', 0, 0, 8, 22, 'path'], ['h_mill', 20, 30, 0, 14, 'face']] },
   desert: { name: 'ÇÖL PİRAMİTLERİ', d: 180, u: 40, parts: [['pyramid', 0, 0, 0, 38], ['pyramid', -40, 44, 0, 24], ['pyramid', 30, 40, 0, 16]] },
   icecave: { name: 'KRİSTAL SALON', d: 70, u: 8, parts: [['crystal', 0, 0, 0, 7], ['crystal', -8, 9, 0, 5], ['crystal', 7, -8, 0, 5.5]] },
   candy: { name: 'DONDURMA KULESİ', d: 110, u: 22, parts: [['icecream', 0, 0, 0, 13], ['lollipop', -14, 18, 0, 6], ['lollipop', 12, -16, 0, 5]] },
   sakura: { name: 'SAKURA KÖŞKÜ', d: 110, u: 24, parts: [['pavilion', 0, 0, 0, 8, 'face'], ['sakuratree', -14, 16, 0, 4], ['sakuratree', 12, -14, 0, 3.5]] },
   neon: { name: 'NEON KULELER', d: 130, u: 26, parts: [['tower', 0, 0, 0, 16], ['tower', -20, 18, 0, 11], ['tower', 22, -14, 0, 13], ['tower', 10, 26, 0, 9]] },
-  moon: { name: 'AY ÜSSÜ', d: 110, u: 24, parts: [['dome', 0, 0, 0, 12], ['dome', -14, 16, 0, 7], ['rover', 16, -10, 0, 4, 'path'], ['flag', 6, 14, 0, 5]] },
-  aurora: { name: 'KUZEY KALESİ', d: 120, u: 22, parts: [['icespire', 0, 0, 0, 11], ['icespire', -14, 14, 0, 7], ['igloo', 14, -12, 0, 7]] },
+  moon: { name: 'AY ÜSSÜ', d: 110, u: 24, parts: [['dome', 0, 0, 0, 12], ['dome', -14, 16, 0, 7], ['rover', 16, -10, 0, 4, 'path'], ['flag', 6, 14, 0, 5], ['h_planet', 70, -30, 40, 12, 'face']] },
+  aurora: { name: 'KUZEY KALESİ', d: 120, u: 22, parts: [['h_castle', 0, 0, 0, 11, 'face'], ['icespire', -14, 14, 0, 7], ['igloo', 14, -12, 0, 7]] },
   bamboo: { name: 'BAMBU KÖŞKÜ', d: 110, u: 24, parts: [['pavilion', 0, 0, 0, 9, 'face'], ['bamboo', -12, 14, 0, 5], ['bamboo', 12, -12, 0, 5]] },
   town: { name: 'SAAT KULESİ', d: 110, u: 22, parts: [['clocktower', 0, 0, 0, 3, 'face'], ['house_tall', -14, 14, 0, 1.6, 'face']] },
 };
@@ -2125,6 +2155,8 @@ export class Environment {
     // materials
     this.matLit = nearCut(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));      // (big decor next to the lens dissolves instead of filling a third of the frame)
     this.matGlow = nearFade(new THREE.MeshBasicMaterial({ vertexColors: true }));
+    this.matKit = nearCut(kitMaterial());
+    this._spins = []; this._m4 = new THREE.Matrix4(); this._m4b = new THREE.Matrix4(); this._gate = null;
     this.cloudMat = nearCut(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), 6, 12, 0.9);      // (a puff the lens nears fades out over 12 -> 6 m)
     this.matIce = nearFade(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, emissive: 0x0a2c55 }));
     this.matWall = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
@@ -2873,13 +2905,21 @@ export class Environment {
     if (T !== undefined) return T;
     const def = TDEF[name];
     if (!def || this._types.length >= MAXT) { this._T[name] = null; return null; }
-    let geo, owned = true;
-    if (def.lib && !def.rc) { geo = this._libGeo(def.lib); owned = false; }
+    let geo, spin = null, K = def.kit ? kit(def.kit) : null, owned = true;
+    if (K) {      // the kit model at the height the procedural piece had, so every scale in GEN / HERO stays true
+      let h = def.h;
+      if (def.make) { const g = def.make(); h = measure(g).y1; g.dispose(); }
+      const top = K.spin ? Math.max(K.height, K.hub[1] + measure(K.spin).y1) : K.height, f = h / top;
+      geo = K.geometry.clone().scale(f, f, f);
+      if (K.spin) spin = { geo: K.spin.clone().scale(f, f, f), hub: K.hub.map((v) => v * f) };
+    } else if (def.lib && !def.rc) { geo = this._libGeo(def.lib); owned = false; }
     else if (def.rc) geo = recolor(this._libGeo(def.lib), def.rc);
-    else geo = def.make();
+    else if (def.make) geo = def.make();
+    else return null;      // (a kit-only extra whose pack is not in: not cached, a later run has it)
     const me = measure(geo);
     const cap = def.cap || 160;
-    const mesh = new THREE.InstancedMesh(geo, def.water ? this.matWater : def.glow ? this.matGlow : this.matLit, cap);
+    const lit = K || (def.lib && this.lib[def.lib].kit) ? this.matKit : this.matLit;
+    const mesh = new THREE.InstancedMesh(geo, def.water ? this.matWater : def.glow ? this.matGlow : lit, cap);
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3).fill(1), 3);
     mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
@@ -2896,7 +2936,50 @@ export class Environment {
     };
     this._types.push(T);
     this._T[name] = T;
+    if (spin) {
+      const m = new THREE.Mesh(spin.geo, this.matKit);
+      m.matrixAutoUpdate = false; m.frustumCulled = false; m.visible = false; m.name = 'decor:' + name + ':spin';
+      this.group.add(m);
+      this._spins.push({ T, mesh: m, hub: spin.hub, a: 0 });
+    }
     return T;
+  }
+
+  /** The wheels of the kit landmarks turn on their hubs (still under reduced motion). */
+  _updateSpins(dt) {
+    for (const S of this._spins) {
+      S.mesh.visible = S.T.mesh.count > 0;
+      if (!S.mesh.visible) continue;
+      if (!calmMotion()) S.a += dt * 0.35;
+      S.mesh.matrix.fromArray(S.T.mesh.instanceMatrix.array, 0)
+        .multiply(this._m4.makeTranslation(S.hub[0], S.hub[1], S.hub[2])).multiply(this._m4b.makeRotationZ(S.a));
+      S.mesh.matrixWorldNeedsUpdate = true;
+    }
+  }
+
+  /** The first 150 m of a run that starts on the snow: start arch, chalets, snowman spectators, a landmark and two big peaks ahead. */
+  _opening(ch) {
+    if (ch.id === 0) {
+      if (!this._gate) {
+        this._gate = new THREE.Mesh(BUILD.startgate(), this.matLit);
+        this.group.add(this._gate);
+      }
+      const f = this._f;
+      this.track.frame(48, f);
+      this._gate.position.copy(f.pos);
+      this._gate.rotation.y = Math.atan2(f.tan.x, f.tan.z);
+      // close to the run (near: past the camera corridor rule; these sit beside a straight start, never over the track)
+      for (const [s, u] of [[6, -6.5], [10, 6.5], [32, 7.5], [40, -7]]) this._put('snowman', s, u, 2, 2, 2, 'face', null, O_NEAR);
+      for (const [s, u] of [[2, -9], [4, 8.5], [28, 10], [36, -11], [46, 9]]) this._put('pine', s, u, 1.5, 1.5, 1.5, undefined, null, O_NEAR);
+      for (const [s, u] of [[46, -12], [48, 14]]) this._put('cabin', s, u, 1.3, 1.3, 1.3, 'face', P.bld[1], O_NEAR);
+    } else if (ch.id === 1) {
+      for (const [s, u] of [[76, -12], [96, 12]]) this._put('cabin', s, u, 1.3, 1.3, 1.3, 'face', P.bld[0], O_NEAR);
+      for (const [s, u] of [[62, 7.5], [70, -7.5], [88, -8]]) this._put('snowman', s, u, 2, 2, 2, 'face', null, O_NEAR);
+      for (const [s, u] of [[56, -10], [66, 10.5], [82, 9], [92, -13]]) this._put('pine', s, u, 1.5, 1.5, 1.5, undefined, null, O_NEAR);
+    } else if (ch.id === 2) {
+      this._put('h_palace', 135, 24, 1.3, 1.3, 1.3, 'face', null, O_NEAR);
+      for (const [u, k] of [[150, 80], [-170, 95]]) this._put('peak', 140, u, k, k * 1.6, k, 0, null, { block: false });
+    }
   }
 
   // ------------------------------------------------------------------------------------------
@@ -3223,7 +3306,7 @@ export class Environment {
       y = Math.min(y, this._field(x + rr, z, hint), this._field(x - rr, z, hint), this._field(x, z + rr, hint), this._field(x, z - rr, hint));
     }
     y += lift - T.sink * sy;
-    if (!this._clear(x, z, hr, y + T.y0 * sy, y + T.y1 * sy, s)) return false;
+    if (!(o && o.near) && !this._clear(x, z, hr, y + T.y0 * sy, y + T.y1 * sy, s)) return false;
     const block = !(o && o.block === false);
     const ov = hr * ((o && o.ov) || 0.85);
     if (block && this._overlaps(x, z, ov)) return false;
@@ -3299,6 +3382,7 @@ export class Environment {
     this._genFlank(ch);
     this._genWall(ch);
     this._genCeil(ch);
+    if (ch.id < 3 && b.id === 'snow') this._opening(ch);
     GEN[b.id](this, this._r);
     this._chunks.push(ch);
     for (let i = 0; i < this._types.length; i++) this._types[i].dirty = false; // (the meshes are refilled every frame by _cullDecor)
@@ -3901,6 +3985,8 @@ export class Environment {
     this._setCull(camera);
     this._updateClouds(dt);
     this._cullDecor();
+    this._updateSpins(dt);
+    if (this._gate) this._gate.visible = s < 70;
     this._updateParticles(dt, cp);
     this._updateCelestial(cp);
     if (this._bdK > 0.5) this.disc.visible = this.stars.visible = this.aurora.visible = false;       // the picture has its own sun / stars / aurora
@@ -3916,6 +4002,7 @@ export class Environment {
     this.gridMat.color.setScalar(0.55 + nn[12] * d);
     this.partMat.size = this._pSize * (1 + nn[13] * p * 0.7);
     this.matLit.emissive.setRGB(nn[15] * d, nn[15] * d * 0.25, 0);
+    this.matKit.emissive.copy(this.matLit.emissive);
     this.matFlank.emissive.copy(this.matLit.emissive);
     if (this._wfTex) this._wfTex.offset.y = (this._wfTex.offset.y + dt * 0.8) % 1; // waterfalls pour
 
@@ -3978,7 +4065,9 @@ export class Environment {
       geos.delete(T.geo);
     }
     for (const g of geos) g.dispose();
-    for (const m of [this.matLit, this.matFlank, this.matGlow, this.cloudMat, this.skyMat, this.bdMat, this.discMat, this.starMat, this.groundMat, this.gridMat, this.partMat, this.matWall, this.matWater, this.matIce]) m.dispose();
+    for (const S of this._spins) S.mesh.geometry.dispose();
+    this._gate?.geometry.dispose();
+    for (const m of [this.matLit, this.matKit, this.matFlank, this.matGlow, this.cloudMat, this.skyMat, this.bdMat, this.discMat, this.starMat, this.groundMat, this.gridMat, this.partMat, this.matWall, this.matWater, this.matIce]) m.dispose();
     for (const r of Object.values(this._bdTex)) r.tex?.dispose();
     for (const t of [this._sunTexA, this._sunTexB, this._sunTexC, this._dotTex, this._gridTex, this._wfTex]) if (t) t.dispose();
     if (this._ownLib && this.lib) for (const k in this.lib) this.lib[k].geometry.dispose();

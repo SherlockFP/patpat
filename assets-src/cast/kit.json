@@ -1,13 +1,5 @@
 [
  {
-  "key": "yeti",
-  "height_m": 3.51,
-  "radius_m": 2.27,
-  "tris": 2412,
-  "kind": "hero",
-  "theme": "snow"
- },
- {
   "key": "villager_baker",
   "height_m": 2.0,
   "radius_m": 0.8,
