@@ -1317,11 +1317,11 @@ BUILD.lighthouse = () => {
 BUILD.startgate = () => { // the run's start arch: two posts, a striped banner and pennants (spans the 3 lanes)
   const m = new Mesher();
   for (const x of [-5.2, 5.2]) {
-    m.add(CYL(0.28, 0.36, 8, 7), 0x17345c, { x, y: 3 });
-    m.add(ICO(0.55, 1), 0xf6faff, { x, y: 7.2 });
+    m.add(CYL(0.28, 0.36, 9.5, 7), 0x17345c, { x, y: 3.75 });
+    m.add(ICO(0.55, 1), 0xf6faff, { x, y: 8.7 });
   }
-  for (let i = 0; i < 9; i++) m.add(BOX(1.16, 1.0, 0.25), i & 1 ? 0xf6faff : 0xff6b4a, { x: -4.64 + i * 1.16, y: 6.2 });
-  for (let i = 0; i < 7; i++) m.add(new THREE.ConeGeometry(0.32, 0.8, 3).rotateX(Math.PI), i & 1 ? 0x12a594 : 0xf2b632, { x: -3.6 + i * 1.2, y: 5.25 });
+  for (let i = 0; i < 9; i++) m.add(BOX(1.16, 1.0, 0.25), i & 1 ? 0xf6faff : 0xff6b4a, { x: -4.64 + i * 1.16, y: 7.7 });
+  for (let i = 0; i < 7; i++) m.add(new THREE.ConeGeometry(0.32, 0.8, 3).rotateX(Math.PI), i & 1 ? 0x12a594 : 0xf2b632, { x: -3.6 + i * 1.2, y: 6.75 });
   return m.build();
 };
 
