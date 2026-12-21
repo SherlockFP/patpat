@@ -31,7 +31,6 @@ import { createMenus } from './menus.js';
 import { Village, villageState } from './village.js';
 import { affordItem, nextGoal } from './menus.js';   // (the wardrobe, shop.js, is a lazy chunk: openWardrobe imports it)
 import { levelById, evalGoals, countStars } from './campaign.js';
-import { CigPlus, CigGame, POWERS } from './cigplus.js';
 import { setIcon } from './uiicons.js';
 import { t as tr } from './i18n.js';
 import { dagPlan, kabusPlan, DAG_COUNT, evalStars, validatePlan, fmtD } from './cigplan.js';
@@ -39,6 +38,10 @@ import { dagPlan, kabusPlan, DAG_COUNT, evalStars, validatePlan, fmtD } from './
 const MAX_DAG = Math.min(DAG_COUNT, CIG_LEVELS);
 // YETİ RUSH (the runner) is loaded on demand (keeps the first load small and ÇIĞ SONSUZ independent of it).
 let Runner = null;
+// The ÇIĞ rules (cigplus.js) are lazy: the lobby needs none of them. Fetched right after the menu is up; a mode tapped sooner waits for them.
+let CigPlus = null, CigGame = null, POWERS = null, rulesP = null;
+const loadRules = () => rulesP || (rulesP = import('./cigplus.js').then((m) => { ({ CigPlus, CigGame, POWERS } = m); }, (e) => { rulesP = null; throw e; }));
+const afterRules = (fn) => { const my = newStart(); menus.closeAll(); loadRules().then(() => { if (my === startGen) fn(); }, (e) => { console.error(e); ui.toast('Dağ yüklenemedi'); }); };
 let music = { duck() {}, setMuted() {}, suspend() {}, resume() {} };
 async function loadEndless() {
   if (Runner) return;
@@ -62,7 +65,47 @@ function startMenuMusic() {
   if (!musicOn || audio.isMuted()) return;
   import('./runner/music.js').then((mu) => { music = mu.music; syncMusicMuteOnly(); if (tok === menuMusicTok && G.state === 'menu' && musicOn && !audio.isMuted()) { music.start('menu', 88); music.setIntensity(0.85); } }).catch(() => {});
 }
-function stopMenuMusic() { menuMusicTok++; music.stop?.(); }
+function stopMenuMusic() { menuMusicTok++; modeOn = false; music.stop?.(); }
+
+// ÇIĞ and Arena music (the runner starts its own). Same lazy chunk and token as the lobby theme: the latest request wins.
+const BPM = { cig: 104, cigmoll: 100, kasaba: 108, arena: 118 };
+let modeOn = false, modePend = -1, modeStyle = '', arenaDuck = false, waveDipAt = 0;
+function modeMusic(style, bpm = BPM[style]) {
+  const tok = ++menuMusicTok;
+  if (!musicOn || audio.isMuted()) return;
+  modePend = tok;
+  import('./runner/music.js').then((mu) => {
+    if (tok !== menuMusicTok || !musicOn || audio.isMuted()) return;
+    music = mu.music;
+    syncMusicMuteOnly();
+    music.start(style, bpm);
+    modeOn = true; modeStyle = style; arenaDuck = false;
+  }).catch(() => { modePend = -1; });
+}
+// Once a tick: the style follows the run (town, KABUS), the intensity follows the ball, the result and every exit end it.
+function syncModeMusic() {
+  let want = null;
+  if (G.mode === 'cig') { if (G.state === 'play' || G.state === 'end') want = G.finalBroken && G.lv?.town ? 'kasaba' : G.lv?.kabus ? 'cigmoll' : 'cig'; }
+  else if (G.mode === 'agar') { if (agar && agar.state === 'play' && !agar.matchDone) want = 'arena'; }
+  else return;
+  if (G.state === 'menu') return;
+  if (!want) { if (modeOn) stopMenuMusic(); return; }
+  if (!musicOn || audio.isMuted()) return;
+  if (!modeOn || !music.running) { if (modePend !== menuMusicTok) modeMusic(want); return; }
+  if (modeStyle !== want) { modeStyle = want; music.setStyle(want); music.setBpm(BPM[want]); }
+  if (want === 'arena') {
+    const d = !!agar.pauseEl;
+    if (d !== arenaDuck) { arenaDuck = d; music.duck(d); }
+    music.setIntensity(agar.musicK?.() ?? 0.6);
+    return;
+  }
+  const L = G.lv, boss = plus?.bossFx && !plus.bossFx.dead && game?._inArena?.();
+  music.setIntensity(boss || (L?.town && ball.d >= L.town.d0) ? 1 : 0.35 + 0.5 * clamp(ball.r / (L?.rEnd || 20), 0, 1));
+  const gates = G.gatesBroken | 0;
+  if (gates > G.gateHeard) music.stinger('portal');
+  G.gateHeard = gates;
+  if (game?.wave.on && performance.now() > waveDipAt) { waveDipAt = performance.now() + 300; globalThis.__cigMusicDip?.(0.35, 0.4); }   // the avalanche is heard over the music
+}
 
 const params = new URLSearchParams(location.search);
 const DEBUG = params.has('debug');
@@ -85,7 +128,7 @@ const GPU = (() => {
   } catch { return ''; }
 })();
 const SOFTWARE_GL = !HQ && /swiftshader|llvmpipe|software|basic render/i.test(GPU);
-const MID_GPU = /Adreno \(TM\) [1-6]\d\d|Mali-G(5|6|7)\d|PowerVR/.test(GPU);
+const MID_GPU = /Adreno \(TM\) [1-6]\d\d|Mali-G(3|5|6|7)\d|Mali-T\d|PowerVR/.test(GPU);
 const AA = !SOFTWARE_GL && !AUTOMATED;
 const dprMax0 = AUTOMATED ? 1 : Math.min(window.devicePixelRatio || 1, 2);
 const dprMax = SOFTWARE_GL ? (AUTOMATED ? 0.5 : 1) : AA && MID_GPU ? Math.min(dprMax0, 1.75) : dprMax0;
@@ -145,8 +188,11 @@ resize();
 // WebGL context loss (the OS reclaims the GPU: backgrounded tab, memory pressure): stop drawing and pause the run; three.js rebuilds its GPU state
 // itself on restore, we only have to draw again at the right size.
 let glLost = false;
-canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); glLost = true; pause(true); });
-canvas.addEventListener('webglcontextrestored', () => { glLost = false; pausedDrawn = false; resize(); });
+// a context that does not come back within 4 s of being looked at never will: start over (saves are written on pagehide)
+let glTimer = 0;
+const glWatch = () => { clearTimeout(glTimer); glTimer = setTimeout(() => { if (!glLost) return; if (document.hidden) glWatch(); else location.reload(); }, 4000); };
+canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); glLost = true; pause(true); glWatch(); });
+canvas.addEventListener('webglcontextrestored', () => { glLost = false; clearTimeout(glTimer); pausedDrawn = false; resize(); });
 
 // ---------- systems ----------
 const lib = buildPropLibrary();
@@ -352,6 +398,7 @@ meta.track('session', {});
 platform.init();
 platform.onPause(() => {
   if (G.state === 'play' || (G.state === 'runner' && runner?.state === 'play')) pause(true);
+  if (agar && !agar.mp && !agar.pauseEl && (agar.state === 'play' || agar.state === 'dead')) agar.setPaused?.(true);
   audio.suspend();
   music.suspend?.();
 });
@@ -388,14 +435,17 @@ function buildWorld(seed, themeIdx, daily, plan = null) {
   scenery = new Scenery(scene, { world, lib, theme: themeForLevel(themeIdx, daily), kabus: !!plan?.kabus, onEgg: (id) => meta.egg(id) });
   const pt = scenery.theme.pt;
   world.pt0 = pt ? pt[0] : 1; world.pt1 = pt ? pt[1] : 1; world.pt2 = pt ? pt[2] : 1;
-  plus = new CigPlus(scene, world, { seed, lib, ui, hud: typeof ui.buffAdd !== 'function', level: plan });
+  plus = CigPlus && new CigPlus(scene, world, { seed, lib, ui, hud: typeof ui.buffAdd !== 'function', level: plan });
   if (!fx) { fx = new Fx(scene, world, camera); applyTrail(save.selected('trail')); }
   fx.world = world;
   fx.reset();
   if (rainbowTrail) { rainbowTrail = false; applyTrail(save.selected('trail')); } // the run ended mid-rainbow: back to the chosen trail
-  game = new CigGame({ world, ball, plus, G, host: cigHost, level: plan, ctx: { meta, input } });
-  game.auto = AUTO;
-  game.bestTons = plan ? (save.cigLvBest(plan.n)?.tons || 0) : (save.cigEndlessBest?.().tons || 0);
+  game = CigGame && new CigGame({ world, ball, plus, G, host: cigHost, level: plan, ctx: { meta, input } });
+  if (game) {
+    game.auto = AUTO;
+    game.bestTons = plan ? (save.cigLvBest(plan.n)?.tons || 0) : (save.cigEndlessBest?.().tons || 0);
+  }
+  G.eaten = {}; G.gatesBroken = G.gateHeard = 0;
 }
 
 // What the rules (cigplus.js) ask of the page: sounds, particles, HUD, camera kicks.
@@ -437,7 +487,10 @@ const cigHost = {
   hitStop(s) { if (G.hitStopCd <= 0) { G.hitStop = Math.max(G.hitStop, s); G.hitStopCd = 0.15; } },
   flash(kind) { ui.flash?.(kind); },
   kick(zoom, fov) { camZoom = Math.max(camZoom, zoom); G.fovKick = Math.max(G.fovKick, fov); },
-  track(ev, data) { meta.track(ev, data); },
+  track(ev, data) {
+    meta.track(ev, data);
+    if (ev === 'swallow' && data?.type) G.eaten[data.type] = (G.eaten[data.type] || 0) + 1;   // (the shake-out's count when the rules keep none)
+  },
   tier(name, i) {
     G.tier = i;
     if (G.state === 'play') { G.timeScale = Math.min(G.timeScale, 0.7); camZoom = Math.max(camZoom, 0.45); }   // tier-up: ~0.6 s of slow-mo (timeScale climbs back 0.5/s) and a zoom-out that shows the new, bigger world
@@ -592,7 +645,7 @@ function levelFailed(lv, cause, stats) {
 
 // Every mode start (and the menu) takes a new token; an async start that finds a newer token after its await gives up.
 let startGen = 0;
-function newStart() { frameErrors = 0; frameErrorShown = false; return ++startGen; }
+function newStart() { frameErrors = 0; frameErrorShown = false; endShake(); endHold(); return ++startGen; }
 
 // ---------- YETİ RUSH (endless runner) / MACERA levels ----------
 async function startEndless(level = null, opts = {}) {
@@ -649,7 +702,7 @@ ui.hooks = {
   nextPower: () => { try { return menus.cheapestPower() || null; } catch { return null; } },   // { name, icon, price, have, afford } of the cheapest open upgrade
   affordItem: () => { try { return affordItem(save); } catch { return null; } },      // the priciest wardrobe item the wallet can pay now
   nextGoal: () => nextGoal(save),
-  shareCard: (o) => shareCard(o),   // (a hook, not a dynamic import in ui.js: sharecard is eager via main / menus, and import() of it drags rolldown's namespace helper chunk in)
+  shareCard: (o) => shareCard(shake && G.mode === 'cig' ? { ...o, photo: shake.photo, line: shake.line } : o),   // (a hook, not a dynamic import in ui.js: sharecard is eager via main / menus, and import() of it drags rolldown's namespace helper chunk in)
   shopItem: (kind, id) => { try { localStorage.setItem('patpat.shopItem', kind + ':' + id); } catch { /* ignore */ } openWardrobe(); },
   affordPower: () => { try { return !!menus.cheapestPower()?.afford; } catch { return false; } },
   levelUp: () => { try { if (meta.pendingLevelUps().length) { fx?.levelUp?.(ball.group.position); menus.openLevelUp(); } } catch { /* optional */ } },
@@ -721,6 +774,7 @@ async function startAgar() {
   G.paused = false;
   G.lastRun = null;
   agar.start();
+  modeMusic('arena');
 }
 
 // Leaving AGAR (any way): dispose it and restore the normal ÇIĞ scene / mode.
@@ -760,7 +814,7 @@ function toMenu() {
   refreshSkin();
   ball.sync();
   // the lobby shows YETİ KÖYÜ, not the slope: the world stays (the camera swoop into a ÇIĞ run starts from it) but is not drawn
-  world.group.visible = false; plus.group.visible = false;
+  world.group.visible = false; if (plus) plus.group.visible = false;
   showVillage(true);
   village?.light?.(scenery);
   if (G.lastRun) { village?.react?.(G.lastRun); G.lastRun = null; }
@@ -799,6 +853,8 @@ function lobbyBounce() {
 
 // ---------- ÇIĞ SONSUZ ----------
 function startCigEndless(opts = {}) {
+  if (!CigPlus) return afterRules(() => startCigEndless(opts));
+  loadShake();
   menus.closeAll();
   newStart();
   kitsFor('cig');
@@ -837,6 +893,7 @@ function startCigEndless(opts = {}) {
   ball.sync();
   updateCamera(0, !fromMenu);
   plus.planTo(world.genD - 30);
+  modeMusic('cig');
 }
 let lastPlusPlan = -1;
 // The drag hint stays 6 s (or until the first drag, cigPlay). shortcut: ui.hint hides after 2 s and takes no duration, so its timer is replaced here; pass 6000 to ui.hint once it does.
@@ -1070,6 +1127,8 @@ function startCigLevel(arg, opts = {}) {
   if (daily && !force && !save.cigDailyOpen()) { ui.toast?.("Günün Dağı için DAĞ 3'ü bitir"); return; }
   let n = daily ? DAILY_N[new Date().getDay()] : Math.max(1, Math.min(MAX_DAG, Math.round(Number(arg)) || 1));
   if (!daily && !force && n > save.cigUnlocked()) n = save.cigUnlocked();
+  if (!CigPlus) return afterRules(() => startCigLevel(arg, opts));
+  loadShake();
   newStart();
   kitsFor('cig');
   const fromMenu = G.state === 'menu' && G.mode === 'cig'; // lobby -> slope: the camera swoops out; retries cut cleanly
@@ -1116,6 +1175,7 @@ function startCigLevel(arg, opts = {}) {
   ball.sync();
   updateCamera(0, !fromMenu);
   plus.planTo(Math.min(world.genD, world.planEnd || Infinity) - 30);
+  modeMusic(plan.kabus ? 'cigmoll' : 'cig');
 }
 
 const clock = (t) => { const s = Math.max(0, Math.round(t)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
@@ -1262,6 +1322,41 @@ function finishCig() {
   if (isBest) { audio.win(); platform.haptic('success'); }
 }
 
+// ---------- SİLKELEN! (shakeout.js, lazy): between a ÇIĞ win / an endless run and its card ----------
+let shakeMod = null, shake = null;
+function loadShake() { if (!shakeMod) import('./shakeout.js').then((m) => { shakeMod = m; }, () => {}); }
+// true while the heap is (about to be) on screen: the card waits for it
+function shakeFrame(dt) {
+  if (shake) return !shake.done;
+  G.endReal = (G.endReal || 0) + dt;
+  const win = G.cause === 'win';
+  if (window.__cigCalib || !shakeMod || (G.lv && !win) || G.endReal < (win ? 0.2 : 1.25)) return false;
+  const eaten = game.stats.eaten || G.eaten;
+  if (!win) { ball.setRadius(Math.max(ball.r, Math.min(G.peakR || ball.r, 40))); clearWaveVis(); }   // an endless run ends melted / buried: the ball comes back for its heap
+  shake = shakeMod.Shakeout.make({ scene, ball, world, lib, material: propMat, eaten, camera, reduced: calmMotion(), sfx: (k) => cigHost.sfx(k, 0.7, 3) });
+  if (!shake) return false;
+  hideEnemyBars(); hideLevelHud(); hideIntroChip();
+  ui.hint(false); ui.speedLines?.(0); ui.cigReset?.(); ui.el.hud.classList.add('hidden');
+  if (cues) cues.posts.visible = cues.streaks.visible = false;
+  return true;
+}
+// the card is up: keep a picture of the heap for sharing and let the card show it
+function dressCard() {
+  if (!shake) return;
+  post.render(scene, camera);   // (the drawing buffer is only readable in the tick that drew it)
+  const src = renderer.domElement, photo = document.createElement('canvas');
+  photo.width = src.width; photo.height = src.height;
+  photo.getContext('2d').drawImage(src, 0, 0);
+  shake.photo = photo;
+  const r = G.result, mountain = !!G.lv;
+  const card = mountain ? document.querySelector('.fm-resov:not(.fail)') : document.getElementById('result');
+  shake.dress(card, {
+    onShare: mountain ? () => shareCard({ mode: G.daily ? 'Günün Dağı' : G.lv.name, big: tonsCompact(r.tons), unit: '', challenge: 'Beni geçebilir misin? 🏔️', photo: shake.photo, line: shake.line }) : null,
+    onAgain: (n) => { if (n === 3) { save.addCoins(25); ui.toast('Sürpriz! +25 ❄️'); } },
+  });
+}
+function endShake() { if (!shake) return; shake.dispose(); shake = null; }
+
 // ---------- pause / buttons ----------
 function pause(on) {
   if (G.state !== 'play' && !(G.state === 'runner' && runner?.state === 'play')) return;
@@ -1278,8 +1373,32 @@ function pause(on) {
     }
   }
   if (on) audio.setRoll(0, 0);
-  if (G.mode === 'runner') music.duck(on);
+  music.duck(on);
+  if (on) endHold(); else startHold();
   if (input.clear) input.clear(); else input.consumeDx(); // swipes made on the pause screen must not fire (lane / jump / drag) on resume
+}
+
+// Resuming holds the run for a second with 3-2-1 and swallowed input, so nothing hits you before your thumb is back.
+let holdEl = null;
+function startHold() {
+  if (G.mode === 'runner' && runner?.holdFor) { runner.holdFor(0.9); G.holdRunner = true; } else G.holdRunner = false;
+  G.hold = 1;
+  if (!holdEl) {
+    holdEl = document.createElement('div');
+    holdEl.id = 'resume-count';
+    holdEl.style.cssText = 'position:fixed;left:0;right:0;top:30%;z-index:40;pointer-events:none;text-align:center;font:900 96px system-ui,sans-serif;color:#fff;-webkit-text-stroke:5px #17345C;paint-order:stroke fill';
+    document.body.appendChild(holdEl);
+  }
+  holdEl.textContent = '3';
+  holdEl.hidden = false;
+}
+function endHold() { G.hold = 0; if (holdEl) holdEl.hidden = true; }
+function tickHold(dt) {
+  if (!(G.hold > 0) || G.paused) return;
+  input.clear();
+  if ((G.hold -= dt) <= 0) return endHold();
+  const n = String(Math.ceil(G.hold * 3));
+  if (holdEl.textContent !== n) holdEl.textContent = n;
 }
 
 // Buttons may be missing/renamed by the HTML: never throw from the boot path.
@@ -1290,7 +1409,8 @@ function restartSame() {
   audio.ui();
   G.paused = false;
   ui.showPause(false);
-  if (G.mode === 'runner') { music.duck(false); startEndless(runner?.level || null, { retry: true }); }
+  music.duck(false);
+  if (G.mode === 'runner') { startEndless(runner?.level || null, { retry: true }); }
   else if (G.lv) startCigLevel(G.daily ? { daily: true } : G.lv.n, { retry: true });
   else startCigEndless({ daily: G.daily, retry: true });
 }
@@ -1395,7 +1515,8 @@ function cigAhead() {
 
 // One ÇIĞ frame. `dt` is real time; the rules get the time-scaled (slow-mo / hit-stop) step.
 function cigFrame(dt) {
-  if (!G.paused) {
+  if (G.state === 'play') G.endReal = 0;
+  if (!G.paused && !(G.hold > 0)) {
     let gdt = dt * G.timeScale;
     if (G.timeScale < 1) G.timeScale = Math.min(1, G.timeScale + dt * 0.5);
     G.hitStopCd -= dt;
@@ -1404,11 +1525,16 @@ function cigFrame(dt) {
     camZoom = Math.max(0, camZoom - dt * 0.12);
     if (G.state === 'play') cigPlay(gdt);
     else if (G.state === 'end') {
-      game.updateEnd(gdt);
-      if (G.endT > (G.cause === 'win' ? (G.crushDone ? 2.6 : 2.0) : 1.25)) finishCig();
-    } else if (G.state === 'result') game.updateEnd(gdt * 0.5);
-    plus.update(gdt, ball, G);
-    plus.planTo(Math.min(world.genD, world.planEnd || Infinity) - 30);
+      if (shake) { if (shake.done) { finishCig(); dressCard(); } }
+      else {
+        game.updateEnd(gdt);
+        if (!shakeFrame(dt) && !shake && G.endT > (G.cause === 'win' ? (G.crushDone ? 2.6 : 2.0) : 1.25)) finishCig();
+      }
+    } else if (G.state === 'result' && !shake) game.updateEnd(gdt * 0.5);
+    if (plus) {
+      plus.update(gdt, ball, G);
+      plus.planTo(Math.min(world.genD, world.planEnd || Infinity) - 30);
+    }
     ball.tick(dt);
     if (G.state === 'menu') lobbyUpdate(dt);
     ball.sync();
@@ -1423,7 +1549,7 @@ function cigFrame(dt) {
     scenery.setBackdrop(G.state === 'menu' ? 'dawn' : G.lv || G.tier < 1 ? skyOfTheme(scenery.theme) || (G.lv?.n === 1 ? 'dawn' : null) : SKY_CYCLE[(G.tier - 1) % SKY_CYCLE.length]);
     scenery.update(gdt, camera, ball);
   }
-  updateEnemyBars();
+  if (!shake) updateEnemyBars();
 }
 
 // speed cues (gate posts + ground streaks, see speedcues.js): sized by the camera's distance, so a giant ball still sweeps past things
@@ -1573,6 +1699,7 @@ let camZoom = 0;   // extra zoom-out after a tier-up (decays)
 const camS = { r: 0, rc: 0, d: 0, x: 0, speed: 0, dt: 0, state: '', crushT: 0, finalBroken: false, plan: null, town: null, boss: null, fx: null, aspect: 1 };
 const menuS = { r: 0, gapTop: 0, gapH: 0, H: 0, W: 0, fov: 0, t: 0, dt: 0 };
 function updateCamera(dt, snap = false) {
+  if (shake) { shake.step(dt, camera); return; }
   const b = ball;
   const r = b.r;
   const rc = G.mode === 'cig' && game && game.camStepR ? game.camStepR : r;   // ÇIĞ: the camera steps out at each size pop, the ball swells on screen in between
@@ -1870,8 +1997,10 @@ function frame(now) {
 
   // A bug in one system must never freeze the picture (the pause / menu buttons still need a live page): log and carry on.
   try {
+    tickHold(dt);
+    syncModeMusic();
     if (G.mode === 'runner') {
-      if (runner && !G.paused) { runner.update(dt); zones?.tick(runner, dt); }      // GİZLİ BÖLGE: after the biome look, before the draw
+      if (runner && !G.paused && !(G.hold > 0 && !G.holdRunner)) { runner.update(dt); zones?.tick(runner, dt); }      // GİZLİ BÖLGE: after the biome look, before the draw
     } else if (G.mode === 'agar') {
       if (agar && !G.paused) agar.update(dt);
     } else if (world) { zones?.tick(null, dt); cigFrame(dt); }      // (leaving YETİ RUSH restores any secret-zone look; a new player's first run starts before any lobby exists)
@@ -1967,6 +2096,8 @@ if (DEBUG) {
       post.render(scene, camera);
       return cigSummary();
     },
+    get shake() { return shake; },
+    get music() { return music; },
     start: (a = false) => startCigEndless(typeof a === 'number' ? { seed: a } : { daily: !!a }),
     // ---- ÇIĞ DAĞLAR
     cigLevel: (n, opts = {}) => { startCigLevel(opts.daily ? { daily: true } : n, { ...opts, force: true }); return cigSummary(); },
@@ -2086,9 +2217,10 @@ async function boot() {
   document.body.appendChild(sp);
   const lift = () => { sp.classList.add('out'); setTimeout(() => sp.remove(), 60); };   // (no fade: no ghost logo over the first frame)
   const direct = DIRECT;
-  // models: deep links / debug hooks want the full prop library from frame 1; a normal launch waits at most 300 ms (a warm cache is faster) and
-  // then shows the menu anyway; a new player's first run does not wait for them at all
-  await Promise.all([installI18n(), FTUE_FIRST || Promise.race([modelsP, new Promise((r) => setTimeout(r, direct ? 8000 : 300))])]);
+  // models: deep links / debug hooks want the full prop library (and the rules) from frame 1; a normal launch waits at most 1.2 s under the splash for
+  // the menu kits (local files in the app: the village does not pop in) and then shows the menu anyway; a new player's first run waits for nothing
+  const menuKits = FTUE_FIRST ? null : kitsFor('menu').catch((e) => console.warn(e));
+  await Promise.all([installI18n(), FTUE_FIRST || Promise.race([direct ? Promise.all([modelsP, loadRules()]) : menuKits, new Promise((r) => setTimeout(r, direct ? 8000 : 1200))])]);
   // FTUE: existing saves count as done; a brand-new player goes straight into YETİ RUSH (no splash timer, no extra tap).
   let ftueNew = false;
   try {
@@ -2114,9 +2246,9 @@ async function boot() {
     if (DEBUG) console.log(`[boot] programs before compile ${p0}, after ${renderer.info.programs?.length ?? 0}`);
     lift();
   }
-  if (!ftueNew) kitsFor('menu');
+  if (!ftueNew) loadRules().catch(() => {});
   // the runner chunk (then the kits of the slope modes) is prefetched on the first touch after the models (most touches lead to OYNA; a look-only visit downloads nothing more)
-  window.addEventListener('pointerdown', () => { modelsP.then(() => loadEndless()).catch(() => {}).then(() => { kitsFor('cig'); kitsFor('rush'); }); }, { once: true, passive: true });
+  window.addEventListener('pointerdown', () => { loadRules().catch(() => {}); modelsP.then(() => loadEndless()).catch(() => {}).then(() => { kitsFor('cig'); kitsFor('rush'); }); }, { once: true, passive: true });
   // repeat web visits load the assets from the cache (Capacitor serves local files already)
   if (!platform.isNative && !import.meta.env.DEV && 'serviceWorker' in navigator) {
     // a first visit fetched its files before the worker existed: hand it what already loaded (and the models once they are in) to cache

@@ -991,6 +991,49 @@ STYLES.menu = {
   fillF: snareSoft, ghostF: shaker,
 };
 
+// ÇIĞ mountains: a heroic slow build in D (bass march alone at the top, toms and the horn-like hook as the ball grows). Start with music.start('cig', 104).
+STYLES.cig = {
+  root: 50, scale: [0, 2, 4, 7, 9], fit: true, swing: 0,
+  chords: [{ r: 0, t: M }, { r: -3, t: m }, { r: -7, t: M }, { r: -5, t: M }],
+  kick: ['X.......x.....x.', 'X.......x.....x.', 'X.......x.....x.', 'X.......x..x..x.'], kickF: kickHeavy,
+  bass: ['1.....1.1...5...', '1.....1.1...5...', '1.....1.1...5...', '1.....1.1.5.8...'], bassF: bassSoft,
+  perc: [
+    { f: snareSoft, p: ['....x.......x.xx', '....x.......x...', '....x.......x.xx', '....x.....x.xxxx'] },
+    { f: tomLow, p: ['..........x.....', '................', '..........x.....', '............x.x.'] },
+    { f: shaker, p: ['o.o.o.o.o.o.o.o.'] },
+  ],
+  cLo: 57, chordP: ['x...............'], chordF: chordPad, chordDur: 14,
+  aLo: 62, arpP: ['0..0..1.2..2..1.', '0..0..1.2..2..3.'], arpF: arpMallet, arpDur: 2,
+  lead0: 62, lead: ['0---3---5-----3.', '4---3---2-----1.', '3---5---7-----5.', '6---5---3-4-5---'], leadF: leadMallet,
+  leadB: ['5---7---8-----7.', '7---5---4-----3.', '5---7---9-----8.', '8---7---5-6-7---'],
+  note0: 74, motif: [0, 7, 12, 7, 4, 7, 12, 16, 12, 9, 7, 12, 16, 19, 16, 12], noteF: noteBell,
+  fillF: tomMid, ghostF: shaker,
+};
+// KABUS: the same march in D minor.
+STYLES.cigmoll = Object.assign({}, STYLES.cig, { scale: [0, 3, 5, 7, 10], chords: [{ r: 0, t: m }, { r: -4, t: M }, { r: -9, t: M }, { r: -2, t: M }] });
+// The finale town: the march turns bright (claps, off-beat stabs, bells on top).
+STYLES.kasaba = Object.assign({}, STYLES.cig, {
+  kick: ['X...x...x...x...', 'x...x...x...x...', 'X...x...x...x...', 'x...x...x..xx...'], kickF: kickPunch,
+  bass: ['1.8.1.8.5.8.1.8.'], bassF: bassPop,
+  perc: [{ f: clap, p: ['....x.......x...'] }, { f: hatClosed, p: ['..x...x...x...x.'] }, { f: shaker, p: ['.o.o.o.o.o.o.o.o'] }],
+  cLo: 60, chordP: ['..x...x...x...x.'], chordF: chordPop, chordDur: 1.6,
+  aLo: 66, arpF: arpBell, lead0: 74, leadF: leadBell,
+});
+// Kartopu Arena: a light pulse for a match (G, 118 bpm): soft four on the floor, a bouncing marimba figure.
+STYLES.arena = {
+  root: 43, scale: [0, 2, 4, 7, 9], fit: true, swing: 0.06,
+  chords: [{ r: 0, t: M }, { r: 9, t: m }, { r: 5, t: M }, { r: 7, t: M }],
+  kick: ['x...x...x...x...', 'x...x...x...x...', 'x...x...x...x...', 'x...x...x...x.x.'], kickF: kickSoft,
+  bass: ['1...8...1...8...', '1...8...1...5.8.'], bassF: bassSoft,
+  perc: [{ f: hatClosed, p: ['..x...x...x...x.'] }, { f: woodHi, p: ['....x.......x..x'] }],
+  cLo: 58, chordP: ['......x.......x.'], chordF: chordPop, chordDur: 1.4,
+  aLo: 62, arpP: ['0..2..1..0..2.1.', '1..2..3..1..2.0.'], arpF: arpMallet, arpDur: 1.5,
+  lead0: 67, lead: ['4..2..4.5...4.2.', '3..1..3.4...3.1.', '4..2..4.7...5.4.', '5..4..2.3...4...'], leadF: leadPop,
+  leadB: ['7..5..7.8...7.5.', '6..4..6.7...6.4.', '7..5..7.9...8.7.', '8..7..5.6...7...'],
+  note0: 79, motif: [0, 4, 7, 9, 12, 9, 7, 4, 2, 4, 7, 9, 12, 14, 12, 9], noteF: noteMallet,
+  fillF: woodLo, ghostF: hatClosed,
+};
+
 // Four more biomes: variations of existing styles (other key / mode / pulse), same instrument bindings.
 STYLES.aurora = Object.assign({}, STYLES.snow, { root: 45, scale: [0, 2, 3, 7, 8], chords: [{ r: 0, t: m }, { r: -4, t: M }, { r: 3, t: M }, { r: -2, t: M }] });
 STYLES.bamboo = Object.assign({}, STYLES.forest, { root: 50, scale: [0, 2, 5, 7, 9] });
