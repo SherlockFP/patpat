@@ -103,7 +103,7 @@ export const CFG = {
   foodScale: 1,        // balance knob: multiplies every food budget
   foodTail: -1.2,      // exponent of the decay past the last anchor
   obstacleRate: [1.5, 1.7, 1.9, 2.0, 2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 2.7],            // big obstacles per 100 m after the first 130 m
-  viewAheadMax: 1500,
+  viewAheadMax: 2200,   // (the monument behind the last towns is seen from the approach)
 
   // ---- pacing: the radius the slope is tuned for at distance d (metres → radius). Growth is throttled when you are
   // far ahead of it and boosted when you lag, so skill shows without breaking the tier timeline (and nobody

@@ -1491,6 +1491,7 @@ export class CigGame {
       v *= this.L.speedK * (plan ? 1 : 1 + K.surgeMul * clamp(G.surgeT / K.surgeT, 0, 1));
       if (!plan && G.stripT > 0) v *= 1 + (K.stripMul - 1) * Math.min(1, G.stripT / 0.5);
       v *= 1 + 0.2 * clamp(1 - G.t / 20, 0, 1);   // brisk first 20 s
+      if (!plan && G.finalBroken && this.L.town) v *= this.L.town.pace || 1;
       v *= 1.15 * (1 + 0.35 * (plan ? 0.5 : G.mom));   // ÇIĞ DAĞLAR: +15% top speed, momentum up to +35%
     }
     return v;

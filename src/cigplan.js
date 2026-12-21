@@ -37,16 +37,16 @@ export const ROLL_EVERY = 1.2;   // BOWLİNG: seconds between two rolling balls 
 export const TOWN_SECS = 8;
 // KASABA themes, one per world ((n-1)/5): the house mix, the OTEL / KULE / KALE models, curb dressing, parked cars and the ground / road tint.
 // Lists name procedural props and Kenney models (k_*); world.js keeps the ones the library has (node checks have no Kenney).
-const KH = ['k_house_a', 'k_house_b', 'k_house_c', 'k_house_d', 'k_house_e', 'k_house_f', 'k_house_g', 'k_house_h', 'k_house_i', 'k_house_j', 'k_house_k', 'k_house_l'];
-const CARS = ['k_sedan', 'k_taxi', 'k_police', 'k_van', 'k_suv', 'k_delivery', 'car', 'car_blue'];
+const KH = ['k_house_a', 'k_house_b', 'k_house_c', 'k_house_d', 'k_house_e'];
+const CARS = ['k_sedan', 'k_taxi', 'car', 'car_blue'];
 export const TOWN_THEMES = [
-  { id: 'alpine', name: 'Dağ Köyü', houses: KH.concat(['house', 'house_tall', 'shop', 'barn', 'cabin']), otel: 'hotel', kule: 'clocktower', kale: 'castle', plaza: ['snowman', 'k_snowman_hat', 'bench'], dress: ['k_fence', 'k_planter', 'k_tree_small', 'k_lantern'], cars: CARS.concat(['k_tractor', 'k_pickup']), ground: 0xc4ccd8, road: 0x7d8aa0 },
-  { id: 'ski', name: 'Kayak Merkezi', houses: ['cabin', 'house_tall', 'k_house_a', 'k_house_c', 'k_house_f', 'k_house_h', 'k_house_j', 'k_tent'], otel: 'hotel', kule: 'clocktower', kale: 'gondola_station', plaza: ['snowman', 'k_snowman_hat', 'sled'], dress: ['k_fence', 'k_lantern', 'k_tree_small', 'snowmobile'], cars: ['snowmobile', 'k_suv', 'k_van', 'bus', 'k_pickup'], ground: 0xd2d8e6, road: 0x8a93aa },
-  { id: 'harbour', name: 'Buz Limanı', houses: ['shop', 'house', 'barn', 'kiosk', 'k_house_b', 'k_house_d', 'k_house_g', 'k_house_k'], otel: 'apartment', kule: 'water_tower', kale: 'ship', plaza: ['k_canoe', 'bench', 'snowman'], dress: ['k_barrel', 'k_crate', 'k_lantern', 'k_fence'], cars: ['truck', 'k_delivery', 'k_van', 'k_garbage_truck', 'k_pickup'], ground: 0xb8cadc, road: 0x6f8296 },
-  { id: 'castle', name: 'Kale Kasabası', houses: KH.concat(['house', 'house_tall', 'barn']), otel: 'hotel', kule: 'clocktower', kale: 'castle', plaza: ['k_flag', 'snowman', 'bench'], dress: ['k_fence', 'k_flag', 'k_lantern', 'k_planter'], cars: ['k_tractor', 'k_pickup', 'k_van', 'car'], ground: 0xc9c2c4, road: 0x857c80 },
-  { id: 'downtown', name: 'Şehir Merkezi', houses: ['apartment', 'shop', 'house_tall', 'k_house_c', 'k_house_e', 'k_house_i', 'k_house_l'], otel: 'skyscraper', kule: 'radio_tower', kale: 'stadium', plaza: ['ferris_wheel', 'bench', 'k_lantern'], dress: ['k_lantern', 'traffic_cone', 'k_planter', 'bench'], cars: CARS.concat(['bus', 'k_ambulance', 'k_firetruck']), ground: 0xa9adbb, road: 0x4f5668 },
-  { id: 'colony', name: 'Uzay Kolonisi', houses: ['apartment', 'skyscraper', 'water_tower', 'house_tall', 'kiosk'], otel: 'apartment', kule: 'radio_tower', kale: 'rocket_pad', plaza: ['wind_turbine', 'k_lantern', 'snowman'], dress: ['k_lantern', 'k_hex_block', 'k_hex_block_low', 'traffic_cone'], cars: ['car_blue', 'bus', 'k_ambulance', 'k_van'], ground: 0xb3a9c8, road: 0x6a5f86 },
-  { id: 'metro', name: 'Megakent', houses: ['skyscraper', 'apartment', 'house_tall', 'shop'], otel: 'skyscraper', kule: 'radio_tower', kale: 'stadium', plaza: ['ferris_wheel', 'wind_turbine', 'k_lantern'], dress: ['k_lantern', 'traffic_cone', 'k_hex_block'], cars: ['bus', 'k_taxi', 'k_firetruck', 'k_ambulance'], ground: 0x9a9fb0, road: 0x3c4254 },
+  { id: 'alpine', houses: KH.concat(['house', 'house_tall', 'shop', 'barn', 'cabin']), otel: 'hotel', kule: 'clocktower', kale: 'castle', dress: ['k_fence', 'k_planter'], cars: CARS, ground: 0xe6eefa, road: 0xaec2e2 },
+  { id: 'ski', houses: ['cabin', 'house_tall', 'k_house_a', 'k_house_c', 'k_house_f', 'k_house_h', 'k_house_j', 'k_tent'], otel: 'hotel', kule: 'clocktower', kale: 'gondola_station', dress: ['k_fence', 'k_lantern', 'snowmobile'], cars: ['snowmobile', 'k_suv', 'k_van', 'bus'], ground: 0xeaf1fc, road: 0xb6c9ea },
+  { id: 'harbour', houses: ['shop', 'house', 'barn', 'kiosk', 'k_house_b', 'k_house_d', 'k_house_g', 'k_house_k'], otel: 'apartment', kule: 'water_tower', kale: 'ship', dress: ['k_barrel', 'k_crate'], cars: ['truck', 'k_delivery', 'k_van'], ground: 0xdfebf8, road: 0x9fb8da },
+  { id: 'castle', houses: KH.concat(['house', 'house_tall', 'barn']), otel: 'hotel', kule: 'clocktower', kale: 'castle', dress: ['k_fence', 'k_flag'], cars: ['k_tractor', 'k_pickup', 'car'], ground: 0xe6e8f8, road: 0xaeb6da },
+  { id: 'downtown', houses: ['apartment', 'shop', 'house_tall', 'k_house_c', 'k_house_e', 'k_house_i', 'k_house_l'], otel: 'skyscraper', kule: 'radio_tower', kale: 'stadium', dress: ['k_lantern', 'traffic_cone', 'k_planter', 'bench'], cars: CARS, ground: 0xd8e2f4, road: 0x8fa2c8 },
+  { id: 'colony', houses: ['apartment', 'skyscraper', 'water_tower', 'house_tall', 'kiosk'], otel: 'apartment', kule: 'radio_tower', kale: 'rocket_pad', dress: ['k_lantern', 'k_hex_block', 'traffic_cone'], cars: ['car_blue', 'bus', 'k_ambulance', 'k_van'], ground: 0xdcdcf6, road: 0x9a98d0 },
+  { id: 'metro', houses: ['skyscraper', 'apartment', 'house_tall', 'shop'], otel: 'skyscraper', kule: 'radio_tower', kale: 'stadium', dress: ['k_lantern', 'traffic_cone', 'k_hex_block'], cars: ['bus', 'k_taxi', 'k_firetruck'], ground: 0xd2ddf2, road: 0x8294c0 },
 ];
 const THEME_OF_WORLD = [0, 1, 2, 3, 4, 4, 6, 5];   // worlds 5-6 (DAĞ 21-30) downtown, 7 (DAĞ 31-35) the skyscraper megacity, 8 (space) the colony
 export const townTheme = (n) => TOWN_THEMES[THEME_OF_WORLD[Math.min(7, Math.floor((n - 1) / 5))]];
@@ -231,13 +231,20 @@ export function planHw(P, d) {
 }
 
 // TERRAIN (no uphill but a bowl's way out, <= 0.25 over the grade): the plan's landforms as a height offset on the slope (world.baseY). drop: the ground falls h over [d0, d1] (steep at the lip, the
-// ball flies off it: cigplus), plateau: a near-flat shelf (rises h against the grade), bowl: a dip of h and back, canyon: walls close in (P.widths)
+// ball flies off it: cigplus), plateau: a near-flat shelf (rises h against the grade), bowl: a dip of h and back, canyon: walls close in (P.widths),
+// town: the slope eases to almost level over a metres (k = what it takes off the grade), the hill behind the finish rises mh
+// (its own function: terrainAt runs hundreds of times a frame and must stay small enough to be inlined, or every call allocates its result)
+function townRise(t, d) {
+  const x = Math.min(d, t.d1) - t.d0, m = clamp((d - t.m0) / t.ml, 0, 1);
+  return t.k * (x < t.a ? x * x / (2 * t.a) : x - t.a / 2) + t.mh * m * m * (3 - 2 * m);
+}
 export function terrainAt(P, d) {
   const T = P.terrain;
   let y = 0;
   for (let i = 0; i < T.length; i++) {
     const t = T[i];
     if (d <= t.d0) break;
+    if (t.type === 'town') { y += townRise(t, d); continue; }
     const u = d >= t.d1 ? 1 : (d - t.d0) / (t.d1 - t.d0);
     if (t.type === 'drop') y -= t.h * (1 - (1 - u) * (1 - u));
     else if (t.type === 'plateau') y += t.h * u * u * (3 - 2 * u);
@@ -298,7 +305,9 @@ function build(n, daily, assist, opts) {
   const r0 = n <= 4 ? CFG.startR : Math.max(CFG.startR, rEnd / 3.2);
   const rCap = (n <= 5 ? L.capKEarly : L.capK) * rEnd;   // (DAĞ 1-5 teach: growing feels free)
   const base = round10(L.lenK * tNom * speedK * (18 + 6 * Math.sqrt(Math.sqrt(r0 * rEnd))));
-  const townLen = townSecs ? round10(townSecs * base / tNom) : 0;
+  const Ut = rEnd * (n <= 5 ? 1.5 : blitz ? 1.15 : n <= 15 ? 1.2 : 1.4);
+  // (DAĞ 1-11: at most 95 ball radii long, a long street of small houses was specks on a rug; DAĞ 29+: at least 24, a blitz 19: room for rows of towers)
+  const townLen = !townSecs ? 0 : round10(clamp(townSecs * base / tNom, n >= 29 ? (blitz ? 19 : 24) * rEnd : 0, n <= 11 ? 95 * rEnd : 1e9));
   const length = base + townLen;
   const dF = base - L.finalPad;
   // (DAĞ 36+: +0.02 a mountain past the 1.2 cap, the bot cleared DAĞ 38 / 40 gates at 1.44-1.51x; KABUS already has its +0.05)
@@ -335,7 +344,12 @@ function build(n, daily, assist, opts) {
   // KASABA (PLAN_V3 5): after the final gate the course runs through the mountain's town; R = the size that broke the gate (TERS: the plan ball, its gate is only 0.3 of that), min = the final gate's size, every building is at most 1.3 R (smashable even by a ball that cracked the gate)
   if (townLen) P.town = { d0: dF + 24, d1: length - 8, R: ters ? Math.max(fg.minR, 0.72 * rEnd) : fg.minR, min: fg.minR, need: kabus ? KABUS_TOWN_NEED : TOWN_NEED, name: daily ? 'Günün Kasabası' : NAMES[n - 1] + ' Kasabası' };
   // BÜYÜK GEL, ÇOK YIK: the town is a size ladder sized from the plan's end ball Rb (world.placeFinaleTown); each landmark is the ball radius that smashes it (building radius = need x smashRatio)
-  if (P.town) P.town.theme = townTheme(n);
+  if (P.town) {
+    P.town.theme = townTheme(n);
+    P.town.Ut = Ut;   // the ball that usually arrives: the scale of the valley, its terraces and the skyline, and of the town until the real ball is close
+    P.town.Umax = rEnd * (n <= 5 ? 2 : blitz ? 1.25 : 1.55);   // the biggest ball the town grows with
+    P.town.pace = blitz || ters ? 1 : +clamp(townLen / (n <= 2 ? 11 : 12) / (base / tNom), 0.55, 1).toFixed(3);   // share of the normal speed inside the town (cigplus targetSpeed): time to see it fall
+  }
   if (P.boss) P.village = { theme: townTheme(n), name: 'PATRON köyü' };   // 8-10 houses round the arena: every mountain ends with something to smash (world.placeBossVillage)
   if (P.town) { const Rb = P.town.Rb = rEnd * (n <= 2 ? 0.85 : 1); P.town.lmk = [{ icon: '🏠', name: 'EV', r: TOWN_LAD.ev * Rb }, { icon: '🏨', name: 'OTEL', r: TOWN_LAD.otel * Rb }, { icon: '🕰️', name: 'KULE', r: TOWN_LAD.kule * Rb }].concat(n >= 3 ? [{ icon: '🏰', name: 'KALE', r: TOWN_LAD.kale * Rb }] : []); }
   // PATRON: a fixed size (radius) from the plan. Ball >= it at contact: swallow it; smaller: crash. It is also the finish barrier's
@@ -377,11 +391,15 @@ function build(n, daily, assist, opts) {
       }
     }
     P.tierEnd = tier;
-    // DAĞ 30+: past the final gate the valley opens 1.5x for the megacity (a ~60 m ball on a 4-ball-wide chute saw only two rock walls)
-    const lw = P.widths[P.widths.length - 1];
-    if (n >= 30 && townLen && lw) P.widths.push({ d0: dF + 4, d1: dF + 4 + Math.max(60, Math.min(160, townLen * 0.2)), from: lw.to, to: Math.round(1.5 * lw.to), tier: lw.tier, scale: lw.scale });
+    // the town's own valley: the ball straight down the street clips houses on both sides and the outer columns are a swerve away.
+    // DAĞ 30+: past the final gate it opens 1.5x for the megacity (a ~60 m ball on a 4-ball-wide chute saw only two rock walls)
+    const lw = P.widths[P.widths.length - 1] || { to: hw0, tier, scale: 1 };
+    if (townLen && n >= 30) P.widths.push({ d0: dF + 4, d1: dF + 4 + Math.max(60, Math.min(160, townLen * 0.2)), from: lw.to, to: Math.round(1.5 * lw.to), tier: lw.tier, scale: lw.scale });
+    else if (townLen) P.widths.push({ d0: dF + 4, d1: dF + 44, from: lw.to, to: +Math.max(9.5, 4.9 * Ut).toFixed(1), tier: lw.tier, scale: lw.scale });
   }
   makeTerrain(P, n, seed, daily, boss);
+  // the valley floor: the slope levels out in front of the town (the rows stack up the screen instead of dropping away) and ends in a hill with the monument
+  if (townLen) P.terrain.push({ type: 'town', d0: dF - 55, d1: length + 7 * Ut, h: 0, a: Math.max(60, 3 * Ut), k: 0.23, m0: length + 0.6 * Ut, ml: 2.6 * Ut, mh: 1.7 * Ut });
 
   // ---- stage content
   const power = makePowerBag(n, rng);

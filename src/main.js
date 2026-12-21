@@ -108,7 +108,7 @@ scene.background = new THREE.Color(HORIZON);
 
 // (No sky dome or lights here: the ÇIĞ slope gets its own from scenery.js, the YETİ RUSH world from Environment in runner/biomes.js.)
 
-const camera = new THREE.PerspectiveCamera(60, 1, 0.5, 1800);
+const camera = new THREE.PerspectiveCamera(60, 1, 0.5, 2600);
 setShareContext({ renderer, scene, camera });
 const post = new PostFX(renderer);
 let visualMode = 'normal';
@@ -1587,9 +1587,6 @@ function updateCamera(dt, snap = false) {
   let back = (6.8 + rc * 2.5) * z * near * tight * (1 - 0.08 * spK);
   let up = (6.4 + rc * 3.5) * z * near * tight * (1 - 0.12 * spK);
   let ox = b.x * 0.88;
-  if (plus && plus.bossFx && !plus.bossFx.dead) { back *= 1.1; up *= 1.28; }   // boss fight: higher camera keeps the ball and the traps readable
-  const cr = G.crushT > 0 ? clamp(G.crushT / 0.5, 0, 1) : 0;   // town-crush shot: a low camera close behind the ball
-  if (cr) { back *= 1 - 0.3 * cr; up *= 1 - 0.62 * cr; ox *= 1 - 0.7 * cr; }   // low, and centred on the street: the buildings fill the frame
   const menu = G.state === 'menu';
   let L = null;   // the village's own lobby camera: ox / up / back and aimX / aimY / aimZ are offsets from the ball, dy is the view offset
   if (menu && village?.framing) {
