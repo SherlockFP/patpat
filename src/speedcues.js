@@ -52,16 +52,16 @@ export class SpeedCues {
     if (Math.abs(sc - this.sc) > 0.25 * this.sc) { this.sc = sc; this.reset(); }
     sc = this.sc;
     P.count = NP * 2; S.count = NS;
-    const pc = Math.floor(s / (4.5 * sc));      // a post passes the ball every half spacing: a flick of air on the side it passes
+    const pc = Math.floor(s / (4 * sc));      // a post passes the ball every half spacing: a flick of air on the side it passes
     if (this.onPass && k > 0.3 && pc - this._pc > 0 && pc - this._pc < 3) this.onPass(k, pc & 1 ? 1 : -1);
     this._pc = pc;
-    const sp = 9 * sc, k0 = Math.floor((s - 8 * sc) / sp);
+    const sp = 8 * sc, k0 = Math.floor((s - 8 * sc) / sp);
     for (let j = 0; j < NP; j++) for (let sd = 0; sd < 2; sd++) {   // k0..k0+NP-1: a window from just behind the lens to ~120 m ahead
       const kk = k0 + j, i = (((kk % NP) + NP) % NP) * 2 + sd;
       if (this.pk[i] === kk) continue;
       this.pk[i] = kk;
       if (!place(kk * sp + sd * sp * 0.5, sd ? 1.14 : -1.14, O)) { this._hide(P, i); continue; }
-      this._put(P, i, O.p, O.t, O.u, sc, sc * (0.9 + 0.5 * hash(kk * 2 + sd)), sc);
+      this._put(P, i, O.p, O.t, O.u, sc * 1.25, sc * 1.25 * (0.9 + 0.5 * hash(kk * 2 + sd)), sc * 1.25);
       P.setColorAt(i, _c.setHex(PAL[((kk % 3) + 3) % 3]));
       P.instanceColor.needsUpdate = true;
     }
@@ -73,8 +73,8 @@ export class SpeedCues {
       const r = hash(kk * 3 + 1), r2 = hash(kk * 7 + 5);
       if (!place(kk * gs, (r * 2 - 1) * 0.85, O)) { this._hide(S, i); continue; }
       _p.copy(O.p).addScaledVector(O.u, 0.05 * sc);
-      this._put(S, i, _p, O.t, O.u, 0.09 * sc * (0.6 + r2), 1, (1.2 + 2.6 * r2) * sc);
+      this._put(S, i, _p, O.t, O.u, 0.12 * sc * (0.6 + r2), 1, (1.2 + 2.6 * r2) * sc);
     }
-    S.material.opacity += (0.38 * Math.min(1, k * 1.6) - S.material.opacity) * 0.1;
+    S.material.opacity += (0.5 * Math.min(1, k * 1.6) - S.material.opacity) * 0.1;
   }
 }
