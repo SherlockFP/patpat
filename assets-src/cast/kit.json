@@ -1,0 +1,138 @@
+[
+ {
+  "key": "yeti",
+  "height_m": 3.51,
+  "radius_m": 2.27,
+  "tris": 2412,
+  "kind": "hero",
+  "theme": "snow"
+ },
+ {
+  "key": "villager_baker",
+  "height_m": 2.0,
+  "radius_m": 0.8,
+  "tris": 348,
+  "kind": "villager",
+  "theme": "town"
+ },
+ {
+  "key": "villager_mail",
+  "height_m": 1.68,
+  "radius_m": 0.88,
+  "tris": 320,
+  "kind": "villager",
+  "theme": "town"
+ },
+ {
+  "key": "villager_skier",
+  "height_m": 1.71,
+  "radius_m": 1.09,
+  "tris": 345,
+  "kind": "villager",
+  "theme": "alpine"
+ },
+ {
+  "key": "villager_grandma",
+  "height_m": 1.9,
+  "radius_m": 0.79,
+  "tris": 349,
+  "kind": "villager",
+  "theme": "town"
+ },
+ {
+  "key": "villager_firefighter",
+  "height_m": 1.77,
+  "radius_m": 1.19,
+  "tris": 346,
+  "kind": "villager",
+  "theme": "town"
+ },
+ {
+  "key": "villager_child",
+  "height_m": 1.58,
+  "radius_m": 1.43,
+  "tris": 348,
+  "kind": "villager",
+  "theme": "town"
+ },
+ {
+  "key": "prop_snowman",
+  "height_m": 2.84,
+  "radius_m": 1.06,
+  "tris": 434,
+  "kind": "animal",
+  "theme": "snow"
+ },
+ {
+  "key": "critter_robot",
+  "height_m": 1.16,
+  "radius_m": 0.49,
+  "tris": 432,
+  "kind": "animal",
+  "theme": "snow"
+ },
+ {
+  "key": "critter_penguin",
+  "height_m": 1.01,
+  "radius_m": 0.48,
+  "tris": 394,
+  "kind": "animal",
+  "theme": "snow"
+ },
+ {
+  "key": "critter_arcticfox",
+  "height_m": 0.89,
+  "radius_m": 0.8,
+  "tris": 359,
+  "kind": "animal",
+  "theme": "snow"
+ },
+ {
+  "key": "critter_polarcub",
+  "height_m": 0.92,
+  "radius_m": 0.48,
+  "tris": 449,
+  "kind": "animal",
+  "theme": "snow"
+ },
+ {
+  "key": "moose",
+  "height_m": 2.98,
+  "radius_m": 1.45,
+  "tris": 447,
+  "kind": "animal",
+  "theme": "forest"
+ },
+ {
+  "key": "train_loco",
+  "height_m": 2.67,
+  "radius_m": 2.29,
+  "tris": 478,
+  "kind": "vehicle",
+  "theme": "town"
+ },
+ {
+  "key": "snowplough",
+  "height_m": 2.82,
+  "radius_m": 2.81,
+  "tris": 488,
+  "kind": "vehicle",
+  "theme": "town"
+ },
+ {
+  "key": "gondola_cabin",
+  "height_m": 3.29,
+  "radius_m": 1.41,
+  "tris": 402,
+  "kind": "vehicle",
+  "theme": "alpine"
+ },
+ {
+  "key": "lift_chair",
+  "height_m": 3.22,
+  "radius_m": 1.25,
+  "tris": 326,
+  "kind": "vehicle",
+  "theme": "alpine"
+ }
+]

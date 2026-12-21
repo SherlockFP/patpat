@@ -21,7 +21,7 @@ import { PostFX, VISUAL_MODES, SU, patchMaterial, makeGovernor } from './shaders
 import { makeSkin, disposeSkin, trailStyle, setGoldBall } from './skins.js';
 import { BallRig } from './ballrig.js';
 import { Scenery, themeForLevel, skyOfTheme, SKY_CYCLE } from './scenery.js';
-import { loadModels } from './assets.js';
+import { loadModels, loadKitsFor } from './assets.js';
 import { loadGlbs } from './glb.js';
 import { meta } from './meta.js';
 import { createMenus } from './menus.js';
@@ -156,6 +156,8 @@ const DIRECT = params.has('play') || params.has('cig') || params.has('endless') 
 const FTUE_FIRST = (() => { try { return !DIRECT && localStorage.getItem('patpat.ftue') === null && !(save.runsTotal() > 0); } catch { return false; } })();
 const firstP = FTUE_FIRST ? loadEndless().catch(() => {}).then(() => loadGlbs('./models/', ['yeti', 'prop_coin'])) : null;   // (the chaser and the coins are the first run's face: 0.2 MB)
 const modelsP = (firstP || Promise.resolve()).then(() => Promise.all([loadModels().then((m) => { Object.assign(lib, m); }, (e) => console.warn(e)), loadGlbs()])).then(() => { modelsDone = true; });
+// the Blender kits (assets.js) come after the models above and nothing waits for them: a world built before its pack is in uses the old models
+const kitsFor = (mode) => modelsP.then(() => loadKitsFor(mode));
 // (the wait takes a start token: a mode tapped meanwhile wins over this one)
 const afterModels = (fn) => { if (modelsDone) return fn(); const my = ++startGen; return modelsP.then(() => { if (my === startGen) fn(); }); };
 const propMat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
@@ -569,6 +571,7 @@ async function startEndless(level = null, opts = {}) {
   audio.init();
   audio.ui();
   const my = newStart();
+  kitsFor('rush');
   try {
     // the first run of a session does not wait for the whole model set (27 s on slow 4G for a new player): the runner has procedural
     // fallbacks and builds its props per run, so the next run picks the models up
@@ -651,6 +654,7 @@ async function startAgar() {
   audio.ui();
   let mod;
   const my = newStart();
+  kitsFor('arena');
   try {
     [mod] = await Promise.all([import('./agar/agar.js'), modelsP]);
   } catch (e) {
@@ -758,6 +762,7 @@ function lobbyBounce() {
 function startCigEndless(opts = {}) {
   menus.closeAll();
   newStart();
+  kitsFor('cig');
   G.lv = null;
   hideLevelHud();
   const daily = !!opts.daily;
@@ -1020,6 +1025,7 @@ function startCigLevel(arg, opts = {}) {
   let n = daily ? DAILY_N[new Date().getDay()] : Math.max(1, Math.min(MAX_DAG, Math.round(Number(arg)) || 1));
   if (!daily && !force && n > save.cigUnlocked()) n = save.cigUnlocked();
   newStart();
+  kitsFor('cig');
   const fromMenu = G.state === 'menu' && G.mode === 'cig'; // lobby -> slope: the camera swoops out; retries cut cleanly
   leaveAgar();
   leaveEndless();
@@ -2009,8 +2015,9 @@ async function boot() {
     if (DEBUG) console.log(`[boot] programs before compile ${p0}, after ${renderer.info.programs?.length ?? 0}`);
     lift();
   }
-  // the runner chunk is prefetched on the first touch after the models (most touches lead to OYNA; a look-only visit downloads nothing more)
-  window.addEventListener('pointerdown', () => { modelsP.then(() => loadEndless()).catch(() => {}); }, { once: true, passive: true });
+  if (!ftueNew) kitsFor('menu');
+  // the runner chunk (then the kits of the slope modes) is prefetched on the first touch after the models (most touches lead to OYNA; a look-only visit downloads nothing more)
+  window.addEventListener('pointerdown', () => { modelsP.then(() => loadEndless()).catch(() => {}).then(() => { kitsFor('cig'); kitsFor('rush'); }); }, { once: true, passive: true });
   // repeat web visits load the assets from the cache (Capacitor serves local files already)
   if (!platform.isNative && !import.meta.env.DEV && 'serviceWorker' in navigator) {
     // a first visit fetched its files before the worker existed: hand it what already loaded (and the models once they are in) to cache
@@ -2029,6 +2036,7 @@ async function boot() {
     else { const n = parseInt(cp, 10); startCigLevel(Number.isFinite(n) ? n : save.cigNext()); }
   }
   else if (params.has('endless')) startEndless();
+  if (DEBUG && params.has('gallery')) return (await import('./gallery.js')).showGallery(params, renderer);   // (one still picture: no frame loop)
   requestAnimationFrame(frame);
 }
 boot();

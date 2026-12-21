@@ -21,8 +21,10 @@
     "check:save": "node scripts/check-save.mjs && node scripts/check-meta.mjs && node scripts/check-village.mjs",
     "check:economy": "node -e \"const f='scripts/check-economy.mjs';if(require('fs').existsSync(f))require('child_process').execFileSync('node',[f],{stdio:'inherit'})\"",
     "test:e2e": "node scripts/smoke-e2e.mjs",
+    "build:kits": "node scripts/build-models.mjs --kit",
+    "check:kits": "node scripts/check-kits.mjs",
     "check:bundle": "vite build --logLevel warn && node scripts/check-bundle.mjs",
-    "check": "npm run check:camera && npm run check:visuals && npm run check:audio && npm run check:ui && npm run check:goals && npm run check:feel && npm run check:levels && npm run check:arena && npm run check:economy && npm run check:save && npm run check:bundle"
+    "check": "npm run check:camera && npm run check:visuals && npm run check:audio && npm run check:ui && npm run check:goals && npm run check:feel && npm run check:levels && npm run check:arena && npm run check:economy && npm run check:save && npm run check:kits && npm run check:bundle"
   },
   "dependencies": {
     "@capacitor/app": "^8.1.2",
