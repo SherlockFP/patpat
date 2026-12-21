@@ -34,11 +34,16 @@ export function pickHeap(eaten, has) {
 /** 'TOPTAN ÇIKANLAR: 41 penguen · 3 polis arabası · 1 otel' (most numerous first; the 4 biggest counts, then the rarest if it missed them). */
 export function heapLine(list) {
   const en = getLang() === 'en';
-  const named = list.filter((e) => LABEL[e.type] || EXTRA[e.type]);
+  const byName = new Map();   // (several house models are all 'EV': one entry)
+  for (const e of list) {
+    const label = LABEL[e.type] || EXTRA[e.type], o = byName.get(label);
+    if (label) byName.set(label, { label, n: e.n + (o?.n || 0), rare: e.rare || !!o?.rare });
+  }
+  const named = [...byName.values()];
   const top = [...named].sort((a, b) => b.n - a.n).slice(0, 4);
   const best = named.find((e) => e.rare);
   if (best && !top.includes(best)) top[top.length - 1] = best;
-  const name = (e) => tr(LABEL[e.type] || EXTRA[e.type]).toLocaleLowerCase(en ? 'en-US' : 'tr-TR');
+  const name = (e) => tr(e.label).toLocaleLowerCase(en ? 'en-US' : 'tr-TR');
   return top.length ? tr('TOPTAN ÇIKANLAR') + ': ' + top.map((e) => e.n + (en ? '× ' : ' ') + name(e)).join(' · ') : '';
 }
 
@@ -105,7 +110,7 @@ export class Shakeout {
     head.to = new THREE.Vector3(this.x, this.y + r * 0.9, -this.d);
     head.rot = -0.25;
     order.forEach((it, j) => {
-      const k = it.rare ? 0.36 : 0.2 + 0.08 * Math.random();
+      const k = it.rare ? 0.38 : 0.25 + 0.1 * Math.random();
       it.s = size(it, k);
       const front = !it.rare && j % 4 === 3;
       side = -side;
@@ -154,9 +159,9 @@ export class Shakeout {
     // half width to fit: the ball and both banks
     const dist = (r * 2.35) / (Math.tan((camera.fov * Math.PI) / 360) * camera.aspect);
     const cz = -(d + dist), e = this.reduced ? 1 : smooth(Math.min(1, t / SHAKE));
-    _v.set(x, Math.max(y + r * 1.5, this.world.groundY(x, d + dist) + r * 1.2), cz);
+    _v.set(x, Math.max(y + r * 2.7, this.world.groundY(x, d + dist) + r * 1.2), cz);
     camera.position.lerpVectors(this.from, _v, e);
-    _v.set(x, y + r * 0.1, -d);
+    _v.set(x, y - r * 0.15, -d);
     camera.lookAt(_p.lerpVectors(this.look0, _v, e));
     if (camera.view) camera.clearViewOffset();
     if (t >= 1.2 && !this.lineEl && !this.done) this.banner();
