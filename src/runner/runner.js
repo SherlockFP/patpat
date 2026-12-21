@@ -5338,11 +5338,12 @@ export class Runner {
     this.avalanche.group.visible = show && ik <= 0;
     if (!show) return;
     y.t += dt;
+    if (y.lit !== ik) { y.lit = ik; y.mat.color.copy(y.tint).multiplyScalar(1 + 1.4 * ik); }   // (the opening shot faces him with the sun behind: a fill light, or the first thing a player sees is a dark lump)
     // life: the sprint (YETİ KOŞUSU) / a roar / a close chase make it run harder, pulse and glow (all scalars: no allocation, the glow is one emissive colour)
     y.spr += ((this.pulseT > 0 ? 1 : 0) - y.spr) * Math.min(1, dt * 5);
     y.roar = Math.max(0, y.roar - dt * 2.2);
     const heat = Math.max(y.spr * 0.8, y.roar, clamp((9 - this.gap) / 5, 0, 0.6));
-    if (Math.abs(heat - y.heat) > 0.01) { y.heat = heat; y.mat.emissive.setRGB((y.mixer ? 0.17 : 0.03) + 0.14 * heat, y.mixer ? 0.17 : 0.05, (y.mixer ? 0.2 : 0.12) - 0.05 * heat); }
+    if (Math.abs(heat - y.heat) > 0.01) { y.heat = heat; y.mat.emissive.setRGB(0.03 + 0.2 * heat, 0.035, 0.06); }
     if (this.gap < 7 && this.state === 'play') this.ctx.ball.emote('scared', 0.35, 3);   // the Yeti is close
     if (this.boss) this.avalanche.group.visible = false;
     const gs = this.boss ? b.s + this.boss.off : b.s - Math.max(-0.5, gapV);
@@ -5820,7 +5821,7 @@ function makeYeti(scene, lib, save) {
   scene.add(group);
   // ~3.3 m tall: big next to the ball, but it must not wall off the chase camera.
   const scale = gl ? RCFG.yetiH / 3.34 : def ? RCFG.yetiH / Math.max(0.5, def.height) : RCFG.yetiH / 3.2;
-  return { group, mesh, mat, mixer, runA, roarA, scale, t: 0, u: 0, spr: 0, roar: 0, heat: -1, fit: 1, dispose: () => { mat.dispose(); acc?.dispose(); mixer?.stopAllAction(); if (gl) mesh.traverse((o) => o.isSkinnedMesh && o.skeleton.dispose());      /* (the clone's bone texture: one 8x8 float texture leaked per run) */ if (eyes) { em.dispose(); eg.dispose(); eyes.dispose(); } if (!gl && !def) geo.dispose(); } };
+  return { group, mesh, mat, tint: mat.color.clone(), lit: 0, mixer, runA, roarA, scale, t: 0, u: 0, spr: 0, roar: 0, heat: -1, fit: 1, dispose: () => { mat.dispose(); acc?.dispose(); mixer?.stopAllAction(); if (gl) mesh.traverse((o) => o.isSkinnedMesh && o.skeleton.dispose());      /* (the clone's bone texture: one 8x8 float texture leaked per run) */ if (eyes) { em.dispose(); eg.dispose(); eyes.dispose(); } if (!gl && !def) geo.dispose(); } };
 }
 
 function makeAvalanche(scene) {

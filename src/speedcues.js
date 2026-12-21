@@ -33,7 +33,7 @@ export class SpeedCues {
     const gm = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     this.streaks = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), gm, NS);
     for (const m of [this.posts, this.streaks]) { m.frustumCulled = false; m.renderOrder = 1; scene.add(m); m.count = 0; }
-    this.pk = new Int32Array(NP * 2).fill(-1e9); this.sk = new Int32Array(NS).fill(-1e9);
+    this.pk = new Int32Array(NP * 2).fill(-1e9); this.sk = new Int32Array(NS).fill(-1e9); this.px = new Float64Array(NP * 2).fill(1e9);
     this.sc = 1; this.k = 0; this._pc = 0; this.onPass = null; this.dirty = false;
   }
   reset() { this.pk.fill(-1e9); this.sk.fill(-1e9); this._pc = 1e9; }
@@ -45,7 +45,7 @@ export class SpeedCues {
   }
   _hide(mesh, i) { _m.makeScale(0, 0, 0); mesh.setMatrixAt(i, _m); mesh.instanceMatrix.needsUpdate = true; }
   /** s: the ball's position along the course, v: speed m/s, k: 0..1 speed strength, sc: size scale, on: show at all */
-  update(s, v, k, sc, on, place) {
+  update(s, v, k, sc, on, place, size = 1, bx = 0, keep = 0) {   // size: post scale; keep > 0: posts closer than that to the ball's line (bx, z = -s) step aside, so none ever stands in front of it
     const P = this.posts, S = this.streaks;
     P.visible = on; S.visible = on && k > 0.02;
     if (!on) return;
@@ -58,10 +58,11 @@ export class SpeedCues {
     const sp = 8 * sc, k0 = Math.floor((s - 8 * sc) / sp);
     for (let j = 0; j < NP; j++) for (let sd = 0; sd < 2; sd++) {   // k0..k0+NP-1: a window from just behind the lens to ~120 m ahead
       const kk = k0 + j, i = (((kk % NP) + NP) % NP) * 2 + sd;
-      if (this.pk[i] === kk) continue;
-      this.pk[i] = kk;
+      if (this.pk[i] === kk) { if (keep > 0 && this.px[i] < 1e8 && Math.abs(this.px[i] - bx) < keep && kk * sp - s < 14 * sc) { this.px[i] = 1e9; this._hide(P, i); } continue; }
+      this.pk[i] = kk; this.px[i] = 1e9;
       if (!place(kk * sp + sd * sp * 0.5, sd ? 1.14 : -1.14, O)) { this._hide(P, i); continue; }
-      this._put(P, i, O.p, O.t, O.u, sc * 1.25, sc * 1.25 * (0.9 + 0.5 * hash(kk * 2 + sd)), sc * 1.25);
+      this.px[i] = O.p.x;
+      this._put(P, i, O.p, O.t, O.u, sc * 1.25 * size, sc * 1.25 * size * (0.9 + 0.5 * hash(kk * 2 + sd)), sc * 1.25 * size);
       P.setColorAt(i, _c.setHex(PAL[((kk % 3) + 3) % 3]));
       P.instanceColor.needsUpdate = true;
     }
