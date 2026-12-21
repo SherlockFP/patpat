@@ -247,15 +247,16 @@ assert.ok(t(INTRO[1].text) !== INTRO[1].text, 'intro 1 (the town goal) has no En
   // (a loss never reached it). Pooled, not per mountain: one town's share swings 0.0 .. 1.0 run to run (median of 6 runs of dag18: 0.53 .. 0.76, true 0.74).
   // dag2 / dag11 sit under TOWN_MIN on their own (20 runs: 0.47 / 0.61, dag33 0.56) though their houses are spread evenly over both flanks (left / right
   // mass ~0.47 / 0.47): the bot steers around smashable houses like obstacles (CigGame._botPlan: -30 a prop) and often rolls the edge past the town: a bot limit
+  // (18 runs a mountain: dag6 and dag26 truly win ~90 % (42 runs each), so 6 runs fell under the 70 % bar about one time in ten, before and after the kit towns alike)
   const townRows = [], pooled = [];
   for (const n of [2, 6, 11, 18, 26, 33]) {
-    const rs = runs(n, { noise: 0.5, latency: 0.3 }, 6), wr = winRate(rs), tp = rs.filter((r) => r.win).map((r) => r.townPct);
+    const rs = runs(n, { noise: 0.5, latency: 0.3 }, 18), wr = winRate(rs), tp = rs.filter((r) => r.win).map((r) => r.townPct);
     pooled.push(...tp);
     townRows.push(`dag${n} win ${(100 * wr).toFixed(0)}% town ${median(tp).toFixed(2)}`);
     assert.ok(wr >= WIN_MIN, `dag${n}: the bot won only ${(100 * wr).toFixed(0)} % of ${rs.length} runs (${rs.map((r) => r.end).join(', ')})`);
   }
   assert.ok(median(pooled) >= TOWN_MIN, `the bot destroyed a median ${median(pooled).toFixed(2)} of the towns over all its wins (bar ${TOWN_MIN}): ${townRows.join(', ')}`);
-  console.log(`  towns: ${plans.length} built, min ${minProps} props, ${towers} with a tower; bot x6: ${townRows.join(', ')}, all ${median(pooled).toFixed(2)}`);
+  console.log(`  towns: ${plans.length} built, min ${minProps} props, ${towers} with a tower; bot x18: ${townRows.join(', ')}, all ${median(pooled).toFixed(2)}`);
 }
 
 // ---- ŞİMŞEK par times: the bot (noise 0.5, latency 0.3 = a decent human) must finish every one with >= 15 % to spare, official mountains and daily ones
