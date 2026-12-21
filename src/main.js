@@ -70,7 +70,8 @@ const MAX_LEVEL = 99;
 const canvas = document.getElementById('c');
 // Test browsers (navigator.webdriver) and software GL (SwiftShader / llvmpipe: the "GPU" is the CPU) get the cheapest settings from the start:
 // no MSAA, pixel ratio 1 (0.75 on software GL), "lite" extras off. Real phones get MSAA at a pixel ratio of at most 1.75 and the ladder below.
-const AUTOMATED = !!(typeof navigator !== 'undefined' && navigator.webdriver);
+const HQ = DEBUG && params.has('hq');   // ?debug&hq: art screenshots at full phone quality, even on a test browser (slow there)
+const AUTOMATED = !HQ && !!(typeof navigator !== 'undefined' && navigator.webdriver);
 // (the GPU name must be known before the context exists: MSAA is a context creation flag)
 const GPU = (() => {
   try {
@@ -80,7 +81,7 @@ const GPU = (() => {
     return r;
   } catch { return ''; }
 })();
-const SOFTWARE_GL = /swiftshader|llvmpipe|software|basic render/i.test(GPU);
+const SOFTWARE_GL = !HQ && /swiftshader|llvmpipe|software|basic render/i.test(GPU);
 const MID_GPU = /Adreno \(TM\) [1-6]\d\d|Mali-G(5|6|7)\d|PowerVR/.test(GPU);
 const AA = !SOFTWARE_GL && !AUTOMATED;
 const dprMax0 = AUTOMATED ? 1 : Math.min(window.devicePixelRatio || 1, 2);
@@ -95,7 +96,7 @@ let qSaved = null;
 try { qSaved = JSON.parse(localStorage.getItem(Q_KEY))?.level; } catch { /* ignore */ }
 if (!Number.isFinite(qSaved)) qSaved = null;
 const gov = makeGovernor({ dprMax, dprMin: SOFTWARE_GL ? 0.5 : 1, step: 0.25, downMs: ADAPT_DOWN_MS, upMs: ADAPT_UP_MS,
-  start: qSaved ?? (MID_GPU ? Math.max(0, Math.round((dprMax - 1.5) / 0.25)) : 0) });
+  start: HQ ? 0 : qSaved ?? (MID_GPU ? Math.max(0, Math.round((dprMax - 1.5) / 0.25)) : 0) });
 let dpr = gov.dpr;
 renderer.setPixelRatio(dpr);
 
@@ -1813,6 +1814,7 @@ v ${runner.b.vs.toFixed(1)} gap ${runner.gap.toFixed(0)} r ${runner.b.r.toFixed(
 // Drop resolution (then the optional extras) when the phone struggles, creep back up when it's comfortable. The ladder lives in makeGovernor.
 let qCalm = 0;
 function adaptResolution(rawMs) {
+  if (HQ) return;
   const moved = gov.tick(rawMs);
   if (moved) qCalm = 0;
   else if ((qCalm += Math.min(rawMs, 100)) > 30000 && gov.level !== qSaved) {
