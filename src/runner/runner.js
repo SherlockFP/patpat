@@ -2977,7 +2977,7 @@ export class Runner {
     if (!m) return;
     this._msT = this.time + 0.5;
     const ui = this.ctx.ui;
-    if (this.countQuiet) { this.after(0.45, () => this._goalCard()); return; }      // a retry: the goal card only, nothing at the thumb
+    if (this.countQuiet) { this.ctx.ui.hint?.(false); this.after(0.45, () => this._goalCard()); return; }      // a retry: the goal card only, nothing at the thumb
     this.hintOn = true;
     if (this._nRuns >= 2) this.after(0.45, () => this._goalCard());
     ui.hint?.(true, t(this.penOn && !this.quietRun ? 'PENGUENLERİ İGLOYA GÖTÜR!' : "YETİ'DEN KAÇ!"));   // (frame one: ONE goal, the top pill; the bottom line only says why you run. This week's twist follows from run 4 on)
