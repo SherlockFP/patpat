@@ -69,8 +69,17 @@ export function queueBackup() {
   timer.unref?.();
 }
 
+const isObject = (v) => { try { const o = JSON.parse(v); return !!o && typeof o === 'object' && !Array.isArray(o); } catch { return false; } };
+
 export function recover() {
   try {
+    // a half-written main save is as good as a missing one: keep it aside, then let the mirror (or a fresh save) take its place
+    for (const k of MAIN) {
+      const v = localStorage.getItem(k);
+      if (v == null || isObject(v)) continue;
+      try { localStorage.setItem(k + '.corrupt', v); } catch { /* full storage: the mirror still matters more */ }
+      localStorage.removeItem(k);
+    }
     if (MAIN.every((k) => localStorage.getItem(k) != null)) return;
     const data = parse(localStorage.getItem(MIRROR));
     for (const [k, v] of Object.entries(data)) if (localStorage.getItem(k) == null) localStorage.setItem(k, v);
