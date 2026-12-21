@@ -183,6 +183,13 @@ assert.equal(t('Sv 3'), 'Lv 3');
 assert.equal(t('ELENDİN'), 'ELIMINATED'); assert.equal(t('durum'), 'status'); assert.equal(t('Süre dolmadan elendin.'), 'You were eliminated before time ran out.');
 assert.equal(t("4 dakikada ilk 3'e gir!"), 'Reach the top 3 in 4 minutes!');
 
+// 11 CIG tiers (CFG.tierEdges): every arena mass maps to a named tier, the thresholds ascend, the hint table never overruns the names
+{ const { TIER_M, TIER_NAMES, TIER_HINT, tierOfM } = await import('../src/agar/props.js'); const { LIM: L } = await import('../src/agar/validate.js');
+  assert.equal(TIER_M.length, TIER_NAMES.length); assert.ok(TIER_HINT.length <= TIER_NAMES.length);
+  for (let i = 1; i < TIER_M.length; i++) assert.ok(TIER_M[i] > TIER_M[i - 1], 'tier masses ascend');
+  for (const m of [0, 1, 182, 1e4, L.MAXM, 1e12]) { const k = tierOfM(m); assert.ok(k >= 0 && k < TIER_NAMES.length && TIER_NAMES[k], 'tier of ' + m); }
+  for (const k of ['KITA YUTUCU', 'GÖK YUTUCU', 'GALAKSİ']) assert.notEqual(t(k), k, k); }
+
 // ---- the real AgarMode headless (scripts/sim-arena.mjs; last, its stub DOM must not leak into the checks above)
 const { runMatch, duel } = await import('./sim-arena.mjs');
 // a bot that can eat a still player commits and swallows it, straight in; one it cannot eat (within 10%) does not hover around him
