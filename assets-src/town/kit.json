@@ -1,0 +1,266 @@
+[
+ {
+  "key": "house_chalet",
+  "height_m": 7.72,
+  "radius_m": 5.13,
+  "tris": 462,
+  "kind": "house",
+  "theme": "village"
+ },
+ {
+  "key": "house_townhouse",
+  "height_m": 11.48,
+  "radius_m": 3.55,
+  "tris": 491,
+  "kind": "house",
+  "theme": "village"
+ },
+ {
+  "key": "house_cottage",
+  "height_m": 6.82,
+  "radius_m": 5.39,
+  "tris": 470,
+  "kind": "house",
+  "theme": "village"
+ },
+ {
+  "key": "house_bakery",
+  "height_m": 7.16,
+  "radius_m": 4.48,
+  "tris": 493,
+  "kind": "house",
+  "theme": "village"
+ },
+ {
+  "key": "house_toyshop",
+  "height_m": 9.05,
+  "radius_m": 4.56,
+  "tris": 458,
+  "kind": "house",
+  "theme": "village"
+ },
+ {
+  "key": "house_inn",
+  "height_m": 8.48,
+  "radius_m": 5.61,
+  "tris": 482,
+  "kind": "house",
+  "theme": "village"
+ },
+ {
+  "key": "clocktower",
+  "height_m": 18.65,
+  "radius_m": 4.95,
+  "tris": 884,
+  "kind": "landmark",
+  "theme": "village"
+ },
+ {
+  "key": "townhall",
+  "height_m": 13.4,
+  "radius_m": 6.43,
+  "tris": 993,
+  "kind": "landmark",
+  "theme": "village"
+ },
+ {
+  "key": "church",
+  "height_m": 15.35,
+  "radius_m": 6.17,
+  "tris": 700,
+  "kind": "landmark",
+  "theme": "village"
+ },
+ {
+  "key": "firestation",
+  "height_m": 11.32,
+  "radius_m": 6.0,
+  "tris": 734,
+  "kind": "landmark",
+  "theme": "village"
+ },
+ {
+  "key": "school",
+  "height_m": 9.26,
+  "radius_m": 6.8,
+  "tris": 636,
+  "kind": "landmark",
+  "theme": "village"
+ },
+ {
+  "key": "markethall",
+  "height_m": 10.15,
+  "radius_m": 6.41,
+  "tris": 705,
+  "kind": "landmark",
+  "theme": "village"
+ },
+ {
+  "key": "station",
+  "height_m": 8.67,
+  "radius_m": 6.7,
+  "tris": 968,
+  "kind": "landmark",
+  "theme": "village"
+ },
+ {
+  "key": "castle",
+  "height_m": 13.4,
+  "radius_m": 7.29,
+  "tris": 958,
+  "kind": "landmark",
+  "theme": "village"
+ },
+ {
+  "key": "apt_balcony",
+  "height_m": 15.65,
+  "radius_m": 4.9,
+  "tris": 981,
+  "kind": "city",
+  "theme": "city"
+ },
+ {
+  "key": "apt_round",
+  "height_m": 19.1,
+  "radius_m": 3.9,
+  "tris": 906,
+  "kind": "city",
+  "theme": "city"
+ },
+ {
+  "key": "apt_step",
+  "height_m": 16.8,
+  "radius_m": 5.21,
+  "tris": 854,
+  "kind": "city",
+  "theme": "city"
+ },
+ {
+  "key": "tower_spire",
+  "height_m": 22.3,
+  "radius_m": 4.42,
+  "tris": 378,
+  "kind": "city",
+  "theme": "city"
+ },
+ {
+  "key": "stadium",
+  "height_m": 8.4,
+  "radius_m": 10.56,
+  "tris": 878,
+  "kind": "city",
+  "theme": "city"
+ },
+ {
+  "key": "theatre",
+  "height_m": 8.45,
+  "radius_m": 5.91,
+  "tris": 507,
+  "kind": "city",
+  "theme": "city"
+ },
+ {
+  "key": "igloo",
+  "height_m": 4.9,
+  "radius_m": 4.36,
+  "tris": 374,
+  "kind": "themed",
+  "theme": "ice"
+ },
+ {
+  "key": "adobe",
+  "height_m": 6.12,
+  "radius_m": 5.18,
+  "tris": 740,
+  "kind": "themed",
+  "theme": "desert"
+ },
+ {
+  "key": "mushroom",
+  "height_m": 7.16,
+  "radius_m": 4.69,
+  "tris": 598,
+  "kind": "themed",
+  "theme": "forest"
+ },
+ {
+  "key": "arcade",
+  "height_m": 9.0,
+  "radius_m": 4.36,
+  "tris": 583,
+  "kind": "themed",
+  "theme": "neon"
+ },
+ {
+  "key": "moondome",
+  "height_m": 6.8,
+  "radius_m": 5.62,
+  "tris": 656,
+  "kind": "themed",
+  "theme": "moon"
+ },
+ {
+  "key": "robotfactory",
+  "height_m": 9.88,
+  "radius_m": 5.35,
+  "tris": 658,
+  "kind": "themed",
+  "theme": "factory"
+ },
+ {
+  "key": "fountain",
+  "height_m": 3.45,
+  "radius_m": 2.45,
+  "tris": 156,
+  "kind": "street",
+  "theme": "village"
+ },
+ {
+  "key": "lamppost",
+  "height_m": 4.99,
+  "radius_m": 0.8,
+  "tris": 111,
+  "kind": "street",
+  "theme": "village"
+ },
+ {
+  "key": "stall",
+  "height_m": 3.05,
+  "radius_m": 1.79,
+  "tris": 117,
+  "kind": "street",
+  "theme": "village"
+ },
+ {
+  "key": "busstop",
+  "height_m": 3.07,
+  "radius_m": 2.31,
+  "tris": 190,
+  "kind": "street",
+  "theme": "village"
+ },
+ {
+  "key": "tree_decor",
+  "height_m": 5.5,
+  "radius_m": 2.0,
+  "tris": 150,
+  "kind": "street",
+  "theme": "village"
+ },
+ {
+  "key": "car",
+  "height_m": 2.51,
+  "radius_m": 2.06,
+  "tris": 140,
+  "kind": "street",
+  "theme": "city"
+ },
+ {
+  "key": "bus",
+  "height_m": 3.43,
+  "radius_m": 3.43,
+  "tris": 158,
+  "kind": "street",
+  "theme": "city"
+ }
+]
