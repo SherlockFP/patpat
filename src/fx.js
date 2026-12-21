@@ -27,6 +27,13 @@ const FL_CSS = `.fxfl{position:fixed;left:0;top:0;z-index:30;pointer-events:none
 @keyframes fxpopA{0%{transform:scale(1)}35%{transform:scale(1.28)}100%{transform:scale(1)}}
 @keyframes fxpopB{0%{transform:scale(1)}35%{transform:scale(1.28)}100%{transform:scale(1)}}`;
 
+// soft-edged ribbon: u across the ribbon (0 | 1 per vertex pair), alphaMap = a bell across it, so the groove fades into the snow instead of ending in a hard rectangle
+const trailUV = new Float32Array(TRAIL_N * 4).map((_, i) => (i & 2 && !(i & 1) ? 1 : 0));   // (vertex = i >> 1: even = left edge u 0, odd = right edge u 1)
+function trailEdge() {
+  const a = new Uint8Array(32 * 4);
+  for (let i = 0; i < 32; i++) { const t = Math.sin(Math.PI * (i + 0.5) / 32), v = Math.round(255 * Math.pow(t, 0.8)); a.set([v, v, v, 255], i * 4); }
+  const x = new THREE.DataTexture(a, 32, 1); x.magFilter = x.minFilter = THREE.LinearFilter; x.wrapS = THREE.ClampToEdgeWrapping; x.needsUpdate = true; return x;
+}
 const clamp01 = (x) => (x < 0 ? 0 : x > 1 ? 1 : x);
 export const sprayK = (v) => clamp01((v - SPRAY_MIN) / (SPRAY_FULL - SPRAY_MIN));
 export const sprayRate = (v, r) => SPRAY_RATE * sprayK(v) * (0.6 + 0.4 * clamp01(r / 1.5));   // puffs / s for a ball of radius r moving at v m/s
@@ -136,8 +143,9 @@ export class Fx {
       idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
     }
     tg.setIndex(idx);
+    tg.setAttribute('uv', new THREE.BufferAttribute(trailUV, 2));
     this.trail = new THREE.Mesh(tg, new THREE.MeshBasicMaterial({
-      color: 0xbcd3ee, transparent: true, opacity: 0.75, depthWrite: false,
+      color: 0xbcd3ee, transparent: true, opacity: 0.75, depthWrite: false, alphaMap: trailEdge(),
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, side: THREE.DoubleSide, forceSinglePass: true,
     }));
     this.trail.frustumCulled = false;

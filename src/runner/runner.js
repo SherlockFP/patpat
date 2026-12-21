@@ -3,6 +3,7 @@ import { t, getLang } from '../i18n.js';
 const UP = (s) => { const x = t(s); return x.toLocaleUpperCase(getLang() === 'en' ? 'en-US' : 'tr-TR'); };
 const UPL = (s) => s.toLocaleUpperCase(getLang() === 'en' ? 'en-US' : 'tr-TR');
 const NUM = (n) => Math.round(n).toLocaleString(getLang() === 'en' ? 'en-US' : 'tr-TR');
+import { SpeedCues, calmMotion } from '../speedcues.js';
 import { Track, flightDist, LANES, setLanes } from './track.js';
 import { Obstacles, merge } from './obstacles.js';
 import { ABILITIES, SKINS, trailStyle } from '../skins.js';
@@ -142,6 +143,7 @@ const TAG_OPT = { duration: 900, easing: 'ease-out', fill: 'forwards' };
 
 const TIERS = RCFG.tierR.length;
 const _f = { pos: new THREE.Vector3(), tan: new THREE.Vector3(), right: new THREE.Vector3(), up: new THREE.Vector3() };
+const _fc = { pos: new THREE.Vector3(), tan: new THREE.Vector3(), right: new THREE.Vector3(), up: new THREE.Vector3() };
 const _f2 = { pos: new THREE.Vector3(), tan: new THREE.Vector3(), right: new THREE.Vector3(), up: new THREE.Vector3() };
 const _v = new THREE.Vector3();
 const _v2 = new THREE.Vector3();
@@ -539,7 +541,7 @@ export class Runner {
     this.shake = 0;
     this.trauma = 0;
     this.shakeClock = 0;
-    this.kick = 0;
+    this.kick = 0; this.camTurn = 0; this.surgeT = 9; this.dip = 0;
     this.rollS = 0;
     this.rollU = 0;
     this.closeK = 1;
@@ -986,7 +988,7 @@ export class Runner {
     this._bl = this.blastT > 0 ? this._bl + dt : 0; if (this._bl > this.maxBlast) this.maxBlast = this._bl;
     music.setBpm(bpmAt(b.s) + (this.blastT > 0 ? 10 : 0));
     music.setIntensity(this.blastT > 0 || this._recNear ? 1 : clamp(0.55 + b.s / 4000 + (this.stumbleT > 0 ? 0.35 : 0), 0.55, 1));
-    this.ctx.audio.setRoll(this.grounded ? clamp(b.vs / RCFG.maxSpeed, 0, 1) * 0.7 : 0, clamp(b.r / 1.5, 0, 1) * 0.5);
+    this.ctx.audio.setRoll(this.grounded ? 0.12 + 0.88 * clamp((b.vs - 14) / 42, 0, 1) : 0, clamp(b.r / 1.5, 0, 1) * 0.5);
     this.updateHud();
 
     // Remember a safe spot for "DEVAM ET" (never inside a junction approach: reviving there would be a trap).
@@ -1736,7 +1738,7 @@ export class Runner {
       this.speedTier = tier;       // a speed step (GEAR SHIFT): a felt kick, a lens stretch, a wind rush that rises a semitone per gear, no flash and no text
       this.kick += 3;
       this.trauma = Math.min(1, this.trauma + 0.12);
-      if (!this.level && tier > 0) { this.fovPunch(4); this.warpT = Math.max(this.warpT, 0.12); this.gearT = 0.6; audio.gear?.(tier); platform.haptic('medium'); }
+      if (!this.level && tier > 0) { this.fovPunch(4); this.surgeT = 0.15; this.warpT = Math.max(this.warpT, 0.12); this.gearT = 0.6; audio.gear?.(tier); platform.haptic('medium'); }
     }
     this.gustTick(dt);
     this.stormTick(dt);
@@ -3082,7 +3084,7 @@ export class Runner {
     b.vh = 0;
     this.lastSurf = surf;
     this.lastSlope = 0;
-    this.squash = 0.25 + impact * 0.45; this.sqV = 0;
+    this.squash = 0.25 + impact * 0.45; this.sqV = 0; this.dip = Math.max(this.dip, impact);
     if (impact > 0.15) this.mistBurst(Math.round(6 + impact * 16), 0xffffff, 3 + impact * 5, 1.2 + impact);
     if (impact > 0.3) {
       this.ctx.audio.land(impact);
@@ -3568,7 +3570,7 @@ export class Runner {
         this.iceT = 0.15;
         break;
       case 'slide':
-        if (this.slideT <= 0 && this.slideMsgT <= 0) { this.float('BUZ KAYDIRAĞI!', 'big'); audio.whoosh?.(); this.slideMsgT = 6; this.kick += 2; }
+        if (this.slideT <= 0 && this.slideMsgT <= 0) { this.float('BUZ KAYDIRAĞI!', 'big'); audio.whoosh?.(); this.slideMsgT = 6; this.kick += 2; this.surgeT = 0; }
         this.slideT = 0.2;
         if (Math.random() < 0.5) this.mistBurst(1, 0xcdeeff, 2.5, 0.7);
         break;
@@ -3999,7 +4001,7 @@ export class Runner {
         this.float('HOVERBOARD!', 'big'); this.firstTag(64, 'HAVALAN!', 2);
         break;
       case 'rocket':
-        this.rocketT = this.dur('rocket');
+        this.surgeT = 0; this.rocketT = this.dur('rocket');
         this.powerups = (this.powerups || 0) + 1; this.ctx.meta?.track?.('powerup', { kind: 'rocket' });
         // Sky lane of snowflakes for the flight (if the obstacles module supports it).
         this.obstacles.spawnSkyCoins?.(b.s + 12, b.s + 12 + this.rocketT * b.vs * 1.2);
@@ -4559,7 +4561,7 @@ export class Runner {
     const playing = this.state === 'play' && this.countT <= 0;
     const speedK = clamp((b.vs - RCFG.startSpeed) / (RCFG.refSpeed - RCFG.startSpeed), 0, 1);
     if (playing && this.grounded && !this.grind) {
-      const rate = (0.35 + speedK * 0.9) * (this.blastT > 0 ? 2 : 1) * Math.min(3, dt * 60);
+      const rate = (0.35 + speedK * 0.9 + Math.min(1.2, Math.abs(b.vu) * 0.08)) * (this.blastT > 0 ? 2 : 1) * Math.min(3, dt * 60);
       if (Math.random() < rate) {
         const side = Math.random() < 0.5 ? -1 : 1;
         _tp.copy(pos).addScaledVector(f.right, side * this.rShown * 0.8).addScaledVector(f.up, -this.rShown * 0.7);
@@ -4580,6 +4582,19 @@ export class Runner {
     }
     // Ribbon trail pressed into the snow (uses the equipped trail's material).
     this.updateTrail(f, pos);
+    // world cues: gate posts + ground streaks slide past at the real speed (the rhythm of the posts is what the eye counts)
+    const cues = this.cues || (this.cues = new SpeedCues(this.ctx.scene));
+    if (!cues.onPass) cues.onPass = (k, sd) => { if (this.state === 'play') this.ctx.audio.pass?.(k, sd); };
+    if (this._cueTr !== this.track || b.s < (this._cueS || 0) - 60) { this._cueTr = this.track; cues.reset(); }
+    this._cueS = b.s;
+    cues.update(b.s, b.vs, 0.25 + 0.75 * clamp((b.vs - 14) / 40, 0, 1), 1 + 0.3 * clamp((this.rShown - 1) / 2, 0, 1), this.state !== 'idle' && this.state !== 'dying' && !this.introK, this._cuePlace || (this._cuePlace = (s, un, o) => {
+      const tr = this.track, pc = tr.pieceAt(s);
+      if (!pc || s < 4 || ROUND_KINDS.has(pc.kind) || pc.kind === 'tube') return false;
+      const hw = tr.halfWidth(s);
+      if (!(hw > 0) || !tr.solidAt(s, Math.max(-hw, Math.min(hw, un * hw)) * 0.9)) return false;
+      tr.frame(s, _fc); tr.toWorld(s, un * hw, 0, o.p); o.t.copy(_fc.tan); o.u.copy(_fc.up);
+      return true;
+    }));
     if (this.glyphs) { _tp.copy(pos).addScaledVector(f.tan, -this.rShown * 1.1); this.glyphs.tick(dt, _tp.x, _tp.y - this.rShown * 0.4, _tp.z, this.rShown, playing); }
     this.ctx.ui.speedLines?.(playing && this.camLoopK < 0.2 && !ROUND_KINDS.has(this.track.pieceAt(b.s)?.kind) ? Math.min((0.35 - 0.5 * (this._vigK || 0)) / 0.4, Math.pow(Math.max(0, speedK - 0.2) / 0.8, 1.3) + (this.rocketT > 0 ? 0.5 : 0) + (b.vs > RCFG.maxSpeed ? 0.3 : 0) + 0.3 * this.flowK + 0.5 * this.mom + (this.gearT > 0 ? this.gearT * 0.67 : 0)) : 0);      // overlays (ui maps k to opacity k*0.4, vignette k*0.5) (lines + rage vignette) <= 0.35 combined
   }
@@ -4600,6 +4615,7 @@ export class Runner {
       g.setAttribute('position', new THREE.BufferAttribute(this.trailPos, 3).setUsage(THREE.DynamicDrawUsage));
       this.trailCol = new Float32Array(TN * 2 * 4).fill(1);      // RGBA: the alpha tapers the ribbon out behind the ball
       g.setAttribute('color', new THREE.BufferAttribute(this.trailCol, 4).setUsage(THREE.DynamicDrawUsage));
+      g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(TN * 4).map((_, i) => (i & 2 && !(i & 1) ? 1 : 0)), 2));      // (u across the ribbon: the material's alphaMap softens both edges)
       const idx = [];
       for (let i = 0; i < TN - 1; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
       g.setIndex(idx);
@@ -4619,7 +4635,7 @@ export class Runner {
       for (let i = 0; i < TN * 2; i++) { C[i * 4] = fx.trailCol[i * 3]; C[i * 4 + 1] = fx.trailCol[i * 3 + 1]; C[i * 4 + 2] = fx.trailCol[i * 3 + 2]; }
     }
     const P = this.tpt, G = this.tgap;
-    const hw = this.rShown * (0.5 + 0.4 * this.mom + (this.blastT > 0 ? 0.3 : 0));       // the ribbon widens with momentum
+    const hw = this.rShown * (0.62 + 0.4 * this.mom + (this.blastT > 0 ? 0.3 : 0));       // the ribbon widens with momentum
     if (!this.grounded) {
       if (this.tn && !G[this.tn - 1]) this.trailPush(0, 0, 0, 0, 0, 0, 0, true);
     } else {
@@ -4942,7 +4958,7 @@ export class Runner {
   /** SPRING-DASH CHAIN link (panel or spring of a chain): each link within 3.2 s of the last adds speed, score and a DASH of +18 % pace for 1.4 s (+0.3 s a link, up to x5); the chain feeds momentum. */
   turboLink() {
     const b = this.b, n = ++this.turboN;
-    this.turboT = 3.2; this.dashT = Math.max(this.dashT, 1.4 + 0.3 * (Math.min(5, n) - 1));
+    this.surgeT = 0; this.turboT = 3.2; this.dashT = Math.max(this.dashT, 1.4 + 0.3 * (Math.min(5, n) - 1));
     b.vs += 3 * Math.min(4, n); this.gap = Math.min(RCFG.yetiMax, this.gap + 2);
     this.score += 50 * n * this.mult; this.addMom(0.05 + 0.02 * Math.min(5, n));
     this.fovPunch(2 + Math.min(5, n)); this.kick += 2; this.ctx.audio.star?.(Math.min(2, n - 1)); this.ctx.platform.haptic(n >= 3 ? 'medium' : 'light');
@@ -4975,7 +4991,7 @@ export class Runner {
 
   blastStart() {
     const { audio, platform } = this.ctx;
-    this.blastT = 6; this.mom = 1;
+    this.surgeT = 0; this.blastT = 6; this.mom = 1;
     this.hitStop = Math.max(this.hitStop, 0.05); this.warpT = Math.max(this.warpT, 0.12);
     this.kick += 4; this.fovPunch(5); this.trauma = Math.min(1, this.trauma + 0.2);
     this.mistBurst(24, 0xffd060, 6, 1.3);
@@ -5307,8 +5323,8 @@ export class Runner {
     let inside = 0;
     if (hk2 > 0.01) { tr.frame(b.s - 4, _f2); _x.copy(_f2.tan); tr.frame(b.s + 8, _f2); _ax.copy(_f2.tan).sub(_x); tr.frame(b.s, _f2); inside = clamp(_ax.dot(_f2.right) * 12, -1, 1); }
     this.camInK += (inside - this.camInK) * kfil(snap, cdt, 3);
-    let backT = 7.6 + r * 2.9 - this.closeK * 1.2 + 1.0 * speedK;
-    let upT = 3.85 + r * 1.5 + this.closeK * 3.2 + curvK * 1.4 + pitchK * 1.5 + this.camRoundK * 0.8;
+    let backT = 7.6 + r * 2.9 - this.closeK * 1.2 - 0.9 * speedK;      // (closer and lower as the speed climbs: the near ground and the gate posts sweep by faster)
+    let upT = 3.85 + r * 1.5 - 0.4 * speedK + this.closeK * 3.2 + curvK * 1.4 + pitchK * 1.5 + this.camRoundK * 0.8;
     const dk = this.state === 'dying' && this.cause !== 'fall' ? clamp(this.deadT / 0.9, 0, 1) : 0;   // death pull-back: ease back and up
     if (dk > 0) { const e = dk * dk * (3 - 2 * dk); backT += 5 * e; upT += 3 * e; }
     let laT = 11 + 5 * speedK + 2 * this.closeK - 4 * this.cornerK;       // through a sharp corner: look a little shorter, swing a little slower
@@ -5498,6 +5514,18 @@ export class Runner {
     const lean = this.jnLeanT > 0 ? this.jnLean * (this.jnLeanT / 0.45) : 0;
     this.tilt += (clamp(-b.vu * 0.006 - lean * 0.35, -0.052, 0.052) - this.tilt) * Math.min(1, dt * 8);     // <= 3 degrees
     cam.rotateZ(this.tilt);
+    const calm = calmMotion(), sf = speedK * (playing && lk < 0.2 && hk2 < 0.2 ? 1 : 0);
+    // look into the bend (the view yaws up to ~3 deg toward it) and bank into it (<= 2.3 deg), fading in with speed
+    tr.frame(b.s, _f2); _tp.copy(_f2.right); tr.frame(b.s + 14, _f2);
+    this.camTurn += (calm ? 0 : clamp(_f2.tan.dot(_tp), -0.6, 0.6) * sf - this.camTurn) * kfil(snap, cdt, 3);
+    cam.rotateY(-this.camTurn * 0.1); cam.rotateZ(-this.camTurn * 0.07);
+    // boost: pull back, then surge past home and settle (a damped swing along the view); landing: a quick duck; top speed: a faint rumble
+    this.surgeT += dt; this.dip *= Math.exp(-9 * dt);
+    const sg = calm ? 0 : 1.3 * Math.sin(this.surgeT * 11) * Math.exp(-this.surgeT * 3) * (this.surgeT < 1.5 ? 1 : 0), rb = calm ? 0 : 0.012 * Math.max(0, sf - 0.5) * 2;
+    if (sg || this.dip > 0.01 || rb) {
+      _ax.subVectors(this.camLook, cam.position).normalize();
+      cam.position.addScaledVector(_ax, -sg).addScaledVector(_upC, -0.5 * this.dip * (calm ? 0 : 1) + rb * Math.sin(this.time * 61));
+    }
     if (playing || dying) { cam.updateMatrixWorld(); cam.matrixWorldInverse.copy(cam.matrixWorld).invert(); _v2.copy(this.ctx.ball.group.position).applyMatrix4(cam.matrixWorldInverse); const dp = -_v2.z; _v2.applyMatrix4(cam.projectionMatrix); const th = Math.tan(cam.fov * 0.00872665); if (playing) nfBall.value.set(_v2.x, _v2.y, dp, r / (dp * th)); ppView.on = dp > 0.5 && this.ctx.ball.group.visible; ppView.st = this.state + (dying ? ':' + this.cause : '') + (this.camLoopK > 0.3 ? ':ring' : ''); ppView.r = r; ppView.x = _v2.x; ppView.y = _v2.y; ppView.d = dp; ppView.th = th; ppView.ry = r / (dp * th); ppView.asp = cam.aspect; ppView.hy = Math.tan(Math.asin(cam.matrixWorld.elements[9])) / th; tr.toWorld(b.s + 150, 0, 0, _v2); _v2.project(cam); ppView.vy = _v2.y; ppView.vs = b.vs; } else ppView.on = false;
     // A pickup can happen at the apex of a jump. Let the falling ball push
     // the label down without snapping the text back up on the next jump.
@@ -5520,7 +5548,7 @@ export class Runner {
     if (!playing || dying) nfBall.value.z = 0;   // (the shaders in nearfade.js fade what sits between camera and ball)
     // Trauma shake: smooth rotational noise that keeps running through hit-stop (peaks ≈ 3° at trauma 1).
     if (!snap && this.trauma > 0) {
-      const a = Math.min(1, this.trauma) ** 2, t = (this.shakeClock += dt);
+      const a = Math.min(1, this.trauma) ** 2 * (calmMotion() ? 0.25 : 1), t = (this.shakeClock += dt);
       cam.rotateX(a * 0.035 * (Math.sin(t * 23.1) + 0.5 * Math.sin(t * 41.7)));
       cam.rotateY(a * 0.035 * (Math.sin(t * 19.3 + 1) + 0.5 * Math.sin(t * 37.9)));
       cam.rotateZ(a * 0.02 * Math.sin(t * 17.7 + 2));
@@ -5533,15 +5561,16 @@ export class Runner {
     // Sustained extras ease in and out here (and get low-passed again by main.js): the view keeps opening past the "fast" mark up
     // to top speed, and on boosts (turbo pads, ice slide, ÖFKE, FLOW STATE). The punch (perfect turn, near miss, stomp ...) is a
     // quick spike that decays on its own. Neither touches the camera's position, only its lens.
-    const xT = playing ? Math.min(9, 3 * clamp((b.vs - RCFG.refSpeed) / (RCFG.maxSpeed - RCFG.refSpeed), 0, 1) + 2.5 * this.flowK + (this.furyT > 0 ? 2 : 0) + (this.turboT > 0 ? 1.5 : 0) + (this.slideT > 0 ? 1.2 : 0) + (this.blastT > 0 ? 7 : 4.5 * this.mom)) : 0;
+    const xT = playing ? Math.min(9, 4.5 * clamp((b.vs - RCFG.refSpeed) / (RCFG.maxSpeed - RCFG.refSpeed), 0, 1) + 2.5 * this.flowK + (this.furyT > 0 ? 2 : 0) + (this.turboT > 0 ? 1.5 : 0) + (this.slideT > 0 ? 1.2 : 0) + (this.blastT > 0 ? 7 : 4.5 * this.mom)) : 0;
     this.fovX += (xT - this.fovX) * kfil(snap, dt, 3);
     this.fovP *= Math.exp(-4.5 * dt);
     if (this.fovP < 0.02) this.fovP = 0;
     const ud = cam.userData;
-    ud.fovKick = this.kick + this.fovP * 0.35;
+    const rm = calmMotion() ? 0 : 1;      // reduce-motion: no FOV pumping (the slow speed widening stays)
+    ud.fovKick = (this.kick + this.fovP * 0.35) * rm;
     // main.js low-passes fovBoost at 4/s, which keeps only ~27% of a short pulse: until it applies fovKick itself (and sets
     // fovKickOk) the pulse is sent through fovBoost with a gain that survives that filter (a smash or near miss: ~1.5 degrees).
-    ud.fovBoost = -2 + speedK * 5 + this.fovX + 4 * this.introK + (this.rocketT > 0 ? 6 : 0) + (this.riskT > 0 ? 4 : 0) - 6 * this.camLoopK + (ud.fovKickOk ? 0 : this.kick * 1.6 + this.fovP) - (this.state === 'dying' ? 5 * (this.deathZoom || 0) : 0);
+    ud.fovBoost = -2 + speedK * 7 + this.fovX + 4 * this.introK + (this.rocketT > 0 ? 6 : 0) + (this.riskT > 0 ? 4 : 0) - 6 * this.camLoopK + (ud.fovKickOk ? 0 : (this.kick * 1.6 + this.fovP) * rm) - (this.state === 'dying' ? 5 * (this.deathZoom || 0) : 0);
   }
 
   dispose() {
@@ -5574,6 +5603,7 @@ export class Runner {
     if (this.ring) { this.ctx.scene.remove(this.ring); this.ring.geometry.dispose(); this.ring.material.dispose(); this.ring = null; }
     this.chip?.remove(); this.chip = null;
     if (this.halo) { this.ctx.scene.remove(this.halo); this.halo.material.map.dispose(); this.halo.material.dispose(); this.halo = null; }
+    if (this.cues) { this.cues.dispose(); this.cues = null; }
     if (this.trail) { this.ctx.scene.remove(this.trail); this.trail.geometry.dispose(); this.trail = null; }
     if (this.shadow) { this.ctx.scene.remove(this.shadow); this.shadow.geometry.dispose(); this.shadow.material.map?.dispose(); this.shadow.material.dispose(); this.shadow = null; }
     if (this.ghostMesh) { this.ctx.scene.remove(this.ghostMesh); this.ghostMesh.geometry.dispose(); this.ghostMesh.material.dispose(); this.ghostMesh.children[0]?.material.map?.dispose(); this.ghostMesh = null; }

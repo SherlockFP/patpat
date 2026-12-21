@@ -933,6 +933,16 @@ function gear(n) {
   tone(v, 'sine', t, 140 * k, 260 * k, 0.4, 0.1, 0.01, 0.5);
 }
 
+/** A post or arch whips past the lens: a short airy flick, brighter and louder with speed (k 0..1), side -1..1 leans the pitch. */
+function pass(k01, side) {
+  if (!ready() || !throttle('pass', 0.11)) return;
+  const k = clamp01(num(k01, 0.5)), sd = clamp01(Math.abs(num(side, 0)));
+  const v = begin(P_FX, 0.3, MIX.whoosh * 0.5);
+  if (!v) return;
+  const t = ctx.currentTime + 0.002;
+  swell(v, W(), t, 'bandpass', 700 + 900 * k, 1900 + 1500 * k, 800 + 500 * sd, 1.2, 0.35 + 0.65 * k, 0.04, 0.17);
+}
+
 function bump(intensity01) {
   if (!ready() || !throttle('bump', 0.12)) return;
   const k = clamp01(num(intensity01, 0.5));
@@ -1680,6 +1690,8 @@ export const audio = {
   /** Per-frame rolling rumble. speed01 = 0 silences it. */
   setRoll: guard(setRoll),
   whoosh: guard(whoosh),
+  /** A post whips past the lens (per post, at most ~9 / s): pass(k 0..1 speed, side -1..1). */
+  pass: guard(pass),
   /** KARTOPU ARENA one-shots: arena(kind, volume01) - see arena(). */
   arena: guard(arena),
   land: guard(land),

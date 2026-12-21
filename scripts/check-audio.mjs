@@ -208,7 +208,7 @@ const T = (dt) => { A.advance(dt); };
 const ARGS = [[], [0], [1], [0.5], [-3], [99], [NaN], [undefined], [null], ['x'], [Infinity], [true]];
 const names = Object.keys(audio).filter((k) => typeof audio[k] === 'function' && !['init', 'setMuted', 'suspend', 'resume', 'isMuted'].includes(k));
 ok(names.length >= 28, `audio exposes ${names.length} functions`);
-for (const k of ['pickupStreak', 'turnOk', 'nearMiss', 'comboTier', 'newBest', 'popBurst', 'roar', 'yetiNear', 'pop', 'flake', 'near', 'turn', 'crash', 'bump', 'lose', 'win', 'milestone', 'star', 'whoosh', 'land', 'hop', 'stomp', 'chime', 'ui', 'arena', 'setRoll', 'swallow', 'pof']) {
+for (const k of ['pickupStreak', 'turnOk', 'nearMiss', 'comboTier', 'newBest', 'popBurst', 'roar', 'yetiNear', 'pop', 'flake', 'near', 'turn', 'crash', 'bump', 'lose', 'win', 'milestone', 'star', 'whoosh', 'pass', 'land', 'hop', 'stomp', 'chime', 'ui', 'arena', 'setRoll', 'swallow', 'pof']) {
   ok(typeof audio[k] === 'function', `audio.${k} exists`);
 }
 for (const k of names) {
