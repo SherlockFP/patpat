@@ -45,7 +45,7 @@ export class Ball {
     this.group.add(this.badge);
     // Classic face (ballface.js): expressive SDF features on the sphere, camera-facing, ONE instanced draw. Only the classic skin gets it (the others have their own face or none).
     this.face = null; this.eyes = null; this.ids = null;   // (a lazy chunk: the entry bundle stays small, the face appears a moment after boot)
-    this._fp = new THREE.Vector3(); this._ft = performance.now(); this._fa = 0; this._fpk = 0; this.fsIn = 0;
+    this._fp = new THREE.Vector3(); this._ft = performance.now(); this._fa = 0; this._nap = 0; this._fpk = 0; this.fsIn = 0;
     import('./ballface.js').then((m) => {
       if (this._dead) return;
       this.face = new m.BallFace(1); this.ids = m.ID; this.eyes = this.face.mesh;
@@ -139,7 +139,8 @@ export class Ball {
     const sqz = 1 - gs.y, up = this.pp > 0.03 && this.pv > 0;
     if (up && this._fpk <= 0) { fc.emote(0, ID.yum, 0.55, 1); this._fpk = 0.4; } else this._fpk -= dt;
     const menu = this.rim.visible && v < 0.5;   // (the lobby shows the rim; the Rush never hides it again, but it always has a speed)
-    const base = menu ? (this.hopping ? ID.happy : ID.sleepy) : this._fa > 0.4 ? ID.wow : sqz > 0.16 ? ID.effort : v > 26 ? ID.determined : ID.idle;
+    this._nap = menu && !this.hopping ? this._nap + dt : 0;   // (left alone for a while, the lobby ball dozes off; a tap wakes it)
+    const base = menu ? (this.hopping ? ID.happy : this._nap > 14 ? ID.sleepy : ID.idle) : this._fa > 0.4 ? ID.wow : sqz > 0.16 ? ID.effort : v > 26 ? ID.determined : ID.idle;
     fc.step(0, dt, base, gaze, 0);
     fc.place(0, 0, 0, 0, 1, 1, 1, null);
     e.position.copy(_v); e.up.set(0, 1, 0).applyQuaternion(cam.quaternion); e.lookAt(cam.position);   // (the billboard rides the object matrix: instance data would reach the GPU a frame late)
