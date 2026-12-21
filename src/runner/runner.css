@@ -1,0 +1,23 @@
+/* YETİ RUSH only (loaded with the runner chunk): YOL AYRIMI cards, the nearest-miss line and the route row of the result card. */
+.rf { position: fixed; left: 0; right: 0; top: calc(env(safe-area-inset-top, 0px) + 19vh); z-index: 32; display: flex; justify-content: space-between; padding: 0 8px; pointer-events: none; }
+.rf-c { width: 41vw; max-width: 190px; box-sizing: border-box; padding: 7px 8px 8px; border-radius: 16px; border: 3px solid #fff; background: #1c7fc4; color: #fff; text-align: center; box-shadow: 0 4px 0 rgba(16, 35, 63, .55); animation: rfIn .18s ease-out both; }
+.rf-c.w { background: #d8431c; }
+.rf-c i { display: block; font-style: normal; font-weight: 900; font-size: 24px; line-height: 1.15; animation: rfNudge .7s ease-in-out infinite alternate; }
+.rf-l i { --nx: -5px; } .rf-r i { --nx: 5px; }
+.rf-c b { display: block; font-size: 15px; font-weight: 900; line-height: 1.1; overflow-wrap: anywhere; }
+.rf-c small { display: block; margin-top: 3px; font-size: 13px; font-weight: 800; color: #ffe27a; }
+.rf-c em { display: inline-block; margin-top: 4px; padding: 1px 8px; border-radius: 9px; background: #10233f; color: #8dffb0; font-size: 12px; font-style: normal; font-weight: 900; }
+.rf.p0 .rf-l, .rf.p1 .rf-r { animation: rfTake .4s ease-out both; }
+.rf.p0 .rf-r, .rf.p1 .rf-l { transition: opacity .12s; opacity: 0; animation: none; }
+@keyframes rfIn { from { transform: translateY(-14px); opacity: 0; } }
+@keyframes rfNudge { to { transform: translateX(var(--nx)); } }
+@keyframes rfTake { 30% { transform: scale(1.14); opacity: 1; } to { transform: scale(1.3); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .rf-c, .rf-c i, .rf.p0 .rf-l, .rf.p1 .rf-r { animation: none; } }
+
+.rn-near { width: 100%; box-sizing: border-box; padding: 8px 12px 10px; border-radius: 16px; background: rgba(16, 35, 63, .82); color: #fff; text-align: center; }
+.rn-near b { display: block; font-size: clamp(19px, 5.6vw, 25px); font-weight: 900; line-height: 1.15; }
+.rn-near div { height: 9px; margin-top: 7px; border-radius: 5px; background: rgba(255, 255, 255, .2); overflow: hidden; }
+.rn-near div i { display: block; height: 100%; border-radius: 5px; background: linear-gradient(90deg, #ffd23a, #ff9a3a); }
+.rn-road { width: 100%; text-align: center; font-size: 13px; font-weight: 900; letter-spacing: .04em; opacity: .95; }
+.rn-road span { font-size: 21px; letter-spacing: 2px; vertical-align: middle; }
+#result.fast .slidein, #result.fast .res-tons { animation: none; }

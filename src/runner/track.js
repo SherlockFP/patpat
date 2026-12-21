@@ -180,6 +180,9 @@ export class Track {
     this.gravityAt = opts.gravityAt || (() => T.G);      // optional: biome gravity mods (moon = low gravity -> longer flights)
     this.vGen = opts.vGen || ((s) => 1.1 * this.speedAt(s));   // design speed (top speed the ball can have at s): every TIME -> metres conversion of the generator
     this.chapterAt = opts.chapterAt || null;               // Rush chapters: chapterAt(s) -> { def, s0, s1, ... } (goals.js ChapterPlan); null = no chapters (campaign, tutorial)
+    this.plainTo = opts.plainTo || 300;                    // endless: plain pieces only up to here (the authored opening rows)
+    this.lenK = opts.lenK || 1;                            // plain pieces grow with the faster pace, so as many rows fit on one as before
+    this.forkPalette = opts.forkPalette || null;           // (chapter def) -> the track colours of that place: the arms of a fork
     this.junctionOk = opts.junctionOk || (() => true);   // junctionOk(s) false (ice cave ...) = no junction there
     this.tutorial = !!opts.tutorial;
     this.juncWinAt = opts.juncWinAt || null;              // (kept for the runner; the window is stored on each junction: junction.s0)
@@ -218,9 +221,9 @@ export class Track {
     this._since = 99;          // pieces since the last hazardous piece
     this._yawOff = 0;          // multiple of 2 pi consumed by helix pieces (mean-reversion uses yaw - _yawOff)
     this._secN = null; this._secN0 = -1; this._secCur = null; this._secI = 0;
-    this._nextSet = this.level ? 300 : 340;   // earliest s of the next set piece (helix, loop, halfpipe ...); endless keeps the first 300 m for teaching rows
+    this._nextSet = this.level ? 300 : this.plainTo + 40;   // earliest s of the next set piece (helix, loop, halfpipe ...); endless keeps the first 300 m for teaching rows
     this._lastSet = '';
-    this._rs = (this.seed | 0) ^ 0x5bd1e995; this._nextRound = 300; this._roundN = 0; this._lastRound = ''; this._rUsed = []; this._dblAt = -1e9; this._dbl = false; this._ringY = 0; this._ringEnd = -1;     // round clock (loops / corkscrews / helixes / half-pipes) and the double-loop state
+    this._rs = (this.seed | 0) ^ 0x5bd1e995; this._nextRound = this.plainTo; this._roundN = 0; this._lastRound = ''; this._rUsed = []; this._dblAt = -1e9; this._dbl = false; this._ringY = 0; this._ringEnd = -1;     // round clock (loops / corkscrews / helixes / half-pipes) and the double-loop state
     // Temple Run junctions: earliest corner of the next one (endless: ~350 m, tutorial: 300 m), live junction list (junctionAt), blocked ranges
     this._juncs = []; this._jid = 0;
     this._nextCorner = this.tutorial ? 300 : 640;      // first corner at ~45 s
@@ -233,6 +236,7 @@ export class Track {
     this._ss = []; this._hh = [];
     this._bossStarted = false; this._forced = []; this.finishS = Infinity; this._finished = false;
     this.zone = null;
+    this.held = null; this._ease = false;      // YOL AYRIMI: the fork piece at the end of the road while nobody has chosen
   }
 
   /**
@@ -269,7 +273,7 @@ export class Track {
     const d = c.def; let was = '';      // never the same section twice in a row, across the border too (an empty chapter in between: look further back)
     for (let q = c, i = 0; i < 4 && !was && q.s0 > 0; i++) { const pq = this.chapterAt(q.s0 - 1); if (pq === q) break; q = pq; const pa = q._secS === this.seed ? q._sec : this._secPlan(q); if (pa.length) was = pa[pa.length - 1].k; }
     const e1 = this.level || !this.allows('skiJump') ? c.s1 - 30 : Math.min(c.s1 - 30, this._lmStart(c) - 15);      // (it ends before the chapter-end landmark's run-up)
-    const st = c.s0 + 40 + (d.sig || d.chase || d.board ? 80 : 0), av = e1 - st;      // (the chapter's own signature / chase / board opening keeps its first 120 m)
+    const st = (c.r0 || c.s0) + 40 + (d.sig || d.chase || d.board ? 80 : 0), av = e1 - st;      // (the chapter's own signature / chase / board opening keeps its first 120 m)
     const L = this._roundDef(c) ? Math.min(180, c.s1 - 30 - st - 380) - (c.s1 - 30 - e1) : Math.min(180, av - 60);      // (a ring-able chapter: the landmark's room comes out of the section, not the ring's)      // ONE section, closing the chapter: the chapter rule owns most of it (a ring-able chapter keeps ~350 m for the round clock)
     if (L < 110) return a;
     const n = SEC_K.length, ord = SEC_K.slice().sort((x, y) => h1(this.seed % 9973, SEC_K.indexOf(x)) - h1(this.seed % 9973, SEC_K.indexOf(y)));      // seeded deck, walked one per chapter
@@ -307,7 +311,7 @@ export class Track {
    * starts at s = length and everything after it is empty.
    */
   setLevel(cfg) {
-    for (const p of this.pieces) if (p.mesh) { this.group.remove(p.mesh); p.mesh.geometry.dispose(); this.disposedGeometries++; p.mesh = null; }
+    for (const p of this.pieces) this._drop(p);
     this.pieces.length = 0;
     this.level = cfg ? { length: Math.max(120, Math.round(cfg.length || 1000)), boss: !!cfg.boss, id: cfg.id ?? cfg.levelId ?? null } : null;
     this.levelFeatures = cfg && cfg.features ? new Set(cfg.features) : null;
@@ -326,14 +330,20 @@ export class Track {
   }
 
   // ---------- generation driver ----------
-  ensure(sAhead) { let guard = 0; while (this.genEnd < sAhead && guard++ < 64) this._gen(); }
+  /** (held: the road stops at a fork until takeFork(); afterwards the far road comes back one piece a frame, never in one hitch) */
+  ensure(sAhead) { let guard = 0; const max = this._ease && this.genEnd > sAhead - 300 ? 1 : 64; while (!this.held && this.genEnd < sAhead && guard++ < max) this._gen(); if (this._ease && !this.held && this.genEnd >= sAhead) this._ease = false; }
+
+  _drop(p) {
+    for (const m of [p.mesh, ...(p.arms || []).map((a) => a.mesh)]) if (m) { this.group.remove(m); m.geometry.dispose(); this.disposedGeometries++; }
+    p.mesh = p.arms = null;
+  }
 
   trim(sBehind) {
     const P = this.pieces;
     let removed = 0;
     while (P.length > 1 && P[0].s1 < sBehind) {
       const p = P.shift();
-      if (p.mesh) { this.group.remove(p.mesh); p.mesh.geometry.dispose(); this.disposedGeometries++; p.mesh = null; }
+      this._drop(p);
       removed++;
     }
     if (removed) this._pi = Math.max(0, this._pi - removed);
@@ -347,7 +357,7 @@ export class Track {
   }
 
   dispose() {
-    for (const p of this.pieces) if (p.mesh) { this.group.remove(p.mesh); p.mesh.geometry.dispose(); this.disposedGeometries++; p.mesh = null; }
+    for (const p of this.pieces) this._drop(p);
     this.pieces.length = 0;
     if (this.group.parent) this.group.parent.remove(this.group);
     this.mat.dispose();
@@ -601,7 +611,7 @@ Object.assign(Track.prototype, {
       for (const k in w) { r -= w[k]; if (r <= 0) { kind = k; break; } }
       return kind;
     }
-    if (s0 < (this.level ? 150 : 300)) return rng.chance(0.55) ? 'straight' : 'curve';     // endless: the first 300 m are plain pieces (teaching rows)
+    if (s0 < (this.level ? 150 : this.plainTo)) return rng.chance(0.55) ? 'straight' : 'curve';     // endless: the first 300 m are plain pieces (teaching rows)
     const cd = !this.level && this.chapterAt ? this.chapterAt(s0).def : null;      // chapter rule (goals.js CHAPTERS): which pieces this stretch is made of
     if (cd && (cd.plain || cd.slalom || cd.gap)) {
       if (cd.gap && since >= 1 && rng.chance(cd.gap)) return 'gapRamp';
@@ -770,18 +780,18 @@ Object.assign(Track.prototype, {
     const yaw0 = p.yaw0 - this._yawOff, cn = !this.level && this.chapterAt ? this.chapterAt(s0).n : 0;     // cn: Rush chapter number (0 = campaign / tutorial)
     switch (kind) {
       case 'straight':
-        p.len = s0 === 0 ? 40 : sc && sc.k === 'gol' ? rng.int(72, 92) : !this.level && this.chapterAt && this.chapterAt(s0).def.dash && s0 > 250 ? rng.int(62, 84) : rng.int(28, 56);      // (a dash chapter: longer straights, room for the panel -> spring -> panel chain)
+        p.len = s0 === 0 ? 40 : sc && sc.k === 'gol' ? rng.int(72, 92) : !this.level && this.chapterAt && this.chapterAt(s0).def.dash && s0 > 250 ? rng.int(62, 84) : Math.round(rng.int(28, 56) * (flatten ? 1 : this.lenK));      // (a dash chapter: longer straights, room for the panel -> spring -> panel chain)
         if (s0 > 100 && rng.chance(cn >= 2 ? 0.85 : 0.35)) p.dYaw = this._turn(yaw0, rng.range(5, cn >= 2 ? 20 : 16) * DEG);      // Rush chapter 2+: most straights drift a little (chapter 1 / campaign stay calm)
         this._pitchPlan(p);
         break;
       case 'curve':
-        p.len = rng.int(42, 66);
+        p.len = Math.round(rng.int(42, 66) * this.lenK);
         p.dYaw = this._turn(yaw0, rng.range(25, 62) * DEG);
         if (cn >= 2 && !this._noBend && rng.chance(cn >= 3 ? 0.5 : 0.3)) this._bend(p, cn >= 3 ? rng.int(0, 2) : rng.int(0, 1), yaw0);      // Rush chapter 2+: S-bend / banked sweeper, 3+ also a switchback
         this._pitchPlan(p);
         break;
       case 'slalom':
-        p.len = rng.int(40, 56);
+        p.len = Math.round(rng.int(40, 56) * this.lenK);
         if (rng.chance(0.3)) p.dYaw = this._turn(yaw0, rng.range(6, 18) * DEG);
         this._pitchPlan(p);
         break;
@@ -971,6 +981,7 @@ Object.assign(Track.prototype, {
   _gen() {
     const s0 = this.genEnd, diff = this._diff(s0), L = this.level;
     const bNow = this.biomeIndexAt(s0), lm = this._lmAt(s0), lmNear = lm && s0 + 130 > lm.at;      // (near the landmark: no lane change / bonus straight that could run over its start)
+    const cq0 = !L && this.chapterAt ? this.chapterAt(s0) : null, fkS = cq0 ? this._forkS(s0) : Infinity;
     let p, lw = 0;
     if (L && this._finished) {
       // after the finish: empty straights so the ball can coast
@@ -979,14 +990,22 @@ Object.assign(Track.prototype, {
     } else if (L && s0 >= L.length) {
       this._finished = true;
       p = this._spec('finish', s0, diff, bNow, true);
+    } else if (cq0 && cq0.fork) {      // YOL AYRIMI: the approach, then the road stops (takeFork picks the arm)
+      p = this._spec('fork', s0, diff, bNow, true);
     } else if (bNow !== this._lastBiome) {      // (first: a portal sits right on the biome border, a lane change or bonus waits behind it)
       this._lastBiome = bNow;
       p = this._spec('portal', s0, diff, bNow, true);
+    } else if (cq0 && cq0.sp && s0 < cq0.sp[1] - 8 && s0 >= cq0.s0) {      // SPRINT: gentle road, no rows (obstacles.js lays the flakes)
+      p = this._spec(this.rng.chance(0.5) ? 'straight' : 'curve', s0, diff, bNow, true);
+      if (Math.abs(p.dYaw) > 24 * DEG) p.dYaw = Math.sign(p.dYaw) * 24 * DEG;
+      p.len = Math.min(Math.max(p.len, 50), cq0.sp[1] - s0); if (cq0.sp[1] - s0 - p.len < 16) p.len = cq0.sp[1] - s0;
+      p.s1 = s0 + p.len; p.sprint = true; p.curb = true; p.edge = 'wall';
+      if (p.len < 24) p.pitch1 = p.pitch0;
     } else if (lm && s0 >= lm.at - 8) {      // CHAPTER-END LANDMARK: exactly one per chapter, right before the border portal
       this._lmSeg = lm.seg; this._lmNow = lm.seg.def.biome || 'snow';
       p = this._spec(LM_CHASM[this._lmNow] && this.allows('chasm') ? 'chasm' : 'skiJump', s0, diff, bNow, false);
       this._lmNow = null;
-    } else if (!lmNear && (lw = this._laneDue(s0)) !== 0) {
+    } else if (!lmNear && s0 + 60 < fkS && (lw = this._laneDue(s0)) !== 0) {
       const oldN = this.laneN;
       this.laneN = lw > 0 ? (s0 > 6000 && this.rng.chance(0.1) ? 5 : 4) : 3;     // almost always 3 -> 4; 5 very rarely, only after 6 km
       p = this._spec('straight', s0, diff, bNow, false);
@@ -1000,7 +1019,7 @@ Object.assign(Track.prototype, {
         p.len = 56; p.s1 = s0 + 56; p.n = oldN; p.narrow = oldN; p.hw = hA; p.halfWidth = hA; p.hwAt = (s) => hA + (hB - hA) * smooth((s - p.s0 - 14) / 34);
         this._wideAt = s0 + 56 + this.rng.range(3000, 4000);    // extremely rare: at most one wide burst per ~3-4 km
       }
-    } else if (!lmNear && this._bonusDue(s0) && !this.secAt(s0)) {      // (a bonus piece waits until a set-piece section ends)
+    } else if (!lmNear && s0 + 200 < fkS && this._bonusDue(s0) && !this.secAt(s0)) {      // (a bonus piece waits until a set-piece section ends)
       const air = this._bonusN++ % 3 === 1, vs = this.speedAt(s0 + 40);
       p = this._spec('straight', s0, diff, bNow, false);
       p.bonus = air ? 'air' : 'slalom';
@@ -1051,6 +1070,11 @@ Object.assign(Track.prototype, {
         p = this._spec('straight', s0, diff, bNow, true);
         p.len = Math.max(4, lm.at - s0); p.s1 = s0 + p.len; p.dYaw = 0;
         if (p.len < 24) p.pitch1 = p.pitch0;
+      } else if (p.s1 > fkS) {      // would run into a fork: a straight that ends on it
+        if (ROUND_SET[p.kind]) { this._roundLost(s0); this._dbl = false; }
+        p = this._spec('straight', s0, diff, bNow, true);
+        p.len = fkS - s0; p.s1 = fkS; p.dYaw = 0;
+        if (p.len < 24) p.pitch1 = p.pitch0;
       } else if (this.biomeIndexAt(p.s1) !== bNow) {
         // biome boundary inside this piece: end it exactly at the boundary (portal follows)
         let lo = s0, hi = p.s1;
@@ -1065,6 +1089,7 @@ Object.assign(Track.prototype, {
     this._integrate(p);
     this._finalize(p);
     if (p.junction) this._commitJunction(p);
+    if (p.fork) this.held = p;
     p.mesh = this._buildMesh(p);
     this.group.add(p.mesh);
     this.pieces.push(p);
@@ -1092,7 +1117,7 @@ Object.assign(Track.prototype, {
   },
 
   _cols(p) {
-    const pal = Object.assign({}, DEFAULT_PAL, this.palette(p.s0 + p.len * 0.5) || {});
+    const pal = Object.assign({}, DEFAULT_PAL, (p.palDef ? this._armPal(p.palDef) : this.palette(p.s0 + p.len * 0.5)) || {});
     const under = col(pal.under), A = col(pal.tileA), B = col(pal.tileB);
     return {
       A, B, edge: col(pal.edge), rail: col(pal.rail), glow: col(pal.glow),
@@ -1756,6 +1781,7 @@ Object.assign(Track.prototype, {
     if (sC < this._nextCorner) return false;
     const L = this.level;
     if (L && s0 + len > L.length - 220) return false;
+    if (s0 + len > this._forkS(s0)) return false;
     // the whole piece has to live in one biome that allows junctions (a piece is cut at a portal, so wait for the next biome)
     const b = this.biomeIndexAt(s0);
     if (this.biomeIndexAt(s0 + len) !== b || !this.junctionOk(s0 + 10) || !this.junctionOk(sC) || !this.junctionOk(s0 + len)) return false;
@@ -1786,6 +1812,87 @@ Object.assign(Track.prototype, {
     p.rollAt = (t) => dir * B * trapW(clamp((t * p.len - (La - 3)) / (Lc + 6), 0, 1), 0.35);
     const sC = s0 + La, win = Math.max(0.9 * this.speedAt(sC), 1.1 * this.vGen(sC)) * (sC < 1000 ? 1.45 : 1);   // generous first corner
     p.junction = { id: 0, s0: sC - win, s: sC, dir, sEnd: sC + Lc, Lc, R: (Lc * (1 - a)) / mag, win, La, Le };
+  },
+
+  // ----- YOL AYRIMI: a straight, level approach; at its end the road splits into two arms (+-48 deg). Both are built (each in its own world's colours) while the
+  // generator waits; takeFork() makes one of them the road, the other stays as scenery until it is trimmed. -----
+  /** start of the next fork at or behind s0 (Infinity: none known / campaign) */
+  _forkS(s0) {
+    if (this.level || !this.chapterAt) return Infinity;
+    const c = this.chapterAt(s0);
+    if (c.fork) return c.s0;
+    if (c.open) return Infinity;
+    const n = this.chapterAt(c.s1);
+    return n.fork ? n.s0 : Infinity;
+  },
+  _spec_fork(p, s0) {
+    const F = (p.fork = this.chapterAt(s0)), to = this._yawOff, sh = (x) => (x >= 1 ? 1 : x - Math.sin(TAU * x) / TAU);
+    p.len = Math.max(60, Math.round(F.s1 - s0)); p.hw = hwFor(p.n); p.curb = true; p.edge = 'wall';
+    const Lb = Math.min(50, 0.45 * p.len), y0 = p.yaw0;
+    p.dYaw = to - y0; p.yawFn = (t) => y0 + (to - y0) * sh((t * p.len) / Lb);
+    p.rollAt = (t) => clamp(T.BANK_K * (p.yawFn(t + 0.5 / p.len) - p.yawFn(t - 0.5 / p.len)), -T.BANK_MAX, T.BANK_MAX);
+    p.pitch1 = 0;
+    p.pitchFn = (t) => { const x = t * p.len, e = p.len - x; return x < 14 ? p.pitch0 + (-6 * DEG - p.pitch0) * smooth(x / 14) : e < 18 ? -6 * DEG * smooth((e - 3) / 15) : -6 * DEG; };
+  },
+  _spec_forkArm(p) {
+    const dir = this._armDir, A = 48 * DEG, Lc = 9, y0 = p.yaw0;
+    p.dir = dir; p.palDef = this._armDef; p.len = this._armLen; p.hw = hwFor(p.n); p.curb = true; p.edge = 'wall'; p.dYaw = dir * A;
+    p.yawFn = (t) => y0 + p.dYaw * trapInt((t * p.len) / Lc, 0.1);
+    p.rollAt = () => 0;                      // (level round the corner: the two arms share one plane there)
+    p.pitch1 = -7 * DEG;
+    p.pitchFn = (t) => p.pitch1 * smooth((t * p.len - 14) / 14);
+  },
+  _prepArms(p) {
+    const n0 = this.X.length, ub = this._ub.slice(), yo = this._yawOff, ge = this.genEnd, O = p.fork.fork;
+    p.arms = []; p.rim = [[], []]; this.armPts = [];
+    for (let i = 0; i < 2; i++) {
+      this._armDir = i ? 1 : -1; this._armDef = O.opts[i].def; this._armLen = O.arm;
+      const a = this._spec('forkArm', p.s1, p.diff, p.biome, false);
+      this._integrate(a);
+      for (let k = 0; k <= 8; k++) this._P(a.s0 + k, a.dir * a.hw, 0, p.rim[i][k] = [0, 0, 0]);
+      const nose = [0, 0, 0]; this._P(a.s0 + 8, -a.dir * a.hw, 0, nose); p.rim[i].push(nose);
+      for (let k = 4; k <= a.len; k += 5) { this._fr(a.s0 + k); this.armPts.push(this._f[0], this._f[1], this._f[2]); }      // (biomes.js keeps trees and heroes off both roads)
+      a.mesh = this._buildMesh(a); this.group.add(a.mesh);
+      p.arms.push(a);
+      for (const c of CH) this[c].length = n0;
+      this._ub = ub.slice(); this._yawOff = yo; this.genEnd = ge; this._ver++;
+    }
+  },
+  _build_fork(p, mb, C, rng, hwf) {
+    if (!p.arms) this._prepArms(p);          // (first: the mesh builder's scratch buffer is shared)
+    this._slab(mb, { a: p.s0, b: p.s1, hwf: hwf(p.s0, p.s1), hTop: () => 0, curb: true, C, rng, top: 'snow' });
+    // the open square where the arms part: strips between their outer edges, closed by the nose triangle (everything lies in one level plane)
+    const [L, R] = p.rim, up = [0, 1, 0], white = mixc(C.A, C.B, 0.3);
+    for (let k = 0; k < 8; k++) mb.quad(L[k], R[k], R[k + 1], L[k + 1], ...up, k & 1 ? C.A : white);
+    mb.tri(L[8], R[8], [(L[9][0] + R[9][0]) / 2, L[8][1], (L[9][2] + R[9][2]) / 2], ...up, C.A);
+    // each half of the road takes the colour of the place it leads to, denser toward the corner
+    const cols = p.arms.map((a) => mixc(col(this._armPal(a.palDef).edge ?? 0xffffff), [1, 1, 1], 0.25));
+    for (let s = p.s1 - 3, d = 2.6; s > p.s1 - 62 && s > p.s0 + 4; s -= d + 1, d += 0.25) for (let i = 0; i < 2; i++) {
+      const sg = i ? 1 : -1, a = sg * 0.5, b = sg * (p.hw - 0.75);
+      this._boxS(mb, s, s + 1, Math.min(a, b), Math.max(a, b), 0.0, 0.05, cols[i], cols[i]);
+    }
+  },
+  _build_forkArm(p, mb, C, rng, hwf) {
+    const a = p.s0 + 8, o = p.dir * (p.hw - 0.2);
+    this._boxS(mb, p.s0, a, o - 0.2, o + 0.2, -1.2, T.CURB_H, C.edge, C.edge);
+    this._slab(mb, { a, b: p.s1, hwf: hwf(a, p.s1), hTop: () => 0, curb: true, C, rng, top: 'snow', capA: true });
+    for (let s = a + 3; s < p.s1 - 3; s += 5) this._bandU(mb, s, s + 0.8, p.hw, C, C.glow);
+  },
+  _armPal(d) { return this.forkPalette ? this.forkPalette(d) : d.ground || {}; },
+
+  /** the choice: side 0 = left arm, 1 = right arm. The caller has set the plan's pick first (chapterAt must already answer for the new road). */
+  takeFork(side) {
+    const p = this.held;
+    if (!p) return null;
+    const a = p.arms[side];
+    p.arms = [p.arms[1 - side]]; this.held = null; this._ease = true;
+    a.n = this.laneN;
+    this._integrate(a);
+    this.pieces.push(a);
+    this._since = 0; this._q.length = 0;
+    this._nextCorner = Math.max(this._nextCorner, a.s0 + 22 * this.speedAt(a.s0));      // (the fork was a corner: the next plain one keeps its distance)
+    if (this.onPiece) this.onPiece(a);
+    return a;
   },
 
   _commitJunction(p) {

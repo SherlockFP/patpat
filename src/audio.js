@@ -281,6 +281,14 @@ function begin(prio, dur, trim) {
   return v;
 }
 
+/** lean a one-shot to the side it happens on (side -1 left .. 1 right) */
+function pan(v, side) {
+  const s = Math.max(-1, Math.min(1, num(side, 0)));
+  if (!s || !ctx.createStereoPanner) return;
+  const p = ctx.createStereoPanner(); p.pan.value = 0.75 * s;
+  v.out.disconnect(); v.out.connect(p); p.connect(master);
+}
+
 function track(v, node) {
   v.live++;
   v.nodes.push(node);
@@ -895,10 +903,11 @@ function turn(perfect) { turnOk(perfect); }
  */
 const NM_STEPS = [2, 4, 3];
 let nmI = 0;
-function nearMiss(closeness) {
+function nearMiss(closeness, side) {
   if (!ready() || !throttle('near', 0.22)) return;
   const v = begin(P_FX, 0.5, MIX.near * (0.75 + 0.25 * clamp01(num(closeness, 0.6))));
   if (!v) return;
+  pan(v, side);
   const t = ctx.currentTime + 0.002;
   swell(v, W(), t, 'bandpass', 500, 2400, 900, 0.9, 0.6, 0.1, 0.3);
   swell(v, BR(), t, 'lowpass', 260, 520, 200, 0.7, 0.35, 0.1, 0.28); // air body
@@ -939,8 +948,19 @@ function pass(k01, side) {
   const k = clamp01(num(k01, 0.5)), sd = clamp01(Math.abs(num(side, 0)));
   const v = begin(P_FX, 0.3, MIX.whoosh * 0.5);
   if (!v) return;
+  pan(v, side);
   const t = ctx.currentTime + 0.002;
   swell(v, W(), t, 'bandpass', 700 + 900 * k, 1900 + 1500 * k, 800 + 500 * sd, 1.2, 0.35 + 0.65 * k, 0.04, 0.17);
+}
+
+/** Lane change: the smallest sound of the set, a short brush of snow on the side the ball goes to. */
+function swish(side) {
+  if (!ready() || !throttle('swish', 0.06)) return;
+  const v = begin(P_FX, 0.2, MIX.whoosh * 0.42);
+  if (!v) return;
+  pan(v, side);
+  const t = ctx.currentTime + 0.002;
+  swell(v, W(), t, 'bandpass', 900, 2300, 1300, 1.0, 0.5, 0.03, 0.12);
 }
 
 function bump(intensity01) {
@@ -1686,6 +1706,8 @@ export const audio = {
   /** Speed step (gear shift) wind rush; n = gear 0..8 raises the pitch a semitone each. */
   gear: guard(gear),
   bump: guard(bump),
+  /** Lane change brush: side -1 left, 1 right. */
+  swish: guard(swish),
   crash: guard(crash),
   /** Per-frame rolling rumble. speed01 = 0 silences it. */
   setRoll: guard(setRoll),

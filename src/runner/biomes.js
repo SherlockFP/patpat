@@ -2921,7 +2921,7 @@ export class Environment {
       this._hright(f); // lateral axis from the tangent (stable through corkscrew rolls)
       this._srx[k] = this._hrx; this._srz[k] = this._hrz;
       // half width + cliff flag; taps are clamped to what the track is guaranteed to have generated
-      const smax = this._sNow + 315;
+      const smax = Math.min(this._sNow + 315, tr.genEnd ? tr.genEnd - 1 : Infinity);
       let hw = 3.5;
       if (tr.halfWidth) { const h = tr.halfWidth(s < smax ? s : smax); if (h > 0.5) hw = h; } // a gap reports 0 -> nominal width
       let cl = 0;
@@ -3177,6 +3177,8 @@ export class Environment {
         if (!(top <= py - BELOW) && !(bottom >= py + ABOVE)) return false;
       }
     }
+    const A = this.track.held ? this.track.armPts : null;      // (both roads of the fork ahead stay clear)
+    if (A) for (let i = 0; i < A.length; i += 3) { const dx = x - A[i], dz = z - A[i + 2]; if (dx * dx + dz * dz < lim2 && top > A[i + 1] - BELOW && bottom < A[i + 1] + ABOVE) return false; }
     return true;
   }
 
@@ -3407,7 +3409,7 @@ export class Environment {
 
   _updateChunks(s) {
     const lo = Math.max(0, Math.floor((s - BEHIND) / CH));
-    const hi = Math.floor((s + AHEAD) / CH) - 1; // chunk end (hi+1)*CH <= s + AHEAD
+    const hi = Math.floor(Math.min(s + AHEAD, this._lim) / CH) - 1; // chunk end (hi+1)*CH <= s + AHEAD
     const ck = this._chunks;
     if (ck.length && (s < ck[0].s0 - 150 || ck[ck.length - 1].id < lo - 1)) this._clearChunks(); // jumped
     while (ck.length && ck[0].id < lo) this._recycleOldest();
@@ -3848,7 +3850,11 @@ export class Environment {
     if (this._frontier < s + 60) this._frontier = s + 60;
 
     // path under the ball, heading
-    this._ensureSamples(s - 52, s + 305); // the path we know about: everything the camera could ever see
+    // YOL AYRIMI: past a fork nobody has chosen yet (track.held) the land runs straight on for 110 m; once a road is taken those samples are measured again and their chunks rebuilt
+    const tr = this.track, hold = tr.held ? tr.genEnd : 0;
+    if (this._hold && !hold) { for (let k = 0; k < NS; k++) if (this._stag[k] * SP > this._hold - 2 * SP) this._stag[k] = -1; for (const ch of this._chunks) if (ch.s1 > this._hold - 60) ch.dirty = true; this._revalNeeded = true; }
+    this._hold = hold; this._lim = hold ? hold + 110 : tr._ease ? tr.genEnd : Infinity;      // (_ease: the road is still being laid, one piece a frame)
+    this._ensureSamples(s - 52, Math.min(s + 305, this._lim)); // the path we know about: everything the camera could ever see
     this.track.frame(s, this._bf);
     const bf = this._bf;
     let fx = bf.tan.x, fz = bf.tan.z;
