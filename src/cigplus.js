@@ -1865,6 +1865,7 @@ export class CigGame {
     b.punch(Math.min(0.16, 0.45 * q.r / Math.max(0.2, rb)));
     if (rel > 0.5) b.squash(0.06 + 0.14 * rel);   // a big bite has weight: a squash, and above 0.7 a beat of hit-stop (0.5 made the BOWLİNG bot take more hits: hit-stop eats the dodge window)
     if (rel > 0.7) this._h('hitStop', 0.03);
+    if (rel > 0.5) b.emote(rel > 0.7 ? 'wow' : 'yum', 0.9, 2);
     if (!chunk) {
       _stickPos.set(q.x, q.y, -q.d);
       if (b.stuck[q.def.name] || stuckTypes(b) < STUCK_MAX) b.stick(q.def, _stickPos, Math.max(q.s0, 0.3 * rb / q.def.radius), 0.6);   // (never below ~12% of the ball radius: no specks on the ball) every stuck type is a draw call: only the first STUCK_MAX types show on the ball
@@ -1999,6 +2000,7 @@ export class CigGame {
     const w = this.world, b = this.ball, G = this.G;
     if (p.twn && (p.kind === 'building' || p.lad)) { w.topple(p, 0, 1, 0.8, b.vx, b.speed); if (p.lad) this._townDomino(p); } else w.kill(p);   // a town building falls the way the ball goes and sinks (world.falls); a corner one takes its block with it
     G.destroyed++;
+    b.emote('laugh', 0.5, 2);
     if (p.twn) this._townHit(p);
     this.stats.smashes++;
     G.townTons += p.mass * this.plus.mods.tonMul * 0.5 * this._cm();
@@ -2455,6 +2457,7 @@ export class CigGame {
   _power() {
     const b = this.ball, G = this.G;
     this.powerT = CFG.powerT;
+    b.emote('victory', 1.3, 4);
     G.shake += 0.5;
     this._h('kick', 0.18, 9);
     this._h('flash', 'milestone');
@@ -2479,6 +2482,7 @@ export class CigGame {
     G.hurt += soft ? 0.34 : 1;
     G.shake += 1.3; G.hitPending = true; G.combo = 0; this._comboUi(0); this._chainBreak();
     b.speed *= 0.55; G.gateSlow = 0.45; b.squash(0.22);
+    b.emote('hurt', 1.1, 5);
     this.stats.obsHits++; this.stats.hk[what] = (this.stats.hk[what] || 0) + 1;
     if (this.wave.on) this.wave.d += (b.d - this.wave.d) * 0.25;   // (a stumble: the avalanche gains ground)
     for (const k of Object.keys(b.stuck).slice(0, 3)) b.dropSlot(k);
@@ -2502,6 +2506,7 @@ export class CigGame {
   _nearMiss() {
     const G = this.G, b = this.ball;
     this.stats.near++;
+    b.emote('smug', 1, 3);
     this.chargePulse(10);
     G.combo += 3; G.comboT = Math.max(G.comboT, 1.4); this._comboUi(G.combo);
     G.bonusTons += Math.max(4, this.snowTons() * 0.06) * this._cm();
@@ -2993,6 +2998,7 @@ export class CigGame {
     const G = this.G, b = this.ball;
     if (G.state !== 'play') return;
     G.win = true;
+    b.emote('victory', 5, 6);
     G.finalR = Math.max(G.finalR || 0, b.r);   // size at the finish line (star 2)
     this.stats.time = G.t;
     if (this.L && this.L.kabus && evalCrown(this.L, { ...this.stats, finished: true, finalR: G.finalR })) { G.crown = true; this.ctx?.meta?.addKabusCrown?.(this.L.n); this._msg(3, '👑 KABUS TACI!'); }   // the 4th star, saved through meta's mastery state
@@ -3422,6 +3428,7 @@ export class CigGame {
     G.state = 'end';
     G.endT = 0;
     G.cause = cause;
+    this.ball.emote(cause === 'win' ? 'victory' : cause === 'wave' ? 'ko' : 'defeated', 5, 6);
     G.timeScale = 1;
     this.wave.on = cause === 'wave';
     this._h('ended', cause);

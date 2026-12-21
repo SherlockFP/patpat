@@ -9,6 +9,7 @@ import { Terrain, NICE, NDEEP, NRAMP, NPAD, PAD_R, PAD_T, PAD_CD } from './terra
 import { generateNames, BOT_CHAT } from './names.js';
 import { Trails, Snowfall } from './snowfx.js';
 import { SKINS, TRAILS, makeSkin, disposeSkin } from '../skins.js';
+import { BallFace, ID as FACE } from '../ballface.js';
 const VALID_SKIN = new Set(SKINS.map((k) => k.id)), VALID_TRAIL = new Set(TRAILS.map((k) => k.id));
 const SKIN_COL = new Map(SKINS.map((k) => [k.id, parseInt(String((k.preview && (k.preview.b || k.preview.a)) || '#ffffff').slice(1), 16) || 0xffffff]));
 import { ArenaProps, TIER_NAMES, TIER_HINT, tierOfM } from './props.js';
@@ -26,6 +27,7 @@ const PERS_PROP = [1.2, 1.3, 1.4, 0.6, 1.2, 1.3]; // lower = prefers props over 
 // ------------------------------------------------------------------ constants
 const R = LIM.R; // arena radius (m) - a big agar.io-like map (2.2 km across)
 const CAP = LIM.CAP; // max live cells
+const NFACE = 6; // balls with a face at once
 const NOWN = LIM.NOWN; // owners (players + bots): up to 8 humans, the rest are bots
 const FOOD = LIM.FOOD, SPARE = LIM.SPARE, FT = FOOD + SPARE; // permanent pellets + slots for boost-trail pellets
 const NVIR = LIM.NVIR, NPUP = LIM.NPUP; // shared with validate.js (network message bounds)
@@ -416,6 +418,9 @@ export class AgarMode {
       tm.instanceMatrix.setUsage(THREE.DynamicDrawUsage); tm.count = 0; tm.frustumCulled = false; tm.renderOrder = 10; sc.add(tm);
       this.tagDirty = false; this.tagUpT = 0; this._tq = new THREE.Quaternion(); this._tm4 = new THREE.Matrix4(); this._tp = new THREE.Vector3(); this._ts = new THREE.Vector3(1, 1, 1);
     }
+    // snowball faces: the player and the biggest balls on screen get a face (one more draw call for all of them)
+    this.faces = new BallFace(NFACE); sc.add(this.faces.mesh); this.faces.mesh.visible = true;
+    this.fn = 0; this.fkp = 1; this.fci = new Int16Array(NFACE).fill(-1); this.fsc = new Float32Array(NFACE); this.fgo = new Float32Array(NFACE * 2); this.fown = new Int16Array(NFACE).fill(-1); this.fmap = new Int16Array(NFACE); this.fuse = new Uint8Array(NFACE); this.fcd = new Uint8Array(NFACE);
     // emote bubbles (4 pooled sprites) + swallow shockwave rings (3 pooled meshes)
     this.emo = [];
     for (let i = 0; i < 4; i++) {
@@ -3045,7 +3050,9 @@ export class AgarMode {
     const H = this.camH, hx = H * (0.85 * asp + 0.12) * 1.15 + 25, zmin = this.camZ - 0.95 * H - 25, zmax = this.camZ + 0.62 * H + 25;
     this.renderFood(me, H, hx, zmin, zmax);
     this.renderEj(dt);
+    this.faceBegin();
     this.renderCells(dt, H, hx, zmin, zmax);
+    this.faceEnd(dt);
     this.trails.build(this.time, cells, this.camX, this.camZ, hx, zmin, zmax);
     this.props.render(this.camX, this.camH, hx, zmin, zmax, cells, owners, me, this.camZ);
     {
@@ -3197,6 +3204,7 @@ export class AgarMode {
       const sq = o.boostT > 0, bk = c.bt > 0 ? Math.sin(Math.min(1, c.bt / 0.24) * Math.PI) * 0.2 : 0; // bump: short squash
       const pp = c.pop > 0 ? 1 + Math.sin(Math.min(1, c.pop / 0.3) * Math.PI) * 0.2 : 1; // swallow pop
       const sx = (sq ? r * 1.12 : r) * (1 + bk * 0.6) * pp, sy = (sq ? r * 0.8 : r) * (1 - bk) * pp;
+      if (o.skin === 'classic' || o.boss) this.faceCand(i, c, o, sx, sy);
       const se = this.skinEntry(o.boss ? 'classic' : o.skin), k16 = se.n++;
       wmq(se.mesh.instanceMatrix.array, k16 * 16, c.x, sy, c.z, sx, sy, sx, c.qx, c.qy, c.qz, c.qw);
       wm(sa, n * 16, c.x + r * 0.12, 0, c.z + r * 0.18, r * 1.6);
@@ -3208,6 +3216,43 @@ export class AgarMode {
     for (let k = 0; k < this.skinList.length; k++) { const e = this.skinList[k]; // one update() per skin id per frame
       e.mesh.count = e.n; e.mesh.visible = e.n > 0;
       if (e.n > 0) { e.mesh.instanceMatrix.needsUpdate = true; if (e.mesh.instanceColor) e.mesh.instanceColor.needsUpdate = true; if (e.skin.update) { try { e.skin.update(dt, this.time, e.mesh); } catch (er) { e.skin.update = null; } } }
+    }
+  }
+
+  // ---- snowball faces: candidates are picked while the cells are drawn (player first, then the biggest on screen), expressions follow the neighbours
+  faceBegin() { const cam = this._camera; this.fn = 0; this.fkp = (this.sz.y || 1) / (2 * Math.tan(cam.fov * 0.00872665)); cam.updateMatrixWorld(); }
+  faceCand(i, c, o, sx, sy) {
+    if (o.hideT > 0) return;
+    const cp = this._camera.position, me = c.o === this.me, px = sx * this.fkp / Math.max(1, Math.hypot(cp.x - c.x, cp.y - sy, cp.z - c.z));   // radius on screen (css px)
+    if (px < (me ? 9 : 17)) return;   // too small to read: no face
+    const sc = me ? 1e9 : px, S = this.fsc;
+    let k = this.fn;
+    if (k < NFACE) this.fn++; else { k = 0; for (let q = 1; q < NFACE; q++) if (S[q] < S[k]) k = q; if (S[k] >= sc) return; }
+    this.fci[k] = i; S[k] = sc; this.fgo[k * 2] = sx; this.fgo[k * 2 + 1] = sy;
+  }
+  faceEnd(dt) {
+    const F = this.faces, cells = this.cells, owners = this.owners, cam = this._camera, e = cam.matrixWorld.elements, use = this.fuse, cd = this.fcd, own = this.fown;
+    use.fill(0); cd.fill(0);
+    for (let k = 0; k < this.fn; k++) for (let j = 0; j < NFACE; j++) if (own[j] === this.fci[k] && !use[j]) { use[j] = 1; cd[k] = 1; this.fmap[k] = j; break; }
+    for (let k = 0; k < this.fn; k++) if (!cd[k]) for (let j = 0; j < NFACE; j++) if (!use[j]) { use[j] = 1; own[j] = this.fci[k]; this.fmap[k] = j; F.f[j].eUntil = 0; break; }
+    for (let j = 0; j < NFACE; j++) if (!use[j]) { own[j] = -1; F.hide(j); }
+    for (let k = 0; k < this.fn; k++) {
+      const j = this.fmap[k], c = cells[this.fci[k]], o = owners[c.o], sx = this.fgo[k * 2], sy = this.fgo[k * 2 + 1];
+      // the nearest bigger ball scares, the nearest smaller one makes it hungry; the eyes follow whichever it is (else the way it rolls)
+      let tb = null, tbd = 1e9, pr = null, prd = 1e9;
+      for (let q = 0; q < CAP; q++) {
+        const d = cells[q]; if (!d.on || d.o === c.o || owners[d.o].hideT > 0) continue;
+        const dx = d.x - c.x, dz = d.z - c.z, dd = dx * dx + dz * dz;
+        if (d.m > c.m * 1.25) { if (dd < tbd) { tbd = dd; tb = d; } } else if (c.m > d.m * 1.25 && dd < prd) { prd = dd; pr = d; }
+      }
+      const rr = Math.max(c.r, sx);
+      const scared = tb && tbd < (rr * 3.2 + tb.r) ** 2, hungry = !scared && pr && prd < (rr * 4 + pr.r) ** 2, tg = scared ? tb : hungry ? pr : null;
+      let gx = 0, gy = 0;
+      if (tg) { const dx = tg.x - c.x, dz = tg.z - c.z, l = Math.hypot(dx, dz) || 1; gx = (dx * e[0] + dz * e[2]) / l; gy = (dx * e[4] + dz * e[6]) / l }   // (the eyes look AT the danger / the prey)
+      else { const l = Math.hypot(c.vx, c.vz) || 1, m = Math.min(1, l * 0.08); gx = (c.vx * e[0] + c.vz * e[2]) / l * m; gy = (c.vx * e[4] + c.vz * e[6]) / l * m; }
+      if (c.pop > 0.05) F.emote(j, FACE.yum, 0.45, 2);
+      F.step(j, dt, scared ? FACE.scared : hungry ? FACE.hungry : o.boss || o.boostT > 0 ? FACE.determined : FACE.idle, gx, gy);
+      F.place(j, c.x, sy, c.z, sx, sy, sx, cam);
     }
   }
 

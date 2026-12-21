@@ -135,7 +135,7 @@ export class Ball {
     const air = this.airborne; this._fa = air ? this._fa + dt : 0;
     const sqz = 1 - gs.y, up = this.pp > 0.03 && this.pv > 0;
     if (up && this._fpk <= 0) { fc.emote(0, ID.yum, 0.55, 1); this._fpk = 0.4; } else this._fpk -= dt;
-    const menu = this.rim.visible;
+    const menu = this.rim.visible && v < 0.5;   // (the lobby shows the rim; the Rush never hides it again, but it always has a speed)
     const base = menu ? (this.hopping ? ID.happy : ID.sleepy) : this._fa > 0.4 ? ID.wow : sqz > 0.16 ? ID.effort : v > 26 ? ID.determined : ID.idle;
     fc.step(0, dt, base, gaze, 0);
     fc.place(0, 0, 0, 0, 1, 1, 1, null);

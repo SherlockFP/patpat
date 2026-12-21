@@ -1757,6 +1757,7 @@ export class Runner {
     // Records.
     if (!this.passedScore && this.score > this.bestScore) {       // the record is the SCORE (PLAN_V3 §2-3); distance is a side stat
       this.passedScore = true;
+      this.ctx.ball.emote('smug', 2.5, 4);   // record
       this.passedDist = true;
       this.rcpAdd('rec');
       // ONE record moment per run: a single top-edge toast (the HUD's score-record toast counts as it), never a centre banner
@@ -2004,6 +2005,7 @@ export class Runner {
     const L = comboLevel(this.cmbN);
     if (L <= this.cmbLvl) return;
     this.cmbLvl = L;
+    this.ctx.ball.emote(L >= 3 ? 'victory' : 'happy', 1.1, 3);
     this.kick += 1 + L;
     this.glowT = Math.max(this.glowT, 0.5);
     this.fovPunch(2 + L);
@@ -3199,6 +3201,7 @@ export class Runner {
     if (this.invulnT > 0 || this.ghostT > 0 || this.rocketT > 0) return;
     if (this.absorbShield(e)) return;
     const b = this.b;
+    this.ctx.ball.emote('hurt', 0.9, 4);
     this.grow -= 0.5;
     if (this.grow < 0) { if (this.tier > 0) { this.tier--; this.grow += 1; this.syncRadius(); this.onMeltDrop?.(); } else this.grow = 0; }
     b.vs *= 0.88; this.squash = Math.max(this.squash, 0.45); this.trauma = Math.min(1, this.trauma + 0.35);
@@ -3292,6 +3295,7 @@ export class Runner {
 
   // Power-up pickup: a brief glow burst + a pulse of the ball.
   pickPulse(kind) {
+    this.ctx.ball.emote(kind === 'star' || kind === 'crystal' ? 'love' : 'victory', 1, 3);
     this.glowT = 0.5; this.kick += 1.2;
     const col = { star: 0xffe45a, x2: 0xffd24a, superjump: 0x7affb0, crystal: 0x9ae8ff, timewarp: 0xb48aff, ghost: 0xd8e8ff, risk: 0xff6a4a, clone: 0x7ad0ff, helmet: 0xffb050, magnet: 0xff7a7a, rocket: 0xffa040, board: 0x6af0ff }[kind] ?? 0xffffff;
     this.mistBurst(12, col, 3.2, 1.1); this.burst?.(8, col, 4);
@@ -3451,6 +3455,7 @@ export class Runner {
     const b = this.b;
     const { audio, platform, ui } = this.ctx;
     this.crashes++;
+    this.ctx.ball.emote('hurt', 1.2, 5);
     this.drift = 0; this.driftHold = 0;
     const m0 = this.mult;
     this.flow = 0;
@@ -3737,6 +3742,7 @@ export class Runner {
   // Near miss: say it (streak xN, the payout, +0.5 on the multiplier when the chain crosses 3 / 5 / 8) and hit harder the longer
   // the chain and the hotter the combo. The tag shows on EVERY near miss (ui.float rations itself to about one a second).
   nearFx(bonus, cm) {
+    this.ctx.ball.emote('smug', 0.9, 3);
     const n = this.nearChain, hot = 1 + 0.5 * Math.min(1, this.cmbN / 30);
     const step = n === 3 || n === 5 || n === 8;
     this.fovPunch((1.8 + 0.8 * cm) * hot);
@@ -4087,6 +4093,7 @@ export class Runner {
     ce.s = b.s; ce.u = b.u; ce.h = 0.4;
     if (this.absorbShield(ce)) return;
     this.crashes++;
+    this.ctx.ball.emote('hurt', 1, 4);
     this.flow = 0;
     this.flowLvl = 0;
     this.breakCombo();
@@ -4117,6 +4124,7 @@ export class Runner {
   finish() {
     if (this.state !== 'play') return;
     this.state = 'finished';
+    this.ctx.ball.emote('victory', 6, 6);
     this.finishT = 0;
     this.ctx.ui.turnCue?.(0, 0);
     this.topMsg('BİTİŞ!', 'big');
@@ -4298,6 +4306,7 @@ export class Runner {
 
   finishOver() {
     this.state = 'over';
+    this.ctx.ball.emote('defeated', 6, 6);
     const meta = this.ctx.meta;
     this.bankCoins();
     if (this.level) {
@@ -4536,6 +4545,7 @@ export class Runner {
     this.updateClone();
     this.placeShadow();
     ball.airborne = !this.grounded;
+    ball.fsIn = b.vs;   // (the face reads the run speed)
     if (this.state === 'play') {
       ball.group.visible = true;
     }
@@ -4641,6 +4651,7 @@ export class Runner {
 
   // the equipped STOMP look: coloured chunk bursts (fx.burst caps a call at 12), puff rings, a little extra shake
   stompFx(n) {
+    this.ctx.ball.emote('laugh', 0.6, 3);
     const S = this.cosStomp || { cols: [0xfff2b0], n: 10, sp: 3 };
     for (let i = 0; i < S.cols.length; i++) this.burst(Math.max(3, Math.round((S.n + Math.min(2, n)) / S.cols.length)), S.cols[i], S.sp + Math.min(3, n * 0.5));
     if (S.mist) this.mistBurst(S.mist, S.mcol || S.cols[0], 3, 0.8);
@@ -5175,6 +5186,7 @@ export class Runner {
     y.roar = Math.max(0, y.roar - dt * 2.2);
     const heat = Math.max(y.spr * 0.8, y.roar, clamp((9 - this.gap) / 5, 0, 0.6));
     if (Math.abs(heat - y.heat) > 0.01) { y.heat = heat; y.mat.emissive.setRGB((y.mixer ? 0.17 : 0.03) + 0.14 * heat, y.mixer ? 0.17 : 0.05, (y.mixer ? 0.2 : 0.12) - 0.05 * heat); }
+    if (this.gap < 7 && this.state === 'play') this.ctx.ball.emote('scared', 0.35, 3);   // the Yeti is close
     if (this.boss) this.avalanche.group.visible = false;
     const gs = this.boss ? b.s + this.boss.off : b.s - Math.max(-0.5, gapV);
     const eat = this.baitT > 0 ? Math.min(1, (3 - this.baitT) * 5, this.baitT * 5) : 0;
