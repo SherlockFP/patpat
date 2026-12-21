@@ -1,2 +1,0 @@
-const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./web-Dx4Vl9Hy.js","./index-BNN2xFVy.js","./preload-helper-BaNbYf_w.js","./i18n-DlZmXcpC.js","./three.core-BGjshmlF.js","./BufferGeometryUtils-BE1q-50a.js","./skins-BLTc17xt.js","./glb-DshGAa00.js","./index-BQOCp_Wv.css"])))=>i.map(i=>d[i]);
-import{t as e}from"./preload-helper-BaNbYf_w.js";import{at as t}from"./index-BNN2xFVy.js";var n=t(`App`,{web:()=>e(()=>import(`./web-Dx4Vl9Hy.js`).then(e=>new e.AppWeb),__vite__mapDeps([0,1,2,3,4,5,6,7,8]),import.meta.url)});export{n as App};
