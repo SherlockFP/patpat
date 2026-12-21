@@ -4551,7 +4551,7 @@ export class Runner {
     const playing = this.state === 'play' && this.countT <= 0;
     const speedK = clamp((b.vs - RCFG.startSpeed) / (RCFG.refSpeed - RCFG.startSpeed), 0, 1);
     if (playing && this.grounded && !this.grind) {
-      const rate = (0.35 + speedK * 0.9) * (this.blastT > 0 ? 2 : 1) * Math.min(3, dt * 60);
+      const rate = (0.35 + speedK * 0.9 + Math.min(1.2, Math.abs(b.vu) * 0.08)) * (this.blastT > 0 ? 2 : 1) * Math.min(3, dt * 60);
       if (Math.random() < rate) {
         const side = Math.random() < 0.5 ? -1 : 1;
         _tp.copy(pos).addScaledVector(f.right, side * this.rShown * 0.8).addScaledVector(f.up, -this.rShown * 0.7);
@@ -5536,7 +5536,7 @@ export class Runner {
     if (!playing || dying) nfBall.value.z = 0;   // (the shaders in nearfade.js fade what sits between camera and ball)
     // Trauma shake: smooth rotational noise that keeps running through hit-stop (peaks ≈ 3° at trauma 1).
     if (!snap && this.trauma > 0) {
-      const a = Math.min(1, this.trauma) ** 2, t = (this.shakeClock += dt);
+      const a = Math.min(1, this.trauma) ** 2 * (calmMotion() ? 0.25 : 1), t = (this.shakeClock += dt);
       cam.rotateX(a * 0.035 * (Math.sin(t * 23.1) + 0.5 * Math.sin(t * 41.7)));
       cam.rotateY(a * 0.035 * (Math.sin(t * 19.3 + 1) + 0.5 * Math.sin(t * 37.9)));
       cam.rotateZ(a * 0.02 * Math.sin(t * 17.7 + 2));
@@ -5549,15 +5549,16 @@ export class Runner {
     // Sustained extras ease in and out here (and get low-passed again by main.js): the view keeps opening past the "fast" mark up
     // to top speed, and on boosts (turbo pads, ice slide, ÖFKE, FLOW STATE). The punch (perfect turn, near miss, stomp ...) is a
     // quick spike that decays on its own. Neither touches the camera's position, only its lens.
-    const xT = playing ? Math.min(9, 3 * clamp((b.vs - RCFG.refSpeed) / (RCFG.maxSpeed - RCFG.refSpeed), 0, 1) + 2.5 * this.flowK + (this.furyT > 0 ? 2 : 0) + (this.turboT > 0 ? 1.5 : 0) + (this.slideT > 0 ? 1.2 : 0) + (this.blastT > 0 ? 7 : 4.5 * this.mom)) : 0;
+    const xT = playing ? Math.min(9, 4.5 * clamp((b.vs - RCFG.refSpeed) / (RCFG.maxSpeed - RCFG.refSpeed), 0, 1) + 2.5 * this.flowK + (this.furyT > 0 ? 2 : 0) + (this.turboT > 0 ? 1.5 : 0) + (this.slideT > 0 ? 1.2 : 0) + (this.blastT > 0 ? 7 : 4.5 * this.mom)) : 0;
     this.fovX += (xT - this.fovX) * kfil(snap, dt, 3);
     this.fovP *= Math.exp(-4.5 * dt);
     if (this.fovP < 0.02) this.fovP = 0;
     const ud = cam.userData;
-    ud.fovKick = this.kick + this.fovP * 0.35;
+    const rm = calmMotion() ? 0 : 1;      // reduce-motion: no FOV pumping (the slow speed widening stays)
+    ud.fovKick = (this.kick + this.fovP * 0.35) * rm;
     // main.js low-passes fovBoost at 4/s, which keeps only ~27% of a short pulse: until it applies fovKick itself (and sets
     // fovKickOk) the pulse is sent through fovBoost with a gain that survives that filter (a smash or near miss: ~1.5 degrees).
-    ud.fovBoost = -2 + speedK * 5 + this.fovX + 4 * this.introK + (this.rocketT > 0 ? 6 : 0) + (this.riskT > 0 ? 4 : 0) - 6 * this.camLoopK + (ud.fovKickOk ? 0 : this.kick * 1.6 + this.fovP) - (this.state === 'dying' ? 5 * (this.deathZoom || 0) : 0);
+    ud.fovBoost = -2 + speedK * 7 + this.fovX + 4 * this.introK + (this.rocketT > 0 ? 6 : 0) + (this.riskT > 0 ? 4 : 0) - 6 * this.camLoopK + (ud.fovKickOk ? 0 : (this.kick * 1.6 + this.fovP) * rm) - (this.state === 'dying' ? 5 * (this.deathZoom || 0) : 0);
   }
 
   dispose() {
