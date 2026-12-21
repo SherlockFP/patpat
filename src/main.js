@@ -1379,8 +1379,8 @@ function cigFrame(dt) {
 // speed cues (gate posts + ground streaks, see speedcues.js): sized by the camera's distance, so a giant ball still sweeps past things
 let cues = null, cuesD = 0;
 const _ct = new THREE.Vector3(), _cp = (d, x, o) => { o.p.set(x, world.groundY(x, d), -d); _ct.set(0, world.groundY(x, d + 1) - o.p.y, -1).normalize(); o.t.copy(_ct); o.u.set(0, 1, 0); return true; };
-// posts stand beside the screen's edge at the ball's depth, streaks across it (the course is far wider than the view: edge posts would never be near the lens)
-const cuePlace = (d, un, o) => d > 4 && d < (world.planEnd || Infinity) - 4 && _cp(d, clamp(ball.x + un * camVisW * (Math.abs(un) > 1 ? 0.35 : 0.5), -world.halfWidth(d) * 0.97, world.halfWidth(d) * 0.97), o);
+// posts stand just outside the screen edge at the ball's depth, streaks across it (the course is far wider than the view: edge posts would never be near the lens)
+const cuePlace = (d, un, o) => d > 4 && d < (world.planEnd || Infinity) - 4 && _cp(d, clamp(ball.x + un * camVisW * 0.5, -world.halfWidth(d) * 0.97, world.halfWidth(d) * 0.97), o);
 function updateCues() {
   const on = G.mode === 'cig' && G.state === 'play' && !!world;
   if (!cues) { if (!on) return; cues = new SpeedCues(scene); }
