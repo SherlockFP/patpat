@@ -373,7 +373,6 @@ export class AgarMode {
     this.snowfall = new Snowfall(sc, 2400);
     // adaptive quality: 0 high, 1 medium, 2 low (frame-time EMA drives it)
     this.qLv = -1; this.qEma = 16; this.qLast = 0; this.qBad = 0; this.qGood = 0; this.fmask = 0;
-    try { this.basePR = this.renderer.getPixelRatio ? this.renderer.getPixelRatio() : 1; } catch (e) { this.basePR = 1; }
     // start on the main governor's rung (0 full, 1 trimmed, 2+ low); without one, touch devices start trimmed
     this.setQuality(Number.isFinite(this.qLevel0) ? Math.min(2, Math.max(0, this.qLevel0 | 0)) : typeof window !== 'undefined' && ('ontouchstart' in window || (navigator.maxTouchPoints | 0) > 0) ? 1 : 0);
     // cells (+ soft blob shadows)
@@ -901,7 +900,6 @@ export class AgarMode {
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
-    try { if (this.basePR && this.renderer.setPixelRatio) this.renderer.setPixelRatio(this.basePR); } catch (e) { /* ignore */ }
     clearInterval(this._brT); clearTimeout(this._tbT);
     if (this._escKey) window.removeEventListener("keydown", this._escKey);
     if (this.net) { try { this.net.close(); } catch { /* ignore */ } this.net = null; }
@@ -3000,7 +2998,6 @@ export class AgarMode {
     this.props?.setQuality([1, 0.8, 0.6][l], [12, 6, 3][l]);
     this.fmask = [0, 1, 3][l];
     this.qBad = this.qGood = 0;
-    try { if (this.renderer.setPixelRatio && this.basePR) this.renderer.setPixelRatio(l === 2 ? 1 : l === 1 ? Math.min(this.basePR, 1.5) : this.basePR); } catch (e) { /* ignore */ }
   }
 
   /** frame-time EMA: >22 ms for 2 s steps down, <15 ms for 5 s steps up */

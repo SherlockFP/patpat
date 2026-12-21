@@ -110,5 +110,14 @@ for (const dprMax of [1.25, 1.5, 1.75, 2.625 > 2 ? 2 : 2.625]) {
   ok(run(s, 60, () => 19).length === 0 && s.level === 1, 'a started rung holds in the neutral zone (no spurious move)');
 }
 
+// the game's setting (dprMin = dprMax): a slow phone loses only the extras, never resolution
+{
+  const g = makeGovernor({ dprMax: 2, dprMin: 2 });
+  run(g, 120, () => 45);
+  ok(g.dpr === 2 && g.lite, 'fixed resolution: a slow phone keeps dpr 2 and goes lite, got ' + g.dpr);
+  run(g, 300, () => 12);
+  ok(g.dpr === 2 && !g.lite, 'fixed resolution: the extras come back when calm');
+}
+
 console.log(fails ? `${fails} check(s) failed` : 'governor: all checks passed');
 process.exit(fails ? 1 : 0);
