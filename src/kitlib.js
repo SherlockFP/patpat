@@ -1,5 +1,6 @@
 // kitlib.js — swaps Blender-kit geometry into the prop library (one swap table for every world). A type keeps its name, tier, kind and
-// def.radius (so placement, mass and balance do not change); it gets the kit's shape, def.kit = 1 and its own height / bbox.
+// def.radius and def.height (so placement, mass and balance do not change: a DAĞ simulates identically); it gets the kit's shape, def.kit = 1
+// and its bbox (bbox[4] is the drawn height).
 //   applyKits(lib) -> number of types replaced by this call. Idempotent; call it again after every pack that lands.
 import * as THREE from 'three';
 import { kit } from './assets.js';
@@ -79,7 +80,7 @@ export function applyKits(lib) {
     g.computeBoundingBox(); g.computeBoundingSphere();
     const bb = g.boundingBox, stretch = bb.max.y / old.height;
     if (stretch > MAX_STRETCH || stretch < 1 / MAX_STRETCH) { old.kitSkip = 1; g.dispose(); continue; }
-    lib[type] = { ...old, geometry: g, radius: g.boundingSphere.radius, height: bb.max.y, bbox: [bb.min.x, bb.min.y, bb.min.z, bb.max.x, bb.max.y, bb.max.z], kit: 1 };
+    lib[type] = { ...old, geometry: g, radius: old.radius, bbox: [bb.min.x, bb.min.y, bb.min.z, bb.max.x, bb.max.y, bb.max.z], kit: 1 };
     n++;
   }
   return n;
