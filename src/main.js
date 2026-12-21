@@ -1378,7 +1378,7 @@ function updateCues() {
   if (!cues) { if (!on) return; cues = new SpeedCues(scene); }
   if (Math.abs(ball.d - cuesD) > 80 || ball.d < cuesD - 4) cues.reset();
   cuesD = ball.d;
-  cues.onPass = (k, sd) => audio.pass(k, sd);
+  cues.onPass ||= (k, sd) => { if (G.state === 'play') audio.pass(k, sd); };
   cues.update(ball.d, ball.speed, 0.25 + 0.75 * clamp((ball.speed - 10) / 35, 0, 1), clamp(Math.max(camera.position.distanceTo(ball.group.position) / 14, ball.r * 0.9), 1, 8), on, cuePlace);
 }
 

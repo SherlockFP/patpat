@@ -4574,7 +4574,7 @@ export class Runner {
     this.updateTrail(f, pos);
     // world cues: gate posts + ground streaks slide past at the real speed (the rhythm of the posts is what the eye counts)
     const cues = this.cues || (this.cues = new SpeedCues(this.ctx.scene));
-    cues.onPass = playing ? (k, sd) => this.ctx.audio.pass?.(k, sd) : null;
+    if (!cues.onPass) cues.onPass = (k, sd) => { if (this.state === 'play') this.ctx.audio.pass?.(k, sd); };
     if (this._cueTr !== this.track || b.s < (this._cueS || 0) - 60) { this._cueTr = this.track; cues.reset(); }
     this._cueS = b.s;
     cues.update(b.s, b.vs, 0.25 + 0.75 * clamp((b.vs - 14) / 40, 0, 1), 1 + 0.3 * clamp((this.rShown - 1) / 2, 0, 1), this.state !== 'idle' && this.state !== 'dying' && !this.introK, this._cuePlace || (this._cuePlace = (s, un, o) => {
