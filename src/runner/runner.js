@@ -18,12 +18,13 @@ import { patchMaterial } from '../shaders.js';
 import { nfBall, ncOn, nearFade, nearCut } from './nearfade.js';
 import { ppView, ppOcc } from './ppview.js';
 import { cloneYeti, GLB } from '../glb.js';
-import { isScoreRecord, gustAt, scoreMult, nextGoal, chainBonus, dangerBonus, checkpointReward, goalFor, meltRate, TURN_BUF, turnBuffered, turnGrade, turnReward, comboLevel, flowStateSecs, multStep, yetiFit, yetiSide, recordEqDist, pickMission, missionFrac, missionsLeft, nextMult, missionResultText, postcardLine, deathGoalKind, ChapterPlan, chapterStartS, startChapterPrice, startChapterLabel, chapterBiome, chapterReward, chapterLine, capUpgradeMult, upStartSize, upMeltMul, upMagnet, charStep } from './goals.js';
+import { isScoreRecord, gustAt, scoreMult, nextGoal, chainBonus, dangerBonus, checkpointReward, goalFor, meltRate, TURN_BUF, turnBuffered, turnGrade, turnReward, comboLevel, flowStateSecs, multStep, yetiFit, yetiSide, recordEqDist, pickMission, missionFrac, missionsLeft, nextMult, missionResultText, postcardLine, deathGoalKind, pickMiss, ChapterPlan, chapterStartS, startChapterPrice, startChapterLabel, chapterBiome, chapterReward, chapterLine, SPRINT_K, FORK_SECS, capUpgradeMult, upStartSize, upMeltMul, upMagnet, charStep } from './goals.js';
 import { starProgress } from '../campaign.js';
-import { REC_POP, pbBeats, PB_NAME, PB_ICON, recPops, recMetres, beatHz, RECORD_NEAR } from './ladder.js';
+import { tierOf, tierInfo, TIER_AT, MAX_TIER, REC_POP, pbBeats, PB_NAME, PB_ICON, recPops, recMetres, beatHz, RECORD_NEAR } from './ladder.js';
 import { rivalScores, rivalName, nextAbove, weekDay, weekKey, weekInfo } from './rivals.js';
 import { rollWeek, settleRun } from './progress.js';
-import { pickGoal1, goal1Text, mboxRoll, PEN_CAP, PEN_PAY, PEN_FULL, PEN_COIN, PEN_GOAL, penTarget } from './hunt.js';
+import { makeFork, placeIcon, PAYS, paintSigns, signMesh } from './forks.js';
+import { HUNT_LEN, pickGoal1, goal1Text, mboxRoll, PEN_CAP, PEN_PAY, PEN_FULL, PEN_COIN, PEN_GOAL, penTarget } from './hunt.js';
 
 // YETİ RUSH — endless Temple-Run-style downhill run (RUNNER.md).
 // Core loop: the ball's SIZE is its health AND its hunger. It melts all the time; snow piles refill it, so you steer for
@@ -50,11 +51,12 @@ export const RCFG = {
   jumpV: 8.5,
   jumpPadV: 11,
   coyote: 0.12,
-  jumpBuf: 0.15,         // a jump pressed this long before landing still fires at touchdown
+  jumpBuf: 0.25,         // a jump pressed this long before landing still fires at touchdown
   hopPre: 0.12, hopPost: 0.12,   // perfect bunny hop: the jump was pressed up to this long before touchdown / after it
   landTol: 0.45,         // m: a falling ball this close above the surface lands on it
   laneW: 2.4,            // 3 lanes at u = -2.4, 0, +2.4 (Subway Surfers style)
-  laneStiff: 400,        // lane-change spring: ~0.2 s per lane at every speed
+  laneStiff: 560,        // lane-change spring: on the new lane after ~0.15 s at every speed, with a ~3 % overshoot (laneDamp)
+  laneDamp: 0.74,
   diveV: -20,            // swipe down while airborne: slam back onto the snow (and duck on landing)
   // Size tiers = health. Index 0 is "about to burst". Max fits a lane (diameter 2.1 < 2.4).
   tierR: [0.45, 0.6, 0.75, 0.9, 1.05],
@@ -116,6 +118,16 @@ export const speedAt = (s) => {
   const vK = RCFG.startSpeed + K * RCFG.speedPerM;
   return vK + (RCFG.maxSpeed - vK) * (1 - Math.exp(-(x - K) / RCFG.speedTau));
 };
+/** The Rush pace once the first two runs are behind you: 21 m/s at the start, 27 at 500 m, 32 at 1200 m, then an ease-out into the same top speed. */
+const FAST = { v0: 21, s1: 500, v1: 27, s2: 1200, v2: 32 };
+const FAST_K2 = (FAST.v2 - FAST.v1) / (FAST.s2 - FAST.s1), FAST_TAU = (RCFG.maxSpeed - FAST.v2) / FAST_K2;
+export const rushSpeedAt = (s) => {
+  const x = Math.max(0, s);
+  if (x <= FAST.s1) return FAST.v0 + (x * (FAST.v1 - FAST.v0)) / FAST.s1;
+  if (x <= FAST.s2) return FAST.v1 + (x - FAST.s1) * FAST_K2;
+  return Math.max(speedAt(x), FAST.v2 + (RCFG.maxSpeed - FAST.v2) * (1 - Math.exp(-(x - FAST.s2) / FAST_TAU)));
+};
+export const PACE_K = 1.28;      // the authored opening rows (metres laid out for 17.5 m/s) are stretched by this at the faster start
 export const bpmAt = (s) => Math.min(RCFG.bpmMax, RCFG.bpm0 + Math.max(0, s) * RCFG.bpmPerM);
 /** Turn window (seconds before the corner) the junction accepts a swipe in; shrinks with distance. */
 export const juncWinAt = (s) => 0.8 + 0.3 * Math.min(1, Math.max(0, 1 - (s - 350) / 4650));
@@ -269,16 +281,22 @@ export class Runner {
     // TOUR REMIX: after 3 runs chapters 3+ shuffle by seed (the daily and sims pass runs 0: same tour for everyone). BÖLÜM N'DEN BAŞLA (opts.startChapter, paid in startChapterOptions):
     // the plan opens at chapter N and the pace runs sOff metres ahead (the speed that chapter would have in a full run).
     const best = dly ? 0 : (save.runnerBestDist?.() ?? 0), runs = dly || this.ctx.noMut ? 0 : (save.rushRuns?.() ?? 0), sc = !level && !this.tut && !dly && opts.startChapter > 1 && !opts.retry && save.spend?.(startChapterPrice(opts.startChapter | 0)) ? opts.startChapter | 0 : 1;      // (paid here, once: no coins = a normal run)
-    this.sOff = sc > 1 ? chapterStartS(seed, best, runs, sc, speedAt) : 0; this.startCh = sc;
-    const spd = this.sOff ? (s) => speedAt(s + this.sOff) : speedAt; this.spd = spd;
-    const chp = this.chapters = !level && !this.tut ? opts.chapterPlan || new ChapterPlan(seed, best, spd, runs, sc) : null;       // (opts.chapterPlan: a hand-made plan for tests)
+    // PACE: the tutorial, the first two runs and Macera keep the old curve; a daily is the same track for everybody, so it always runs the fast one
+    const fast = this.fast = !level && !this.tut && (!!dly || depthFull(this.depth)), pace = fast ? rushSpeedAt : speedAt;
+    this.sOff = sc > 1 ? chapterStartS(seed, best, runs, sc, pace) : 0; this.startCh = sc;
+    const spd = this.sOff ? (s) => pace(s + this.sOff) : pace; this.spd = spd;
+    // YOL AYRIMI (forks.js): "never seen" and the hunt letter are this player's own, so a daily offers its roads without them
+    const mine = !dly, plan = fast ? { len1: 470, lenK: 1.3, sprint: 1, fork: this.ctx.noForks ? null : makeFork, seen: mine ? (id) => this.chapterSeen(id) : null, letter: mine && !!this.ctx.meta?.letterHunt?.()?.letter } : {};
+    const chp = this.chapters = !level && !this.tut ? opts.chapterPlan || new ChapterPlan(seed, best, spd, runs, sc, plan) : null;       // (opts.chapterPlan: a hand-made plan for tests)
     Biomes.setBiomeMap?.(chp ? (s) => { const bm = chapterBiome(chp, s); return bm ? BIO_IX[bm] : -1; } : null);      // every chapter pins its biome (the bonus keeps the one before): portals only at chapter borders
     this.track = new Track(scene, {
       seed,
       chapterAt: chp ? (s) => chp.at(s) : null,
       gravityAt: chp ? (s) => (chp.at(s).def.lowg ? RCFG.gravity * 0.5 : RCFG.gravity) : null,      // AY ZIPLAMASI: pad / spring arcs and flake arcs match the floaty jump
       palette: chp ? (s) => { const d = chp.at(s).def; return d.ground ? groundPal(trackPalette(s), d) : trackPalette(s); } : trackPalette,
-      speedAt,
+      forkPalette: (d) => { const b = (Biomes.BIOMES[BIO_IX[d.biome]] || Biomes.BIOMES[0]).track; return d.ground ? groundPal(b, d) : b; },
+      plainTo: fast ? 400 : 300, lenK: fast ? 1.2 : 1,
+      speedAt: pace,
       bpmAt,
       biomeIndexAt: (s) => biomeAt(s, _bi).index,
       vGen: (s) => 1.1 * spd(s),
@@ -289,13 +307,15 @@ export class Runner {
     this.rhythm?.dispose();
     if (typeof document !== 'undefined') document.getElementById('hud')?.classList.remove('goal-intro');
     this.rhythm = new RhythmLane(this);
-    this.obstacles = new Obstacles(scene, this.track, { seed: seed ^ 0x9e3779b9, jumpPadV: RCFG.jumpPadV, vGen: (s) => 1.1 * spd(s), tutorial: this.tut, endless: !level, scarves: !level && !this.tut });
+    this.obstacles = new Obstacles(scene, this.track, { seed: seed ^ 0x9e3779b9, jumpPadV: RCFG.jumpPadV, vGen: (s) => 1.1 * spd(s), tutorial: this.tut, endless: !level, scarves: !level && !this.tut, paceK: fast ? PACE_K : 1 });
     // SÜRÜ SEFERİ: penguin chicks only in chapter runs (not the tutorial / Macera levels, which have no chapters, nor the daily: its seed stays comparable). Set before the first ensure() lays pieces.
     this.penOn = !!(chp && !dly);
     { let nr = 0; try { nr = this.ctx.meta?.stats?.().runs || 0; } catch (e) { nr = 0; } this.obstacles.setPens(this.penOn, nr < 3); }
     this.levelFlakes = 0;
     this.levelSupply = 0;
+    this.recK = 0; this._rvS = undefined; this._rvSI = -1; this.recT = 0; this.sprK = 0; this._spr = null; this.payK = 1; this.route = []; this.forkS = -1; this._fkOpen = false; { const m = signMesh(); if (m) m.visible = false; } this._fkCards(null);
     this.track.onPiece = (piece) => {
+      if (piece.fork) this.forkSigns(piece);
       const bi = biomeAt(piece.s0, _bi);
       const picks = this.obstacles.picks, first = picks.length;
       this.obstacles.spawn(piece, piece.diff ?? Math.min(1, piece.s0 / 5000), piece.biome ?? bi.index, bi.biome.id);
@@ -327,7 +347,7 @@ export class Runner {
     // permanent upgrades (meta, GÜÇ / TOP branch; 0 when meta cannot say): start size, melt resistance, magnet range
     this.upSize = this.upLv('topSize'); this.upMelt = this.upLv('topMelt'); this.upMag = this.upLv('topMagnet');
     { const t0 = this.tier, add = upStartSize(this.upSize); if (add > 0) { const tot = Math.min(TIERS - 1.001, this.tier + this.grow + add); this.tier = Math.floor(tot); this.grow = tot - this.tier; } this.upTier = this.tier - t0; }
-    const b = (this.b = { s: RUN_START, u: 0, h: 0, r: RCFG.tierR[this.tier], vs: RCFG.startSpeed * 0.6, vu: 0, ve: 0, vh: 0, size: 2 });
+    const b = (this.b = { s: RUN_START, u: 0, h: 0, r: RCFG.tierR[this.tier], vs: opts.retry ? spd(0) : RCFG.startSpeed * 0.6, vu: 0, ve: 0, vh: 0, size: 2 });
     this.buffs.reset();
     b.r = this.radiusNow();
     b.size = this.sizeNow();
@@ -371,7 +391,7 @@ export class Runner {
     this.hopN = 0; this.hopV = 0; this.hopWinT = 0; this.holdT = 0; this.diveAir = false; this.diveN = 0; this._tagSeen = 0;
     this.mom = 0; this.momIdle = 0; this.blastT = 0; this._momQ = -1; this.gearT = 0; this.yFall = 0; this.topV = 0; this.gapV = 0;
     this.lungeT = 0; this.lungeCd = rand(7, 10);
-    this.introK0 = level ? 0 : opts.retry ? 0.5 : 1; this.introK = this.introK0 > 0 ? 1 : 0; this.introE = 0; this._introPuff = this.introK0 === 1;
+    this.introK0 = level || opts.retry || this._introSeen ? 0 : 1; if (this.introK0) this._introSeen = true; this.introK = this.introK0 > 0 ? 1 : 0; this.introE = 0; this._introPuff = this.introK0 === 1;
 
     // ---- the Yeti ----
     this.gap = RCFG.yetiStart;
@@ -425,13 +445,13 @@ export class Runner {
     // endless Rush: nothing kills in one touch (only gaps and the Yeti); campaign keeps its level gates
     this.lethalOn = level ? { base: RCFG.lethal && lid >= 16, car: RCFG.lethal && lid >= 30, wall: RCFG.lethal && lid >= 60 } : { base: false, car: false, wall: false };
     this.state = 'play';
-    this.countT = this.introK0 === 1 ? 0.6 : this.introK0 > 0 ? 0.2 : opts.retry ? 0.4 : 0.9;     // play within 0.9 s of opening, a retry within 0.4 s (silent): the world waits, no 3-2-1
+    this.countT = opts.retry ? 0 : this.introK0 === 1 ? 0.6 : level ? 0.9 : 0.3;     // the Yeti's opening shot only once a session; a retry is already rolling when the first frame shows
     this.countQuiet = !!opts.retry;
     this.layer = 0; this.layerCrash0 = 0;
     this.speedTier = 0;
     this.flow = 0;
     this.flowLvl = 0;
-    this.rcp = []; this.rcpN = 0; this.rcpS = 0; this._rcpKill?.(); this._lblKey = null; this._stormShown = false; this._flowL = -1; this._flowF = -1;
+    this._lblKey = null; this._stormShown = false; this._flowL = -1; this._flowF = -1;
     this.flowT = 0; this.cmbN = 0; this.cmbAt = 0; this.cmbT = 0; this.stormKm = undefined; this.stormOn = false; this.stormHit = false;
     this.gustK = 0; this.gustDir = 1; this.gustWarn = false; this.gustSndT = 0;
     this.bestDist = save.runnerBestDist?.() ?? 0;
@@ -476,7 +496,7 @@ export class Runner {
     this.flowSt = 0; this.flowK = 0;    // FLOW STATE seconds left / its smoothed 0..1
     this.fovP = 0; this.fovX = 0;       // fov punch (decays) / sustained fov extras (smoothed), degrees
     this._multTop = -1;                 // highest multiplier step announced
-    this._dieAt = 0; this._skipRecap = false;
+    this._dieAt = 0;
     this._progT = 0;
     this.lastSmashStop = -9;
     this.smashTimes = [];
@@ -618,7 +638,7 @@ export class Runner {
     ui.turnCue?.(0, 0);
     ui.stompCombo?.(0);
     ui.runnerMom?.(0, false);
-    if (this.introK0 === 1) this.introRoar();
+    if (this.introK0 === 1) this.introRoar(); else if (opts.retry) this.ctx.audio.whoosh?.();
     ui.hunger?.(this.hungerFrac(), false);
     if (level) ui.runnerGoal?.(null); // campaign has its own finish-line progress bar
     this.hintOn = false;
@@ -747,7 +767,6 @@ export class Runner {
   }
 
   update(rdt) {
-    if (this._rcpEl && this.state === 'play') this._rcpKill();
     if (this.state === 'idle') return;
     if (rdt > 0.1) rdt = 0.1;
     const play = this.state === 'play';
@@ -813,6 +832,7 @@ export class Runner {
     this.env.fogPress = this.fogK > this.mutFog ? this.fogK : this.mutFog;
     this.env.ballVs = this.b.vs;
     this.env.update(dt, this.ctx.camera, this.b, beat);
+    if (this.recK > 0.01 && this.env.sunL) { const k = this.recK * (1 + (calmMotion() ? 0 : 0.12 * Math.sin(this.time * 6.3))); this.env.sunL.intensity *= 1 + 0.45 * k; this.env.hemi.intensity *= 1 + 0.15 * k; }
     // Size changes animate quickly instead of popping (crash = visible shrink).
     this.rShown += (this.b.r - this.rShown) * Math.min(1, dt * 12);
     this.ctx.ball.setRadius(this.rShown);
@@ -863,6 +883,8 @@ export class Runner {
     // ---- junction runtime (inert when the track has no junctions) ----
     const J = this.juncTick(b, tr);
     if (this.state !== 'play') return;
+    this.forkTick(dt, b, tr);
+    this.sprintTick(dt, b);
 
     // ---- input ----
     const hw = Math.max(1, tr.halfWidth(b.s) || tr.pieceAt(b.s)?.halfWidth || 3.5);
@@ -873,6 +895,7 @@ export class Runner {
     }
     let lane = input.consumeLane();
     if (this.mutInv) lane = -lane;      // TERS DÜNYA
+    if (lane && this._fkOpen && !counting) { this.chooseRoad(lane > 0 ? 1 : 0, false); input.endGesture?.(); lane = 0; }      // YOL AYRIMI: here a swipe picks the road
     if (this.wallRun) {
       // a missed turn is already a crash: nothing you do now counts
       lane = 0;
@@ -916,13 +939,13 @@ export class Runner {
     this.duckT -= dt;
 
     // ---- speed: downhill pace + size bonus; rocket overrides ----
-    const top0 = (this.spd || speedAt)(b.s) * this.mutSpd * (1 + this.tier * RCFG.sizeSpeed) * (this.rocketT > 0 ? (this.boardOn ? 1.05 : 1.35) : 1) * (this.riskT > 0 ? 1.45 : 1) * (this.cardRiskT > 0 ? 1.04 : 1) * (this.slideT > 0 ? (this.abil === 'buzejder' ? 1.4 + 0.05 * this.cs : 1.2) : 1) * (this.rhythm ? this.rhythm.speedK : 1) * this.chapSpd;
+    const top0 = this.spd(b.s) * (1 + (SPRINT_K - 1) * this.sprK) * this.mutSpd * (1 + this.tier * RCFG.sizeSpeed) * (this.rocketT > 0 ? (this.boardOn ? 1.05 : 1.35) : 1) * (this.riskT > 0 ? 1.45 : 1) * (this.cardRiskT > 0 ? 1.04 : 1) * (this.slideT > 0 ? (this.abil === 'buzejder' ? 1.4 + 0.05 * this.cs : 1.2) : 1) * (this.rhythm ? this.rhythm.speedK : 1) * this.chapSpd;
     // momentum (+15% at a full meter), BLAST (+30%) and the hop chain only ADD to the pace; the Yeti logic keeps reading the plain pace (top0), so a surge never reads as a stumble
     const top = this.level ? top0 : (top0 * (this.blastT > 0 ? 1.3 : 1 + 0.15 * this.mom) + this.hopV + (this.dashT > 0 ? 0.18 * top0 : 0) + (this.driftT > 0 ? this.driftK * top0 : 0));
     this.topV = top;
-    if (b.vs < top) b.vs = Math.min(top, b.vs + RCFG.accel * dt);
+    if (b.vs < top) b.vs = Math.min(top, b.vs + (RCFG.accel + 12 * this.sprK + (this.recT > 0 ? 0.7 * top : 0)) * dt);
     else b.vs = Math.max(top, b.vs - RCFG.accel * 0.6 * dt);
-    this.invulnT -= dt;
+    this.invulnT -= dt; this.recT -= dt;
     this.coyoteT -= dt;
     this.iceT -= dt;
     this.slideT -= dt; this.slideMsgT -= dt; this.tunnelMsgT -= dt;
@@ -987,7 +1010,7 @@ export class Runner {
     if (b.vs > this.maxVs) this.maxVs = b.vs;
     this._bl = this.blastT > 0 ? this._bl + dt : 0; if (this._bl > this.maxBlast) this.maxBlast = this._bl;
     music.setBpm(bpmAt(b.s) + (this.blastT > 0 ? 10 : 0));
-    music.setIntensity(this.blastT > 0 || this._recNear ? 1 : clamp(0.55 + b.s / 4000 + (this.stumbleT > 0 ? 0.35 : 0), 0.55, 1));
+    music.setIntensity(this.blastT > 0 || this._recNear || this.sprK > 0.5 ? 1 : clamp(0.55 + 0.4 * this.recK + b.s / 4000 + (this.stumbleT > 0 ? 0.35 : 0), 0.55, 1));
     this.ctx.audio.setRoll(this.grounded ? 0.12 + 0.88 * clamp((b.vs - 14) / 42, 0, 1) : 0, clamp(b.r / 1.5, 0, 1) * 0.5);
     this.updateHud();
 
@@ -1082,7 +1105,7 @@ export class Runner {
       platform.haptic('light');
       return;
     }
-    platform.haptic('select');
+    platform.haptic('select'); audio.swish?.(Math.sign(lane));
     this.mistBurst(4, 0xffffff, 2, 0.8);
     // Snappy: the move starts this very frame; the ball answers with a tiny anticipation squash (the squash spring overshoots
     // into a stretch = the settle) and powder flung off the side it just left.
@@ -1245,6 +1268,79 @@ export class Runner {
     this.jnOpen = open;
     if (!this.jnDone && b.s > J.s + grace) this.missTurn(J);
     return J;
+  }
+
+  // ---------- YOL AYRIMI (route forks): track.held = the fork ahead while nobody has chosen ----------
+  /** the fork piece has just been laid (~300 m ahead): paint its two signs and stand them in the crook of the road */
+  forkSigns(p) {
+    const F = p.fork.fork;
+    this._fkTxt = F.opts.map((o, i) => { const P = PAYS[o.pay], d = o.def; return { icon: o.icon, name: UPL(d.parts ? d.parts.map(t).join(' × ') : t(d.name)), pay: P[0] + ' ' + t(P[1]), tag: t(i === F.calm ? 'SAKİN' : 'ÇILGIN'), isNew: o.isNew ? t('HİÇ GÖRMEDİN!') : '', wild: i !== F.calm }; });
+    if (typeof document === 'undefined') return;
+    const m = paintSigns(this._fkTxt, 1 - F.calm);
+    this.track.frame(p.s1, _f2);
+    _x.copy(_f2.tan).setY(0).normalize();
+    _m.makeBasis(_ax.set(-_x.z, 0, _x.x), WORLD_UP, _v.copy(_x).negate()).setPosition(_f2.pos.x + _x.x * 20, _f2.pos.y, _f2.pos.z + _x.z * 20);
+    m.matrix.copy(_m); m.matrixWorldNeedsUpdate = true; m.visible = true;
+    if (m.parent !== this.ctx.scene) this.ctx.scene.add(m);
+  }
+
+  forkTick(dt, b, tr) {
+    const p = tr.held;
+    if (!p) { if (this.forkS > 0 && b.s > this.forkS + 40) { this.forkS = -1; const m = signMesh(); if (m) m.visible = false; } return; }
+    const vs = Math.max(b.vs, 1), left = p.s1 - b.s;
+    if (left > p.len + 2.4 * vs) return;
+    if (this.boss && this.boss.ph !== 'out') { this.boss.ph = 'out'; this.boss.t = 0; this.boss.off0 = this.boss.off; }      // the duel is over before the signs matter
+    if (b.s < p.s0) return;
+    this.jnNear = true;      // (no card gates, boulders or Yeti sprints while you read)
+    if (!this._fkOpen && left <= FORK_SECS * 1.1 * vs) {
+      this._fkOpen = true;
+      this.ctx.ui._annReset?.(); this._fkCards(this._fkTxt);
+      this.ctx.audio.chime?.(); this.ctx.platform.haptic('light');
+      this.tip('fork', 'YOL AYRIMI: sola ya da sağa kaydır, yolunu seç!', true);
+    }
+    if (left < Math.max(4.5, vs * 0.13)) this.chooseRoad(p.fork.fork.calm, true);      // nobody swiped: the calm road
+  }
+
+  chooseRoad(side, auto) {
+    const tr = this.track, p = tr.held;
+    if (!p) return;
+    const F = p.fork.fork, o = F.opts[side], { audio, platform } = this.ctx;
+    F.pick = side; this._fkOpen = false; this.forkS = p.s1; this.forkSide = side;
+    tr.takeFork(side);
+    this._fkCards(null, side);
+    this.ctx.ui.hint?.(false); this.hintOn = false;
+    this.jnLean = (side ? 1 : -1) * 0.3; this.jnLeanT = 0.45; this.camLookBias = (side ? 1 : -1) * 1.8; this.camLookBiasT = 0.7;
+    this.ctx.meta?.track?.('fork', { id: o.id, wild: side !== F.calm, auto: !!auto });
+    if (auto) { audio.whoosh?.(); return; }
+    this.score += 100 * this.mult; this.addFlow(3);
+    this.fovPunch(4); this.kick += 2; this.hitStop = Math.max(this.hitStop, 0.04);
+    if (audio.turnOk) audio.turnOk(true);
+    platform.haptic('success'); this.laneSpray(side ? 1 : -1); this.mistBurst(8, 0xffffff, 3.5, 0.9);
+  }
+
+  /** the two cards at the screen edges that say what the signs say (readable from the first moment); null hides them, `pick` pops the taken one */
+  _fkCards(txt, pick = -1) {
+    if (typeof document === 'undefined') return;
+    if (!txt) { const e = this._fkEl; if (e) { this._fkEl = null; if (pick >= 0) { e.classList.add('p' + pick); setTimeout(() => e.remove(), 420); } else e.remove(); } return; }
+    this._fkEl?.remove();
+    const el = this._fkEl = document.createElement('div');
+    el.className = 'rf';
+    el.innerHTML = txt.map((o, i) => `<div class="rf-c rf-${i ? 'r' : 'l'}${o.wild ? ' w' : ''}"><i>${i ? '' : '◀'} ${o.icon} ${i ? '▶' : ''}</i><b>${o.name}</b><small>${o.pay}</small>${o.isNew ? `<em>${o.isNew}</em>` : ''}</div>`).join('');
+    document.body.appendChild(el);
+  }
+
+  // ---------- SPRINT: about 4 s of +18 % pace on a clear road full of flakes, then a short calm; the lens, the wind and the music open with it ----------
+  sprintTick(dt, b) {
+    const sp = this.chap && this.chap.sp, on = !!sp && b.s >= sp[0] && b.s < sp[1] && this.countT <= 0 && !this.boss;
+    if (on && this._spr !== sp) {
+      this._spr = sp;
+      const { audio, platform } = this.ctx;
+      this.surgeT = 0; this.fovPunch(6); this.kick += 3; this.trauma = Math.min(1, this.trauma + 0.15);
+      audio.gear?.(6); audio.whoosh?.(); platform.haptic('medium'); this.mistBurst(14, 0xffffff, 6, 1.2);
+      this.skillTag('DEPAR!', this.payK > 1 ? 'KAR x2' : '', 2, 8);
+    }
+    this.sprK += ((on ? 1 : 0) - this.sprK) * Math.min(1, dt * (on ? 5 : 2.5));
+    if (!on && this.sprK < 0.01) this.sprK = 0;
   }
 
   commitTurn(J, auto) {
@@ -1733,7 +1829,7 @@ export class Runner {
     const { ui, audio, platform } = this.ctx;
     const layer = this.level ? 0 : Math.floor(b.s / RCFG.layerLen);
     if (layer > this.layer) this.layerUp(layer);
-    const tier = Math.floor((speedAt(b.s) - RCFG.startSpeed) / 3.2);
+    const tier = Math.floor((this.spd(b.s) - this.spd(0)) / 3.2);
     if (tier > this.speedTier) {
       this.speedTier = tier;       // a speed step (GEAR SHIFT): a felt kick, a lens stretch, a wind rush that rises a semitone per gear, no flash and no text
       this.kick += 3;
@@ -1761,7 +1857,6 @@ export class Runner {
       this.passedScore = true;
       this.ctx.ball.emote('smug', 2.5, 4);   // record
       this.passedDist = true;
-      this.rcpAdd('rec');
       // ONE record moment per run: a single top-edge toast (the HUD's score-record toast counts as it), never a centre banner
       if (!ui._recShown) { ui._recShown = true; ui.toastSoft?.(`★ YENİ REKOR! +${RCFG.recCoins} ❄️`, { prio: 2 }); }
       if (audio.newBest) audio.newBest(); else audio.win();
@@ -1984,7 +2079,6 @@ export class Runner {
       const now = this.time || 0;
       if (!this.cmbAt || now - this.cmbAt >= 0.7) {
         this.cmbN = (this.cmbN || 0) + 1; this.cmbAt = now;
-        if (this.cmbN > this.rcpN) { this.rcpN = this.cmbN; this.rcpS = this.b.s; }
         this.ctx.ui?.combo?.(this.cmbN);
         this.comboFx();
       }
@@ -2096,7 +2190,7 @@ export class Runner {
     if (next === undefined || s > next + 25) next = this.lmNext = (Math.floor(s / 500) + 1) * 500;
     const ds = next - s;
     let g = this.lmGate;
-    if (ds > 260 || ds < -25) { if (g) g.visible = false; return; }
+    if (ds > 260 || ds < -25 || next > this.track.genEnd) { if (g) g.visible = false; return; }
     if (!g) {
       g = this.lmGate = new THREE.Group();
       const m = nearCut(new THREE.MeshLambertMaterial({ color: 0xffffff }), 5, 10);   // (nearCut on all three: the chase camera rides through the gate at 6-8 m up and used to fill the screen with the flat sign)
@@ -2163,7 +2257,7 @@ export class Runner {
     }
     if (this._igL !== at) {
       this._igL = at;
-      const nx = this.chapters.at(at + 1), d = nx.def, name = UPL(nx.bonus ? t('ALTIN DAMAR') : d.parts ? d.parts.map(t).join(' × ') : t(d.name));
+      const nx = this.chapters.at(at + 1), d = nx.def, name = UPL(nx.fork ? t('YOL AYRIMI') : nx.bonus ? t('ALTIN DAMAR') : d.parts ? d.parts.map(t).join(' × ') : t(d.name));
       const c2 = this.igCv.getContext('2d'), txt = t('İGLO · SIRADAKİ:') + ' ' + name;
       c2.fillStyle = '#17345c'; c2.fillRect(0, 0, 512, 96);
       c2.lineWidth = 6; c2.strokeStyle = '#ffd23a'; c2.strokeRect(3, 3, 506, 90);
@@ -2212,7 +2306,10 @@ export class Runner {
       this._pbT = 0;
       if (this._pbN < 2) this.pbCheck('hop', this.maxChain) || this.pbCheck('stomp', this.stompTotal) || this.pbCheck('spd', Math.round(this.maxVs)) || this.pbCheck('blast', Math.round(this.maxBlast)) || this.pbCheck('chap', this.runChap);
     }
-    if (this.rvOn) this.rivalTick();
+    if (this.rvOn) { this.rivalTick(); this.rivalSign(); }
+    // the last 15 % before the record: the light warms and rises, the music fills up; it drops back a second after the pass
+    const up = this.passedScore || this.bestScore < 100 ? 0 : clamp((this.score / this.bestScore - 0.85) / 0.15, 0, 1);
+    this.recK += (up - this.recK) * Math.min(1, dt * 2);
   }
 
   pbCheck(k, v) {
@@ -2221,6 +2318,36 @@ export class Runner {
     this.ctx.ui.toastSoft?.(`★ ${t(PB_NAME[k])} ${NUM(v)}`, { prio: 1, icon: PB_ICON[k] });
     this.ctx.audio.chime?.(); this.ctx.platform.haptic('light');
     return true;
+  }
+
+  // The next weekly rival stands at the roadside on a signpost, where this run's points per metre will pass him ("#12 Bora"). One mesh (the pole is painted), kept while the runner lives.
+  rivalSign() {
+    const i = this._rvI, tr = this.track, s = this.b.s;
+    let g = this.rvSign;
+    const at = this.rvOn && !this.quietRun && i >= 0 ? recordEqDist(s, this.score, this._rvSc[i]) : 0;
+    if (!(at > s && at - s < 260 && at < tr.genEnd - 2 && (!this._recNear || Math.abs(at - this.recEq) > 12))) { if (g && (this._rvS === undefined || s > this._rvS + 12 || at > 0)) g.visible = false; return; }
+    if (!g) {
+      if (typeof document === 'undefined') return;
+      const cv = this._rvCv = document.createElement('canvas'); cv.width = 256; cv.height = 256;
+      g = this.rvSign = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 3.4).translate(0, 1.7, 0), nearCut(new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), side: THREE.DoubleSide, alphaTest: 0.5 }), 3, 6));
+      this.ctx.scene.add(g);
+    }
+    if (this._rvSI !== i) {
+      this._rvSI = i;
+      const c = this._rvCv.getContext('2d'), nm = rivalName(this._rvWk, i + 1);
+      c.clearRect(0, 0, 256, 256); c.fillStyle = '#6a4a2a'; c.fillRect(118, 110, 20, 146);
+      c.fillStyle = '#17345c'; c.fillRect(4, 8, 248, 126); c.fillStyle = '#2f7fe0'; c.fillRect(12, 16, 232, 110);
+      c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#ffe27a'; c.font = '900 48px system-ui, sans-serif'; c.fillText('#' + (i + 1), 128, 46);
+      let f = 48; c.font = `900 ${f}px system-ui, sans-serif`; const w = c.measureText(nm).width; if (w > 216) c.font = `900 ${Math.floor(f * 216 / w)}px system-ui, sans-serif`;
+      c.fillStyle = '#fff'; c.fillText(nm, 128, 96); g.material.map.needsUpdate = true;
+    }
+    if (this._rvS === undefined || Math.abs(at - this._rvS) > 1.5 || !g.visible) {      // (it stands still between the once-a-second corrections)
+      if (g.visible && this.time - (this._rvMv || -9) < 1) return;
+      this._rvMv = this.time; this._rvS = at;
+      tr.frame(at, _f2); tr.toWorld(at, (tr.halfWidth(at) || 3.8) + 1.7, 0, g.position);
+      _x.copy(_f2.right).negate(); _m.makeBasis(_f2.right, _f2.up, _x.crossVectors(_f2.right, _f2.up)); g.quaternion.setFromRotationMatrix(_m);
+    }
+    g.visible = true;
   }
 
   // Weekly rivals: the live score walks up the sorted table; each bot passed ticks once (several within 0.6 s are one line, the pitch climbs).
@@ -2247,7 +2374,7 @@ export class Runner {
   // The record on the track: a red flag + line where your best score lands at THIS run's points-per-metre (recEq, refreshed each second);
   // gold once passed. Faint lines mark your 2nd and 3rd best scores. Normal Rush only (a record of < 100 points is no record).
   makeRecordFlag() {
-    this.recFlag = null; this.recMarks = null;
+    this.recFlag = null; this.recMarks = null; this._flagM = 0;
     if (this.level || this.bestScore < 100) return;
     const g = new THREE.Group();
     g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 7, 6).translate(0, 3.5, 0), new THREE.MeshLambertMaterial({ color: 0xffffff })));
@@ -2280,7 +2407,9 @@ export class Runner {
     const c = this._flagCv.getContext('2d');
     c.fillStyle = col; c.fillRect(0, 0, 256, 128);
     c.fillStyle = '#fff'; c.font = '900 56px system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
-    c.lineWidth = 8; c.strokeStyle = '#17345c'; c.strokeText(t('REKOR'), 128, 66); c.fillText(t('REKOR'), 128, 66);
+    const m = this._flagM ? NUM(this._flagM) + ' m' : '', y = m ? 38 : 66;
+    c.lineWidth = 8; c.strokeStyle = '#17345c'; if (m) c.font = '900 44px system-ui, sans-serif'; c.strokeText(t('REKORUN'), 128, y); c.fillText(t('REKORUN'), 128, y);
+    if (m) { c.font = '900 54px system-ui, sans-serif'; c.strokeText(m, 128, 90); c.fillStyle = '#ffe27a'; c.fillText(m, 128, 90); }
     this._flagTex.needsUpdate = true;
   }
 
@@ -2295,8 +2424,9 @@ export class Runner {
     const eq = this.passedScore ? (this._flagEq || 0) : this.recEq;
     if (!this.passedScore) this._flagEq = eq;
     const ds = eq - this.b.s, tr = this.track;
-    f.visible = eq > 0 && ds > -20 && ds < 280;
+    f.visible = eq > 0 && ds > -20 && ds < 280 && eq < tr.genEnd;
     if (f.visible) {
+      const qm = Math.round(eq / 10) * 10; if (qm !== this._flagM && this._flagCv && !this.passedScore) { this._flagM = qm; this.paintFlag('#e8322a'); }
       tr.frame(eq, _f);
       const hw = tr.halfWidth(eq) || 3.8;
       tr.toWorld(eq, -hw - 0.6, 0, _v);
@@ -2313,7 +2443,7 @@ export class Runner {
       const m = ms[i], u = m.userData;
       if (this.time - (u.at || -9) >= 1) { u.at = this.time; u.eq = this.score < u.sc ? recordEqDist(this.b.s, this.score, u.sc) : 0; }
       const d = u.eq - this.b.s;
-      m.visible = u.eq > 0 && d > 0 && d < 200;
+      m.visible = u.eq > 0 && d > 0 && d < 200 && u.eq < tr.genEnd;
       if (!m.visible) continue;
       tr.frame(u.eq, _f); const hw = tr.halfWidth(u.eq) || 3.8;
       tr.toWorld(u.eq, 0, 0.05, _v); m.position.copy(_v);
@@ -2660,7 +2790,7 @@ export class Runner {
     if (seg !== this.chap) this.chapterEnter(seg);
     if (this._lookP && (biomeAt(b.s, this._ba).index !== this._lookP.bi || b.s - this._lookP.s > 380)) this._lookApply();      // the chapter look arrives with the track biome
     const nx = P.at(b.s + 430);
-    if (nx.def.duel && nx !== this._armed && !this.boss) { this._armed = nx; this.nextBossS = Math.max(b.s + 10, nx.s0 + 25); }
+    if (nx.def.duel && nx !== this._armed && !this.boss) { this._armed = nx; this.nextBossS = Math.max(b.s + 10, nx.s0 + 25, nx.r0 || 0); }
     if (!this.grounded && !this.zip && !this.grind && this.rocketT <= 0) this._air += this.stepDt || 0.016;
     else {
       if (this._air > 0.9 && seg.id === 'rampa') {      // KAYAK RAMPALARI: the air time of a jump pays (replaces the air trick: there is no trick input)
@@ -2681,9 +2811,12 @@ export class Runner {
   chapterEnter(seg) {
     const prev = this.chap, def = seg.def, ui = this.ctx.ui;
     if (prev && !prev.bonus) this.chapterEnd(prev);
+    this.payK = seg.pay === 'x2' ? 2 : 1;
+    if (!seg.bonus) this.route.push({ id: seg.id, icon: placeIcon(seg.id), name: def.name });
     this.chap = seg; this.chapCrash0 = this.crashes; this.duelNear = 0; this._air = 0; this.chapSpd = def.spd || 1; this.lowG = !!def.lowg; this.crowd = !!def.crowd; this.rainT = def.rain ? 0.1 : 0; this.rainN = 0;
     if (!seg.bonus && seg.n > this.runChap) this.runChap = seg.n;
     if (!seg.bonus && seg.n > this.bestChapter) { this.bestChapter = seg.n; this.saveBestChapter(); }
+    if (seg.fork) return;
     let line = seg.bonus ? t('ALTIN DAMAR') : chapterLine(seg.n, def.parts ? def.parts.map(t).join(' × ') : def.name, def.parts ? (x) => x : t, getLang() === 'en');
     if (def.word && !def.parts && !this._words[seg.id]) { this._words[seg.id] = 1; const wd = t(def.word); if (!line.toUpperCase().includes(wd.replace(/[!?]/g, '').toUpperCase())) line += ' · ' + wd; }      // (a word the name already says is not repeated: MISSILE RAIN · MISSILE!)      // the new rule in one word, first time per run (on the name pill: a float would lose to the other messages)
     if (ui.runnerChapter) ui.runnerChapter(line, seg.n, seg.bonus); else this.queueBanner(line, 4, 1.0);      // a 1 s name strip
@@ -2893,7 +3026,7 @@ export class Runner {
     const k = (RCFG.laneStiff * grip * 1.21 * (this.perk === 'pateni' ? 1.3 : 1)) / mass;   // sideways moves 10% faster (spring response x1.1, so the faster pace stays controllable)
     const locked = this.fallLock || this.wallRun !== null;
     const tgtU = locked ? b.u : this.targetU;
-    b.vu += ((tgtU - b.u) * k - b.vu * 2 * Math.sqrt(k) * 0.95) * dt;
+    b.vu += ((tgtU - b.u) * k - b.vu * 2 * Math.sqrt(k) * RCFG.laneDamp) * dt;
     b.ve *= Math.exp(-2.5 * dt);
     b.ve -= clamp(tr.curvature(b.s) * b.vs * b.vs * 0.12, -3, 3) * dt;   // curves push outward, but never fling you
     if (locked) { b.vu = 0; b.ve = 0; }
@@ -2932,7 +3065,7 @@ export class Runner {
       b.vh = 0;
       b.h = this.grind.h;
       this.lane = this.laneSnap(this.grind.u / RCFG.laneW);
-      b.vs = Math.max(b.vs, Math.min(speedAt(b.s) + 4, b.vs + 3 * dt));
+      b.vs = Math.max(b.vs, Math.min(this.spd(b.s) + 4, b.vs + 3 * dt));
       this.score += 30 * dt * this.mult;
       this.addFlow(1.5 * dt);
       this.addMom(0.15 * dt);
@@ -3175,9 +3308,9 @@ export class Runner {
       this.trauma = Math.min(1, this.trauma + 0.12 + 0.06 * tough);
       this.kick += 1.5 + 0.5 * tough;
       this.squash = Math.max(this.squash, 0.35);
-      if (this.rocketT <= 0 && tough >= 2 && this.time - this.lastSmashStop > 0.3) { this.hitStop = Math.max(this.hitStop, 0.025 + 0.01 * tough); this.lastSmashStop = this.time; }
+      if (this.rocketT <= 0 && tough >= 2 && this.time - this.lastSmashStop > 0.3) { this.hitStop = Math.max(this.hitStop, 0.05 + 0.008 * tough); this.lastSmashStop = this.time; audio.bump(0.3 + 0.14 * tough); }
       b.vs *= this.rocketT > 0 || this.blastT > 0 ? 1 : 0.94;      // (BLAST ploughs through at full speed)
-      this.debris(e, this.blastT > 0 ? 22 : 14);
+      this.shards(e);
       // Smashing makes you STRONGER: a little snow per toughness point (double in YIKIM MODU), a smash streak, a short 'GÜÇ!' flash.
       this.addSnow((0.04 + 0.03 * tough) * (this.rampT > 0 ? 2 : 1));
       this.ctx.ui.runnerSizeTick?.();
@@ -3285,7 +3418,6 @@ export class Runner {
     this.gap = Math.min(RCFG.yetiMax, 14);
     const bonus = Math.round(1000 * this.mult), coins = 120;
     this.score += bonus; this.coins += coins;
-    this.rcpAdd('boss');
     this.queueBanner("YETİ'Yİ ATLATTIN!", 5, 1.8, true);
     this.after(0.4, () => { this.float('+' + NUM(bonus) + ' · +' + coins + ' ❄️', 'big'); });
     this.ctx.audio.win?.(); this.ctx.platform.haptic('success');
@@ -3503,7 +3635,7 @@ export class Runner {
     this.flakeBurst();
     this.burst(18 + Math.round(lostR * 40), 0xffffff, 6);
     this.mistBurst(14, 0xffffff, 5, 1.6);
-    this.hitStop = 0.11;
+    this.hitStop = 0.1; this.recT = 0.6;      // a 100 ms freeze, then the pace is back half a second later
     this.trauma = Math.min(1, this.trauma + 0.75);
     this.kick += 1;
     ui.flash?.('hit');
@@ -3625,10 +3757,10 @@ export class Runner {
         this.punch = Math.min(1.5, this.punch + 0.3);
         this.kick += 1;
         this.mistBurst(6, 0xbfe6ff, 4, 0.9);
-        if (audio.near) audio.near(); else audio.whoosh();
+        if (audio.near) audio.near(0.6, e.side); else audio.whoosh();
         if (cm > 0) audio.star(Math.min(2, cm - 1));
         platform.haptic(cm > 1 ? 'select' : 'light');
-        this.nearFx(bonus, cm);
+        this.nearFx(bonus, cm, e.side || 1);
         this.ctx.meta?.track?.('near', {});
         break;
       }
@@ -3683,7 +3815,7 @@ export class Runner {
         break;
       case 'valley':
         if (e.ok && this.diveT > 0 && this.grounded) {
-          b.vs = Math.max(b.vs, Math.min(speedAt(b.s) + 5, b.vs + 3.5));
+          b.vs = Math.max(b.vs, Math.min(this.spd(b.s) + 5, b.vs + 3.5));
           this.score += 80 * this.mult;
           this.gap = Math.min(RCFG.yetiMax, this.gap + 2);
           this.float('SÜPER DALIŞ!', 'big');
@@ -3699,7 +3831,7 @@ export class Runner {
         break;
       case 'pad':
         if (e.kind === 'boost') {
-          b.vs = Math.max(b.vs, Math.min(speedAt(b.s) * 1.3, b.vs + 7 * (e.power || 1)));
+          b.vs = Math.max(b.vs, Math.min(this.spd(b.s) * 1.3, b.vs + 7 * (e.power || 1)));
           this.gap = Math.min(RCFG.yetiMax, this.gap + 4);
           this.kick += 5;
           this.addMom(e.onBeat ? 0.35 : 0.25);
@@ -3743,7 +3875,7 @@ export class Runner {
 
   // Near miss: say it (streak xN, the payout, +0.5 on the multiplier when the chain crosses 3 / 5 / 8) and hit harder the longer
   // the chain and the hotter the combo. The tag shows on EVERY near miss (ui.float rations itself to about one a second).
-  nearFx(bonus, cm) {
+  nearFx(bonus, cm, side = 1) {
     this.ctx.ball.emote('smug', 0.9, 3);
     const n = this.nearChain, hot = 1 + 0.5 * Math.min(1, this.cmbN / 30);
     const step = n === 3 || n === 5 || n === 8;
@@ -3751,6 +3883,12 @@ export class Runner {
     this.kick += 0.4 * cm * hot;
     if (cm) this.mistBurst(2 + 2 * cm, cm > 1 ? 0xffe27a : 0xbfe6ff, 3 + cm, 0.8);
     this.skillTag(n > 1 ? `KIL PAYI x${n}` : 'KIL PAYI!', '+' + bonus + (step ? ' · ÇARPAN +0,5' : ''), cm, step ? 7 : 5);
+    {      // a line of sparks torn off along the side the thing went past
+      const f = _f2, p = this.ctx.ball.group.position, r = this.rShown, k = 3 + Math.min(4, n), v = 0.35 * this.b.vs;
+      this.track.frame(this.b.s, f);
+      for (let i = 0; i < k; i++) this.ctx.fx.puff(p.x + f.right.x * side * r * 1.15 + f.tan.x * (0.9 - 0.55 * i), p.y + r * (0.5 - 0.12 * i), p.z + f.right.z * side * r * 1.15 + f.tan.z * (0.9 - 0.55 * i), f.tan.x * v + f.right.x * side * 1.5, 0.6, f.tan.z * v + f.right.z * side * 1.5, 0.2 + 0.03 * n, 0.26, n >= 3 ? 0xffe27a : 0xffffff, 0.95, 1);
+    }
+    if (n >= 3 && !step) this.warpT = Math.max(this.warpT, 0.06);
     if (step) { this.ctx.audio.chime?.(); this.warpT = Math.max(this.warpT, 0.2); }      // chain step 3 / 5 / 8: a 0.2 s half-speed beat so the squeeze is felt
   }
 
@@ -3830,7 +3968,7 @@ export class Runner {
             this.float('MÜKEMMEL SLALOM!', 'big');
             this.score += 500 * this.mult;
             this.addFlow(5);
-            b.vs = Math.max(b.vs, Math.min(speedAt(b.s) * 1.3, b.vs + 8));
+            b.vs = Math.max(b.vs, Math.min(this.spd(b.s) * 1.3, b.vs + 8));
             this.gap = Math.min(RCFG.yetiMax, this.gap + 5);
             this.kick += 5; platform.haptic('success');
           }
@@ -4018,7 +4156,7 @@ export class Runner {
 
   // Flakes (coins). The gold card doubles them; permanent upgrades add a little. Whole coins only.
   addFlakes(v) {
-    this.coinsF += v * this.mutCoin * (this.abil === 'cini' ? 1.1 + 0.03 * this.cs : 1) * (this.buffs.has('altin') ? 2 : 1) * (this.perk === 'altinkar' ? 1.25 : 1) * (this.perk === 'miknatis' && this.buffs.has('altin') ? 2 : 1) * (1 + 0.08 * Math.min(5, this.perm.coin || 0));
+    this.coinsF += v * this.mutCoin * this.payK * (this.abil === 'cini' ? 1.1 + 0.03 * this.cs : 1) * (this.buffs.has('altin') ? 2 : 1) * (this.perk === 'altinkar' ? 1.25 : 1) * (this.perk === 'miknatis' && this.buffs.has('altin') ? 2 : 1) * (1 + 0.08 * Math.min(5, this.perm.coin || 0));
     const whole = Math.floor(this.coinsF);
     this.coins += whole;
     this.coinsF -= whole;
@@ -4181,7 +4319,7 @@ export class Runner {
     this.deadT = 0;
     this.deathZoom = 0;
     this._dieAt = typeof performance !== 'undefined' ? performance.now() : 0;      // a tap after this skips the wait (see updateDying)
-    this._skipRecap = false;
+   
     this.flowStateEnd();
     ui._annReset?.();            // clear the announcement lanes: the death card must never be dropped behind a "TÖKEZLEDİN!"
     this.deathCard();
@@ -4223,22 +4361,22 @@ export class Runner {
   updateDying(dt, rdt) {
     const b = this.b;
     this.deadT += rdt;
-    // Retry should be fast: a tap skips the rest of the death scene (and the recap strip). Only a touch that STARTS 0.35 s or more
+    // Retry should be fast: a tap skips the rest of the death scene. Only a touch that STARTS 0.35 s or more
     // after the hit counts, so the frantic swipes right at the crash can't skip what killed you.
     const inp = this.ctx.input;
-    if (this.deadT > 0.4 && inp && inp.swipe && inp.swipe.t > this._dieAt + 350) { this._skipRecap = true; this.finishOver(); return; }
+    if (this.deadT > 0.35 && inp && inp.swipe && inp.swipe.t > this._dieAt + 350) { this.finishOver(); return; }
     if (this.deadT < 0.6) this.deathZoom = Math.min(1, this.deadT / 0.4);
     if (this._dxHide && this.deadT > 0.04) this.ctx.ball.group.visible = false;
     if (this._dxStars && this.deadT < 1) {      // three stars circle the dazed ball
       const p = this.ctx.ball.group.position, c = this._dxStars;
       for (let i = 0; i < 3; i++) { const a = this.deadT * 7 + i * 2.094; this.ctx.fx.puff(p.x + Math.cos(a) * this.rShown * 1.3, p.y + this.rShown * 1.1, p.z + Math.sin(a) * this.rShown * 1.3, 0, 0.2, 0, 0.5, 0.25, c[i % c.length], 0.95); }
     }
-    let T = 0.75;            // the read-out lands in ~0.7 s (was 1.15 / 1.4 / 1.8): death -> result in 0.75 s untouched, 0.4 s with a tap
+    let T = 0.5;            // death -> result in half a second, a tap after 0.35 s cuts it shorter
     if (this.cause === 'fall') {
       b.vh -= RCFG.gravity * dt;
       b.h = Math.max(-70, b.h + b.vh * dt);
       b.s += b.vs * 0.5 * dt;
-      T = 1.1;
+      T = 0.65;
     } else if (this.cause === 'yeti') {
       // The Yeti catches up and scoops the ball.
       this.gap = Math.max(-1, this.gap - 25 * dt);
@@ -4249,10 +4387,10 @@ export class Runner {
       // The ball melts away: it shrinks to nothing in a cloud of blue-white drops.
       b.vs *= Math.exp(-1.5 * dt);
       b.s += b.vs * dt;
-      b.r = Math.max(0.04, b.r - rdt * 0.5);
+      b.r = Math.max(0.04, b.r - rdt);
       if (Math.random() < rdt * 40) this.mistBurst(1, 0xaed8ff, 1.5, 0.6);
-      if (this.deadT > 1.0) this.ctx.ball.group.visible = false;
-      T = 1.0;
+      if (this.deadT > 0.55) this.ctx.ball.group.visible = false;
+      T = 0.6;
     } else {
       b.vs *= Math.exp(-4 * dt);
     }
@@ -4321,43 +4459,7 @@ export class Runner {
     this.coinRev = false;
     const first = (this.ctx.save.runsTotal?.() ?? this.depth) === 0;
     if (!first && !canRevive && !this.revived && !this.coinUsed && (this.ctx.save.coins || 0) >= 50) canRevive = this.coinRev = true;
-    this.showRecap(() => this.showResult(canRevive));
-  }
-
-  // BÖLÜM ÖZETİ: <=12 events collected during the run; a tiny strip plays <=1.2 s (tap skips) before the result screen.
-  rcpAdd(k) { if (this.rcp.length < 10) this.rcp.push({ s: this.b.s, k }); }
-
-  _rcpKill() { if (this._rcpEl) { this._rcpEl.remove(); this._rcpEl = null; } clearTimeout(this._rcpTm); this._rcpTm = 0; }
-
-  showRecap(done) {
-    const dist = Math.max(1, Math.round(this.b.s));
-    if (dist < 300 || typeof document === 'undefined') { done(); return; }      // a short run has nothing to recap: straight to the result
-    const ev = this.rcp.slice();
-    if (this.rcpN >= 4) ev.push({ s: this.rcpS, k: 'combo', n: this.rcpN });
-    ev.push({ s: this.b.s, k: 'death' });
-    if (this._skipRecap || ev.length < 2) { done(); return; }       // nothing to recap but the death itself (or the player already tapped past it): straight to the result
-    const IC = { rec: '🏆', boss: '🧌', combo: '🔥', wall: '🧱', fall: '🕳️', melt: '💧', yeti: '👹', smash: '💥', explode: '💣' };
-    this._rcpKill();      // (a second call must not orphan the first strip: its timer would be gone)
-    const el = this._rcpEl = document.createElement('div');
-    el.className = 'rcp';
-    el.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);width:min(92vw,380px);box-sizing:border-box;top:calc(env(safe-area-inset-top,0px) + 106px);z-index:60;padding:2px 10px;display:flex;align-items:center;gap:8px;border-radius:14px;background:rgba(15,30,55,.78);color:#fff;font:800 13px system-ui,sans-serif;text-align:center;pointer-events:none;opacity:0;transition:opacity .15s';   // slim banner under the HUD, never over the ball or the lane
-    let h = '<span style="font-size:15px;white-space:nowrap">' + NUM(dist) + ' m</span><div style="position:relative;height:21px;flex:1"><div style="position:absolute;left:0;right:0;top:8px;height:5px;border-radius:3px;background:rgba(255,255,255,.2)"></div><div class="rf" style="position:absolute;left:0;top:8px;height:5px;width:0;border-radius:3px;background:#7fd0ff;transition:width 1s linear"></div>';
-    for (const e of ev) {
-      const f = Math.min(1, Math.max(0, e.s / dist));
-      const ic = e.k === 'death' ? (IC[this.cause] || '💀') : IC[e.k];
-      h += '<div class="ri" style="position:absolute;left:' + (f * 100).toFixed(1) + '%;top:0;transform:translateX(-50%) scale(0);font-size:15px;line-height:21px;transition:transform .18s cubic-bezier(.3,1.8,.5,1);transition-delay:' + (f * 0.8).toFixed(2) + 's">' + ic + (e.n ? '<span style="font-size:11px">' + e.n + '</span>' : '') + '</div>';
-    }
-    el.innerHTML = h + '</div>' + (this.coins > 0 ? '<span style="white-space:nowrap;padding:0 8px;border-radius:10px;background:#ffd23a;color:#14284b">❄ +' + NUM(this.coins) + '</span>' : '');   // (one line: distance · the run bar · what the run paid)
-    document.body.appendChild(el);
-    let fin = false;
-    const end = () => { if (fin) return; fin = true; this._rcpKill(); done(); };
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-      if (fin) return;
-      el.style.opacity = '1';
-      el.querySelector('.rf').style.width = '100%';
-      el.querySelectorAll('.ri').forEach((n) => { n.style.transform = 'translateX(-50%) scale(1)'; });
-    }));
-    this._rcpTm = setTimeout(end, 900);
+    this.showResult(canRevive);
   }
 
   // what the goal layer needs to know about this run
@@ -4380,6 +4482,7 @@ export class Runner {
     const ng = nextGoal(score, bestBefore);
     const mrep = meta?.missionsReport?.(), mrows = mrep ? mrep.rows : (meta?.missions?.() ?? []), mrow = pickMission(mrows), dk = deathGoalKind(ng, score, bestBefore, mrow);
     if (!canRevive && isScoreRecord(score, bestBefore, dist)) music.stinger('record');
+    const nearest = this.nearestMiss(score, dist, bestBefore, mrow, prog);
     const dt = ui.runnerDeathText ? ui.runnerDeathText(this.cause, this.killKind) : null;
     ui.showRunnerResult({
       cause: this.cause,
@@ -4401,6 +4504,8 @@ export class Runner {
       toRecordScore: Math.max(0, bestBefore - score),
       isRecord: isScoreRecord(score, bestBefore, dist),
       deltaBest: isScoreRecord(score, bestBefore, dist) ? score - bestBefore : 0,
+      nearest,
+      route: this.route.map((x) => x.icon),
       nextGoal: ng,
       nextGoalKind: dk,
       nextGoalText: dk === 'mission' ? missionResultText(mrow, t) : t(ng.k === 'rec' ? 'EN İYİYE ' + NUM(ng.val) + ' PUAN' : 'SIRADAKİ: ' + NUM(ng.val) + ' PUAN'),
@@ -4426,10 +4531,26 @@ export class Runner {
     });
   }
 
+  /** what this run nearly reached: { kind, text, missing, frac } (goals.js pickMiss), the result card's one big line */
+  nearestMiss(score, dist, best, mrow, prog) {
+    const H = this._hunt, c = [], sc = Math.max(score, best);
+    if (best >= 100 && score < best && score > 0) { const m = Math.max(1, Math.ceil((best - score) * dist / score)); c.push({ kind: 'rec', missing: m, frac: score / best, text: t(`Rekora ${NUM(m)} m kaldı`) }); }
+    const rv = prog && prog.rv && prog.rv.next;
+    if (rv && rv.gap > 0) c.push({ kind: 'rival', missing: rv.gap, frac: score / (score + rv.gap), text: t(`#${rv.place} ${rv.name}: ${NUM(rv.gap)} puan kaldı`) });
+    if (mrow && mrow.value > 0) { const k = Math.max(1, Math.ceil(mrow.goal - mrow.value)); c.push({ kind: 'mission', missing: k, frac: mrow.value / mrow.goal, text: `${t(mrow.text)}: ${t(NUM(k) + ' kaldı')}` }); }
+    const tr = tierOf(sc); if (tr < MAX_TIER) { const li = tierInfo(tr + 1), gap = TIER_AT[tr] - score, lo = tr ? TIER_AT[tr - 1] : 0; c.push({ kind: 'ladder', missing: gap, frac: Math.max(0, (score - lo) / (TIER_AT[tr] - lo)), text: `${UPL(t(li.name))} ${li.label.slice(li.name.length + 1)}: ${t(NUM(gap) + ' puan kaldı')}` }); }
+    if (H && !H.complete && H.found >= 2) { const k = HUNT_LEN - H.found; c.push({ kind: 'letter', missing: k, frac: H.found / HUNT_LEN, text: t(`Kelime: ${k} harf kaldı`) }); }
+    const fk = this.chapters?.forkAfter?.(this.b.s);
+    if (fk && fk.s0 > this.b.s) { const m = Math.ceil(fk.s0 - this.b.s); c.push({ kind: 'fork', missing: m, frac: dist / fk.s0, text: t(`Yeni yol ayrımına ${NUM(m)} m kaldı`) }); }
+    let h = []; try { h = JSON.parse(localStorage.getItem('patpat.missHist') || '[]') || []; } catch (e) { h = []; }
+    const pick = pickMiss(c, h);
+    if (pick) try { localStorage.setItem('patpat.missHist', JSON.stringify([pick.kind, h[0]])); } catch (e) { /* storage may be blocked */ }
+    return pick;
+  }
+
   // "BENİ KURTAR": gems buy a continuation of the same run (1, 2, 4, 8 💎). Nothing is banked or recorded twice.
   revive() {
     if (this.state !== 'over' || this.level || this.recorded) return false;
-    this._rcpKill();                                  // the recap strip never survives into play
     const meta = this.ctx.meta;
     if (this.coinRev) {
       if (this.coinUsed || !this.ctx.save.spend?.(50)) return false;
@@ -4450,7 +4571,7 @@ export class Runner {
     b.u = this.lane * RCFG.laneW;
     b.h = Math.max(0, tr.surfaceAt(b.s, b.u));
     b.vh = 0; b.vu = 0; b.ve = 0;
-    b.vs = speedAt(b.s) * 0.7;
+    b.vs = this.spd(b.s) * 0.7;
     this.killKind = null;
     this.tier = Math.max(this.tier, 1);
     this.grow = 0.5;
@@ -4481,7 +4602,7 @@ export class Runner {
     this.hungerWarn = false;
     this.nearChain = 0;
     this.stompN = 0;
-    this.turnBufT = 0; this.laneBuf = 0; this.laneBufT = 0; this.pTurns = 0; this.flowSt = 0; this.fovP = 0; this._skipRecap = false; this.pulseT = 0; this.warpT = 0;
+    this.turnBufT = 0; this.laneBuf = 0; this.laneBufT = 0; this.pTurns = 0; this.flowSt = 0; this.fovP = 0; this.pulseT = 0; this.warpT = 0;
     this.jnId = null; this.jnDone = false; this.jnOpen = false; this.jnNear = false; this.juncSlow = false;
     const J = tr.junctionAt ? tr.junctionAt(b.s) : null;
     if (J && b.s >= J.s - Math.max(J.s - J.s0, RCFG.juncMinSecs * b.vs) - 1) { this.jnId = J.id !== undefined ? J.id : J.s; this.jnDone = true; }   // revived inside a turn window: that corner is forgiven
@@ -4512,8 +4633,14 @@ export class Runner {
     if (!this.grind) return;
     this.grind = null;
     this.jump(6, true);
-    this.b.vs = Math.max(this.b.vs, Math.min(speedAt(this.b.s) + 4, this.b.vs + 3));
+    this.b.vs = Math.max(this.b.vs, Math.min(this.spd(this.b.s) + 4, this.b.vs + 3));
     this.float('RAY BİTTİ! +HIZ', '');
+  }
+
+  /** a retry disposes and rebuilds every material of the run: hold one user of each linked shader program, so three.js never drops it and nothing links again on "TEKRAR" */
+  keepPrograms() {
+    const P = this.ctx.fx?.renderer?.info?.programs;
+    if (P) for (const p of P) if (!p.__kept) { p.__kept = true; p.usedTimes++; }
   }
 
   // ---------- visuals ----------
@@ -4542,7 +4669,11 @@ export class Runner {
     const gp = this.glowT > 0 ? 1 + 0.2 * Math.sin(Math.min(1, this.glowT / 0.5) * Math.PI) : 1;
     if (this.glowT > 0) this.glowT -= sdt;
     const bl = this.state === 'play' && this.invulnT > 0 && Math.floor(this.time * 14) % 4 === 0 ? 0.86 : 1;      // invulnerable: a quick shrink-blink (the ball is NEVER hidden: frame 0 and every screenshot show it)
-    ball.group.scale.set(sxz * gp * bl, sy * gp * bl, sxz * gp * bl);
+    // a lane change leans the ball into it and pulls it a little longer that way
+    const ln = this.state === 'play' ? clamp(b.vu / 18, -1, 1) : 0; this.leanK = (this.leanK || 0) + (ln - (this.leanK || 0)) * Math.min(1, sdt * 30);
+    ball.group.quaternion.setFromAxisAngle(_f.tan, 0.3 * this.leanK);
+    const lx = 1 + 0.12 * Math.abs(this.leanK);
+    ball.group.scale.set(sxz * gp * bl * lx, sy * gp * bl / lx, sxz * gp * bl);
     this.juiceFrame(_f, _v, dt);
     this.updateClone();
     this.placeShadow();
@@ -4687,6 +4818,14 @@ export class Runner {
   burst(n, color, speed) {
     const p = this.ctx.ball.group.position;
     this.ctx.fx.burst(p.x, p.y - this.rShown * 0.3, -p.z, n, color, speed, 0.08 + this.rShown * 0.12, 4);
+  }
+
+  /** a smash: the pieces fly on down the road in front of you, so you see what you broke */
+  shards(e) {
+    const F = this.ctx.fx, n0 = F.n, v = this.b.vs * 1.05;
+    this.debris(e, 12);
+    this.track.frame(this.b.s, _f2);
+    for (let i = n0; i < F.n; i++) { const k = v * (0.85 + 0.35 * Math.random()); F.pv[i * 3] += _f2.tan.x * k; F.pv[i * 3 + 1] += 1.5; F.pv[i * 3 + 2] += _f2.tan.z * k; }
   }
 
   debris(e, n) {
@@ -4896,7 +5035,7 @@ export class Runner {
     }
     if (this.state !== 'play') return;
     C.t += dt;
-    const v = Math.max(speedAt(b.s) * this.chapSpd, b.vs) * (C.t < 2 ? 0.97 : 1.12);      // (the rock runs at the track's pace, so a ball that slows or stops is caught)
+    const v = Math.max(this.spd(b.s) * this.chapSpd, b.vs) * (C.t < 2 ? 0.97 : 1.12);      // (the rock runs at the track's pace, so a ball that slows or stops is caught)
     C.cs += v * dt;
     const gap = b.s - C.cs, m = C.mesh;
     if (m) {
@@ -5313,7 +5452,7 @@ export class Runner {
     const curvK = clamp(curv / 0.045, 0, 1);
     tr.frame(b.s + 10, _f2);
     const pitchK = clamp((Math.abs(_f2.tan.y) - 0.25) / 0.45, 0, 1);
-    const cornerT = this.jnJ && b.s >= this.jnJ.s - 12 && b.s <= this.jnJ.s + 18 ? 1 : 0;
+    const cornerT = this.jnJ && b.s >= this.jnJ.s - 12 && b.s <= this.jnJ.s + 18 || this.forkS > 0 && b.s >= this.forkS - 12 && b.s <= this.forkS + 18 ? 1 : 0;
     this.cornerK += (cornerT - this.cornerK) * kfil(snap, cdt, 8);
 
     // Helix / corkscrew: ride on the inside of the turn, close behind and low, so the camera never swings out into terrain or an upper pass.
@@ -5324,7 +5463,7 @@ export class Runner {
     if (hk2 > 0.01) { tr.frame(b.s - 4, _f2); _x.copy(_f2.tan); tr.frame(b.s + 8, _f2); _ax.copy(_f2.tan).sub(_x); tr.frame(b.s, _f2); inside = clamp(_ax.dot(_f2.right) * 12, -1, 1); }
     this.camInK += (inside - this.camInK) * kfil(snap, cdt, 3);
     let backT = 7.6 + r * 2.9 - this.closeK * 1.2 - 0.9 * speedK;      // (closer and lower as the speed climbs: the near ground and the gate posts sweep by faster)
-    let upT = 3.85 + r * 1.5 - 0.4 * speedK + this.closeK * 3.2 + curvK * 1.4 + pitchK * 1.5 + this.camRoundK * 0.8;
+    let upT = 3.85 + r * 1.5 - 0.4 * speedK - 0.5 * this.sprK + this.closeK * 3.2 + curvK * 1.4 + pitchK * 1.5 + this.camRoundK * 0.8;
     const dk = this.state === 'dying' && this.cause !== 'fall' ? clamp(this.deadT / 0.9, 0, 1) : 0;   // death pull-back: ease back and up
     if (dk > 0) { const e = dk * dk * (3 - 2 * dk); backT += 5 * e; upT += 3 * e; }
     let laT = 11 + 5 * speedK + 2 * this.closeK - 4 * this.cornerK;       // through a sharp corner: look a little shorter, swing a little slower
@@ -5561,7 +5700,7 @@ export class Runner {
     // Sustained extras ease in and out here (and get low-passed again by main.js): the view keeps opening past the "fast" mark up
     // to top speed, and on boosts (turbo pads, ice slide, ÖFKE, FLOW STATE). The punch (perfect turn, near miss, stomp ...) is a
     // quick spike that decays on its own. Neither touches the camera's position, only its lens.
-    const xT = playing ? Math.min(9, 4.5 * clamp((b.vs - RCFG.refSpeed) / (RCFG.maxSpeed - RCFG.refSpeed), 0, 1) + 2.5 * this.flowK + (this.furyT > 0 ? 2 : 0) + (this.turboT > 0 ? 1.5 : 0) + (this.slideT > 0 ? 1.2 : 0) + (this.blastT > 0 ? 7 : 4.5 * this.mom)) : 0;
+    const xT = playing ? Math.min(9, 4.5 * clamp((b.vs - RCFG.refSpeed) / (RCFG.maxSpeed - RCFG.refSpeed), 0, 1) + 2.5 * this.flowK + (this.furyT > 0 ? 2 : 0) + (this.turboT > 0 ? 1.5 : 0) + (this.slideT > 0 ? 1.2 : 0) + 5 * this.sprK + (this.blastT > 0 ? 7 : 4.5 * this.mom)) : 0;
     this.fovX += (xT - this.fovX) * kfil(snap, dt, 3);
     this.fovP *= Math.exp(-4.5 * dt);
     if (this.fovP < 0.02) this.fovP = 0;
@@ -5574,10 +5713,11 @@ export class Runner {
   }
 
   dispose() {
+    this.keepPrograms();
     this.endChase(false);
     for (const g of this.penMeshes || []) { this.ctx.scene.remove(g); g.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); }); }
     this.penMeshes = [];
-    this._rcpKill();
+    this._fkCards(null); { const m = signMesh(); if (m) { m.visible = false; m.parent?.remove(m); } }
     this._tagA?.cancel(); clearTimeout(this._tagTm); this._tagEl?.remove(); this._tagEl = this._tagM = this._tagS = this._tagA = null;
     this.stormEl?.remove(); this.stormEl = null;
     if (this.igloo) { this.ctx.scene.remove(this.igloo); this.igloo.traverse((o) => { if (o.isMesh && o !== this.iglooPens) { o.geometry.dispose(); o.material.map?.dispose(); o.material.dispose(); } }); this.iglooPens.dispose(); this.igloo = null; this.iglooPens = null; }
@@ -5603,6 +5743,7 @@ export class Runner {
     if (this.ring) { this.ctx.scene.remove(this.ring); this.ring.geometry.dispose(); this.ring.material.dispose(); this.ring = null; }
     this.chip?.remove(); this.chip = null;
     if (this.halo) { this.ctx.scene.remove(this.halo); this.halo.material.map.dispose(); this.halo.material.dispose(); this.halo = null; }
+    if (this.rvSign) { this.ctx.scene.remove(this.rvSign); this.rvSign.geometry.dispose(); this.rvSign.material.map.dispose(); this.rvSign.material.dispose(); this.rvSign = null; }
     if (this.cues) { this.cues.dispose(); this.cues = null; }
     if (this.trail) { this.ctx.scene.remove(this.trail); this.trail.geometry.dispose(); this.trail = null; }
     if (this.shadow) { this.ctx.scene.remove(this.shadow); this.shadow.geometry.dispose(); this.shadow.material.map?.dispose(); this.shadow.material.dispose(); this.shadow = null; }
@@ -5627,7 +5768,7 @@ export class Runner {
     cam.userData.fovBoost = 0;
     cam.userData.fovKick = 0;
     if (this.camNear0 !== null && cam.near !== this.camNear0) { cam.near = this.camNear0; cam.updateProjectionMatrix?.(); }
-    if (this.ctx.ball) this.ctx.ball.group.visible = true;
+    if (this.ctx.ball) { this.ctx.ball.group.visible = true; this.ctx.ball.group.quaternion.identity(); }
     music.stop();
     Biomes.setBiomeOverride?.(null); Biomes.setBiomeMap?.(null);
     this.state = 'idle';

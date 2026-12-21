@@ -40,7 +40,7 @@ let Runner = null;
 let music = { duck() {}, setMuted() {}, suspend() {}, resume() {} };
 async function loadEndless() {
   if (Runner) return;
-  const [r, mu, sz] = await Promise.all([import('./runner/runner.js'), import('./runner/music.js'), import('./runner/secretzones.js')]);
+  const [r, mu, sz] = await Promise.all([import('./runner/runner.js'), import('./runner/music.js'), import('./runner/secretzones.js'), import('./runner/runner.css')]);
   if (!zones) zones = new sz.SecretZones({ renderer, scene, camera, post, gov });      // GİZLİ BÖLGE: rare look-only secret zones in YETİ RUSH (only matters once a run exists)
   Runner = r.Runner;
   try { menus.refresh?.(); } catch { /* menus not built yet */ }   // BÖLÜM N'DEN BAŞLA needs the runner's static helper

@@ -522,7 +522,7 @@ export class UI {
     const rk = recKind(isRec, score, this._best);   // _best / _bestD = records at the START of this run
     const rl = runnerResultLines(p || {}, this._best);   // the hero is the SCORE: a score record turns the screen gold
     rk.score = rl.rec;
-    const pg = p && p.prog, near = pg && pg.near;   // pg: the goal layer of this run (ladder, medal, personal bests, weekly league, streak); absent while a revive is still possible
+    const pg = p && p.prog, near = p && p.nearest ? null : pg && pg.near;   // pg: the goal layer of this run (ladder, medal, personal bests, weekly league, streak); absent while a revive is still possible
     const anyRec = rk.score;   // the badge and gold screen mean a SCORE record (the hero number); a distance record only tints the metres chip
     const badge = recTitle({ dist: false, score: rk.score });
 
@@ -629,6 +629,8 @@ export class UI {
       const toGo = pg.lad.to >= MAX_TIER ? 0 : TIER_AT[pg.lad.to] - bestNow;
       html = `<div class="rx-lad${pg.lad.up ? ' up' : ''}" style="--lc:${col}"><span class="lb">${li ? li.icon + ' ' + UP(lgName(li)) : '❄️ ' + UP(tr('SIRA YOK'))}</span><span class="lp">${ladPips(bestNow, pg.lad.to)}</span>${toGo > 0 && !(near && near.k === 'ladder') ? `<small>${tr(fmtN(toGo) + ' kaldı')}</small>` : ''}</div>` + html;
     }
+    if (p && p.route && p.route.length > 1) html = `<div class="rn-road">${tr('ROTAN')} <span>${p.route.slice(-9).join('›')}</span></div>` + html;      // the places this run went through
+    if (p && p.nearest) html = `<div class="rn-near"><b>${p.nearest.text}</b><div><i style="width:${Math.round(clamp01(p.nearest.frac) * 100)}%"></i></div></div>` + html;      // the ONE thing this run nearly reached (runner.css)
     this._pillHome(); ex.innerHTML = html;
     { const box = this.el.toastSoft, lad = ex.querySelector('.rx-lad'); box.classList.add('res', 'inres'); if (lad) lad.after(box); else ex.insertBefore(box, ex.firstChild); }   // the quest pill: one row after the league bar
     const qt = ex.querySelector('.rx-qtoggle');
@@ -643,6 +645,8 @@ export class UI {
     ex.classList.toggle('hidden', !html);
     this.lastShareText = shareTxt;  // bottom PAYLAŞ uses it for the daily run
 
+    this._fxSkip = false; this.el.result.classList.remove('fast');      // a tap anywhere beside the buttons ends the count-up and the slide-ins
+    if (!this._skipOn) { this._skipOn = 1; this.el.result.addEventListener('pointerdown', (e) => { if (!e.target.closest('button')) { this._fxSkip = true; this.el.result.classList.add('fast'); } }); }
     this.el.result.classList.remove('hidden');
     this.el.result.classList.add('runner', 'rr');   // rr = the Rush layout (score hero, TEKRAR first)
     this.shareCardBtn({ mode: 'YETİ RUSH', big: fmtN(distance), unit: 'metre', isRec, challenge: pg && pg.lad && pg.lad.info ? `${pg.lad.info.icon} ${lgName(pg.lad.info)}${pg.rv && pg.rv.place ? ' · #' + pg.rv.place : ''} · ${tr('Beni geçebilir misin?')}` : 'Beni geçebilir misin? 🏔️' });
@@ -894,7 +898,7 @@ export class UI {
     let lastTick = 0;
     const tick = () => {
       const now = performance.now();
-      const k = Math.min(1, (now - t0) / dur);
+      const k = this._fxSkip ? 1 : Math.min(1, (now - t0) / dur);
       const e = 1 - Math.pow(1 - k, 3);
       fn(target * e, e);
       if (opt && opt.tick && k < 1 && now - lastTick > 65) { lastTick = now; snd('ui'); }

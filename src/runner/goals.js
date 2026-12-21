@@ -166,6 +166,18 @@ export function deathGoalKind(ng, score, best, row) {
   return row ? 'mission' : ng.k;
 }
 
+/** The ONE nearest miss of a run: the candidate { kind, text, missing, frac } with the smallest missing share, never the same kind a third time in a row (hist = the last two kinds, newest first) while there is another. */
+export function pickMiss(cands, hist = []) {
+  const ban = hist[0] && hist[0] === hist[1] ? hist[0] : null;
+  let best = null, spare = null;
+  for (const c of cands) {
+    if (!c || !(c.missing > 0) || !(c.frac >= 0) || c.frac >= 1) continue;
+    if (c.kind === ban) { spare = c; continue; }
+    if (!best || c.frac > best.frac) best = c;
+  }
+  return best || spare;
+}
+
 // ---------- YETİ RUSH chapters (PLAN_V3 §9) ----------
 // A run is a chain of named chapters (~500-700 m) with one signature rule each. The plan is a pure function of (seed, best distance):
 // the track generator, the obstacle spawner and the runner all ask chapterAt(s) and always agree. Rule fields are read by track.js
@@ -220,6 +232,9 @@ export const TOUR = ['yamac', 'orman', 'sakura', 'tunel', 'volkan', 'ray', 'cig'
 export const REMIX_POOL = ['ekspres', 'volkan', 'sakura', 'neon', 'uzay', 'kopru', 'lazer', 'fuze', 'hareket', 'heyelan', 'turbo', 'ay', 'sis', 'ruzgar', 'rampa', 'yay', 'kaydirak', 'ray', 'tunel', 'gp', 'halka', 'gokyuzu', 'magara', 'kalabalik'];
 export const BONUS_EVERY = 4;       // an ALTIN DAMAR interlude after every 4th chapter (it is not numbered)
 export const BONUS_SECS = 10;
+export const SPRINT_SECS = 4, SPRINT_K = 1.18;      // SPRINT: +18 % pace on a wide clear stretch full of flakes
+export const FORK_SECS = 2.1;       // YOL AYRIMI: seconds of straight, empty road in front of the corner (at the design speed), behind 45 m of settling
+export const FORK_ARM = 44;         // metres of the side road (corner + run-out) in front of the new world's portal
 const ch1 = (a, b) => { const x = Math.sin(a * 127.1 + b * 311.7 + 7.7) * 43758.5453; return x - Math.floor(x); };
 
 // TOUR REMIX: after the first 3 runs chapters 3+ are a seeded shuffle of the tour types the best distance has unlocked (still-locked ones follow in tour
@@ -245,10 +260,15 @@ export function tourRemix(seed, best) {
  * Types unlock by the best distance (or the distance the run has reached: a chapter that starts at s can use every type unlocked <= max(best, s)).
  */
 export class ChapterPlan {
-  /** runs: finished Rush runs (0 for the daily and sims). first: the chapter a BÖLÜM N'DEN BAŞLA run opens with (its number, rules and length; the run still starts at s = 0). */
-  constructor(seed = 1, best = 0, speedFn = () => 20, runs = 0, first = 1) {
-    this.seed = seed >>> 0; this.best = Math.max(0, +best || 0); this.speedFn = speedFn; this.segs = []; this._c = 0; this._n = 0; this._i = 0; this.first = Math.max(1, first | 0);
+  /** runs: finished Rush runs (0 for the daily and sims). first: the chapter a BÖLÜM N'DEN BAŞLA run opens with (its number, rules and length; the run still starts at s = 0).
+   *  o: { len1 (length of chapter 1), lenK (chapter length factor), sprint (a 4 s SPRINT opens every chapter from the 2nd on), fork (forks.js makeFork: YOL AYRIMI, a route choice before every chapter from the 2nd on), seen(id), letter }. */
+  constructor(seed = 1, best = 0, speedFn = () => 20, runs = 0, first = 1, o = {}) {
+    this.seed = seed >>> 0; this.best = Math.max(0, +best || 0); this.speedFn = speedFn; this.segs = []; this._c = 0; this._n = 0; this._i = 0; this.first = Math.max(1, first | 0); this.o = o;
     this.order = runs > TOUR_FIXED_RUNS ? tourRemix(this.seed, this.best) : TOUR;
+    if (o.fork) {      // (its own copy: a taken side road trades places with the planned chapter, so the tour still meets every type once)
+      this.order = this.order.slice();
+      if (runs > TOUR_FIXED_RUNS) { const O = this.order, j = 2 + Math.floor(ch1(this.seed % 8191, 555) * 5); if (CHAPTER_BY_ID[O[j]].biome !== 'snow' && CHAPTER_BY_ID[O[j]].unlock <= this.best) [O[1], O[j]] = [O[j], O[1]]; }      // (chapter 2 differs from run to run too)
+    }
   }
 
   /** chapter def for number n: the tour, then seeded A x B remixes (merged once here, cached in the segment; one zone / set at most: B's wins). */
@@ -265,22 +285,48 @@ export class ChapterPlan {
   _grow() {
     const last = this.segs[this.segs.length - 1], s0 = last ? last.s1 : 0;
     let seg;
-    if (last && !last.bonus && last.n % BONUS_EVERY === 0) {
+    const real = this.lastChapter();
+    if (last && last.fork) {      // the road taken
+      const F = last.fork, O = F.opts[F.pick], n = real.n + 1;
+      if (O.oi > n - 1) [this.order[n - 1], this.order[O.oi]] = [this.order[O.oi], this.order[n - 1]];
+      seg = this._chapter(n, O.def, s0, F.arm); seg.pay = O.pay;
+    } else if (this.o.fork && real && !(real === last && real.n % BONUS_EVERY === 0) && real.def.biome !== 'icecave') {      // YOL AYRIMI (not in the ice cave: its arch is built from straight cross-sections)
+      seg = { n: real.n, id: 'yol', def: { biome: real.def.biome, ground: real.def.ground, plain: 1, nojunc: 1 }, s0, s1: s0 + Math.round(45 + FORK_SECS * 1.1 * this.speedFn(s0 + 60)), bonus: true, i: this.segs.length, fork: Object.assign(this.o.fork(this, real.n + 1, real, s0), { arm: FORK_ARM }) };
+    } else if (last && !last.bonus && last.n % BONUS_EVERY === 0) {
       seg = { n: last.n, id: 'damar', def: CHAPTER_BY_ID.damar, s0, s1: s0 + Math.round(BONUS_SECS * this.speedFn(s0 + 60)), bonus: true, i: this.segs.length };
     } else {
-      const n = last ? last.n + 1 : this.first, prev = last ? this.segs[this.segs.length - (last.bonus ? 2 : 1)] : null;
-      const def = this._def(n, prev ? prev.id : ''), id = def.id;
-      // 1-2: 350 m, 3-6: 500-700 m, 7+: about 16-22 s of play (450-750 m: something new at least every ~800 m, a bonus counts)
-      const len = def.len || (n <= 2 ? 350 : n <= 6 ? 500 + Math.floor(ch1(this.seed % 7919, n + 50) * 200) : Math.max(450, Math.min(750, Math.round((16 + ch1(this.seed % 7919, n + 50) * 6) * this.speedFn(s0 + 60)))));
-      seg = { n, id, def, s0, s1: s0 + len, bonus: false, i: this.segs.length };
+      const n = last ? last.n + 1 : this.first;
+      seg = this._chapter(n, this._def(n, real ? real.id : ''), s0, 0);
     }
     this.segs.push(seg);
   }
 
+  lastChapter() { for (let i = this.segs.length - 1; i >= 0; i--) if (!this.segs[i].bonus) return this.segs[i]; return null; }
+
+  /** the segment of chapter n from s0. arm: metres of side road before anything else. sp: [a, b] the SPRINT stretch; r0: where the chapter's own rows begin. */
+  _chapter(n, def, s0, arm) {
+    // 1-2: 350 m, 3-6: 500-700 m, 7+: about 16-22 s of play (450-750 m: something new at least every ~800 m, a bonus counts)
+    const len = (n === 1 && this.o.len1) || (this.o.lenK || 1) * def.len || (this.o.lenK || 1) * (n <= 2 ? 350 : n <= 6 ? 500 + Math.floor(ch1(this.seed % 7919, n + 50) * 200) : Math.max(450, Math.min(750, Math.round((16 + ch1(this.seed % 7919, n + 50) * 6) * this.speedFn(s0 + 60)))));      // (lenK: the fast pace asks for longer chapters, or a third of each would be fork and sprint)
+    const seg = { n, id: def.id, def, s0, s1: 0, bonus: false, i: this.segs.length, arm, sp: null, r0: s0 + arm };
+    if (this.o.sprint && n >= 2 && !(def.chase || def.board || def.duel)) {      // (a chase, a hoverboard flight and the duel open with a show of their own)
+      const a = s0 + (arm ? 16 : 40), v = 1.1 * this.speedFn(a + 60);
+      seg.sp = [a, Math.round(a + SPRINT_SECS * SPRINT_K * v)]; seg.r0 = Math.round(seg.sp[1] + 0.7 * v);
+    }
+    seg.s1 = seg.r0 + Math.round(len);
+    return seg;
+  }
+
+  /** the fork that starts at or after s inside the segment of s or right behind it, else null */
+  forkAfter(s) { const c = this.at(s); if (c.fork || c.open) return c.fork ? c : null; const n = this.at(c.s1); return n.fork ? n : null; }
+
   at(s) {
     const S = this.segs;
     if (!S.length) this._grow();
-    while (S[S.length - 1].s1 <= s) this._grow();
+    while (S[S.length - 1].s1 <= s) {
+      const L = S[S.length - 1];
+      if (L.fork && L.fork.pick < 0) return L.open || (L.open = { n: L.n, id: 'acik', def: L.def, s0: L.s1, s1: Infinity, bonus: true, open: true, i: L.i + 1 });      // nobody has chosen yet: the world past the fork does not exist
+      this._grow();
+    }
     let i = Math.min(this._i, S.length - 1);
     while (i > 0 && S[i].s0 > s) i--;
     while (S[i].s1 <= s) i++;
@@ -301,7 +347,7 @@ export function startChapterLabel(n, en = false) {
 }
 
 /** The biome id a chapter run shows at s: every chapter pins one (CHAPTERS biome), the bonus interlude keeps the one before it. */
-export const chapterBiome = (plan, s) => { const c = plan.at(s); return (c.bonus && c.i ? plan.segs[c.i - 1] : c).def.biome || null; };
+export const chapterBiome = (plan, s) => { const c = plan.at(s); let i = c.i; if (c.arm && s < c.s0 + c.arm) return chapterBiome(plan, c.s0 - 1); /* (a side road: the portal stands at its end) */ if (c.bonus) while (i > 0 && (i >= plan.segs.length || plan.segs[i].bonus)) i--; return (c.bonus ? plan.segs[i] : c).def.biome || null; };
 
 /** Chapter-end pay: coins and XP grow with the chapter number (capped); a clean chapter (no crash) pays double. */
 export const chapterReward = (n, clean) => { const k = clean ? 2 : 1, m = Math.min(8, Math.max(1, n | 0)); return { coins: 30 * m * k, xp: (12 + 4 * m) * k }; };

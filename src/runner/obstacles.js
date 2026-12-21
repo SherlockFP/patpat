@@ -367,8 +367,10 @@ export class Obstacles {
     this.rng = makeRng((this.seed ^ 0xa5a5a5a5) >>> 0);
     this.next = { power: 260, gem: 520, box: 340, letter: 300, scarf: 140, chain: 420, yeti: 330, plow: 1000, tunnel: 900, slide: 380, dl: LETTER_FIRST, mbox: MBOX_FIRST, pen: 0 };   // distance accumulators for rare pickups
     this.tutorial = !!opts.tutorial;
-    this.opening = this.tutorial ? LESSON : OPENINGS[(track.seed >>> 0) % OPENINGS.length];
-    this.nextAurora = 320;
+    this.paceK = opts.paceK || 1;               // the authored opening is laid out for the tutorial pace: a faster start stretches it, so every row keeps its seconds
+    this.teachEnd = TEACH_END * this.paceK;
+    this.opening = this.tutorial ? LESSON : OPENINGS[(track.seed >>> 0) % OPENINGS.length].map((o) => ({ s: Math.round(o.s * this.paceK), pat: o.pat }));
+    this.nextAurora = this.teachEnd;
     this.endless = opts.endless ?? !track.level;
     this.scarves = opts.scarves ?? false;       // season hunt: scarf tokens (endless runs only)
     this.boxes = !!opts.boxes;                  // surprise boxes / letters on the track (off: the endless run credits rewards silently)
@@ -1765,13 +1767,13 @@ Object.assign(Obstacles.prototype, {
     const rows = plan.rows, persist = [], carry = this._carry, F = T.features || {};
     const amask = allowed.reduce((m, l) => m | bit(l), 0);
     const cyc = !T.level && F.tension !== false;                                  // tension cycle: endless runs only
-    const cycT0 = cyc ? T.timeAt(TEACH_END) : 0;                                  // (design time of the end of the teaching stretch = phase 0 of the cycle)
+    const cycT0 = cyc ? T.timeAt(this.teachEnd) : 0;                                  // (design time of the end of the teaching stretch = phase 0 of the cycle)
     const phOn = !only && (!T.level || F.phrases === true) && F.phrases !== false;  // authored phrases: campaign levels opt in with features.phrases
     const c = { rng, diff: 0, T, persist, s: 0, vs: 0, free0: null, rm: 0, room: 0, lim: 0, prevRoute: 0, open3: false, plain: false, vq: false, free: FULL, ext: 1.5, jump: false,
       fit: (n) => c.plain || (n - 1) * (c.vs * 0.65 + 2.5) <= c.room - 2 };   // row context for phrases (fit: a phrase of n rows fits in this piece or flows into a plain next one)
     let prevRoute = allowed.indexOf(NL >> 1) >= 0 ? NL >> 1 : allowed[0], lastRest = false, ph = null;
     let s = Math.max(sA, this._clock || 0);
-    if (!T.level && s < TEACH_END && !o.teach) s = TEACH_END;                    // the first 300 m hold only the scripted teaching rows (_teachRows)
+    if (!T.level && s < this.teachEnd && !o.teach) s = this.teachEnd;                    // the first 300 m hold only the scripted teaching rows (_teachRows)
     if (carry) {
       // continue the previous piece's rhythm: persistent blockers and route lane carry over; the clock already holds the spacing
       for (const p of carry.persist) if (p.s1 + 60 > sA) persist.push(p);
@@ -1790,7 +1792,7 @@ Object.assign(Obstacles.prototype, {
         if (j) { ph = null; continue; }
       }
       if (okAt && !okAt(s)) { s += 2.5; ph = null; continue; }
-      const sgC = T.level || !T.chapterAt ? null : T.chapterAt(s), sgP = sgC && sgC.def.sig, sigAt = SIG_AT[sgP] ?? 30, sigDue = !!sgP && s - sgC.s0 >= sigAt && s - sgC.s0 < 100 && this._sigS !== sgC.s0;      // a new chapter's signature hazard is the first thing after the name strip appears, sigAt-100 m in (~4 s at Rush pace; in view while the banner is up; no breather, no phrase first)
+      const sgC = T.level || !T.chapterAt ? null : T.chapterAt(s), sgP = sgC && sgC.def.sig, sigAt = SIG_AT[sgP] ?? 30, sg0 = sgC ? (sgC.sp ? sgC.r0 - 20 : sgC.s0) : 0, sigDue = !!sgP && s - sg0 >= sigAt && s - sg0 < 100 && this._sigS !== sgC.s0;      // a new chapter's signature hazard is the first thing after the name strip appears, sigAt-100 m in (~4 s at Rush pace; in view while the banner is up; no breather, no phrase first)
       let tn = 1;
       if (cyc) {
         const phs = (((T.timeAt(s) - cycT0) % CYCLE_T) + CYCLE_T) % CYCLE_T;     // the first cycle starts where the teaching rows end: calm -> build -> breather
@@ -1849,7 +1851,7 @@ Object.assign(Obstacles.prototype, {
       const vW = (k) => s < VT[k] - 150 ? 0 : s >= VT[k] ? 30 : 0.9;
       const wfn = (p) => {
         if (onlyNow && !onlyNow[p]) return 0;
-        if (p === sgP && sgC.s0 > 0 && s - sgC.s0 < sigAt) return 0;      // the signature hazard holds back until the name strip is up (sigAt m in), then it is the first thing the ball meets
+        if (p === sgP && sgC.s0 > 0 && s - sg0 < sigAt) return 0;      // the signature hazard holds back until the name strip is up (sigAt m in), then it is the first thing the ball meets
         if (HARD_PAT[p] && hardN >= 3) return 0;
         if (split2 && p !== 'low' && p !== 'duck' && p !== 'rest' && p !== 'ice' && p !== 'melt' && p !== 'conveyor' && p !== 'rail' && p !== 'laser' && p !== 'icegate') return 0;
         if (tightRow && TIGHT_OK.indexOf(p) < 0) return 0;
@@ -2484,7 +2486,13 @@ Object.assign(Obstacles.prototype, {
       this._spawnBonus(plan, piece);
     } else if (piece.noObs) {
       // campaign run-out after the finish line: empty
+    } else if (kind === 'fork') {
+      // YOL AYRIMI: an empty road (a flake line would lure the thumb into a swipe, and a swipe here chooses the road)
+      this._carry = null; this._clock = Math.max(this._clock, s1);
+    } else if (kind === 'forkArm' || piece.sprint) {
+      this._sprint(plan, piece);
     } else if (kind === 'portal') {
+      if (plan.chap && plan.chap.r0) this._clock = Math.max(this._clock, plan.chap.r0);
       const pal = this._pal(s0 + 15);
       this._mk(plan, { kind: 'portal', s: s0 + 15, u: 0, ext: 3, glow: pal.glow, biome: piece.biome });
       if (plan.chap && plan.chap.s0 > this._gateS && s0 - plan.chap.s0 < 100) this._gateS = plan.chap.s0;      // a biome portal right at a chapter start is its gate
@@ -2531,7 +2539,7 @@ Object.assign(Obstacles.prototype, {
             break;
           }
           // spring pad / jump pad (+ coin arc): rows resume after the landing
-          if (!early && !dense && kind === 'straight' && s0 >= TEACH_END && rng.chance(cd && cd.pads ? cd.pads : 0.14 + 0.1 * plan.diff)) {
+          if (!early && !dense && kind === 'straight' && s0 >= this.teachEnd && rng.chance(cd && cd.pads ? cd.pads : 0.14 + 0.1 * plan.diff)) {
             const vs = T.speedAt(s0 + 10), spring = F.spring !== false && rng.chance(0.65);
             const fl = vs * ((2 * this.jumpPadV * (spring ? 1.55 : 1)) / AIR_G);
             if (s0 + 7 + fl + 12 < rowEnd) {
@@ -2551,7 +2559,7 @@ Object.assign(Obstacles.prototype, {
           arcs = this._rowArcs(plan);
           if (cd && cd.crowd && !early && !plan.gates) this._crowd(plan, s0 + 8, s1 - 5);
           let av = [];
-          if (kind === 'straight' && !early && F.boost !== false && !padFlight && s0 >= TEACH_END && rng.chance(cd && cd.boost ? cd.boost : 0.22)) this._placeStrip(plan, route, s0 + 6, s1 - 6);
+          if (kind === 'straight' && !early && F.boost !== false && !padFlight && s0 >= this.teachEnd && rng.chance(cd && cd.boost ? cd.boost : 0.22)) this._placeStrip(plan, route, s0 + 6, s1 - 6);
           if (plan.zone === 'coinRain') this._coinRain(plan, route, s0 + 3, s1 - 2);
           else {
             const tA = padFlight ? s0 + 7 + padFlight + 5 : s0 + 3;
@@ -2763,6 +2771,20 @@ Object.assign(Obstacles.prototype, {
     for (const ob of plan.batch) this.obs.push(ob);
     const tail = this.picks.splice(n0).sort((a, b) => a.s - b.s);
     for (const k of tail) this.picks.push(k);
+  },
+
+  /** SPRINT (and the side road in front of it): no rows until the chapter's r0, flakes in one snake from edge lane to edge lane (a swing right across every ~1.6 s: something to steer for, nothing for a ball that just sits in the middle), what the chosen road pays */
+  _sprint(plan, p) {
+    const seg = plan.chap, T = this.track, step = 0.78 * T.vGen(seg.r0), sp = Math.max(4.6, step / 6), sg = this.seed & 1 ? 1 : -1, a0 = seg.sp ? seg.sp[0] : p.s0 + 12, end = seg.sp ? seg.sp[1] : p.s1;
+    const uAt = (s) => { const x = (s - a0) / step, i = Math.floor(x), w = smooth((x - i - 0.55) / 0.45), at = (k) => sg * LANES[NL - 1] * [1, 1, -1, -1][((k % 4) + 4) % 4]; return at(i) + (at(i + 1) - at(i)) * w; };
+    for (let s = a0 + Math.ceil((p.s0 + 2 - a0) / sp) * sp; s < p.s1 - 1; s += sp) if (s >= a0 && s < end) this._pickup('flake', s, uAt(s), 0.95);
+    if (p.kind === 'forkArm') {
+      const m = p.s0 + 22;
+      if (seg.pay === 'snow') this._snowTrail(plan, m, 5, uAt, 3);
+      else if (seg.pay === 'magnet' || seg.pay === 'helmet') this._powerUp(plan, seg.pay, m, laneOf(uAt(m)));
+      else if (seg.pay === 'letter' && this.hunt) { this._pickup('dletter', m, uAt(m), LETTER_H[0], { rad: 1.0 }); this.next.dl = Math.max(this.next.dl, m + LETTER_REPEAT[0]); }
+    }
+    this._carry = null; this._clock = Math.max(this._clock, seg.r0);
   },
 
   /**

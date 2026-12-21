@@ -1,20 +1,25 @@
 // One-thumb relative drag steering (ÇIĞ) + swipe gestures (YETİ RUSH) + keyboard fallback for desktop testing.
 //
 // Swipe rules (runner):
-//  * lane: one lane per gesture. 28 px of mostly-horizontal travel from the anchor fires it; the anchor then moves to the
-//    finger. A second lane in the SAME direction needs another 150 px; reversing the finger by 24 px fires the opposite lane.
+//  * lane: one lane per gesture. 12 px of clearly horizontal travel (22 px on a diagonal) from the anchor fires it; the anchor then moves to the
+//    finger. A second lane in the SAME direction needs another 150 px; reversing the finger by 18 px fires the opposite lane.
 //  * jump / duck: a vertical flick measured over the last 120 ms of finger travel (so "touch, hesitate, flick" works and
 //    "lane swipe, then up" works inside one touch). After every action the gesture re-anchors.
 //  * endGesture(): the game says "this touch already did its job" (e.g. it was a junction turn): the rest of the touch is ignored.
 //  * swipe on release: a quick short flick (REL_PX in under REL_MS) that never reached the live thresholds above still fires
 //    once when the finger lifts. Longer drags can commit on release even after a pause.
-const LANE_PX = 28;        // travel that fires a lane change
+const LANE_PX = 12;        // clearly sideways travel that fires a lane change (the ball answers in the same frame)
+const LANE_DIAG_PX = 22;   // ... when the finger also moves up or down, or creeps (longer than LANE_MS: a resting thumb is no swipe)
+const LANE_MS = 220;
+const CLEAR = 1.7;         // 'clearly': this many times more along one axis than along the other
+const SLOW_REL_PX = 28;    // a slow touch that sent no move events needs this much on release
 const REL_PX = 16;         // a flick this long (> the 14 px tap slop) fires on release
 const REL_MS = 200;        // ... when the whole touch lasted less than this
 const TAP_PX = 14;         // leaving the tap area spends the tap, even if the finger returns
 const LANE_MORE_PX = 150;  // extra travel for a second lane in the same direction
-const LANE_BACK_PX = 24;   // reversing by this much fires the opposite lane
-const FLICK_PX = 36;       // vertical travel inside FLICK_MS that fires jump / duck
+const LANE_BACK_PX = 18;   // reversing by this much fires the opposite lane
+const FLICK_PX = 28;       // vertical travel inside FLICK_MS that fires jump / duck
+const FLICK_CLEAR_PX = 16; // ... when it is clearly vertical
 const FLICK_MS = 120;
 const SLOW_V_PX = 52;      // a slow, mostly-vertical drag from the anchor still counts (no dead zone between lane and flick)
 const RING = 10;
@@ -34,7 +39,7 @@ export class Input {
     this.doubleTapQueued = false; // endless mode: activate the sled shield
     this.lastTapT = -Infinity;
     // gesture state (runner)
-    this.ax = 0; this.ay = 0;        // anchor: where the last action fired (or the touch-down point)
+    this.ax = 0; this.ay = 0; this.at = 0;   // anchor: where the last action fired (or the touch-down point)
     this.hDir = 0;                   // direction of the last horizontal action in this touch (0 = none yet)
     this.extX = 0;                   // furthest finger x along hDir since the last action
     this.swallow = false;            // endGesture(): ignore the rest of this touch
@@ -84,7 +89,7 @@ export class Input {
       const dx = e.clientX - sw.x, dy = e.clientY - sw.y, ax = Math.abs(dx), ay = Math.abs(dy);
       if (!spent) {
         // Tiny flicks need a clear direction. At 24 px use the dominant axis, as for live lane changes.
-        const min = now - sw.t < REL_MS ? REL_PX : LANE_PX;
+        const min = now - sw.t < REL_MS ? REL_PX : SLOW_REL_PX;
         const bias = Math.max(ax, ay) >= 24 ? 1 : 1.2;
         if (ax >= min && ax > ay * bias) this.fireLane(Math.sign(dx), e.clientX, e.clientY);
         else if (ay >= min && ay > ax * bias) this.fireVertical(dy < 0, e.clientX, e.clientY);
@@ -127,7 +132,7 @@ export class Input {
   onRelease(fn) { this.tapHandlers.push(fn); }
 
   anchor(x, y, now = performance.now()) {
-    this.ax = x; this.ay = y; this.extX = x;
+    this.ax = x; this.ay = y; this.extX = x; this.at = now;
     // Include the anchor so a lane-to-jump flick works even if the browser sends only one more move.
     this.ringN = 0; this.ringI = 0;
     this.pushSample(now, x, y);
@@ -173,7 +178,7 @@ export class Input {
         x0 = r[k * 3 + 1]; y0 = r[k * 3 + 2];
       }
       const dy = y1 - y0, dxs = x1 - x0;
-      if (Math.abs(dy) > FLICK_PX && Math.abs(dy) > Math.abs(dxs) * 1.1) {
+      if (Math.abs(dy) > (Math.abs(dy) > Math.abs(dxs) * CLEAR ? FLICK_CLEAR_PX : FLICK_PX) && Math.abs(dy) > Math.abs(dxs) * 1.1) {
         this.fireVertical(dy < 0, x, y);
         return;
       }
@@ -184,7 +189,7 @@ export class Input {
     // a slow vertical drag from the anchor still jumps / ducks (a diagonal swipe never falls into a dead zone)
     if (Math.abs(ly) >= SLOW_V_PX && Math.abs(ly) > Math.abs(lx) * 1.25) { this.fireVertical(ly < 0, x, y); return; }
     if (d === 0) {
-      if (Math.abs(lx) >= LANE_PX && Math.abs(lx) >= Math.abs(ly)) this.fireLane(Math.sign(lx), x, y);
+      if (Math.abs(lx) >= (Math.abs(lx) >= Math.abs(ly) * CLEAR && now - this.at < LANE_MS ? LANE_PX : LANE_DIAG_PX) && Math.abs(lx) >= Math.abs(ly)) this.fireLane(Math.sign(lx), x, y);
       return;
     }
     if ((x - this.extX) * d > 0) this.extX = x;                   // track the furthest point in the current direction

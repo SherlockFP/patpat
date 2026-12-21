@@ -178,7 +178,9 @@ s = swipe(0, 20, 60);       ok('short flick down ducks on release', s.dive && s.
 s = swipe(5, 4, 60);        ok('a tap stays a tap', !s.lane && !s.jump && !s.dive);
 s = swipe(18, 0, 400);      eq('a slow drag is not a flick', s.lane, 0);
 s = swipe(17, 16, 60);      ok('an ambiguous diagonal does nothing', !s.lane && !s.jump && !s.dive);
-s = swipe(18, 0, 60, { end: 'pointercancel' }); eq('a cancelled touch never fires', s.lane, 0);
+s = swipe(10, 0, 60, { end: 'pointercancel' }); eq('a cancelled touch never fires (under the 12 px of a live swipe)', s.lane, 0);
+s = swipe(13, 0, 60, { end: 'pointercancel' }); eq('12 px sideways fires live, before the finger lifts', s.lane, 1);
+s = swipe(3, -18, 60, { end: 'pointercancel' }); ok('16 px straight up jumps live', s.jump && !s.lane);
 s = swipe(10, 0, 40, { mid: () => inp.endGesture() });
 fire('pointerup', {}); // (already lifted; a stray second up is ignored)
 eq('endGesture() spends the touch', s.lane, 0);
