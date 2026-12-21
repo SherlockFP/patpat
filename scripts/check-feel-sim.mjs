@@ -322,8 +322,8 @@ function junction(f, { secBefore = 0 } = {}) {
 // ---------- generator: the new phrases exist, vertical rows keep >= 0.6 s apart (a jump or duck needs ~0.6 s) ----------
 {
   const seen = new Set(); let pairs = 0, worst = 9, newRows = 0, blocked = 0, swapTight = 0, newFirst = 99999;
-  for (let seed = 1; seed <= 40; seed++) {      // (40: the rings take a few pieces, dodgeHop is rare and did not show in the first 24 plans any more)
-    const r = make({ seed }).runner, rl = rowsTo(r, 4800), speedAt = r.spd;
+  for (let seed = 1; seed <= 64; seed++) {      // (64 since the forks and sprints took their share of the rows; before that 40: the rings take a few pieces, dodgeHop is rare and did not show in the first 24 plans any more)
+    const r = make({ seed }).runner, rl = rowsTo(r, 6000), speedAt = r.spd;
     for (let i = 0; i < rl.length; i++) {
       if (rl[i].ph) seen.add(rl[i].ph);
       if (rl[i].ph >= 10) {      // the round-2 phrases: every row leaves a way through (a free lane, or a jump row), and a lane swap gets its time
@@ -789,7 +789,7 @@ function junction(f, { secBefore = 0 } = {}) {
     for (const dbl of [false, true]) {
       const g = make({ seed: 7 }), q = g.runner; goLive(g); q.track.features.junction = false; q.yetiHoldT = 99;
       const T = q.track, SEG = { def: {}, s0: 0, s1: 1e9, bonus: false };
-      if (dbl) { T.chapterAt = () => SEG; T._q.unshift('loop', 'loop'); T._nextRound = 1e9; for (let i = 0; i < 12 && T.pieces.filter((p) => p.kind === 'loop' && p.s0 > q.b.s).length < 2; i++) T.ensure(T.genEnd + 30); } else T.ensure(1500);
+      if (dbl) { T.chapterAt = () => SEG; T._q.unshift('loop', 'loop'); T._nextRound = 1e9; for (let i = 0; i < 12 && T.pieces.filter((p) => p.kind === 'loop' && p.s0 > q.b.s).length < 2; i++) T.ensure(T.genEnd + 30); } else far(q, 1500);
       const rings = T.pieces.filter((p) => p.kind === 'loop').map((p) => p.loop), a0 = rings[0], z1 = rings[dbl ? 1 : 0].s1, cam = q.ctx.camera, nd = new THREE.Vector3();
       let guard = 0, out = 0, seen = 0, mk = 9;
       while (q.b.s < a0.s0 - 45 && guard++ < 9000) { step(g); q.b.vs = Math.max(q.b.vs, 30); }
@@ -841,18 +841,19 @@ function junction(f, { secBefore = 0 } = {}) {
 
 // ---------- SONIC LAYER: bunny hop, momentum / BLAST, dive bounce, hold + slide jump, growth, gear shift, opening shot, Yeti presence ----------
 {
+  const { RCFG } = await import('../src/runner/runner.js'), ago = (t) => RCFG.jumpBuf - t;      // what is left of the jump buffer t seconds after the press
   const air = (r, vh, buf) => { r.grounded = false; r.b.vh = vh; r.b.h = r.groundAt(r.b.s, r.b.u) + 0.2; r.jumpBufT = buf; };
   const spy = (r) => { const out = []; const oj = r.jump.bind(r); r.jump = (v, f, hp) => { oj(v, f, hp); out.push({ vh: r.b.vh, hop: !!hp }); }; return out; };
   // bunny hop: a press <= 0.12 s before touchdown chains, each hop springs 2% higher and adds 0.35 m/s; a late press is a plain jump; standing breaks the chain
   const h = make({ seed: 41 }), r = h.runner; goLive(h); const jv = spy(r);
-  air(r, -10, 0.08); step(h, 3);
+  air(r, -10, ago(0.07)); step(h, 3);
   ok('hop 1: a press 80 ms before touchdown is a perfect hop (hopN 1, +2% jump)', r.hopN === 1 && jv.length === 1 && jv[0].hop && jv[0].vh >= 8.5 * 1.02 - 1e-6 && Math.abs(r.hopV - 0.35) < 1e-9);
-  r.grounded = false; r.b.vh = -10; r.b.h = r.groundAt(r.b.s, r.b.u) + 0.2; r.jumpBufT = 0.08; step(h, 3);
+  r.grounded = false; r.b.vh = -10; r.b.h = r.groundAt(r.b.s, r.b.u) + 0.2; r.jumpBufT = ago(0.07); step(h, 3);
   ok('hop 2: the chain grows (hopN 2, hopV 0.7, +4%)', r.hopN === 2 && Math.abs(r.hopV - 0.7) < 1e-9 && jv[1].vh >= 8.5 * 1.04 - 1e-6 && r.mom > 0.05);
   ok('a perfect hop is called out once with its one-word label', h.tags.filter((t) => t.main === 'TAVŞAN!').length === 1);
   step(h, 60); ok('standing on the snow 0.25 s breaks the chain, hopV then drains', r.hopN === 0 && r.hopV < 0.7);
   const h2 = make({ seed: 41 }), r2 = h2.runner; goLive(h2);
-  air(r2, -10, 0.02); step(h2, 3); ok('a press 0.12-0.15 s early is a plain buffered jump (no hop, no penalty)', r2.hopN === 0 && r2.jumps === 1 && !r2.grounded);
+  air(r2, -10, ago(0.13)); step(h2, 3); ok('a press 0.12-0.15 s early is a plain buffered jump (no hop, no penalty)', r2.hopN === 0 && r2.jumps === 1 && !r2.grounded);
   const h3 = make({ seed: 41 }), r3 = h3.runner; goLive(h3);
   air(r3, -10, 0); while (!r3.grounded) step(h3); swipe(h3, 0, -45); step(h3, 2);
   ok('a press right AFTER touchdown (within 120 ms) is a perfect hop', r3.hopN === 1);
@@ -917,8 +918,8 @@ function junction(f, { secBefore = 0 } = {}) {
   ok('by ~2.4 s after go it is the normal chase rig (introK 0, back distance within 0.05 m)', u.introK === 0 && Math.abs(u.camBackS - want) < 0.05);
   const rt = make({ seed: 48 }); let roars = 0; rt.ctx.audio = new Proxy({}, { get: (_, k2) => (k2 === 'roar' ? () => { roars++; } : () => {}) });
   rt.runner.start(49, null, { retry: true }); const wr = rt.runner;
-  ok('retry: 0.2 s hold, short quick shot, no roar sound', wr.countT === 0.2 && wr.introK0 === 0.5 && roars === 0);
-  goLive(rt); step(rt, 40); ok('and the retry shot is over 0.5 s after the start', wr.introK === 0);
+  ok('retry: no hold, no opening shot, no roar sound', wr.countT === 0 && wr.introK0 === 0 && roars === 0);
+  goLive(rt); step(rt, 40); ok('and it is still the plain chase view half a second later', wr.introK === 0);
   const pr = make({ seed: 49 }), w = pr.runner; goLive(pr); w.introK0 = 0; w.introK = 0; w.gap = 16; w.time = 10; w.yetiHoldT = 99; step(pr, 4);
   ok('first 20 s: the Yeti stays in the picture even with the gap at 16 (visual only)', w.yeti.group.visible && w.gapV <= 12 && w.gap <= 9);
   const g0 = w.gap, v0 = w.gapV; w.lungeCd = 0; let vmax = 0; for (let i = 0; i < 70; i++) { step(pr); vmax = Math.max(vmax, w.gapV); }
@@ -982,7 +983,7 @@ function junction(f, { secBefore = 0 } = {}) {
 // DRIFT TURBO: hold a finger on a bend 0.25 s, charge to blue (0.9 s) / orange (1.8 s), let go for +18 % / +30 % pace, nothing below the blue stage
 {
   const drive = (hold) => {
-    const h = make({ seed: 66 }), r = h.runner; goLive(h); r.yetiHoldT = 99; r.hitStop = 0; r.track.ensure(1200); r.addMom = () => {};
+    const h = make({ seed: 66 }), r = h.runner; goLive(h); r.yetiHoldT = 99; r.hitStop = 0; far(r, 1200); r.addMom = () => {};
     let c = 0, s0 = 0; for (let s = 150; s < 1100; s += 1) if (Math.abs(r.track.curvature(s)) > 0.02 && Math.abs(r.track.curvature(s + 10)) > 0.02) { s0 = s; break; }
     r.b.s = s0; r.grounded = true; step(h, 5); const base = r.topV; r.mom = 0;
     h.fire('pointerdown', { clientX: 200, clientY: 500 }); let t = 0; while (t < hold) { r.b.s = s0; r.grounded = true; r.b.h = r.groundAt(r.b.s, r.b.u); step(h, 1); t += DT; }
@@ -1027,7 +1028,7 @@ function junction(f, { secBefore = 0 } = {}) {
     const t0 = r.tier + r.grow, cr0 = r.crashes; for (let i = 0; i < 12; i++) r.handle(cr(1000 + i));
     ok(`crowd: 12 swallowed = +1 size step (${(r.tier + r.grow - t0).toFixed(2)}), no stumble`, Math.abs(r.tier + r.grow - t0 - 1) < 0.02 && r.crashes === cr0 && r.stumbleT <= 0 && r.swallowN === 12);
     ok('crowd: a stomp inside the chapter swallows too (no bounce, no crash)', (() => { const b0 = r.b.vh; r.handle({ type: 'critter', kind: 'rabbit', id: 1100, stomp: true }); return r.crashes === cr0; })());
-    let ncr = 0; r.track.ensure(900); ncr = r.obstacles.critters.recs.filter((x) => x.on).length;
+    let ncr = 0; far(r, 1100); ncr = r.obstacles.critters.recs.filter((x) => x.on).length;
     ok(`crowd: the chapter fills the road with critters (${ncr} on the track)`, ncr >= 12);
     const g = make({ seed: 68 }), q = g.runner; q.start(68, null, { chapterPlan: fp(['yamac']) }); goLive(g); step(g, 5);
     ok('crowd: outside the chapter nothing is swallowed (mode off)', q.crowd === false);
@@ -1077,10 +1078,10 @@ function junction(f, { secBefore = 0 } = {}) {
 }
 // ---------- SÜRÜ SEFERİ: TAM SÜRÜ (a chapter's every chick banked at once) is a skill goal: a bot that steers / hops for the chicks gets it sometimes, a passive one rarely ----------
 {
-  const { LANE_W } = await import('../src/runner/track.js'), D = 3200;
+  const { LANE_W } = await import('../src/runner/track.js'), D = 4200;      // (five chapters, as in 3200 m before the forks and sprints made each one longer)
   const run = (skilled) => {
     const rnd0 = Math.random; let q = 4242; Math.random = () => ((q = (q * 1664525 + 1013904223) >>> 0) / 4294967296);
-    const h = make({ seed: 9 }), r = h.runner; goLive(h);
+    const h = make({ seed: 10 }), r = h.runner; goLive(h);
     let k = 0, jn = null, swT = 0;
     while (r.b.s < D && k++ < 12000 && r.state === 'play') {
       if (r.jnJ && r.jnOpen && r.jnJ !== jn) { jn = r.jnJ; swipe(h, jn.dir * 40); }

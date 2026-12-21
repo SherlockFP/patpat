@@ -1,5 +1,8 @@
 // Rush goals that give a high score a reason: rank ladder, medals, personal bests, nearest goal, record streak, in-run record chase. Pure (node-testable like goals.js).
 
+/** THE score record rule (death screen, menu and live toast read the same stored record): beating a record of >= 100 by distance >= 50 m. A first-ever run has no record to beat. */
+export const isScoreRecord = (score, prev, dist = 50) => dist >= 50 && prev >= 100 && score > prev;
+
 // ---------- RANK LADDER: 6 leagues x 3 steps = 18 tiers by BEST SCORE (never demotes) ----------
 export const LEAGUES = [
   { id: 'kt', name: 'Kar Tanesi', icon: '❄️', col: '#d9a066' },

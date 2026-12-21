@@ -9,7 +9,7 @@ import { meta } from './meta.js';
 import { t as tr, getLang } from './i18n.js';
 import { save } from './save.js';
 import { fxOf } from './cosmetics.js';
-import { isScoreRecord } from './runner/goals.js';
+import { isScoreRecord } from './runner/ladder.js';
 import { MEDALS, TIER_AT, MAX_TIER, tierInfo, leagueIdx, PB_NAME, PB_ICON } from './runner/ladder.js';
 import { platform } from './platform.js';
 import { setIcon, uiImg, uiSvgHtml } from './uiicons.js';

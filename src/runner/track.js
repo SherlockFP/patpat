@@ -331,7 +331,7 @@ export class Track {
 
   // ---------- generation driver ----------
   /** (held: the road stops at a fork until takeFork(); afterwards the far road comes back one piece a frame, never in one hitch) */
-  ensure(sAhead) { let guard = 0; const max = this._ease && this.genEnd > sAhead - 240 ? 1 : 64; while (!this.held && this.genEnd < sAhead && guard++ < max) this._gen(); if (this._ease && !this.held && this.genEnd >= sAhead) this._ease = false; }
+  ensure(sAhead) { let guard = 0; const max = this._ease && this.genEnd > sAhead - 300 ? 1 : 64; while (!this.held && this.genEnd < sAhead && guard++ < max) this._gen(); if (this._ease && !this.held && this.genEnd >= sAhead) this._ease = false; }
 
   _drop(p) {
     for (const m of [p.mesh, ...(p.arms || []).map((a) => a.mesh)]) if (m) { this.group.remove(m); m.geometry.dispose(); this.disposedGeometries++; }
@@ -780,7 +780,7 @@ Object.assign(Track.prototype, {
     const yaw0 = p.yaw0 - this._yawOff, cn = !this.level && this.chapterAt ? this.chapterAt(s0).n : 0;     // cn: Rush chapter number (0 = campaign / tutorial)
     switch (kind) {
       case 'straight':
-        p.len = s0 === 0 ? 40 : sc && sc.k === 'gol' ? rng.int(72, 92) : !this.level && this.chapterAt && this.chapterAt(s0).def.dash && s0 > 250 ? rng.int(62, 84) : Math.round(rng.int(28, 56) * this.lenK);      // (a dash chapter: longer straights, room for the panel -> spring -> panel chain)
+        p.len = s0 === 0 ? 40 : sc && sc.k === 'gol' ? rng.int(72, 92) : !this.level && this.chapterAt && this.chapterAt(s0).def.dash && s0 > 250 ? rng.int(62, 84) : Math.round(rng.int(28, 56) * (flatten ? 1 : this.lenK));      // (a dash chapter: longer straights, room for the panel -> spring -> panel chain)
         if (s0 > 100 && rng.chance(cn >= 2 ? 0.85 : 0.35)) p.dYaw = this._turn(yaw0, rng.range(5, cn >= 2 ? 20 : 16) * DEG);      // Rush chapter 2+: most straights drift a little (chapter 1 / campaign stay calm)
         this._pitchPlan(p);
         break;

@@ -620,7 +620,7 @@ export class Runner {
     this.boss = null; this.nextBossS = 1800; this.glowT = 0; this.camHelixK = 0; this.camInK = 0; this.track.bossHold = false;
 
     const ball = this.ctx.ball;
-    ball.reset(b.r);
+    ball.reset(b.r); if (opts.retry) ball.emote('happy', 0.9, 7);      // (over the defeated face of the result screen)
     ball.group.visible = true;
     this.ctx.fx.reset();
     const input = this.ctx.input;
@@ -2977,6 +2977,7 @@ export class Runner {
     if (!m) return;
     this._msT = this.time + 0.5;
     const ui = this.ctx.ui;
+    if (this.countQuiet) { this.after(0.45, () => this._goalCard()); return; }      // a retry: the goal card only, nothing at the thumb
     this.hintOn = true;
     if (this._nRuns >= 2) this.after(0.45, () => this._goalCard());
     ui.hint?.(true, t(this.penOn && !this.quietRun ? 'PENGUENLERİ İGLOYA GÖTÜR!' : "YETİ'DEN KAÇ!"));   // (frame one: ONE goal, the top pill; the bottom line only says why you run. This week's twist follows from run 4 on)
@@ -5463,7 +5464,7 @@ export class Runner {
     if (hk2 > 0.01) { tr.frame(b.s - 4, _f2); _x.copy(_f2.tan); tr.frame(b.s + 8, _f2); _ax.copy(_f2.tan).sub(_x); tr.frame(b.s, _f2); inside = clamp(_ax.dot(_f2.right) * 12, -1, 1); }
     this.camInK += (inside - this.camInK) * kfil(snap, cdt, 3);
     let backT = 7.6 + r * 2.9 - this.closeK * 1.2 - 0.9 * speedK;      // (closer and lower as the speed climbs: the near ground and the gate posts sweep by faster)
-    let upT = 3.85 + r * 1.5 - 0.4 * speedK - 0.5 * this.sprK + this.closeK * 3.2 + curvK * 1.4 + pitchK * 1.5 + this.camRoundK * 0.8;
+    let upT = 3.85 + r * 1.5 - 1.15 * speedK - 0.25 * this.sprK + this.closeK * 3.2 + curvK * 1.4 + pitchK * 1.5 + this.camRoundK * 0.8;
     const dk = this.state === 'dying' && this.cause !== 'fall' ? clamp(this.deadT / 0.9, 0, 1) : 0;   // death pull-back: ease back and up
     if (dk > 0) { const e = dk * dk * (3 - 2 * dk); backT += 5 * e; upT += 3 * e; }
     let laT = 11 + 5 * speedK + 2 * this.closeK - 4 * this.cornerK;       // through a sharp corner: look a little shorter, swing a little slower
@@ -5471,8 +5472,8 @@ export class Runner {
     if (kind === 'tube') { upT = Math.min(upT, 4.6); backT = Math.min(backT, 7); }   // stay inside the 5.6 m tube (axis 4 m up)
     ncOn.value = kind === 'tube' ? 0 : 1;      // (nearfade.js nearCut: the tube's walls ARE the view)
     // Sonic ring (11-16 m): from ~1 s before it until ~0.8 s after it the camera leaves the chase rig and watches from the SIDE (see below); the chase framing itself is untouched.
-    const pa = tr.pieceAt(b.s + 26), lpC = pc && pc.loop && b.s < pc.loop.s1 + 12 ? pc : null, lp = !dying ? (lpC || (pa && pa.loop ? pa : null)) : null;
-    const loopT = lp && b.s > lp.loop.s0 - (lp.loop === this.camLoop || !this.camLoop || lp.loop.s0 - this.camLoop.s1 > 45 ? 26 : 10) && b.s < lp.loop.s1 + 12 ? 1 : 0;      // a ring right behind another one (double loop): the chase rig has the gap, the side view comes back 10 m before the second ring
+    const lv = Math.max(1, b.vs / 32), pa = tr.pieceAt(b.s + 26 * lv), lpC = pc && pc.loop && b.s < pc.loop.s1 + 12 * lv ? pc : null, lp = !dying ? (lpC || (pa && pa.loop ? pa : null)) : null;
+    const loopT = lp && b.s > lp.loop.s0 - (lp.loop === this.camLoop || !this.camLoop || lp.loop.s0 - this.camLoop.s1 > 45 ? 26 : 13) * lv && b.s < lp.loop.s1 + 12 * lv ? 1 : 0;      // a ring right behind another one (double loop): the chase rig has the gap, the side view comes back 13 m before the second ring
     this.camLoopK += (loopT - this.camLoopK) * kfil(snap, cdt, 5);
     if (loopT && this.camLoop !== lp.loop) { if (this.camLoop) this.camHiS = this.camLoop.s1 + this.camLoop.R * 0.5; this.loopRig(lp.loop); }
     const lk = this.camLoopK;
@@ -5561,7 +5562,7 @@ export class Runner {
     // Look target: a point on the track ahead (the lead term cancels the filter's lag at speed).
     const laS = b.s + this.camLa + (snap ? 0 : b.vs * 0.1);
     tr.toWorld(laS, this.camLookU, 0, _look);
-    _look.addScaledVector(_upC, Math.max(b.h * 0.6, 0) + 3.2 - this.closeK * 0.6);   // look a little above the track: the ball sits in the lower-middle of the screen
+    _look.addScaledVector(_upC, Math.max(b.h * 0.6, 0) + 3.2 - this.closeK * 0.6 - 1.7 * speedK * (1 - lk));   // look a little above the track: the ball sits in the lower-middle of the screen (lower as the speed climbs: more of the near road, the part that rushes)
     // Keep the ball horizontally centred: on a curve the track point ahead drifts sideways of the camera->ball line, so the
     // horizontal look direction is blended (85%) toward the camera->ball line, extended past the ball by camLa.
     if (!dying && lk < 0.5 && this.chaseK < 0.5) {
@@ -5693,14 +5694,15 @@ export class Runner {
       cam.rotateZ(a * 0.02 * Math.sin(t * 17.7 + 2));
       this.trauma = Math.max(0, this.trauma - dt * 1.8);
     }
-    // FOV: a slow speed widening plus unfiltered kicks (smash, near-miss, boost, speed steps).
+    // FOV: a small speed widening plus unfiltered kicks (smash, near-miss, boost, speed steps). (Small on purpose: a steadily wide lens shrinks everything and takes away more
+    // optical flow than the speed adds; the lens opens for events: a sprint, a BLAST, a turbo.)
     if (this.kick > 8) this.kick = 8;
     this.kick *= Math.exp(-7 * dt);
     if (this.kick < 0.01) this.kick = 0;
     // Sustained extras ease in and out here (and get low-passed again by main.js): the view keeps opening past the "fast" mark up
     // to top speed, and on boosts (turbo pads, ice slide, ÖFKE, FLOW STATE). The punch (perfect turn, near miss, stomp ...) is a
     // quick spike that decays on its own. Neither touches the camera's position, only its lens.
-    const xT = playing ? Math.min(9, 4.5 * clamp((b.vs - RCFG.refSpeed) / (RCFG.maxSpeed - RCFG.refSpeed), 0, 1) + 2.5 * this.flowK + (this.furyT > 0 ? 2 : 0) + (this.turboT > 0 ? 1.5 : 0) + (this.slideT > 0 ? 1.2 : 0) + 5 * this.sprK + (this.blastT > 0 ? 7 : 4.5 * this.mom)) : 0;
+    const xT = playing ? Math.min(9, 3 * clamp((b.vs - RCFG.refSpeed) / (RCFG.maxSpeed - RCFG.refSpeed), 0, 1) + 2.5 * this.flowK + (this.furyT > 0 ? 2 : 0) + (this.turboT > 0 ? 1.5 : 0) + (this.slideT > 0 ? 1.2 : 0) + 5 * this.sprK + (this.blastT > 0 ? 7 : 4.5 * this.mom)) : 0;
     this.fovX += (xT - this.fovX) * kfil(snap, dt, 3);
     this.fovP *= Math.exp(-4.5 * dt);
     if (this.fovP < 0.02) this.fovP = 0;
@@ -5709,7 +5711,7 @@ export class Runner {
     ud.fovKick = (this.kick + this.fovP * 0.35) * rm;
     // main.js low-passes fovBoost at 4/s, which keeps only ~27% of a short pulse: until it applies fovKick itself (and sets
     // fovKickOk) the pulse is sent through fovBoost with a gain that survives that filter (a smash or near miss: ~1.5 degrees).
-    ud.fovBoost = -2 + speedK * 7 + this.fovX + 4 * this.introK + (this.rocketT > 0 ? 6 : 0) + (this.riskT > 0 ? 4 : 0) - 6 * this.camLoopK + (ud.fovKickOk ? 0 : (this.kick * 1.6 + this.fovP) * rm) - (this.state === 'dying' ? 5 * (this.deathZoom || 0) : 0);
+    ud.fovBoost = -2 + speedK * 3.5 + this.fovX + 4 * this.introK + (this.rocketT > 0 ? 6 : 0) + (this.riskT > 0 ? 4 : 0) - 6 * this.camLoopK + (ud.fovKickOk ? 0 : (this.kick * 1.6 + this.fovP) * rm) - (this.state === 'dying' ? 5 * (this.deathZoom || 0) : 0);
   }
 
   dispose() {
