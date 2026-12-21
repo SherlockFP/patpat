@@ -3,6 +3,7 @@ Writes assets-src/nature/<key>.glb + kit.json. Procedural and deterministic. Ble
 import bpy, bmesh, colorsys, json, math, random, subprocess, sys, zlib
 from pathlib import Path
 from mathutils import Vector, Matrix
+from mathutils.bvhtree import BVHTree
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / 'assets-src' / 'nature'
@@ -32,6 +33,8 @@ def part(verts, faces, col, smooth=False, fix=True):
         bm.verts.index_update()
         faces = [[v.index for v in f.verts] for f in bf]
         bm.free()
+        c = sum(verts, V()) / len(verts)         # open shells: recalc only makes them consistent, so point them away from the centre
+        if sum((verts[f[0]] - c).dot((verts[f[1]] - c).cross(verts[f[2]] - c)) for f in faces) < 0: faces = [f[::-1] for f in faces]
     return [verts, faces, cols, smooth]
 
 def xf(p, loc=(0, 0, 0), rot=(0, 0, 0), scale=(1, 1, 1)):
@@ -108,13 +111,19 @@ def ico(c, r, col, sub=1, scale=(1, 1, 1), rng=None, jit=0.0, smooth=True, flat=
     bm.free()
     return part(verts, faces, col, smooth)
 
-def snowcap(p, rng, thr=0.45, thick=0.1, drip=0.2, col=SNOW, zmin=-1e9):
-    """thick snow over every upward face of part p, with a pointed drip on each boundary edge."""
+def normals(p):
+    return [(p[0][f[1]] - p[0][f[0]]).cross(p[0][f[2]] - p[0][f[0]]).normalized() for f in p[1]]
+
+def dust(p, thr=0.45, col=SNOW):
+    """paint the upward faces as snow: zero extra triangles."""
+    p[2] = [col if n.z > thr else c for n, c in zip(normals(p), p[2])]
+    return p
+
+def snowcap(p, rng, thr=0.45, thick=0.1, drip=0.2, col=SNOW, zmin=-1e9, blunt=True):
+    """thick snow over every upward face of part p, one soft drip per boundary edge; the rim is tucked inside the body so no gap shows."""
     verts, faces = p[0], p[1]
-    fn = []
-    for f in faces:
-        a, b, c = verts[f[0]], verts[f[1]], verts[f[2]]
-        fn.append((b - a).cross(c - a).normalized())
+    fn = normals(p)
+    tree = BVHTree.FromPolygons(verts, faces)
     sel = [i for i, f in enumerate(faces) if fn[i].z > thr and sum(verts[k].z for k in f) / len(f) > zmin]
     if not sel: return None
     vn = {}
@@ -134,18 +143,24 @@ def snowcap(p, rng, thr=0.45, thick=0.1, drip=0.2, col=SNOW, zmin=-1e9):
     for i in sel:
         for k in faces[i]:
             if k not in top:
-                lift = thick * (0.55 if k in bverts else 1.25)
-                top[k] = add(verts[k] + UP * lift + vn[k].normalized() * thick * 0.25)
+                lift = thick * (0.45 if k in bverts else 1.2)
+                top[k] = add(verts[k] + UP * lift + vn[k].normalized() * thick * (0.5 if k in bverts else 0.2))
         of.append([top[k] for k in faces[i]])
     for (i, a, b), other in border:
         for k in (a, b):
-            if k not in low: low[k] = add(verts[k] + vn[k].normalized() * thick * 0.2)
+            if k not in low: low[k] = add(verts[k] - vn[k].normalized() * thick * 0.35)
         n = fn[other[0]] if other else fn[i]
         down = (-UP - n * n.dot(-UP))
         down = down.normalized() if down.length > 1e-3 else V((0, 0, -1))
-        t = rng.uniform(0.3, 0.7)
-        m = add(verts[a].lerp(verts[b], t) + down * drip * rng.uniform(0.25, 1.0) + n * thick * 0.18)
-        of += [[top[b], top[a], m], [top[a], low[a], m], [m, low[b], top[b]]]
+        L = drip * rng.uniform(0.3, 1.0)
+        tips = []
+        for t in ((.3, .68) if blunt else (rng.uniform(.35, .65),)):
+            for k in (1, .6, .35, .15):                  # shorten the drip until it lies on the face below its edge
+                q, qn, qi, _ = tree.find_nearest(verts[a].lerp(verts[b], t) + down * L * k)
+                if not other or qi == other[0]: break
+            tips.append(add(q - qn * thick * 0.12))
+        of += [[top[b], top[a], tips[0]], [top[a], low[a], tips[0]], [tips[-1], low[b], top[b]]]
+        if blunt: of.append([top[b], tips[0], tips[1]])
     return part(out, of, col, True, fix=False)
 
 def lump(c, rx, ry, h, rng, col=SNOW, n=7, low=False, base=False):
@@ -158,69 +173,74 @@ def lump(c, rx, ry, h, rng, col=SNOW, n=7, low=False, base=False):
     return loft([rg(1.0, 0)] + mid + [[c + V((0, 0, h * 1.05))]], col, True, cap0=base, cap1=False)
 
 # ---- trees -------------------------------------------------------------------
-def pine(rng, H, R, tiers, n, green, lean=0.0, snowk=1.0, trunk=BARK):
+def dim(h, k):
+    return sum(min(255, int((h >> s & 255) * k)) << s for s in (16, 8, 0))
+
+def pine(rng, H, R, tiers, n, green, bend=0.0, droop=0.1, taper=0.6, trunk=BARK, base=0.21, bobble=False):
     P = []
-    base = H * 0.17
-    off = lambda z: V((lean * (z / H) ** 2 * H, 0, 0))
-    P.append(tube([(0, 0, 0), (0, 0, base * 0.35), off(H * .4) + V((0, 0, H * .4))], [R * 0.32, R * 0.21, R * 0.14], 6, trunk, cap0=True))
-    z, span = base, H - base
+    base *= H
+    off = lambda z: V((bend * (z / H) ** 2.6 * H, 0, 0))
+    P.append(loft([ring((0, 0, 0), R * .3, 6), ring(off(base * 1.9) + UP * base * 1.9, R * .2, 6)], trunk, True, False, False))
+    span, m = H - base, 2 * n
+    ph0 = rng.uniform(0, TAU)
     for t in range(tiers):
         f = t / tiers
-        r = R * (1 - f * 0.66) * rng.uniform(0.94, 1.06)
-        z0 = base + span * f * 0.86
-        z1 = min(H, z0 + span / tiers * (1.75 if t < tiers - 1 else 1.0))
-        if t == tiers - 1: z1 = H
+        r = R * (1 - f) ** taper * rng.uniform(0.96, 1.04)
+        z0 = base + span * f * 0.9
+        z1 = H if t == tiers - 1 else min(H, z0 + span / tiers * 1.7)
         h = z1 - z0
-        ph = rng.uniform(0, TAU)
         o = off(z0)
-        m = 2 * n
-        rad = [r if i % 2 == 0 else r * 0.74 for i in range(m)]
-        dz = [(-h * 0.07 if i % 2 == 0 else h * 0.09) + rng.uniform(-.02, .02) * h for i in range(m)]
-        ang = [ph + TAU * i / m for i in range(m)]
-        def pt(rr, zz, i): return o + V((math.cos(ang[i]) * rr, math.sin(ang[i]) * rr, zz))
-        rim = [pt(rad[i], z0 + dz[i], i) for i in range(m)]
+        ph = ph0 + t * math.pi / n                       # boughs sit in the gaps of the tier below
+        ang = [ph + TAU * i / m + rng.uniform(-.05, .05) for i in range(m)]
+        rad = [r * rng.uniform(.95, 1.05) if i % 2 == 0 else r * 0.8 for i in range(m)]
+        dz = [-h * droop if i % 2 == 0 else h * 0.07 for i in range(m)]
+        rim = [o + V((math.cos(ang[i]) * rad[i], math.sin(ang[i]) * rad[i], max(.02, z0 + dz[i]))) for i in range(m)]
         apex = off(z1) + V((0, 0, z1))
-        P.append(loft([[o + V((0, 0, z0 + h * 0.2))], rim, [apex]], lambda i, j: PINE_D if i == 0 else green, False, False, False))
-        # snow: thick cap over the upper part of the tier, long drips on the bough tips
-        cover = [(0.74 if i % 2 == 0 else 0.46) * snowk * rng.uniform(.85, 1.12) for i in range(m)]
+        cone = loft([[o + V((0, 0, z0 + h * 0.18))], rim, [apex]], lambda i, j: PINE_D if i == 0 else dim(green, (.94 if j % 2 else 1.1) * (.94 + .16 * f)), False, False, False)
+        P.append(cone + [True])                          # bright bough tips, dark heart
         def on_cone(i, k, out):
-            a = apex.lerp(rim[i], k)
-            radial = V((math.cos(ang[i]), math.sin(ang[i]), 0))
-            return a + radial * out * r + UP * out * r * 0.5
-        edge = [on_cone(i, min(cover[i], 0.9), 0.14) for i in range(m)]
-        tuck = [on_cone(i, min(cover[i] + 0.06, 0.97), 0.0) for i in range(m)]
-        P.append(loft([[apex + UP * h * 0.1], edge, tuck], SNOW, True, False, False))
+            return apex.lerp(rim[i], k) + (V((math.cos(ang[i]), math.sin(ang[i]), 0)) + UP * 0.8) * out * r
+        # one thick blanket per tier: long tongue on each bough, scooped between them
+        cover = [(0.83 if i % 2 == 0 else 0.68) * rng.uniform(.95, 1.05) for i in range(m)]
+        P.append(loft([[apex + UP * h * 0.05], [on_cone(i, cover[i] * .95, 0.11) for i in range(m)], [on_cone(i, cover[i] + .05, -0.02) for i in range(m)]],
+                      SNOW, True, False, False))
+    if bobble: P.append(ico(off(H) + V((-.02, 0, H - .1)), R * .16, SNOW, 1))   # snowball on the drooping tip
     return P
 
-def bare_tree(rng, H, spread, col, forks, snow=True, twist=0.1, dead=False):
-    P, R = [], H * 0.105
-    def bez(a, d, L, r, depth):
-        d = V(d).normalized()
-        mid = a + d * L * 0.5 + V((rng.uniform(-1, 1), rng.uniform(-1, 1), rng.uniform(-.3, .5))) * L * twist
-        end = a + d * L + UP * L * 0.12
-        blunt = dead and depth == 0
-        P.append(tube([a, mid, end], [r, r * 0.84, r * (0.62 if depth else 0.3 if dead else 0.55)], 5 if depth else 4, col, tip=(depth == 0 and dead), cap0=False))
-        if snow and depth:
-            flatd = V((d.x, d.y, 0))
-            if flatd.length > 0.35:
-                ang = math.atan2(d.y, d.x)
-                P.append(xf(lump((0, 0, 0), L * 0.34, r * 1.35, r * 1.5, rng, n=5, low=True, base=True), mid + UP * r * 0.55, (0, -math.atan2((end - a).z, V((end.x - a.x, end.y - a.y, 0)).length), ang)))
-        return mid, end
-    top = V((rng.uniform(-.04, .04) * H, 0, H * 0.42))
-    P.append(tube([(0, 0, 0), (0, 0, H * 0.06), (top.x * .3 + H * twist * .35, 0, H * .24), top], [R * 1.9, R * 1.15, R, R * 0.82], 6, col, cap0=True))
-    start = rng.uniform(0, TAU)
-    for k in range(forks):
-        a = start + TAU * k / forks + rng.uniform(-.3, .3)
-        lead = k == 0
-        d = V((math.cos(a) * spread * (0.3 if lead else 1), math.sin(a) * spread * (0.3 if lead else 1), 1.0 if lead else rng.uniform(.55, .9)))
-        root = top - UP * (0 if lead else rng.uniform(0, H * 0.1))
-        mid, end = bez(root, d, H * (0.46 if lead else rng.uniform(.34, .42)), R * (0.8 if lead else 0.68), 1)
-        for s in (rng.choice((-1, 1)),):
-            a2 = a + s * rng.uniform(.8, 1.4)
-            bez(mid, (math.cos(a2) * .8, math.sin(a2) * .8, rng.uniform(.5, 1.0)), H * rng.uniform(.17, .24), R * 0.46, 0)
-    P.append(lump((0, 0, 0), R * 3.0, R * 2.6, R * 0.9, rng, n=6, low=True))
-    if dead:  # hollow knot on the front face
-        P.append(ico((H * 0.02, -R * 0.9, H * 0.22), R * 0.55, 0x2b1d24, 1, (0.8, 0.45, 1.2), smooth=False))
+def bough(P, a, d, L, r, col, n=4, lift=0.5, snow=True, tip=True):
+    """one curved, fat, tapering branch; returns its middle and end."""
+    d = V((d[0], d[1], 0)).normalized()
+    pts = [a, a + d * L * .55 + UP * L * lift * .3, a + d * L + UP * L * lift]
+    p = tube(pts, [r, r * .78, r * .5], n, col, smooth=False, tip=tip)
+    P.append(dust(p, .28) if snow else p)
+    return pts[1], pts[2]
+
+def bare_tree(rng, kind):
+    P = []
+    pol = lambda a: (math.cos(a), math.sin(a))
+    if kind == 'a':      # tall candelabra: five boughs sweeping up, twigs, snow lying on every upper side
+        P.append(tube([(0, 0, 0), (.02, 0, .3), (.2, 0, 1.3), (-.04, 0, 2.5), (.1, 0, 3.7)], [.66, .42, .35, .27, .1], 6, BARK, smooth=False))
+        for a, z, L, up in ((3.3, 1.35, 1.55, .95), (-.15, 1.6, 1.5, .85), (4.6, 2.0, 1.1, .9), (1.6, 1.9, 1.2, 1.0), (2.7, 2.6, .85, 1.1), (.35, 2.75, .8, 1.1)):
+            mid, _ = bough(P, V((.17 if z < 2 else 0, 0, z)), pol(a), L, .27 if z < 2.2 else .2, BARK, lift=up * .85, tip=False)
+            if z < 2.4: bough(P, mid, pol(a + (.9 if a > 2 else -.9)), L * .5, .17, BARK, 3, lift=1.3)
+        P.append(lump((0, 0, 0), 1.0, .9, .24, rng, n=7, low=True))
+    elif kind == 'b':    # squat umbrella tree carrying pillows of snow
+        P.append(tube([(0, 0, 0), (0, 0, .3), (-.22, 0, .95), (.05, 0, 1.7)], [.66, .42, .34, .3], 6, BARK_G, smooth=False))
+        for a, L, up, r in ((2.95, 1.5, .55, .62), (.1, 1.55, .7, .56), (4.75, 1.15, .75, .5), (1.6, 1.0, 1.0, .5)):
+            _, end = bough(P, V((0, 0, 1.45)), pol(a), L, .21, BARK_G, lift=up, snow=False, tip=False)
+            P.append(ico(end + UP * r * .28, r, SNOW, 1, (1.25, 1.1, .68), rng, .06, flat=.3))
+        _, end = bough(P, V((0, 0, 1.5)), (1, .3), .35, .25, BARK_G, lift=2.9, snow=False, tip=False)
+        P.append(ico(end + UP * .2, .74, SNOW, 1, (1.25, 1.1, .72), rng, .06, flat=.3))
+        P.append(lump((0, 0, 0), 1.05, .95, .24, rng, n=7, low=True))
+    else:                # haunted: hunched trunk, claw branches curling down, a hollow mouth
+        D = 0x6a5270
+        P.append(tube([(0, 0, 0), (0, 0, .3), (-.32, 0, 1.15), (.1, 0, 2.15), (.95, 0, 2.75), (1.55, 0, 2.55)], [.74, .5, .42, .32, .2, .1], 6, D, smooth=False, tip=True))
+        for b, pts, r in (((-.28, 0, 1.3), ((-1.0, -.1, 1.95), (-1.65, -.15, 1.8), (-1.85, -.2, 1.25)), .22), ((-.05, 0, 1.9), ((-.45, .1, 2.8), (-1.0, .1, 3.25), (-1.5, .05, 3.0)), .21),
+                          ((.2, 0, 2.2), ((.35, .05, 3.0), (.85, .1, 3.6), (1.35, .1, 3.55)), .19), ((0, 0, 1.55), ((.75, -.25, 1.75), (1.2, -.35, 1.5), (1.3, -.35, 1.05)), .18)):
+            P.append(tube([b, *pts], [r, r * .82, r * .6, 0], 4, D, smooth=False, tip=True))
+        for x, y, z, r in ((-.2, -.42, 1.02, .2), (-.38, -.36, 1.5, .085), (-.04, -.36, 1.5, .085)):   # mouth and eyes
+            P.append(loft([ring((x, y + .1, z), r * 1.1, 6, .5, (0, -1, .12)), ring((x, y, z), r, 6, .5, (0, -1, .12))], 0x2a1a30, False, False, True))
+        P.append(lump((0, 0, 0), 1.15, 1.0, .24, rng, n=7, low=True))
     return P
 
 def birch(rng, H, clumps, leaf):
@@ -250,15 +270,15 @@ def birch(rng, H, clumps, leaf):
 def cactus(rng):
     H = 3.4
     P = []
-    def limb(path, r, n=12):
+    def limb(path, r, n=10):
         star = lambda k: [r * k, r * k * 0.82]
         dome = V(path[-1]); d = (dome - V(path[-2])).normalized()
         pts = [V(p) for p in path] + [dome + d * r * 0.55, dome + d * r * 0.9]
         rad = [star(1.0)] * len(path) + [star(0.78), star(0.4)]
-        P.append(tube(pts, rad, n, CACTUS, smooth=False, cap0=False))
-    limb([(0, 0, 0), (0, 0, 1.4), (0, 0, H - .45)], 0.45)
-    limb([(0.2, 0, 1.25), (0.82, 0, 1.3), (1.0, 0, 1.6), (1.0, 0, 2.35)], 0.26, 8)
-    limb([(-0.2, 0, 1.75), (-0.72, 0, 1.8), (-0.88, 0, 2.05), (-0.88, 0, 2.55)], 0.23, 8)
+        P.append(tube(pts, rad, n, lambda i, j: CACTUS if j % 2 else 0x37965a, smooth=False, cap0=False))
+    limb([(0, 0, 0), (0, 0, H - .45)], 0.47)
+    limb([(0.2, 0, 1.25), (0.82, 0, 1.3), (1.0, 0, 1.6), (1.0, 0, 2.35)], 0.3, 8)
+    limb([(-0.2, 0, 1.75), (-0.72, 0, 1.8), (-0.88, 0, 2.05), (-0.88, 0, 2.55)], 0.27, 8)
     for c, r in (((0, 0, H + 0.0), 0.24), ((1.0, -0.02, 2.62), 0.16)):  # blossoms
         P.append(loft([ring(c, r * 0.5, 6), ring(V(c) + UP * r * .6, [r * 1.3, r * .7], 12), [V(c) + UP * r * .55]], lambda i, j: PINK if i == 0 else MUSTARD, False, False, False))
     P.append(lump((0, 0, 0), 1.0, 0.85, 0.22, rng, SAND, 9))
@@ -267,28 +287,27 @@ def cactus(rng):
 
 def palm(rng):
     P = []
-    H = 4.3
+    H = 4.0
     pts, rad = [], []
-    for i in range(4):
-        t = i / 3
-        c = V((0.9 * t * t - 0.3, 0, H * t))
-        r = 0.36 - 0.12 * t
-        pts += [c, c + V((0.02 * t, 0, H / 3 * 0.82))] if i < 3 else [c]
-        rad += [r * 0.86, r * 1.18] if i < 3 else [r]
-    P.append(tube(pts, rad, 5, lambda i, j: PALM_T if i % 2 == 0 else 0x8f5c3c, smooth=False, cap0=True))
-    top = pts[-1]
-    for k in range(6):
-        a = TAU * k / 6 + 0.25
+    for i in range(4):                                   # stacked bark cups, leaning out and back up
+        t = i / 4
+        c = V((1.0 * math.sin(t * 1.5) - .5, 0, H * t))
+        pts += [c, V((1.0 * math.sin((t + .25) * 1.5) - .5, 0, H * (t + .25) - .02))]
+        r = .4 - .16 * t
+        rad += [r * .74, r * 1.14]
+    P.append(tube(pts, rad, 5, lambda i, j: PALM_T if i % 2 == 0 else 0xe0b27a, smooth=False))
+    top = pts[-1] - UP * .05
+    for k in range(7):
+        a = TAU * k / 7 + .2
         d = V((math.cos(a), math.sin(a), 0)); side = V((-d.y, d.x, 0))
-        L = 1.9 * rng.uniform(.88, 1.1); lift = rng.uniform(.35, .75)
-        spine = [top, top + d * L * .33 + UP * lift * .8, top + d * L * .7 + UP * lift * .55, top + d * L + UP * (lift * .3 - .75)]
-        w = [0.14, 0.66, 0.52, 0.0]
-        rings = [[spine[i] + side * w[i], spine[i] + UP * 0.12, spine[i] - side * w[i], spine[i] - UP * 0.03] for i in range(3)] + [[spine[3]]]
-        P.append(loft(rings, lambda i, j: (PALM if j in (0, 1) else 0x1f8450), False, True, False))
-    for k in range(2):
-        a = TAU * k / 3 - 2.2
-        P.append(ico(top + V((math.cos(a) * .2, math.sin(a) * .2, -.14)), 0.19, 0x8a5530, 1, smooth=True))
-    P.append(lump((-0.3, 0, 0), 0.95, 0.85, 0.2, rng, SAND, 6, low=True))
+        L = 2.35 * rng.uniform(.9, 1.08); up = .5 if k % 2 else .95
+        spine = [top, top + d * L * .42 + UP * up * .8, top + d * L * .82 + UP * (up * .5 - .15), top + d * L + UP * (up * .4 - 1.0)]
+        w = [.1, .46, .4, 0]
+        rings = [[spine[i] + side * w[i] - UP * w[i] * .5, spine[i] + UP * .06, spine[i] - side * w[i] - UP * w[i] * .5] for i in range(3)] + [[spine[3]]]
+        P.append(loft(rings, lambda i, j: (0x46c266, PALM, 0x1c7d50)[j], False, False, False))
+    for a in (-2.2, -1.1, .9):
+        P.append(ico(top + V((math.cos(a) * .3, math.sin(a) * .3, -.2)), .24, 0x7a4630, 1))
+    P.append(lump((-.5, 0, 0), 1.05, .95, .22, rng, SAND, 7, low=True))
     return P
 
 def mushroom(rng):
@@ -306,9 +325,9 @@ def mushroom(rng):
         dr = seq[i + 1][0] - seq[i][0]; dz = seq[i + 1][1] - seq[i][1]
         rad = V((math.cos(a), math.sin(a), 0))
         return c + rad * r + UP * z, (rad * dz - UP * dr).normalized()
-    for a, t, s in ((-1.9, .3, .34), (-0.6, .55, .27), (-2.9, .62, .22), (0.55, .2, .3), (2.0, .4, .28), (-1.35, .76, .17), (3.9, .15, .2)):
+    for a, t, s in ((-1.95, .28, .42), (-0.75, .5, .34), (-2.95, .5, .28), (0.35, .22, .32), (1.9, .35, .38)):
         p, n = surf(a, t)
-        P.append(loft([ring(p - n * .02, s, 7, 0, n), ring(p + n * .09, s * .82, 7, 0, n), [p + n * .13]], CREAM, True, False, False))
+        P.append(loft([ring(p - n * .1, s, 7, 0, n), ring(p + n * .09, s * .82, 7, 0, n), [p + n * .13]], CREAM, True, False, False))
     P.append(lump((0.14, 0, 3.52), 0.78, 0.72, 0.3, rng, SNOW, 9, base=True))
     for x, y, h, r in ((-0.9, -0.4, 0.5, 0.34), (0.85, -0.55, 0.32, 0.23)):  # babies
         P.append(tube([(x, y, 0), (x, y, h)], [r * .5, r * .34], 5, CREAM))
@@ -317,33 +336,30 @@ def mushroom(rng):
     return P
 
 def candy_tree(rng):
+    """soft-serve tree: three plump swirled scoops on a candy-cane trunk, cherry on top."""
     P = []
-    zs = [0, .65, 1.3, 1.95, 2.6]
-    n = 6
-    rings = [ring((0, 0, z), 0.27 if i == 0 else 0.2, n, i * TAU / n * 1.0) for i, z in enumerate(zs)]
-    P.append(loft(rings, lambda i, j: CORAL if (j // 2) % 2 == 0 else CREAM, True))
-    def swirl(c, r, a, b, n=8, lats=(-.95, -.32, .32, .95)):
-        rr = [ring(c + UP * r * math.sin(l), r * math.cos(l), n, k * math.pi / n) for k, l in enumerate(lats)]
-        rr = [[c - UP * r]] + rr + [[c + UP * r]]
-        P.append(loft(rr, lambda i, j: a if (j + i) % 4 < 2 else b, True, False, False))
-    swirl(V((0, 0, 3.35)), 1.05, TEAL, CREAM)
-    for x, y, z, r, a in ((-0.95, -0.1, 2.3, 0.55, PINK), (1.0, 0.05, 2.0, 0.46, MUSTARD)):
-        P.append(tube([(0, 0, z - .65), (x * .6, y * .6, z - .45), (x, y, z - .1)], [0.14, 0.11, 0.1], 5, CREAM))
-        swirl(V((x, y, z + r * .35)), r * 1.08, a, CREAM, 6, (-.55, .55))
-    P.append(lump((0, 0, 4.3), 0.62, 0.62, 0.26, rng, SNOW, 7, low=True, base=True))
-    P.append(lump((0, 0, 0), 0.9, 0.8, 0.22, rng, SNOW, 6, low=True))
+    zs = [0, .7, 1.4]
+    P.append(loft([ring((0, 0, z), .3, 6, i * TAU / 6) for i, z in enumerate(zs)], lambda i, j: CORAL if (j // 2) % 2 == 0 else CREAM, True, False, False))
+    for z, r, h, a in ((1.2, 1.45, 1.35, PINK), (2.15, 1.1, 1.15, 0x7fdccb), (2.98, .74, 1.0, PINK)):
+        rr = [ring((0, 0, z + h * k), r * q, 8, .2) for i, (k, q) in enumerate(((.1, .5), (.0, .92), (.42, 1.0), (.8, .62)))] + [[V((0, 0, z + h))]]
+        P.append(loft(rr, lambda i, j, a=a: 0xe58fae if i == 0 else CREAM if i == 3 or (i == 2 and j % 2) else a, True, False, False))
+    P.append(ico((0.03, 0, 4.12), .3, BERRY, 1))
+    for x, y, r, c in ((-.95, -.45, .3, MUSTARD), (.9, -.6, .24, TEAL)):   # gumdrops
+        P.append(loft([ring((x, y, 0), r, 5), ring((x, y, r * .9), r * .72, 5), [V((x, y, r * 1.25))]], c, True, False, False))
+    P.append(lump((0, 0, 0), 1.0, .9, .16, rng, SNOW, 6, low=True))
     return P
 
 # ---- rocks / ice -------------------------------------------------------------
-def boulder(rng, c, sx, sy, sz, npts, col, snow=True, thick=None, tilt=0.0):
-    pts = []
+def boulder(rng, c, sx, sy, sz, npts, col, snow=True, thick=None, tilt=0.0, base=True):
+    # a wide five-point foot: rocks sit in the snow, never balance on a point
+    pts = [V(c) + V((math.cos(a) * sx * 1.08, math.sin(a) * sy * 1.08, 0)) for a in (TAU * k / 5 + .5 for k in range(5))] if base else []
     for i in range(npts):
         # fibonacci directions, squared-off: chunky facets instead of a ball
         z = 1 - 2 * (i + 0.5) / npts
         a = i * 2.39996 + rng.uniform(-.35, .35)
         q = math.sqrt(max(0, 1 - z * z))
         d = V((math.cos(a) * q, math.sin(a) * q, z))
-        d = V([math.copysign(abs(v) ** 0.72, v) for v in d]) * rng.uniform(.82, 1.12)
+        d = V([math.copysign(abs(v) ** 0.8, v) for v in d]) * rng.uniform(.82, 1.12)
         p = V((d.x * sx, d.y * sy, d.z * sz * 0.62))
         p.z += p.x * tilt
         pts.append(V(c) + V((p.x, p.y, max(0.0, p.z + sz * 0.4))))
@@ -352,22 +368,24 @@ def boulder(rng, c, sx, sy, sz, npts, col, snow=True, thick=None, tilt=0.0):
     body[2] = [rng.choice(shades) for _ in body[1]]
     out = [body]
     if snow:
-        t = thick or sz * 0.085
-        cap = snowcap(body, rng, 0.56 if sz > .9 else 0.7, t, t * 3.4, zmin=c[2] + sz * 0.45)
+        t = thick or min(sz * .1, .24)
+        cap = snowcap(body, rng, 0.56 if sz > .9 else 0.7, t, min(t * 3.4, sz * .3), zmin=c[2] + sz * 0.45)
         if cap: out.append(cap)
     return out
 
 def rock(rng, kind):
-    if kind == 's':
-        return boulder(rng, (0, 0, 0), .55, .48, .6, 11, ROCK) + boulder(rng, (.55, -.22, 0), .22, .2, .24, 8, ROCK_D, False)
-    if kind == 'm':
-        return boulder(rng, (0, 0, 0), .8, .72, 1.55, 13, ROCK_W, tilt=.3) + boulder(rng, (-.85, -.25, 0), .55, .5, .85, 9, ROCK)
-    if kind == 'tall':
-        return boulder(rng, (0, 0, 0), .85, .75, 3.1, 14, ROCK) + boulder(rng, (.8, -.35, 0), .55, .5, 1.25, 9, ROCK_D) + [lump((0, 0, 0), 1.45, 1.15, .2, rng, low=True)]
-    if kind == 'l':
-        return boulder(rng, (-.35, .1, 0), 1.7, 1.35, 1.9, 14, ROCK, tilt=-.12) + boulder(rng, (1.45, -.35, 0), .9, .8, 1.15, 8, ROCK_W) + [lump((0, -.1, 0), 2.45, 1.7, .25, rng, n=7, low=True)]
-    return (boulder(rng, (0, .3, 0), 2.2, 1.9, 6.0, 15, ROCK, thick=.34, tilt=.12) + boulder(rng, (-2.3, -.3, 0), 1.4, 1.3, 3.5, 8, ROCK_D, False, tilt=-.2)
-            + boulder(rng, (2.45, -.6, 0), 1.25, 1.15, 1.6, 8, ROCK_W, False) + [lump((0, -.2, 0), 4.0, 2.7, .4, rng, n=8, low=True)])
+    if kind == 's':      # low cobble with a pebble
+        return boulder(rng, (0, 0, 0), .55, .46, .72, 11, ROCK, thick=.09) + boulder(rng, (.62, -.2, 0), .24, .22, .34, 8, ROCK_W, False)
+    if kind == 'm':      # leaning tooth
+        return boulder(rng, (0, 0, 0), .8, .72, 1.6, 13, ROCK_W, tilt=.3) + boulder(rng, (-.85, -.25, 0), .55, .5, .85, 9, ROCK)
+    if kind == 'tall':   # standing stone
+        return boulder(rng, (0, 0, 0), .85, .75, 3.1, 14, ROCK) + boulder(rng, (.85, -.35, 0), .55, .5, 1.25, 9, ROCK_W)
+    if kind == 'l':      # table rock: a broad cap balanced on a squat foot
+        foot = boulder(rng, (0, .1, 0), 1.45, 1.2, 1.6, 9, ROCK_W, False)
+        top = boulder(rng, (.1, 0, 0), 1.95, 1.5, 1.6, 14, ROCK, thick=.24, tilt=.1, base=False)
+        return foot + [xf(p, (0, 0, .75)) for p in top] + boulder(rng, (-1.5, -.75, 0), .75, .65, .9, 8, ROCK_D, False)
+    return (boulder(rng, (.2, .3, 0), 1.8, 1.7, 6.0, 13, ROCK, thick=.36, tilt=.15) + boulder(rng, (-1.9, -.2, 0), 1.45, 1.4, 4.0, 10, ROCK_W, thick=.3, tilt=-.15)
+            + boulder(rng, (2.1, -.8, 0), 1.2, 1.1, 1.9, 8, ROCK_D, False))
 
 def crystal(base, axis, L, r, col, tipcol=ICE_L):
     base, axis = V(base), V(axis).normalized()
@@ -381,7 +399,7 @@ def crystals(rng, kind):
     elif kind == 'b':  # fan
         spec = [(x * .42, rng.uniform(-.15, .15), 2.1 - abs(x) * .45 + rng.uniform(-.1, .15), .34 - abs(x) * .035, x * .36, rng.uniform(-.15, .1)) for x in (-2, -1, 0, 1, 2)]
     else:             # low wide bed
-        spec = [(math.cos(k * 2.4) * (.25 + k * .17), math.sin(k * 2.4) * (.2 + k * .12), rng.uniform(.6, 1.15), rng.uniform(.2, .34), math.cos(k * 2.4) * .5, math.sin(k * 2.4) * .5) for k in range(7)]
+        spec = [(math.cos(k * 2.4) * k * .19, math.sin(k * 2.4) * k * .14, 1.45 - k * .1, .36 - k * .015, math.cos(k * 2.4) * k * .09, math.sin(k * 2.4) * k * .09) for k in range(8)]
     for i, (x, y, L, r, lx, ly) in enumerate(spec):
         P.append(crystal((x, y, 0), (lx, ly, 1), L, r, ICE if i % 3 != 2 else ICE_D))
     w = {'a': 1.15, 'b': 1.35, 'c': 1.55}[kind]
@@ -396,97 +414,63 @@ def ice_arch(rng):
         a = math.pi * i / (n - 1)
         path.append(V((-math.cos(a) * W + rng.uniform(-.1, .1), 0, math.sin(a) * H + rng.uniform(-.08, .08))))
         k = (1 - math.sin(a) * .42) * (1.12 if i % 2 else .92)
-        rad.append([.98 * k, .78 * k, .9 * k])
-    body = tube(path, rad, 7, lambda i, j: ICE_D if i % 2 else (ICE_L if j == 4 else ICE), smooth=False, cap0=True)
+        rad.append([1.25 * k, 1.0 * k, 1.15 * k])
+    body = tube(path, rad, 7, lambda i, j: (ICE_D, ICE, ICE_L, ICE)[(j + (i + 1) // 3) % 4], smooth=False, cap0=True)
     P.append(body)
-    cap = snowcap(body, rng, 0.6, .17, .5, zmin=2.6)
+    cap = snowcap(body, rng, 0.6, .24, .55, zmin=2.6)
     if cap: P.append(cap)
-    for x, L, r in ((-2.0, .9, .2), (-1.1, .55, .15), (-.1, 1.25, .25), (.75, .65, .17), (1.8, .95, .21)):
+    for x, L, r in ((-1.9, 1.0, .26), (-.95, .7, .22), (0, 1.3, .32), (1.0, .8, .24), (1.9, 1.0, .26)):
         a = math.acos(max(-1, min(1, -x / W)))
-        z = math.sin(a) * H - .98 * (1 - math.sin(a) * .42) * .7
+        z = math.sin(a) * H - 1.2 * (1 - math.sin(a) * .42) * .7
         P.append(loft([ring((x, 0, z + .12), r, 5), [V((x, 0, z - L))]], lambda i, j: ICE_L if j % 2 else ICE, False, True, False))
     for s in (-1, 1):
-        P.append(crystal((s * (W + .55), -.55, 0), (s * .45, -.2, 1), 1.5, .34, ICE))
-        P.append(crystal((s * (W - .5), -.7, 0), (-s * .25, -.3, 1), .9, .24, ICE_D))
+        P.append(crystal((s * (W + .55), -.55, 0), (s * .45, -.2, 1), 2.0, .46, ICE))
+        P.append(crystal((s * (W - .5), -.7, 0), (-s * .25, -.3, 1), 1.25, .34, ICE_D))
         P.append(lump((s * W, -.1, 0), 1.6, 1.35, .42, rng, SNOW, 10))
     return P
 
 # ---- cliffs and peaks --------------------------------------------------------
+def buttress(rng, x, y, rx, ry, h, col):
+    """chunky rock block with a chamfered, back-tilted top and a snow cap."""
+    ph = rng.uniform(0, TAU)
+    pts = []
+    for k, (z, q) in enumerate(((0, 1.12), (.8, .9), (1.0, .6))):
+        for i in range(6):
+            a = ph + TAU * i / 6 + rng.uniform(-.12, .12)
+            q2 = q * rng.uniform(.93, 1.07)
+            p = V((x + math.cos(a) * rx * q2, y + math.sin(a) * ry * q2, 0))
+            if k: p.z = h * z + (p.y - y) * .22 + rng.uniform(-.05, .05) * h
+            pts.append(p)
+    body = hull(pts, col)
+    body[2] = [rng.choice((col, col, ROCK_D)) for _ in body[1]]
+    return [body, snowcap(body, rng, .52, .26, .95, zmin=h * .6)]
+
 def cliff(rng, variant):
-    """8 m wide wall tile. Columns at x=+-4 use one shared profile, so any A/B order joins without gaps."""
-    W, H = 8.0, 5.0
-    xs = [-4, -2.7, -1.35, 0, 1.35, 2.7, 4]
-    levels = [0, .22, .27, .58, .63, 1.0]                        # fraction of height; pairs make ledges
-    depth = [-1.25, -1.0, -.45, -.35, .12, .2]                   # -Y is the front
-    seam = lambda j: V((0, depth[j], levels[j] * H))
-    grid = []
-    for i, x in enumerate(xs):
-        col = []
-        edge = i in (0, len(xs) - 1)
-        bulge = 0 if edge else rng.uniform(-.4, .35) + (0.55 if (i + variant) % 2 else -.45)
-        hk = 1 if edge else rng.uniform(.78, 1.22)
-        for j in range(len(levels)):
-            p = seam(j) + V((x, 0, 0))
-            if not edge:
-                p += V((rng.uniform(-.3, .3), bulge + rng.uniform(-.18, .18), 0))
-                p.z = 0 if j == 0 else levels[j] * H * hk + rng.uniform(-.12, .12)
-            col.append(p)
-        grid.append(col)
-    tri_cols = lambda j: ROCK_W if j in (1, 3) else (ROCK_D if j == 0 else ROCK)
-    P = []
-    verts = [p for c in grid for p in c]
-    nl = len(levels)
-    faces, cols = [], []
-    for i in range(len(xs) - 1):
-        for j in range(nl - 1):
-            a, b, c, d = i * nl + j, (i + 1) * nl + j, (i + 1) * nl + j + 1, i * nl + j + 1
-            tris = [[a, b, c], [a, c, d]] if (i + j) % 2 else [[a, b, d], [b, c, d]]
-            faces += tris
-            shade = tri_cols(j) if (i + variant) % 2 or j in (1, 3) else ROCK_D
-            cols += [shade, shade if rng.random() < .7 else ROCK]
-    face = part(verts, faces, cols, False, fix=False)
-    P.append(face)
-    for j in (1, 3):                                             # snow on the two ledges
-        rows = [[], [], []]
-        for i in range(len(xs)):
-            lo, hi = grid[i][j], grid[i][j + 1]
-            edge = i in (0, len(xs) - 1)
-            t = .16 if edge else rng.uniform(.12, .26)
-            rows[0].append(lo + V((0, -.12, -.06 if edge else -rng.uniform(.0, .4))))
-            rows[1].append(lo + V((0, -.16, t)))
-            rows[2].append(hi + V((0, .02, t * .6)))
-        P.append(loft(rows, SNOW, True, False, False, closed=False))
-    top = [g[-1] for g in grid]                                  # deep snow crown with drips
-    front, lip, mid, back = [], [], [], []
-    for i, p in enumerate(top):
-        edge = i in (0, len(xs) - 1)
-        front.append(p + V((0, -.12, -.5 if edge else -rng.uniform(.25, 1.0))))
-        lip.append(p + V((0, -.34, .14)))
-        mid.append(p + V((0, .25, .62 if edge else rng.uniform(.5, .95))))
-        back.append(V((p.x, 2.0, p.z + (.1 if edge else rng.uniform(-.2, .3)))))
-    P.append(loft([front, lip, mid, back], SNOW, True, False, False, closed=False))
-    for i, s in ((0, -1), (-1, 1)):                              # close the crown's ends
-        e = [top[i], front[i], lip[i], mid[i], back[i], V((s * 4, 2.0, top[i].z))]
-        P.append(part(e, [list(range(6))[::-1] if s > 0 else list(range(6))], SNOW, fix=False))
-    foot = [[V((x, -1.95 + (0 if i in (0, 6) else rng.uniform(-.3, .25)), 0)) for i, x in enumerate(xs)],
-            [V((x, -1.55, .42 if i in (0, 6) else rng.uniform(.25, .7))) for i, x in enumerate(xs)],
-            [V((x, -1.05, .2)) for x in xs]]
-    P.append(loft(foot, SNOW2, True, False, False, closed=False))
-    ends = [[V((s * 4, 2.0, 0))] for s in (-1, 1)]
-    for k, s in enumerate((-1, 1)):                              # closed flanks + back (never a see-through)
-        g = grid[0 if s < 0 else -1]
-        for a, b in zip(g, g[1:]):
-            P.append(part([a, b, V((s * 4, 2.0, b.z)), V((s * 4, 2.0, a.z))], [[3, 2, 1, 0] if s > 0 else [0, 1, 2, 3]], ROCK_D, fix=False))
-    wall = [[V((p.x, 2.0, 0)) for p in back], back]              # back wall follows the crown, no slit
-    P.append(loft(wall, ROCK_D, False, False, False, closed=False))
-    for x, s in ((-1.9, .75), (2.2, .55)) if variant == 0 else ((1.0, .95),):
-        P += boulder(rng, (x, -1.55, 0), s, s * .8, s * 1.25, 10, ROCK)
-    if variant == 1:                                             # icicles off the upper ledge
-        for t, L in ((.2, 1.1), (.5, .7), (.82, .9)):           # hung from the ledge's own edge
-            q = grid[1][3].lerp(grid[2][3], t) + V((0, -.14, .06))
-            x, y, z = q
-            P.append(loft([ring((x, y, z), .24, 5), [V((x, y, z - L))]], lambda i, j: ICE_L if j % 2 else ICE, False, True, False))
-    return P
+    """8 m wall tile, x=-4..4. The same buttress stands on x=-4 of every tile and covers the joint, so any A/B order works."""
+    P = buttress(random.Random(7), -4, .1, 1.5, 1.3, 5.0, ROCK)
+    cols = ([(-1.75, .6, 1.75, 1.35, 7.0, ROCK_W), (.25, -.2, 1.35, 1.2, 3.6, ROCK), (2.1, .4, 1.7, 1.3, 5.6, ROCK), (-1.75, -1.0, .95, .85, 2.0, ROCK), (2.75, -1.0, .85, .75, 1.5, ROCK_W)]
+            if variant == 0 else
+            [(-2.1, 0, 1.4, 1.2, 3.7, ROCK_W), (.1, .5, 1.9, 1.4, 7.6, ROCK), (2.2, .1, 1.5, 1.3, 4.8, ROCK_W), (1.2, -1.05, 1.0, .85, 2.3, ROCK)])
+    for c in cols: P += buttress(rng, *c)
+    xs = [-4, -2, 0, 2, 4]
+    hs = [4.4, rng.uniform(4.6, 5.3), rng.uniform(4.6, 5.3), rng.uniform(4.6, 5.3), 4.4]   # equal ends: snowfield behind is continuous
+    row = lambda y, dz: [V((x, y, h + dz)) for x, h in zip(xs, hs)]
+    sec = [[V((x, .1, 0)) for x in xs], row(.1, -.55), row(-.05, 0), row(.9, .35), row(2.0, .1), [V((x, 2.0, 0)) for x in xs]]
+    slab = loft(sec, lambda i, j: SNOW if i in (1, 2, 3) else ROCK_D, False, False, False, closed=False)
+    fl = [[r[i] for r in sec] for i in (0, -1)]
+    P.append(slab)
+    P.append(part(fl[0], [[1, 2, 3, 4, 5, 0]], ROCK_D, fix=False)); P.append(part(fl[1], [[1, 0, 5, 4, 3, 2]], ROCK_D, fix=False))
+    n = [0, .25, -.2, .2, 0]                              # snow drift along the foot
+    foot = [[V((x, -1.75 - k, 0)) for x, k in zip(xs, n)], [V((x, -1.1, .5 + k)) for x, k in zip(xs, n)], [V((x, .1, .6 + k)) for x, k in zip(xs, n)]]
+    f = loft(foot, SNOW, True, False, False, closed=False)
+    P.append(f)
+    P.append(part([foot[0][0], foot[1][0], foot[2][0], V((-4, .1, 0))], [[0, 1, 2, 3]], SNOW, fix=False))
+    P.append(part([foot[0][-1], foot[1][-1], foot[2][-1], V((4, .1, 0))], [[0, 3, 2, 1]], SNOW, fix=False))
+    if variant == 1:                                     # icicles growing out of the tall crown's lowest drips
+        cap = max((p for p in P if p and p[3]), key=lambda p: max(v.z for v in p[0]))
+        for q, L in zip(sorted((v for v in cap[0] if v.y < -.2), key=lambda v: v.z)[:3], (1.5, 1.1, .9)):
+            P.append(loft([ring((q.x, q.y - .02, q.z + .25), .27, 5), [V((q.x, q.y - .16, q.z - L))]], lambda i, j: ICE_L if j % 2 else ICE, False, True, False))
+    return [p for p in P if p]
 
 def peak(rng, x, y, R, H, n, col, col2, snowline, lean=0.0):
     """one summit: jagged radial mesh, zig-zag snow line with a raised snow layer."""
@@ -527,7 +511,7 @@ def mountain(rng, kind):
 def snow_bank(rng):
     n = 12
     xs = [-2.6 + 5.2 * i / 8 for i in range(9)]
-    prof = [(-1.15, 0.0), (-.95, .42), (-.45, .8), (.15, .88), (.7, .55), (1.05, 0.0)]
+    prof = [(-1.15, 0.0), (-1.05, .5), (-.6, 1.0), (.1, 1.12), (.7, .7), (1.05, 0.0)]
     rows = [[] for _ in prof]
     for i, x in enumerate(xs):
         e = math.sin(math.pi * (i + .0) / 8) ** .55 if 0 < i < 8 else 0.0
@@ -535,20 +519,16 @@ def snow_bank(rng):
         for r, (y, z) in enumerate(prof):
             rows[r].append(V((x, y * (.35 + .65 * e) + .14 * math.sin(i * 1.4), z * k)))
     body = loft(rows, lambda r, i: SNOW2 if r == 0 else SNOW, True, False, False, closed=False)
-    body = part(body[0], [f[::-1] for f in body[1]], body[2], True, fix=False)
     P = [body]
-    for x, y, h in ((-1.2, -.95, .55), (-.95, -1.0, .38)):   # dry grass tuft, chunky
-        for k in range(3):
-            a = k * 2.1
-            P.append(loft([ring((x + .1 * math.cos(a), y + .1 * math.sin(a), 0), .09, 4), [V((x + .28 * math.cos(a), y + .28 * math.sin(a), h))]], MUSTARD, False, False, False))
+    P += boulder(rng, (-1.35, -.75, 0), .5, .42, .62, 9, ROCK_W, thick=.08)
     return P
 
 def bush(rng):
     P = []
     for c, r, col in (((0, 0, .55), .68, 0x2f8f7c), ((-.66, -.05, .34), .46, 0x3aa38a), ((.64, .02, .38), .5, 0x257a70), ((.12, -.5, .28), .38, 0x3aa38a)):
-        body = ico(c, r, col, 1, (1.05, .95, .9), rng, .3, smooth=False)
+        body = ico(c, r, col, 1, (1.05, .95, .9), rng, .12, smooth=False)
         P.append(body)
-        cap = snowcap(body, rng, .65, r * .1, r * .36)
+        cap = snowcap(body, rng, .6, r * .1, r * .36)
         if cap: P.append(cap)
     for x, y, z in ((-.2, -.68, .66), (-.02, -.75, .5), (.62, -.45, .48), (-.82, -.38, .42), (.4, -.66, .6)):
         P.append(ico((x, y, z), .095, BERRY, 1, smooth=True))
@@ -557,14 +537,14 @@ def bush(rng):
 def fallen_log(rng):
     P = []
     pts = [(-1.9, 0, .5), (-.6, .06, .47), (.7, -.02, .5), (1.85, .05, .53)]
-    body = tube(pts, [.5, .46, .48, .45], 9, lambda i, j: BARK if j % 3 else BARK_D, smooth=False)
+    body = tube(pts, [.5, .46, .48, .45], 9, lambda i, j: BARK if j % 3 else BARK_D, smooth=False, cap0=True)
     P.append(body)
     cap = snowcap(body, rng, .55, .11, .26)
     if cap: P.append(cap)
     for x, y, z, r, s in ((-1.9, 0, .5, .5, -1), (1.85, .05, .53, .45, 1)):
         d = V((s, 0, 0))
-        rr = [ring(V((x, y, z)) + d * o, r * k, 9, .0, d) for o, k in ((0.0, 1.0), (.015, .8), (.02, .52), (.03, .26))]
-        P.append(loft(rr + [[V((x, y, z)) + d * .035]], lambda i, j: (BARK_D, CUT, 0xc98e58, CUT)[min(i, 3)], False, False, False))
+        rr = [ring(V((x, y, z)) + d * o, r * k, 9, .0, d) for o, k in ((0.0, 1.0), (.015, .8), (.03, .36))]
+        P.append(loft(rr + [[V((x, y, z)) + d * .035]], lambda i, j: (BARK_D, CUT, 0xc98e58)[i], False, True, False))
     P.append(tube([(.35, -.2, .7), (.6, -.62, 1.02), (.66, -.8, 1.35)], [.2, .15, .13], 6, BARK, smooth=False))
     P.append(tube([(.66, -.8, 1.33), (.665, -.805, 1.37)], [.13, .12], 6, CUT, smooth=False))
     P.append(loft([ring((-.9, -.5, .5), .2, 7, 0, (0, -1, .5)), [V((-.9, -.68, .62))]], CORAL, True, True, False))   # shelf fungus
@@ -574,16 +554,16 @@ def fallen_log(rng):
 
 # key, kind, theme, builder
 KIT = [
-    ('pine_young', 'tree', 'snow', lambda r: pine(r, 2.3, .82, 3, 5, PINE_L)),
-    ('pine_classic', 'tree', 'snow', lambda r: pine(r, 4.2, 1.45, 4, 5, PINE)),
-    ('pine_tall', 'tree', 'snow', lambda r: pine(r, 6.2, 1.35, 5, 4, PINE_T)),
-    ('pine_old_wide', 'tree', 'snow', lambda r: pine(r, 4.6, 2.05, 3, 7, PINE_D, snowk=1.1)),
-    ('pine_crooked', 'tree', 'snow', lambda r: pine(r, 4.0, 1.3, 4, 5, PINE, lean=.3, snowk=1.15)),
-    ('tree_bare_a', 'tree', 'snow', lambda r: bare_tree(r, 4.2, 1.15, BARK, 3)),
-    ('tree_bare_b', 'tree', 'snow', lambda r: bare_tree(r, 3.3, 1.5, BARK_G, 3, twist=.16)),
+    ('pine_young', 'tree', 'snow', lambda r: pine(r, 2.3, 1.0, 2, 6, PINE_L, droop=.06, base=.17)),
+    ('pine_classic', 'tree', 'snow', lambda r: pine(r, 4.3, 1.75, 3, 6, PINE)),
+    ('pine_tall', 'tree', 'snow', lambda r: pine(r, 6.4, 1.6, 4, 5, PINE_T, droop=.14, taper=.5)),
+    ('pine_old_wide', 'tree', 'snow', lambda r: pine(r, 4.7, 2.4, 3, 7, PINE_D, droop=.13, base=.26, taper=.5)),
+    ('pine_crooked', 'tree', 'snow', lambda r: pine(r, 4.2, 1.7, 3, 6, PINE, bend=.34, taper=.7, bobble=True)),
+    ('tree_bare_a', 'tree', 'snow', lambda r: bare_tree(r, 'a')),
+    ('tree_bare_b', 'tree', 'snow', lambda r: bare_tree(r, 'b')),
     ('birch_single', 'tree', 'snow', lambda r: birch(r, 4.4, 3, MUSTARD)),
     ('birch_twin', 'tree', 'snow', lambda r: birch(r, 4.8, 4, MUSTARD)),
-    ('tree_dead', 'tree', 'spooky', lambda r: bare_tree(r, 3.8, 1.8, 0x584457, 3, snow=False, twist=.22, dead=True)),
+    ('tree_dead', 'tree', 'spooky', lambda r: bare_tree(r, 'dead')),
     ('cactus', 'plant', 'desert', cactus),
     ('palm', 'tree', 'desert', palm),
     ('mushroom_giant', 'plant', 'fantasy', mushroom),
@@ -641,15 +621,22 @@ def material():
     return m
 
 def build(key, parts, rng):
-    verts, faces, cols, smooth = [], [], [], []
+    verts, faces, cols, smooth, shade = [], [], [], [], []
     for p in parts:
+        z0, z1 = min(v.z for v in p[0]), max(v.z for v in p[0])
         base = len(verts)
         verts += p[0]
         j = (rng.uniform(-.012, .012), rng.uniform(-.06, .06))
         for f, c in zip(p[1], p[2]):
             hc = jitter_hex(c, j)
+            fv = rng.uniform(.88, 1.12) if c in (ROCK, ROCK_D, ROCK_W) else rng.uniform(.95, 1.05)
             for i in range(1, len(f) - 1):       # fan triangulation: exact tri count
-                faces.append([base + f[0], base + f[i], base + f[i + 1]]); cols.append(hc); smooth.append(p[3])
+                tri = (f[0], f[i], f[i + 1])
+                if max(p[0][k].z for k in tri) < 1e-3: continue      # lies on the ground, never seen
+                faces.append([base + k for k in tri]); cols.append(hc); smooth.append(p[3])
+                val = 1 if p[3] else fv                 # flat parts: slight value change per facet
+                t = [(p[0][k].z - z0) / ((z1 - z0) or 1) for k in tri]
+                shade.append([val * (1.22 - .62 * min(1, x * 2.1) if len(p) > 4 else .84 + .24 * x) for x in t])
     # origin: bottom centre of the footprint; nothing below the ground
     verts = [V((v.x, v.y, max(v.z, 0.0))) for v in verts]
     if not key.startswith('cliff'):              # cliffs keep x=+-4 / their own depth origin so tiles line up
@@ -658,9 +645,9 @@ def build(key, parts, rng):
         verts = [v - V((cx, cy, 0)) for v in verts]
     ob = new_mesh(key, verts, faces, smooth)
     ob.data.set_sharp_from_angle(angle=math.radians(50))
-    return ob, verts, faces, cols
+    return ob, verts, faces, cols, shade
 
-def bake(ob, verts, faces, cols, kind):
+def bake(ob, verts, faces, cols, shade, kind):
     H = max(v.z for v in verts)
     # AO bake proxy: every corner pulled toward its face centre so corners buried in a neighbouring part don't go black
     pv, pf = [], []
@@ -695,6 +682,7 @@ def bake(ob, verts, faces, cols, kind):
         occ = max(0.0, 1.0 - ao[li]) * (0.55 if snow else 0.82)
         grad = 0.8 + 0.24 * min(1, v.z / (H or 1)) ** 0.8      # soft top light
         grad *= 1 + 0.07 * norms[li].z
+        if not snow: grad *= shade[li // 3][li % 3]
         rgb = [min(1.0, c[k] * grad * (1 - occ * (1 - shadow[k] * 0.55))) for k in range(3)]
         out.data[li].color = (*rgb, 1)
     ob.data.color_attributes.active_color = out
@@ -708,15 +696,41 @@ def export(ob, path):
     bpy.ops.export_scene.gltf(filepath=str(path), export_format='GLB', use_selection=True, export_yup=True, export_normals=True,
                               export_texcoords=False, export_vertex_color='MATERIAL', export_animations=False)
 
-def check(path, entry):
+def leaks(verts, faces):
+    """share of view rays (24 directions, 4 to 60 degrees up) that hit a back face first: holes a FrontSide material would show."""
+    tree = BVHTree.FromPolygons(verts, faces)
+    c = V([(min(v[i] for v in verts) + max(v[i] for v in verts)) / 2 for i in range(3)])
+    R = max((v - c).length for v in verts)
+    hit = bad = 0
+    for k in range(24):
+        a, e = TAU * k / 24, math.radians((4, 20, 40, 60)[k % 4])
+        d = V((math.cos(a) * math.cos(e), math.sin(a) * math.cos(e), math.sin(e))); u = d.cross(UP).normalized(); w = u.cross(d)
+        for i in range(60):
+            for j in range(60):
+                _, n, _, _ = tree.ray_cast(c + d * R * 2 + u * R * (i / 29.5 - 1) + w * R * (j / 29.5 - 1), -d)
+                if n: hit += 1; bad += n.dot(d) < 0
+    return bad / hit
+
+def check(path, entry, verts, faces):
     raw = path.read_bytes()
-    j = json.loads(raw[20:20 + int.from_bytes(raw[12:16], 'little')])
-    assert len(j['meshes']) == 1 and len(j['meshes'][0]['primitives']) == 1 and len(j['materials']) == 1, entry['key']
+    n = int.from_bytes(raw[12:16], 'little')
+    j = json.loads(raw[20:20 + n])
+    assert len(j['meshes']) == 1 and len(j['meshes'][0]['primitives']) == 1 and len(j['materials']) == 1 and len(j['nodes']) == 1, entry['key']
     pr = j['meshes'][0]['primitives'][0]
     assert 'COLOR_0' in pr['attributes'] and 'COLOR_1' not in pr['attributes'], entry['key']
-    lo = j['accessors'][pr['attributes']['POSITION']]['min']
+    pos = j['accessors'][pr['attributes']['POSITION']]
+    lo, hi = pos['min'], pos['max']
     assert abs(lo[1]) < 1e-4, (entry['key'], 'not on the ground', lo)
+    if entry['kind'] != 'cliff': assert max(abs(lo[i] + hi[i]) for i in (0, 2)) < 1e-3, (entry['key'], 'not centred')
     assert j['accessors'][pr['indices']]['count'] // 3 == entry['tris'] <= BUDGET[entry['kind']], (entry['key'], entry['tris'])
+    for a in pr['attributes'].values():
+        ac = j['accessors'][a]; bv = j['bufferViews'][ac['bufferView']]
+        if ac['componentType'] == 5126:
+            at = 28 + n + bv.get('byteOffset', 0)
+            assert all(map(math.isfinite, memoryview(raw[at:at + bv['byteLength']]).cast('f'))), (entry['key'], 'NaN')
+    bad = leaks(verts, faces)
+    assert bad < 0.004, (entry['key'], 'see-through', round(bad, 4))
+    return bad
 
 def reset():
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -727,16 +741,16 @@ def main(only):
     for key, kind, theme, fn in KIT:
         reset()
         rng = random.Random(zlib.crc32(key.encode()))
-        ob, verts, faces, cols = build(key, fn(rng), rng)
+        ob, verts, faces, cols, shade = build(key, fn(rng), rng)
         vs = [v.co for v in ob.data.vertices]
         entry = {'key': key, 'height_m': round(max(v.z for v in vs), 2), 'radius_m': round(max(math.hypot(v.x, v.y) for v in vs), 2),
                  'tris': len(faces), 'kind': kind, 'theme': theme}
         manifest.append(entry)
         if only and key not in only: continue
-        bake(ob, verts, faces, cols, kind)
+        bake(ob, verts, faces, cols, shade, kind)
         export(ob, OUT / f'{key}.glb')
-        check(OUT / f'{key}.glb', entry)
-        print('KIT', key, entry['tris'], entry['height_m'], entry['radius_m'])
+        bad = check(OUT / f'{key}.glb', entry, verts, faces)
+        print('KIT', key, entry['tris'], entry['height_m'], entry['radius_m'], f'leak {bad:.2%}', flush=True)
     (OUT / 'kit.json').write_text('[\n' + ',\n'.join(' ' + json.dumps(e) for e in manifest) + '\n]\n')
 
 # ---- preview (renders the exported GLBs, so the export itself is what gets judged) ----
@@ -752,7 +766,7 @@ def studio(res, samples):
     sun.data.energy = 2.3; sun.data.color = lin(0xfff0dc); sun.data.angle = 0.2
     sun.rotation_euler = (math.radians(46), 0, math.radians(-32))
     sc.collection.objects.link(sun)
-    g = new_mesh('floor', [V((-900, -900, -.004)), V((900, -900, -.004)), V((900, 900, -.004)), V((-900, 900, -.004))], [[0, 1, 2, 3]], [False])
+    g = new_mesh('floor', [V((-900, -900, -.0005)), V((900, -900, -.0005)), V((900, 900, -.0005)), V((-900, 900, -.0005))], [[0, 1, 2, 3]], [False])
     m = bpy.data.materials.new('snowfloor'); m.use_nodes = True
     m.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value = (*lin(0xdbe7f7), 1)
     g.data.materials.append(m)
@@ -800,6 +814,11 @@ for i, e in enumerate(kit):
     s.paste(Image.open(f"{d}/cells/{e['key']}.png").convert('RGB'), (x, y))
     ImageDraw.Draw(s).text((x + 8, y + 6), f"{e['key']}  {e['tris']}t  {e['height_m']}m", fill=(20, 30, 60), font=ImageFont.load_default(size=17))
 s.save(f"{d}/sheet.png")
+# phone-size check: every model about 60 px tall
+p = Image.new('RGB', (11 * 76, math.ceil(len(kit) / 11) * 76), 'white')
+for i, e in enumerate(kit):
+    p.paste(Image.open(f"{d}/cells/{e['key']}.png").convert('RGB').resize((74, 74), 1), (i % 11 * 76, i // 11 * 76))
+p.save(f"{d}/small.png")
 """
 
 def preview(dirp, only):
@@ -833,4 +852,5 @@ if __name__ == '__main__':
     only = set(opt('--only').split(',')) if opt('--only') else None
     main(only)
     if opt('--preview'):
-        preview(opt('--preview'), only); heroes(opt('--preview'), only)
+        preview(opt('--preview'), only)
+        if not only: heroes(opt('--preview'), only)
