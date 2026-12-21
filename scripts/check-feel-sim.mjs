@@ -3,6 +3,8 @@
 // callouts, combo -> FLOW STATE, rope / countdown input buffers, gap clearance, stomp / smash feedback, the death card naming what
 // hit you, tap-to-skip, revive, and a short fuzz run (random swipes, deaths, retries) that must not throw or produce NaN.
 // Usage: node scripts/check-feel-sim.mjs        (a few seconds per scenario)
+import v8 from 'node:v8';
+import vm from 'node:vm';
 import * as THREE from 'three';
 import { existsSync } from 'node:fs';
 
@@ -43,7 +45,9 @@ let fails = 0, n = 0;
 const ok = (name, c) => { n++; if (!c) { fails++; console.log('FAIL ' + name); } };
 const DT = 1 / 60;
 
+v8.setFlagsFromString('--expose-gc'); const gc = vm.runInNewContext('gc'); let made = 0;   // hundreds of whole games are built here: without a nudge node keeps ~5 GB of dropped typed arrays
 function make({ seed = 1, level = null, runs = 9, forks = true } = {}) {
+  if (++made % 4 === 0) gc();
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, 390 / 844, 0.05, 2000);
   camera.userData = {};
   const lib = buildPropLibrary();
