@@ -9,7 +9,6 @@ import { Terrain, NICE, NDEEP, NRAMP, NPAD, PAD_R, PAD_T, PAD_CD } from './terra
 import { generateNames, BOT_CHAT } from './names.js';
 import { Trails, Snowfall } from './snowfx.js';
 import { SKINS, TRAILS, makeSkin, disposeSkin } from '../skins.js';
-import { BallFace, ID as FACE } from '../ballface.js';
 const VALID_SKIN = new Set(SKINS.map((k) => k.id)), VALID_TRAIL = new Set(TRAILS.map((k) => k.id));
 const SKIN_COL = new Map(SKINS.map((k) => [k.id, parseInt(String((k.preview && (k.preview.b || k.preview.a)) || '#ffffff').slice(1), 16) || 0xffffff]));
 import { ArenaProps, TIER_NAMES, TIER_HINT, tierOfM } from './props.js';
@@ -3201,7 +3200,7 @@ export class AgarMode {
       const sq = o.boostT > 0, bk = c.bt > 0 ? Math.sin(Math.min(1, c.bt / 0.24) * Math.PI) * 0.2 : 0; // bump: short squash
       const pp = c.pop > 0 ? 1 + Math.sin(Math.min(1, c.pop / 0.3) * Math.PI) * 0.2 : 1; // swallow pop
       const sx = (sq ? r * 1.12 : r) * (1 + bk * 0.6) * pp, sy = (sq ? r * 0.8 : r) * (1 - bk) * pp;
-      if (o.skin === 'classic' || o.boss) this.faceCand(i, c, o, sx, sy);
+      if (this.faces && (o.skin === 'classic' || o.boss)) this.faceCand(i, c, o, sx, sy);
       const se = this.skinEntry(o.boss ? 'classic' : o.skin), k16 = se.n++;
       wmq(se.mesh.instanceMatrix.array, k16 * 16, c.x, sy, c.z, sx, sy, sx, c.qx, c.qy, c.qz, c.qw);
       wm(sa, n * 16, c.x + r * 0.12, 0, c.z + r * 0.18, r * 1.6);
@@ -3218,8 +3217,9 @@ export class AgarMode {
 
   // ---- snowball faces: candidates are picked while the cells are drawn (player first, then the biggest on screen), expressions follow the neighbours
   faceBegin() {
+    if (!this.fm) { if (!this._fl) { this._fl = 1; import('../ballface.js').then((m) => { this.fm = m; }).catch(() => {}); } return; }   // (a lazy chunk)
     if (!this.faces) {   // (built on the first drawn frame, not in the constructor: THREE objects draw UUIDs from Math.random, which the seeded Arena sims count on)
-      this.faces = new BallFace(NFACE); this._scene.add(this.faces.mesh); this.faces.mesh.visible = true;
+      this.faces = new this.fm.BallFace(NFACE); this._scene.add(this.faces.mesh); this.faces.mesh.visible = true;
       this.fn = 0; this.fkp = 1; this.fci = new Int16Array(NFACE).fill(-1); this.fsc = new Float32Array(NFACE); this.fgo = new Float32Array(NFACE * 2); this.fown = new Int16Array(NFACE).fill(-1); this.fmap = new Int16Array(NFACE); this.fuse = new Uint8Array(NFACE); this.fcd = new Uint8Array(NFACE);
     }
     const cam = this._camera; this.fn = 0; this.fkp = (this.sz.y || 1) / (2 * Math.tan(cam.fov * 0.00872665)); cam.updateMatrixWorld(); }
@@ -3233,7 +3233,8 @@ export class AgarMode {
     this.fci[k] = i; S[k] = sc; this.fgo[k * 2] = sx; this.fgo[k * 2 + 1] = sy;
   }
   faceEnd(dt) {
-    const F = this.faces, cells = this.cells, owners = this.owners, cam = this._camera, e = cam.matrixWorld.elements, use = this.fuse, cd = this.fcd, own = this.fown;
+    if (!this.faces) return;
+    const FACE = this.fm.ID, F = this.faces, cells = this.cells, owners = this.owners, cam = this._camera, e = cam.matrixWorld.elements, use = this.fuse, cd = this.fcd, own = this.fown;
     use.fill(0); cd.fill(0);
     for (let k = 0; k < this.fn; k++) for (let j = 0; j < NFACE; j++) if (own[j] === this.fci[k] && !use[j]) { use[j] = 1; cd[k] = 1; this.fmap[k] = j; break; }
     for (let k = 0; k < this.fn; k++) if (!cd[k]) for (let j = 0; j < NFACE; j++) if (!use[j]) { use[j] = 1; own[j] = this.fci[k]; this.fmap[k] = j; F.f[j].eUntil = 0; break; }

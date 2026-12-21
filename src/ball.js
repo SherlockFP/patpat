@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { patchMaterial } from './shaders.js';
-import { BallFace, ID } from './ballface.js';
 
 const STUCK_CAP = 28;   // per prop type; oldest gets buried first
 const STUCK_TYPES = 22; // distinct prop types stuck on the ball at once (least recently eaten type is dropped)
@@ -45,10 +44,14 @@ export class Ball {
     this.badge.visible = false; this.badge.frustumCulled = false; this.badge.renderOrder = 2;
     this.group.add(this.badge);
     // Classic face (ballface.js): expressive SDF features on the sphere, camera-facing, ONE instanced draw. Only the classic skin gets it (the others have their own face or none).
-    this.face = new BallFace(1); this.eyes = this.face.mesh;
-    this._fp = new THREE.Vector3(); this._fc = 0; this._ft = performance.now(); this._fa = 0; this._fpk = 0; this.fsIn = 0;
-    this.eyes.onBeforeRender = (r, s, cam) => this.faceFrame(cam);
-    scene.add(this.eyes);
+    this.face = null; this.eyes = null; this.ids = null;   // (a lazy chunk: the entry bundle stays small, the face appears a moment after boot)
+    this._fp = new THREE.Vector3(); this._ft = performance.now(); this._fa = 0; this._fpk = 0; this.fsIn = 0;
+    import('./ballface.js').then((m) => {
+      if (this._dead) return;
+      this.face = new m.BallFace(1); this.ids = m.ID; this.eyes = this.face.mesh;
+      this.eyes.onBeforeRender = (r, s, cam) => this.faceFrame(cam);
+      scene.add(this.eyes); this.applyScale();
+    }).catch(() => {});
     this._bl = 0; this._bt = 0;
     this.pp = 0; this.pv = 0; // scale punch spring (growth feedback)
     this.sq = 0; this.sqv = 0; // squash spring (landing / bounce): >0 = flattened
@@ -87,11 +90,11 @@ export class Ball {
     for (const f of this.flee) f.m.parent && f.m.parent.remove(f.m);
     this.flee.length = 0;
     if (this.group.parent) this.group.parent.remove(this.group);
-    this.eyes.removeFromParent();
+    this._dead = true; this.eyes?.removeFromParent();
     if (this.snow.geometry === this._ownGeo) this._ownGeo.dispose();
     if (this.snow.material === this._ownMat) this._ownMat.dispose();
     this.badge.material.dispose();   // (the five ring geometries are shared module-wide)
-    this.face.dispose();
+    this.face?.dispose();
   }
 
   // ---- EKİP TOPU: cute mini snowmen on top of the ball
@@ -116,15 +119,15 @@ export class Ball {
 
   applyScale() {
     this.snow.scale.setScalar(this.r * (1 + this.pp) * this.visK);
-    this.eyes.visible = this.snow.material?.userData?.skinId === 'classic';   // (faceFrame also hides it when the group is hidden)
+    if (this.eyes) this.eyes.visible = this.snow.material?.userData?.skinId === 'classic';   // (faceFrame also hides it when the group is hidden)
   }
 
   /** one-shot expression: ball.emote('scared', 1.2, 3); a lower priority never cuts a higher one (priority 1 = flavour, 3 = danger, 5 = hit, 6 = end of run) */
-  emote(name, secs = 1, prio = 1) { const id = ID[name]; if (id !== undefined) this.face.emote(0, id, secs, prio); }
+  emote(name, secs = 1, prio = 1) { const id = this.ids?.[name]; if (id !== undefined) this.face.emote(0, id, secs, prio); }
 
   // the face pose that follows from the ball's own state (an emote overrides it)
   faceFrame(cam) {
-    const e = this.eyes, g = this.group, fc = this.face, now = performance.now(), dt = Math.min(0.05, (now - this._ft) / 1000); this._ft = now;
+    const e = this.eyes, g = this.group, fc = this.face, ID = this.ids, now = performance.now(), dt = Math.min(0.05, (now - this._ft) / 1000); this._ft = now;
     const vis = g.visible && !!g.parent, ss = this.snow.scale, gs = g.scale;
     if (!vis) { e.scale.setScalar(1e-6); e.updateMatrixWorld(); return; }
     _v.copy(g.position);
