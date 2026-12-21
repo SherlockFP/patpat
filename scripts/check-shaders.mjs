@@ -98,6 +98,13 @@ for (const snow of [false, true]) {
   ok(/vCigW/.test(v.code) && (v.decl.uSnap || 0) === 1, 'patched lambert vs: vCigW / uSnap declared once');
   for (const u of ['uTail', 'uGrade', 'uSh', 'uHi', 'uView', 'uBall', 'uAO', 'uRim', 'uToon', 'uTime', 'uSparkle', 'uFlash']) ok(u in sh.uniforms, `patched lambert: uniform ${u} bound`);
 }
+{ // the kit material (assets.js): one program for every glow / floor value
+  const a = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true }), { snow: true, kit: { glow: 1, floor: 0.35 } }), sh = compile(a, 'lambert');
+  mustBeKnown('patched kit', analyse('patched kit fs', sh.fragmentShader, { mine: true }), [...stockUnknown]);
+  finishAfterFog('patched kit', sh.fragmentShader);
+  const b = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true }), { snow: true, kit: { glow: 0.2, floor: 0.5 } });
+  ok(a.customProgramCacheKey() === b.customProgramCacheKey() && sh.uniforms.uKit.value.x === 1 && compile(b, 'lambert').uniforms.uKit.value.y === 0.5, 'kit materials share one program and keep their own uniforms');
+}
 { // Phong costumes take the same patch
   const sh = compile(patchMaterial(new THREE.MeshPhongMaterial({ flatShading: true, shininess: 12 })), 'phong');
   mustBeKnown('patched phong', analyse('patched phong fs', sh.fragmentShader, { mine: true }), [...stockUnknown]);
@@ -140,7 +147,7 @@ for (const snow of [false, true]) {
 
 ok(checkGlsl('void main() { vec3 a = vec2( 1.0 ) * 2; }').length >= 2, 'the type checker must reject vec3 = vec2 and an int literal as float');
 { // types: scripts/glsl-types.mjs on our own snippets (what three supplies around them is declared by hand)
-  const lit = { diffuseColor: 'vec4', outgoingLight: 'vec3', vViewPosition: 'vec3', normal: 'vec3', gl_FragCoord: 'vec4', gl_FragColor: 'vec4' };
+  const lit = { diffuseColor: 'vec4', outgoingLight: 'vec3', vViewPosition: 'vec3', normal: 'vec3', gl_FragCoord: 'vec4', gl_FragColor: 'vec4', vColor: 'vec4', viewMatrix: 'mat4' };
   const lambert = GLSL.TAIL_PARS + GLSL.FRAG_PARS + 'void main() {' + GLSL.FRAG_MAIN + GLSL.TAIL_CALL + '}';
   for (const e of checkGlsl(lambert, lit)) ok(false, 'lit material snippets: ' + e);
   for (const e of checkGlsl(GLSL.TAIL_PARS + 'void main() {' + GLSL.TAIL_CALL + '}', lit)) ok(false, 'unlit tail snippet: ' + e);

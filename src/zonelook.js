@@ -80,7 +80,9 @@ export const ZGLSL = {
   ink = max( ink, ( 1.0 - smoothstep( 0.1, 0.22, abs( dot( n, v / dist ) ) ) ) * ( 1.0 - smoothstep( 0.6, 0.85, abs( n.y ) ) ) * ( 1.0 - smoothstep( 60.0, 110.0, dist ) ) );
   vec3 g = fract( w * 0.6 ) - 0.5;
   ink = max( ink, step( 0.96, zH( floor( w * 0.6 ) ) ) * ( 1.0 - step( 0.08, length( g ) ) ) * ( 1.0 - smoothstep( 15.0, 35.0, dist ) ) );
-  return mix( vec3( 0.97, 0.95, 0.9 ), vec3( 0.06, 0.06, 0.08 ), ink * 0.9 );
+  vec3 paper = mix( vec3( 0.95, 0.92, 0.85 ), vec3( 0.66, 0.6, 0.48 ), smoothstep( 0.9, 0.97, n.y ) ); // the road (flat, facing up) is a darker paper
+  paper = mix( paper, vec3( 1.0, 0.147, 0.069 ), smoothstep( 0.2, 0.35, a.r - a.b ) );                  // one accent: warm things (flakes, hazards) in coral
+  return mix( paper, vec3( 0.06, 0.06, 0.08 ), ink * 0.9 );
 }`,
   },
   forest: { // swapped channels, violet moss for snow, glowing spores; the far world sways and curves away

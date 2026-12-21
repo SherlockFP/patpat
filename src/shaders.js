@@ -96,6 +96,9 @@ uniform float uSparkle;
 uniform vec4 uBall;
 uniform float uAO;
 uniform vec3 uRim;
+#ifdef CIG_KIT
+uniform vec2 uKit; // x: window glow, y: the least share of its own colour
+#endif
 float cigHash( vec3 p ) {
   p = fract( p * 0.3183099 + 0.1 );
   p *= 17.0;
@@ -110,6 +113,7 @@ const FRAG_MAIN = /* glsl */`
   float cigL = dot( outgoingLight, vec3( 0.299, 0.587, 0.114 ) );
   float cigShade = cigL / cigAlbL; // ≈ received light
   vec3 cigView = normalize( vViewPosition );
+  float cigCool = 0.0; // snow: the warm half of the grade stays off it
 
   // The snowball (view space): squared distance from this fragment to its centre (uBall.w = 0 means no ball: nothing is ever "near").
   vec3 cigD = uBall.xyz + vViewPosition;
@@ -119,14 +123,37 @@ const FRAG_MAIN = /* glsl */`
   #ifdef CIG_SNOW
     // Only bright, near-white texels are "snow" (dirt, roads and stripes stay as they are).
     float cigWhite = smoothstep( 0.6, 0.82, min( cigAlb.r, min( cigAlb.g, cigAlb.b ) ) );
-    // Snow is never grey in shade: it goes cool blue.
+    cigCool = cigWhite;
+    float cigDist = length( vViewPosition );
+    #ifndef CIG_KIT
+    // Ground relief (world space): wide wind drifts as a fake height field, blue on the lee side and where the snow tilts, a soft
+    // shadow where a bank rises out of the track. No texture, no extra draw call. Far from the lens the drifts are seven times wider
+    // (a giant ball's camera sits hundreds of metres out: the near ones would shimmer there as a fine weave). Not on the ball itself.
+    if ( cigD2 > cigR2 * 1.5 || dot( normal, cigD ) > 0.0 ) {
+      vec3 cigAx = ( viewMatrix * vec4( 1.0, 0.0, 0.0, 0.0 ) ).xyz; // the world x axis as the camera sees it
+      float far = smoothstep( 70.0, 240.0, cigDist );
+      vec2 p = vCigW.xz, q = p * 0.14;
+      float a1 = p.x * 0.33 + p.y * 0.21 + 2.2 * sin( p.y * 0.047 + p.x * 0.028 );
+      float a2 = p.x * -0.14 + p.y * 0.36 + 1.6 * sin( p.x * 0.11 );
+      float b1 = q.x * 0.33 + q.y * 0.21 + 2.2 * sin( q.y * 0.047 + q.x * 0.028 );
+      float b2 = q.x * -0.14 + q.y * 0.36 + 1.6 * sin( q.x * 0.11 );
+      float drift = mix( sin( a1 ) * 0.65 + sin( a2 ) * 0.35, sin( b1 ) * 0.65 + sin( b2 ) * 0.35, far );                  // -1..1
+      float lee = mix( cos( a1 ) * 0.65 + cos( a2 ) * 0.35, cos( b1 ) * 0.65 + cos( b2 ) * 0.35, far );                    // slope of that field: which side of the drift this is
+      float tilt = abs( dot( normal, cigAx ) );                            // how far the snow leans sideways
+      float shade = clamp( smoothstep( 0.0, 0.75, -lee ) * 0.75 + smoothstep( 0.18, 0.75, tilt ), 0.0, 1.0 );
+      shade = max( shade, 0.8 * smoothstep( 0.1, 0.2, tilt ) * ( 1.0 - smoothstep( 0.24, 0.36, tilt ) ) );   // the foot of the bank
+      outgoingLight *= mix( vec3( 1.0 ), vec3( 0.80, 0.88, 0.99 ), shade * cigWhite );
+      outgoingLight *= 1.0 + cigWhite * ( 0.05 * smoothstep( 0.2, 0.9, lee ) - 0.035 * smoothstep( 0.1, 1.0, -drift ) );
+      // Fine wind ripples across the powder, gone where they would be thinner than a few pixels.
+      float cigRip = sin( vCigW.x * 0.85 + sin( vCigW.z * 0.23 ) * 3.0 + vCigW.z * 0.31 );
+      outgoingLight *= 1.0 - cigWhite * 0.045 * ( cigRip * 0.5 + 0.5 ) * ( 1.0 - far );
+    }
+    #endif
+    // Snow is never grey in shade: it goes cool blue. Lit snow is the lightest, coolest thing in the picture: a warm sun may not turn it beige.
     float cigSh = 1.0 - smoothstep( 0.5, 1.05, cigShade );
     outgoingLight = mix( outgoingLight, outgoingLight * vec3( 0.72, 0.84, 1.06 ) * 1.1, cigSh * cigWhite );
-    // Wind ripples across the powder.
-    float cigRip = sin( vCigW.x * 0.85 + sin( vCigW.z * 0.23 ) * 3.0 + vCigW.z * 0.31 );
-    outgoingLight *= 1.0 - cigWhite * 0.045 * ( cigRip * 0.5 + 0.5 );
+    outgoingLight = mix( outgoingLight, dot( outgoingLight, vec3( 0.299, 0.587, 0.114 ) ) * vec3( 1.02, 1.09, 1.19 ), 0.6 * cigWhite * smoothstep( 0.55, 1.05, cigShade ) );
     // Glitter: tiny world-anchored points that twinkle as the camera moves; the snow the ball just churned up glitters more.
-    float cigDist = length( vViewPosition );
     if ( uSparkle > 0.0 && cigDist < 70.0 ) {
       float cigFresh = cigD2 < cigR2 * 64.0 ? 1.0 - smoothstep( 1.4 * uBall.w, 8.0 * uBall.w, sqrt( cigD2 ) ) : 0.0;
       float cellK = 2.6;
@@ -168,6 +195,18 @@ const FRAG_MAIN = /* glsl */`
     }
   }
 
+  #ifdef CIG_KIT
+    // A kit model never goes muddy in dark or tinted light, and its lamp-yellow panes glow.
+    outgoingLight = max( outgoingLight, diffuseColor.rgb * uKit.y );
+    #ifdef USE_COLOR
+    {
+      vec3 w = vColor.rgb;
+      float pane = step( 0.55, w.r ) * step( 0.56, w.g / max( w.r, 0.001 ) ) * step( w.g, w.r * 0.73 ) * step( w.r * 0.052, w.b ) * step( w.b, w.r * 0.18 );
+      outgoingLight += diffuseColor.rgb * pane * uKit.x;
+    }
+    #endif
+  #endif
+
   if ( uToon > 0.5 ) {
     // Cel shading: 3 flat light bands, hue of the lighting kept.
     float band = cigShade < 0.55 ? 0.55 : ( cigShade < 0.95 ? 0.84 : 1.12 );
@@ -183,7 +222,7 @@ const FRAG_MAIN = /* glsl */`
     // Legacy grade (ÇIĞ, pixel, postcard): gentle saturation, cool shadows / warm highlights.
     float gl = dot( outgoingLight, vec3( 0.299, 0.587, 0.114 ) );
     outgoingLight = max( mix( vec3( gl ), outgoingLight, 1.14 ), 0.0 );
-    outgoingLight *= mix( vec3( 0.93, 0.97, 1.05 ), vec3( 1.05, 1.01, 0.95 ), smoothstep( 0.15, 0.85, gl ) );
+    outgoingLight *= mix( vec3( 0.93, 0.97, 1.05 ), mix( vec3( 1.05, 1.01, 0.95 ), vec3( 1.0, 1.01, 1.03 ), cigCool ), smoothstep( 0.15, 0.85, gl ) );
   }
 }
 #include <opaque_fragment>
@@ -193,8 +232,9 @@ export const GLSL = { TAIL_PARS, TAIL_CALL, FRAG_PARS, FRAG_MAIN }; // (read by 
 
 const patched = new WeakSet();
 
-// Inject the shared look into a Lambert (or Phong) material. `snow: true` adds glitter + blue shadows.
-export function patchMaterial(mat, { snow = false } = {}) {
+// Inject the shared look into a Lambert (or Phong) material. `snow: true` adds glitter, blue shadows and ground relief;
+// `kit: { glow, floor }` (assets.js kitMaterial) adds lit windows and a minimum own colour instead of the ground relief.
+export function patchMaterial(mat, { snow = false, kit = null } = {}) {
   if (!mat || patched.has(mat)) return mat;
   patched.add(mat);
   const prev = mat.onBeforeCompile;
@@ -204,12 +244,13 @@ export function patchMaterial(mat, { snow = false } = {}) {
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\n${VERT_PARS}`)
       .replace('#include <project_vertex>', VERT_MAIN);
+    if (kit) shader.uniforms.uKit = { value: new THREE.Vector2(kit.glow, kit.floor) };
     let fs = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\n${snow ? '#define CIG_SNOW\n' : ''}${TAIL_PARS}${FRAG_PARS}`);
+      .replace('#include <common>', `#include <common>\n${snow ? '#define CIG_SNOW\n' : ''}${kit ? '#define CIG_KIT\n' : ''}${TAIL_PARS}${FRAG_PARS}`);
     fs = fs.replace('#include <opaque_fragment>', FRAG_MAIN);
     shader.fragmentShader = fs.replace('#include <fog_fragment>', `#include <fog_fragment>\n${TAIL_CALL}`);
   };
-  const key = snow ? 'cig-snow' : 'cig-std';
+  const key = kit ? 'cig-kit' : snow ? 'cig-snow' : 'cig-std';
   const prevKey = mat.customProgramCacheKey?.bind(mat);
   mat.customProgramCacheKey = () => `${prevKey ? prevKey() : ''}|${key}`;
   mat.needsUpdate = true;
