@@ -34,6 +34,7 @@ import * as THREE from 'three';
 import { makeRng } from './rng.js';
 import { t } from './i18n.js';
 import { ENDLESS_BAND, ENDLESS_BANDS } from './cigplan.js';
+import { kit as kitDef, kitMaterial } from './assets.js';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -56,21 +57,21 @@ export const THEMES = [
   },
   {
     id: 'sunset', name: 'Gün Batımı',
-    skyTop: 0x2f2d7a, skyMid: 0xc4558f, horizon: 0xffb066, fog: 0xf5a872,
-    hemiSky: 0xffe3d0, hemiGround: 0x8f8ac8, hemiIntensity: 1.6,
-    sunColor: 0xffb070, sunIntensity: 2.1, sunDir: [0.75, 0.42, 0.5],
+    skyTop: 0x2f2d7a, skyMid: 0xc4558f, horizon: 0xffc08a, fog: 0xffc08a,
+    hemiSky: 0xf4ecff, hemiGround: 0x8f9ad0, hemiIntensity: 1.6,
+    sunColor: 0xffc290, sunIntensity: 2.1, sunDir: [0.75, 0.42, 0.5],
     disc: 'sun', discDir: [-0.1, 0.1, -1], discSize: 330, discColor: 0xffc27a, discGlow: 0xffa050, glow: 0.95,
     snowfall: 0.1, windX: 1.0, snowSpeed: 1.8, stars: false, aurora: false,
     clouds: 0.6, cloudColor: 0xffb3a0, rock: 0x7d6fa3, snow: 0xffe9e2, birds: true, fogScale: 1,
   },
   {
     id: 'night', name: 'Gece',
-    skyTop: 0x050c2a, skyMid: 0x142a6a, horizon: 0x35569b, fog: 0x35569b,
-    hemiSky: 0xa9c0ff, hemiGround: 0x44588f, hemiIntensity: 1.75,
+    skyTop: 0x050c2a, skyMid: 0x142a6a, horizon: 0x3d62a8, fog: 0x3d62a8,
+    hemiSky: 0xa9c0ff, hemiGround: 0x44588f, hemiIntensity: 1.6,
     sunColor: 0xbfd0ff, sunIntensity: 1.15, sunDir: [-0.3, 0.85, 0.5],
     disc: 'moon', discDir: [0.24, 0.22, -1], discSize: 190, discColor: 0xf2f6ff, discGlow: 0x9db8ff, glow: 0.2,
     snowfall: 0.22, windX: 1.2, snowSpeed: 1.8, stars: true, aurora: true,
-    clouds: 0.28, cloudColor: 0xa8bce6, rock: 0x5a6e9a, snow: 0xdbe6ff, birds: false, ufo: true, fogScale: 1,
+    clouds: 0.28, cloudColor: 0xa8bce6, rock: 0x4a5f92, snow: 0xdbe6ff, birds: false, ufo: true, fogScale: 1,
   },
   {
     id: 'blizzard', name: 'Tipi',
@@ -83,8 +84,8 @@ export const THEMES = [
   },
   {
     id: 'pink', name: 'Pembe Şafak',
-    skyTop: 0x5b6fd0, skyMid: 0xf2a2cf, horizon: 0xffe3d6, fog: 0xf9d3df,
-    hemiSky: 0xffe9f4, hemiGround: 0xb7a4e2, hemiIntensity: 1.6,
+    skyTop: 0x5b6fd0, skyMid: 0xf2a2cf, horizon: 0xffe0e6, fog: 0xffe0e6,
+    hemiSky: 0xf2eeff, hemiGround: 0xb7a4e2, hemiIntensity: 1.6,
     sunColor: 0xffd8b8, sunIntensity: 1.8, sunDir: [0.45, 0.75, 0.5],
     disc: 'sun', discDir: [0.14, 0.1, -1], discSize: 250, discColor: 0xffe2b0, discGlow: 0xffb8c8, glow: 0.7,
     snowfall: 0.16, windX: 1.0, snowSpeed: 1.8, stars: false, aurora: false,
@@ -114,14 +115,16 @@ for (const t of THEMES) THEME_BY_ID[t.id] = t;
 const D = THEMES[0];
 export const BAND_THEMES = [
   null,
-  { ...D, id: 'dawn', name: 'Şafak Köyü', skyTop: 0x6a74c9, skyMid: 0xf0a8b8, horizon: 0xffe1c4, fog: 0xf7d5c0, hemiSky: 0xfff0e2, hemiGround: 0xb9a4d0, sunColor: 0xffd2a8, sunDir: [0.55, 0.6, 0.5], discColor: 0xffe0b0, discGlow: 0xffb78a, glow: 0.7, cloudColor: 0xffd4c4, rock: 0x9a8aa8, snow: 0xfff4ec, pt: [1.06, 1, 0.94] },
-  { ...D, id: 'canyon', name: 'Kanyon', skyTop: 0x3e7fd0, skyMid: 0xf0b585, horizon: 0xffd9b0, fog: 0xf2c9a0, hemiSky: 0xffe6c8, hemiGround: 0xc08a68, sunColor: 0xffc890, sunDir: [0.6, 0.55, 0.4], discColor: 0xffd9a0, discGlow: 0xff9a50, glow: 0.6, cloudColor: 0xffd8b8, rock: 0xb4623e, snow: 0xfff1e0, pt: [1.08, 0.98, 0.88] },
-  { ...THEMES[2], id: 'nightcity', name: 'Gece Şehri', skyTop: 0x0a0a30, skyMid: 0x2c2a78, horizon: 0x5a58b8, fog: 0x4a4a98, hemiSky: 0xb8b8ff, hemiGround: 0x4a4a90, rock: 0x4a4a88, snow: 0xe2e0ff, pt: [0.92, 0.92, 1.1] },
-  { ...D, id: 'volcano', name: 'Yanardağ Külü', skyTop: 0x3a2a30, skyMid: 0xa8483a, horizon: 0xf2a070, fog: 0xc98060, hemiSky: 0xffc9a8, hemiGround: 0x6a4640, sunColor: 0xff9060, sunIntensity: 1.7, sunDir: [0.5, 0.45, 0.5], discColor: 0xffb070, discGlow: 0xff5a30, glow: 0.8, snowfall: 0.35, clouds: 0.8, cloudColor: 0x8a6a64, rock: 0x4a3a3a, snow: 0xe6dcd8, birds: false, fogScale: 0.8, pt: [1.05, 0.9, 0.84] },
-  { ...THEMES[4], id: 'sakura', name: 'Sakura', skyTop: 0x7a86d8, skyMid: 0xf8b8d8, horizon: 0xffe8f0, fog: 0xfbd9e6, rock: 0x9a84b4, snow: 0xfff2f8, pt: [1.06, 0.94, 1.02] },
-  { ...D, id: 'neon', name: 'Neon', skyTop: 0x1a0a50, skyMid: 0x7a2aa8, horizon: 0x30d8e8, fog: 0x5a3ab0, hemiSky: 0xd8b8ff, hemiGround: 0x3a2a8a, sunColor: 0xd8a8ff, sunIntensity: 1.5, sunDir: [-0.4, 0.8, 0.5], disc: 'moon', discColor: 0xff9aeb, discGlow: 0x30e8ff, glow: 0.6, stars: true, aurora: true, snowfall: 0.2, birds: false, clouds: 0.3, cloudColor: 0xb89aff, rock: 0x5a3aa0, snow: 0xe8dcff, pt: [0.98, 0.94, 1.14] },
-  { ...THEMES[2], id: 'space', name: 'Uzay', skyTop: 0x02030c, skyMid: 0x0a1030, horizon: 0x203a78, fog: 0x1a2c68, hemiSky: 0x9ab0ff, hemiGround: 0x2a3a78, disc: 'moon', discSize: 260, rock: 0x3a4a88, snow: 0xd8e4ff, snowfall: 0.12, clouds: 0.1, ufo: false, pt: [0.94, 0.98, 1.12] },
+  { ...D, id: 'dawn', name: 'Şafak Köyü', skyTop: 0x5a86e0, skyMid: 0xf0b0c0, horizon: 0xffe4d0, fog: 0xffe4d0, hemiSky: 0xf4f2ff, hemiGround: 0xa8b4e0, sunColor: 0xffdcb4, sunDir: [0.55, 0.6, 0.5], discColor: 0xffe0b0, discGlow: 0xffb78a, glow: 0.7, cloudColor: 0xffd4c4, rock: 0x8a8ab8, snow: 0xf8faff, pt: [1.04, 1, 0.97] },
+  { ...D, id: 'canyon', name: 'Kanyon', skyTop: 0x3e7fd0, skyMid: 0xa8d0f0, horizon: 0xffe6cc, fog: 0xffe6cc, hemiSky: 0xfdf6f0, hemiGround: 0xb8a8c0, sunColor: 0xffe4c0, sunDir: [0.6, 0.55, 0.4], discColor: 0xffd9a0, discGlow: 0xff9a50, glow: 0.6, cloudColor: 0xffe8d8, rock: 0xb4623e, snow: 0xfffaf4, pt: [1.02, 0.96, 0.9] },
+  { ...THEMES[2], id: 'nightcity', name: 'Gece Şehri', skyTop: 0x0a0a30, skyMid: 0x2c2a78, horizon: 0x5654a8, fog: 0x5654a8, hemiSky: 0xb4c4f4, hemiGround: 0x4a4a80, hemiIntensity: 1.55, rock: 0x3c3a70, snow: 0xe0e8ff, pt: [1.04, 1, 0.98] },
+  { ...D, id: 'volcano', name: 'Yanardağ Külü', skyTop: 0x241a34, skyMid: 0x7a3448, horizon: 0xb87478, fog: 0xb87478, hemiSky: 0xc4d0ee, hemiGround: 0x684850, hemiIntensity: 1.5, sunColor: 0xffb494, sunIntensity: 1.1, sunDir: [0.5, 0.45, 0.5], discColor: 0xffb070, discGlow: 0xff5a30, glow: 0.8, snowfall: 0.35, clouds: 0.8, cloudColor: 0x7a5a66, rock: 0x4a3840, snow: 0xe4e8f4, birds: false, fogScale: 1, pt: [1.04, 0.96, 0.92] },
+  { ...THEMES[4], id: 'sakura', name: 'Sakura', skyTop: 0x6a92e0, skyMid: 0xf8b8d8, horizon: 0xffe6f0, fog: 0xffe6f0, hemiSky: 0xf6f4ff, hemiGround: 0xaab0e0, rock: 0x9a84b4, snow: 0xfbf8ff, pt: [1.04, 0.97, 1] },
+  { ...D, id: 'neon', name: 'Neon', skyTop: 0x140a44, skyMid: 0x6a2aa0, horizon: 0x3a62b8, fog: 0x3a62b8, hemiSky: 0xc4ccff, hemiGround: 0x3a3a86, hemiIntensity: 1.5, sunColor: 0xc8d8ff, sunIntensity: 1.2, sunDir: [-0.4, 0.8, 0.5], disc: 'moon', discColor: 0xff9aeb, discGlow: 0x30e8ff, glow: 0.6, stars: true, aurora: true, snowfall: 0.2, birds: false, clouds: 0.3, cloudColor: 0xb89aff, rock: 0x45308c, snow: 0xe4ecff, pt: [1.02, 0.98, 1.04] },
+  { ...THEMES[2], id: 'space', name: 'Uzay', skyTop: 0x02030c, skyMid: 0x101a48, horizon: 0x34508c, fog: 0x34508c, hemiSky: 0xbac8f4, hemiGround: 0x32406c, hemiIntensity: 1.55, sunColor: 0xd8e2ff, disc: 'moon', discSize: 260, rock: 0x283464, snow: 0xe4ecff, snowfall: 0.12, clouds: 0.1, ufo: false, pt: [1.06, 1, 0.96] },
 ];
+// KABUS (the harder remix): a red-black night over any mountain. Ember snow, a low red light from behind as a rim, lit windows.
+export const KABUS_THEME = { ...THEMES[2], id: 'kabus', name: 'Kabus', skyTop: 0x0c0308, skyMid: 0x3a0814, horizon: 0x6e2030, fog: 0x6e2030, hemiSky: 0xaab4e4, hemiGround: 0x60242c, hemiIntensity: 1.45, sunColor: 0xff4a38, sunIntensity: 1.5, sunDir: [0.85, 0.3, -0.45], discColor: 0xff6a50, discGlow: 0xff2a20, glow: 0.5, snowfall: 0.45, flake: 0xff9a48, aurora: false, stars: true, ufo: false, birds: false, clouds: 0.4, cloudColor: 0x4a1a24, rock: 0x3a1c28, snow: 0xdfe4f6, pt: [1.02, 0.94, 0.96] };
 for (const t of BAND_THEMES) if (t) THEME_BY_ID[t.id] = t;
 
 // Level 1 day, 2 crystal day, 3 sunset, 4 day, 5 night, 6 blizzard, 7 pink dawn, 8 sunset, 9 night, ... then repeats.
@@ -378,6 +381,37 @@ function pivRotZ(m, a, px, py) {
 
 const col = (h) => new THREE.Color(h);
 
+// Ridge shape per theme: h = crest height, jag = sharpness of the rock, open = one side falls away behind the bank, forest = trees on the
+// slope, strata = terrace height of canyon rock (3 tones), shelf = terrace height of ice.
+const RIDGE = {
+  day: { h: 1, jag: 0.35, forest: 1 }, crystal: { h: 0.85, jag: 0.15, shelf: 26 }, sunset: { h: 0.8, jag: 0.3, open: 1 }, night: { h: 1.15, jag: 0.6, forest: 1 },
+  blizzard: { h: 0.6, jag: 0.15 }, pink: { h: 0.7, jag: 0.2, open: 1 }, dawn: { h: 0.65, jag: 0.12, forest: 1 }, canyon: { h: 0.95, jag: 0.1, strata: 22 },
+  nightcity: { h: 0.75, jag: 0.35, open: 1 }, volcano: { h: 1.25, jag: 0.8 }, sakura: { h: 0.5, jag: 0.1, forest: 1 }, neon: { h: 0.95, jag: 0.15, shelf: 34 },
+  space: { h: 0.25, jag: 0.6 }, kabus: { h: 1.1, jag: 0.9 },
+};
+const terrace = (v, s) => { const k = v / s, f = Math.floor(k); return (f + smooth(0.55, 1, k - f)) * s; };
+
+// Scenery materials live as long as the page: a retry or the next mountain links no new program. (Textures of sprites and points too.)
+const MATS = {}, TEXS = {};
+function keep(key, make) {
+  let m = MATS[key];
+  if (!m) { m = MATS[key] = make(); m.userData.keep = true; }
+  return m;
+}
+const lambert = () => keep('lambert', () => new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
+const keptTex = (kind) => (TEXS[kind] ||= Object.assign(glowTexture(kind), { userData: { keep: true } }));
+const BD_U = { value: 0 };   // the sky photo dissolve (the compiled program holds this object)
+
+// Bank decoration from the kits, drawn instanced through a window along the course.
+const BANK_KITS = ['pine_tall', 'pine_classic', 'birch_single', 'cliff_wall_a', 'cliff_wall_b', 'rock_large', 'snow_bank'];
+const WALL_KITS = ['cliff_wall_a', 'cliff_wall_b', 'rock_large', 'snow_bank'];
+// One landmark on a bank per stage from DAĞ 11: the ones that suit each sky.
+const SET_PIECES = {
+  canyon: ['balloon_coral', 'windmill', 'galata_tower'], nightcity: ['galata_tower', 'observatory', 'balloon_teal'], volcano: ['volcano_crater', 'yeti_statue', 'windmill'],
+  sakura: ['balloon_coral', 'galata_tower', 'windmill'], neon: ['observatory', 'ice_palace', 'balloon_teal'], space: ['observatory', 'ice_palace', 'yeti_statue'], kabus: ['yeti_statue', 'volcano_crater', 'ice_palace'],
+};
+const SKY_PEAKS = ['peak_horn', 'peak_twin', 'peak_range'];
+
 // Small modelling kit: all sizes are given in "unit" space and baked at scale S.
 function kit(AB, S) {
   return {
@@ -620,7 +654,8 @@ function bannerTexture() {
 export class Scenery {
   // opts.onEgg(id) fires once per discovered easter egg ('nasreddin' | 'ufo' | 'duck' | 'snowman' | 'yeti3am').
   // opts.eggs: true | 'all' | [ids] forces optional eggs on (testing); opts.hour overrides the local hour (yeti3am).
-  constructor(scene, { world, lib, theme, seed, onEgg, eggs, hour } = {}) {
+  constructor(scene, { world, lib, theme, seed, onEgg, eggs, hour, kabus = false } = {}) {
+    if (kabus) theme = KABUS_THEME;
     this.scene = scene;
     this.world = world;
     this.lib = lib || {};
@@ -653,9 +688,11 @@ export class Scenery {
     };
 
     this.applyAtmosphere();
+    this.rp = RIDGE[this.theme.id] || RIDGE.day;
+    this.openSide = this.rp.open ? (this.seed & 1) : -1;
     if (W) {   // KASABA look for world.placeFinaleTown: the town floor takes this sky's snow hue x the prop tint; dusk / night skies light the windows
       const th = this.theme, sc = new THREE.Color(th.snow || 0xffffff), pt = th.pt || [1, 1, 1], m = Math.max(sc.r, sc.g, sc.b) || 1;
-      W.townLook = { night: /^(night|nightcity|neon|space|sunset|volcano)$/.test(th.id), tint: [sc.r / m * pt[0], sc.g / m * pt[1], sc.b / m * pt[2]] };
+      W.townLook = { night: /^(night|nightcity|neon|space|sunset|volcano|kabus)$/.test(th.id), tint: [sc.r / m * pt[0], sc.g / m * pt[1], sc.b / m * pt[2]] };
     }
     this.buildLights();
     this.buildSky();
@@ -707,14 +744,17 @@ export class Scenery {
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     geo.setIndex(idx);
-    this._bdU = { value: 0 };
-    const m = new THREE.MeshBasicMaterial({ side: THREE.BackSide, fog: false, depthWrite: false, depthTest: false });
+    this._bdU = BD_U;
+    BD_U.value = 0;
+    const m = keep('backdrop', () => new THREE.MeshBasicMaterial({ side: THREE.BackSide, fog: false, depthWrite: false, depthTest: false }));
+    m.map = null;
     m.onBeforeCompile = (sh) => {      // screen-door dissolve: uBd = share of pixels drawn
       sh.uniforms.uBd = this._bdU;
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uBd;')
         .replace('void main() {', 'void main() {\n  if (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) > uBd) discard;');
     };
     m.customProgramCacheKey = () => 'scn-bd';
+    m.needsUpdate = true;   // (no map again: cached program, nothing links)
     this.bd = new THREE.Mesh(geo, m);
     this.bd.renderOrder = -999; this.bd.frustumCulled = false; this.bd.visible = false;
     this.sky.add(this.bd);
@@ -791,27 +831,10 @@ export class Scenery {
       }
     }
 
-    // Distant skyline: two layers of jagged tents just inside the dome (no fog, hazed by colour).
-    const rockFar = new THREE.Color(th.rock).lerp(hor, 0.38);
-    const snowC = new THREE.Color(th.snow);
-    const rr = makeRng(this.seed ^ 0x2f6e2b1);
-    const layer = (n, Rr, apexMin, apexMax, cLowMix, capMix) => {
-      const cLow = new THREE.Color().copy(hor).lerp(rockFar, cLowMix);
-      const cHigh = new THREE.Color().copy(cLow).lerp(snowC, capMix);
-      const pt = (ang, y) => [Rr * Math.sin(ang), y, -Rr * Math.cos(ang)];
-      for (let k = 0; k < n; k++) {
-        const a0 = ((k + rr.range(-0.25, 0.25)) / n) * TAU;
-        const w = (TAU / n) * rr.range(0.9, 1.6);
-        const ap = rr.range(apexMin, apexMax) * (0.55 + 0.9 * noise2(a0 * 2.2, 3.3, this.sd));
-        const l = pt(a0 - w / 2, -170), r = pt(a0 + w / 2, -170), t = pt(a0 + rr.range(-0.2, 0.2) * w, ap);
-        acc.triOut(l[0], l[1], l[2], t[0], t[1], t[2], r[0], r[1], r[2], 0, 0, 0, cLow, cHigh, cLow);
-      }
-    };
-    layer(44, 975, 70, 140, 0.35, 0.7);
-    layer(34, 935, 40, 100, 0.65, 0.55);
+    this.buildSkyline(acc, hor, dd);
 
     const geo = acc.build(false);
-    const mat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false, depthTest: false });
+    const mat = keep('dome', () => new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false, depthTest: false }));
     const dome = new THREE.Mesh(geo, mat);
     dome.frustumCulled = false;
     dome.renderOrder = -1000;
@@ -820,11 +843,12 @@ export class Scenery {
 
     // Sun / moon sprite.
     if (th.disc) {
-      const tex = glowTexture(th.disc);
-      const sm = new THREE.SpriteMaterial({
-        map: tex, color: th.discColor, transparent: true, depthWrite: false, fog: false,
+      const tex = keptTex(th.disc);
+      const sm = keep('disc-' + th.disc, () => new THREE.SpriteMaterial({
+        map: tex, transparent: true, depthWrite: false, fog: false,
         blending: th.disc === 'sun' ? THREE.AdditiveBlending : THREE.NormalBlending,
-      });
+      }));
+      sm.color.set(th.discColor);
       const spr = new THREE.Sprite(sm);
       spr.position.copy(dd).multiplyScalar(900);
       spr.scale.setScalar(th.discSize * 1.8);
@@ -863,10 +887,10 @@ export class Scenery {
       g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
       this.starColor = new THREE.BufferAttribute(col, 3);
       g.setAttribute('color', this.starColor);
-      const m = new THREE.PointsMaterial({
-        size: 2.8, sizeAttenuation: false, vertexColors: true, map: glowTexture('flake'), transparent: true,
+      const m = keep('stars', () => new THREE.PointsMaterial({
+        size: 2.8, sizeAttenuation: false, vertexColors: true, map: keptTex('flake'), transparent: true,
         depthWrite: false, fog: false, blending: THREE.AdditiveBlending,
-      });
+      }));
       this.stars = new THREE.Points(g, m);
       this.stars.frustumCulled = false;
       this.stars.renderOrder = -800;
@@ -898,9 +922,9 @@ export class Scenery {
       g.setAttribute('position', this.auroraPos);
       g.setAttribute('color', this.auroraCol);
       g.setIndex(idx);
-      const m = new THREE.MeshBasicMaterial({
+      const m = keep('aurora', () => new THREE.MeshBasicMaterial({
         vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, fog: false, blending: THREE.AdditiveBlending,
-      });
+      }));
       this.aurora = new THREE.Mesh(g, m);
       this.aurora.frustumCulled = false;
       this.aurora.renderOrder = -850;
@@ -909,6 +933,55 @@ export class Scenery {
       this.sky.add(this.aurora);
       this.updateAurora(0);
     }
+  }
+
+  // Distant skyline just inside the dome (no fog, no lights: the shading is baked): one continuous ridge with a lit and a shaded side to every
+  // summit, and 3-5 kit peaks ahead of the camera, all fading into the horizon colour at the foot.
+  buildSkyline(acc, hor, sunDir) {
+    const th = this.theme, rr = makeRng(this.seed ^ 0x2f6e2b1);
+    const rock = new THREE.Color(th.rock), snow = new THREE.Color(th.snow);
+    const tone = (base, k) => new THREE.Color().copy(hor).lerp(base, k);
+    const lit = tone(rock.clone().lerp(snow, 0.45), 0.55), shade = tone(rock, 0.6), capL = tone(snow, 0.75), capS = tone(snow.clone().lerp(rock, 0.4), 0.65);
+    const N = 72, R = 975, BASE = -200;
+    const pt = (i, y, out = R) => { const a = (i / N) * TAU; return [out * Math.sin(a), y, -out * Math.cos(a)]; };
+    const tall = this.rp.h;
+    const crest = [];
+    for (let i = 0; i < N; i++) crest.push((i & 1 ? rr.range(25, 60) : rr.range(60, 135)) * (0.55 + 0.45 * tall) * (0.7 + 0.6 * noise2(i * 0.17, 3.3, this.sd)));
+    const tri = (a, b, c, col) => acc.triOut(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2], 0, 0, 0, col);
+    const sunRight = sunDir.x >= 0 ? 1 : 0;
+    for (let i = 0; i < N; i += 2) {
+      const l = crest[(i + N - 1) % N], h = crest[i], rg = crest[(i + 1) % N];
+      const top = pt(i, h), left = pt(i - 1, l), right = pt(i + 1, rg), spur = pt(i + rr.range(-0.5, 0.5), BASE);
+      tri(pt(i - 1, BASE), left, top, sunRight ? shade : lit); tri(pt(i - 1, BASE), top, spur, sunRight ? shade : lit);
+      tri(spur, top, right, sunRight ? lit : shade); tri(spur, right, pt(i + 1, BASE), sunRight ? lit : shade);
+      if (h > 70) {   // snow cap, one half lit and one shaded
+        const k = 0.36, mix = (p) => [top[0] + (p[0] - top[0]) * k, top[1] + (p[1] - top[1]) * k, top[2] + (p[2] - top[2]) * k];
+        const a = mix(left), b = mix(spur), c = mix(right);
+        tri(a, top, b, sunRight ? capS : capL); tri(b, top, c, sunRight ? capL : capS);
+      }
+    }
+    // real peaks: painted back to front (the dome has no depth test), lit by hand
+    const defs = SKY_PEAKS.map(kitDef).filter((d) => d && d.geometry);
+    if (!defs.length || this.rp.h < 0.4) return;
+    const tris = [], n = rr.int(3, 5), v = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), c = new THREE.Color();
+    for (let k = 0; k < n; k++) {
+      const def = defs[(this.seed + k) % defs.length];
+      const az = lerp(-0.95, 0.95, n > 1 ? k / (n - 1) : 0.5) + rr.range(-0.12, 0.12), r = 900 - rr.range(0, 60), sc = rr.range(4.2, 6.2) * (0.6 + 0.4 * tall);
+      _m4.compose(_p3.set(r * Math.sin(az), -100, -r * Math.cos(az)), _q4.setFromAxisAngle(UP, -az), _s3.set(sc, sc, sc));
+      const P = def.geometry.attributes.position, C = def.geometry.attributes.color;
+      for (let i = 0; i < P.count; i += 3) {
+        const q = [0, 1, 2].map((j) => new THREE.Vector3().fromBufferAttribute(P, i + j).applyMatrix4(_m4));
+        const nrm = e1.subVectors(q[1], q[0]).cross(e2.subVectors(q[2], q[0])).normalize();
+        v.copy(q[0]).add(q[1]).add(q[2]).multiplyScalar(1 / 3);
+        if (nrm.dot(v) >= 0) continue;   // turned away from the viewer
+        const sun = 0.62 + 0.55 * Math.max(0, nrm.dot(sunDir)), y = v.y;
+        c.setRGB(C.getX(i) * sun, C.getY(i) * sun, C.getZ(i) * sun).multiply(rock.clone().lerp(new THREE.Color(0xffffff), 0.65));
+        c.lerp(hor, 0.34 + 0.6 * (1 - smooth(-90, 60, y)));
+        tris.push({ q, c: c.clone(), z: v.lengthSq() });
+      }
+    }
+    tris.sort((a, b) => b.z - a.z);
+    for (const { q, c: col } of tris) tri(q[0].toArray(), q[1].toArray(), q[2].toArray(), col);
   }
 
   updateAurora(t) {
@@ -963,10 +1036,11 @@ export class Scenery {
     this.snowPos.setUsage(THREE.DynamicDrawUsage);
     g.setAttribute('position', this.snowPos);
     g.setDrawRange(0, this.snowN);
-    const m = new THREE.PointsMaterial({
+    const m = keep('snow', () => new THREE.PointsMaterial({
       size: 0.6, sizeAttenuation: true, color: th.id === 'night' ? 0xdce8ff : 0xffffff, map: glowTexture('flake'),
       transparent: true, opacity: 0.55 + 0.4 * th.snowfall, depthWrite: false, fog: false,
-    });
+    }));
+    m.color.set(this.theme.flake || 0xffffff);
     this.snow = new THREE.Points(g, m);
     this.snow.frustumCulled = false;
     this.snow.renderOrder = 10;
@@ -1028,7 +1102,7 @@ export class Scenery {
     ico.dispose();
     const geo = acc.build(false);
     // Unlit: shading is baked into the vertex colours, the theme tints it through the instance colour.
-    const mat = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false });
+    const mat = keep('cloud', () => new THREE.MeshBasicMaterial({ vertexColors: true, fog: false }));
     const n = Math.round(6 + 18 * th.clouds);
     this.cloudN = n;
     this.clouds = new THREE.InstancedMesh(geo, mat, n);
@@ -1094,15 +1168,20 @@ export class Scenery {
       const side = x < 0 ? 0 : 1;
       const base = W.baseY(dc);
       const b100 = W.groundY(side ? X0 : -X0, dc) - base;
-      const cr = b100 + 55 + 120 * fbm1(dc * 0.0052 + side * 31.7, sd + side * 5);
+      const P = this.rp;
+      const cr = b100 + (55 + 120 * fbm1(dc * 0.0052 + side * 31.7, sd + side * 5)) * P.h * (0.65 + 0.7 * noise2(dc * 0.0013, side * 3.7, sd + 77));
       const xc = 200 + 70 * fbm1(dc * 0.0041 + 9.3 + side * 17.1, sd + 3);
       let rel;
       if (X <= xc) { const u = (X - 100) / (xc - 100); rel = b100 + (cr - b100) * u * (1.7 - 0.7 * u); }
       else { const u = clamp((X - xc) / (440 - xc), 0, 1); rel = cr * (1 - 0.74 * u * u * (3 - 2 * u)); }
       const w = smooth(100, 175, X);
-      rel += w * (62 * ridged(noise2(X * 0.045 + side * 50, dc * 0.036, sd + 9)) + 26 * ridged(noise2(X * 0.1 + 3, dc * 0.085, sd + 21)) - 44);
-      const floor = b100 * 0.85 + (X - 100) * 0.15;
-      if (rel < floor) rel = floor;
+      rel += w * P.jag * (62 * ridged(noise2(X * 0.03 + side * 50, dc * 0.022, sd + 9)) + 20 * ridged(noise2(X * 0.065 + 3, dc * 0.05, sd + 21)) - 41);
+      if (side === this.openSide) rel = lerp(b100, 14, smooth(100, 200, X)) + Math.max(0, rel - 30) * smooth(240, 380, X);   // the drop: sky over the bank, a far range beyond
+      else {
+        if (P.strata || P.shelf) rel = lerp(rel, terrace(rel, P.strata || P.shelf), w);
+        const floor = b100 * 0.85 + (X - 100) * 0.15;
+        if (rel < floor) rel = floor;
+      }
       y = base + rel;
     }
     if (q > 0) {
@@ -1132,23 +1211,9 @@ export class Scenery {
     const W = this.world, th = this.theme;
     const dEnd = W.dEnd;
     const acc = new Accum(1 << 15);
-    const rock = new THREE.Color(th.rock), rockDark = new THREE.Color(th.rock).multiplyScalar(0.7);
-    const rockLight = new THREE.Color(th.rock).lerp(new THREE.Color(0xffffff), 0.22);
-    const snow = new THREE.Color(th.snow), snowShade = new THREE.Color(th.snow).lerp(new THREE.Color(th.horizon), 0.28);
-    const hor = new THREE.Color(th.horizon);
+    this.ridgeCol = this.makeRidgeCol();
     const sd = this.sd;
-    const tmp = new THREE.Color();
-
-    const faceColor = (ny, cx, cy, cd, hz) => {
-      const X = Math.abs(cx);
-      const rel = cy - W.baseY(clamp(cd, -70, dEnd));
-      const edge = 1.3 * (1 - smooth(80, 160, X));
-      const score = (ny - 0.45) * 2.4 + (rel - 150) / 130 + edge + (hz - 0.5) * 0.6;
-      if (score > 0) tmp.copy(snow).lerp(snowShade, hz * 0.5);
-      else tmp.copy(rockDark).lerp(rockLight, clamp(0.2 + ny * 0.7 + hz * 0.4, 0, 1));
-      tmp.lerp(hor, smooth(180, 440, X) * 0.4);
-      return tmp;
-    };
+    const faceColor = (ny, cx, cy, cd, hz) => this.ridgeFaceColor(ny, cx, cy, Math.min(cd, dEnd), hz);
 
     const grid = (xs, ds, central) => {
       const nx = xs.length, nd = ds.length;
@@ -1181,7 +1246,7 @@ export class Scenery {
       }
     };
 
-    const outerR = [80, 90, 100, 118, 140, 168, 200, 236, 276, 322, 374, 430];
+    const outerR = [80, 90, 100, 112, 126, 142, 160, 182, 206, 236, 276, 322, 374, 430];
     const outerL = outerR.map((v) => -v).reverse();
     const central = [-80, -60, -40, -20, 0, 20, 40, 60, 80];
     // Side strips along the whole valley.
@@ -1190,6 +1255,7 @@ export class Scenery {
     rows.push(dEnd);
     grid(outerL, rows, false);
     grid(outerR, rows, false);
+    this.ridgeForest(acc, -60, dEnd);
     // End wall (behind the town) and summit (behind the start): central part + two outer parts per end.
     const Q = [];
     for (let q = 16; q <= 480; q += 16) Q.push(q);
@@ -1203,7 +1269,7 @@ export class Scenery {
     grid(outerR, sumRows, false);
 
     const geo = acc.build(true);
-    const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+    const mat = lambert();
     this.ridges = new THREE.Mesh(geo, mat);
     this.ridges.frustumCulled = false;
     this.group.add(this.ridges);
@@ -1212,17 +1278,12 @@ export class Scenery {
   // ---------------------------------------------------------------- endless ridges (chunks) + summit
 
   initEndlessRidges() {
-    this.ridgeMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+    this.ridgeMat = lambert();
     this.ridgeChunks = new Map();
-    this.ridgeCol = {
-      rock: new THREE.Color(this.theme.rock), rockDark: new THREE.Color(this.theme.rock).multiplyScalar(0.7),
-      rockLight: new THREE.Color(this.theme.rock).lerp(new THREE.Color(0xffffff), 0.22),
-      snow: new THREE.Color(this.theme.snow), snowShade: new THREE.Color(this.theme.snow).lerp(new THREE.Color(this.theme.horizon), 0.28),
-      hor: new THREE.Color(this.theme.horizon), tmp: new THREE.Color(),
-    };
+    this.ridgeCol = this.makeRidgeCol();
     this.ridgeTransN = 0;
     this.ridgeNear = [-80, -60, -40, -20, 0, 20, 40, 60, 80];
-    this.ridgeOuterR = [96, 100, 118, 140, 168, 200, 236, 276, 322, 374, 430];
+    this.ridgeOuterR = [96, 100, 112, 126, 142, 160, 182, 206, 236, 276, 322, 374, 430];
     this.ridgeOuterL = this.ridgeOuterR.map((v) => -v).reverse();
     this.updateEndlessRidges({ d: 0 }, true);
     // the summit behind the start
@@ -1238,6 +1299,17 @@ export class Scenery {
     this.group.add(this.summit);
   }
 
+  makeRidgeCol() {
+    const th = this.theme, rock = new THREE.Color(th.rock), snow = new THREE.Color(th.snow);
+    return {
+      rock, rockDark: rock.clone().multiplyScalar(0.7), rockLight: rock.clone().lerp(new THREE.Color(0xffffff), 0.22),
+      strata: [rock.clone().multiplyScalar(0.72), rock.clone(), rock.clone().lerp(new THREE.Color(0xffd9a0), 0.55)],
+      ice: [new THREE.Color(0x6fa8e0), new THREE.Color(0x9fd4f4)].map((c) => (/^(night|neon)/.test(th.id) ? c.multiplyScalar(0.6) : c)),
+      wood: new THREE.Color(0x1f6e56).lerp(new THREE.Color(th.horizon), 0.3), woodTip: snow.clone().lerp(new THREE.Color(th.horizon), 0.25),
+      snow, snowShade: snow.clone().lerp(new THREE.Color(th.horizon), 0.28), hor: new THREE.Color(th.horizon), tmp: new THREE.Color(),
+    };
+  }
+
   ridgeFaceColor(ny, cx, cy, cd, hz) {
     const W = this.world, K = this.ridgeCol;
     const X = Math.abs(cx);
@@ -1245,7 +1317,10 @@ export class Scenery {
     const edge = 1.3 * (1 - smooth(80, 160, X));
     const score = (ny - 0.45) * 2.4 + (rel - 150) / 130 + edge + (hz - 0.5) * 0.6;
     const tmp = K.tmp;
-    if (score > 0) tmp.copy(K.snow).lerp(K.snowShade, hz * 0.5);
+    const P = this.rp;
+    if (P.strata && ny < 0.93) tmp.copy(K.strata[((Math.floor(rel / P.strata * 2) % 3) + 3) % 3]).multiplyScalar(0.9 + hz * 0.2);
+    else if (P.shelf && ny < 0.62) tmp.copy(K.ice[hz < 0.5 ? 0 : 1]);
+    else if (score > 0) tmp.copy(K.snow).lerp(K.snowShade, hz * 0.5);
     else tmp.copy(K.rockDark).lerp(K.rockLight, clamp(0.2 + ny * 0.7 + hz * 0.4, 0, 1));
     tmp.lerp(K.hor, smooth(180, 440, X) * 0.4);
     return tmp;
@@ -1282,6 +1357,21 @@ export class Scenery {
     }
   }
 
+  // Trees on a forested ridge (far enough that two cones read as a pine).
+  ridgeForest(acc, d0, d1) {
+    if (!this.rp.forest) return;
+    const K = this.ridgeCol || this.makeRidgeCol();
+    for (let d = d0; d < d1; d += 9) {
+      for (let k = 0; k < 4; k++) {
+        const side = k & 1 ? 1 : -1, h = hash2(Math.round(d * 7), k, this.sd), h2 = hash2(k, Math.round(d * 3), this.sd + 5);
+        const x = side * (Math.max(100, this.world.halfWidth(d)) + 4 + h * 70), s = 3 + h2 * 3.5, dd = d + h2 * 8;
+        const y = this.ridgeH(x, dd, false) - 1;
+        acc.cone(x, y, -dd, s * 0.62, s * 1.5, 5, h * 3, K.wood, K.wood);
+        acc.cone(x, y + s * 0.8, -dd, s * 0.45, s * 1.25, 5, h * 3 + 0.5, K.wood, K.woodTip);
+      }
+    }
+  }
+
   buildRidgeChunk(k) {
     const CHK = 112;
     const d0 = k * CHK;
@@ -1291,6 +1381,7 @@ export class Scenery {
     const acc = new Accum(1 << 12);
     this.ridgeGrid(acc, this.ridgeOuterL, rows, false);
     this.ridgeGrid(acc, this.ridgeOuterR, rows, false);
+    this.ridgeForest(acc, d0, d0 + CHK);
     const mesh = new THREE.Mesh(acc.build(true), this.ridgeMat);   // (frustum culled: the chunks behind the camera cost no draw call)
     this.group.add(mesh);
     return mesh;
@@ -1413,9 +1504,8 @@ export class Scenery {
     const geo = a.build(true);
     // banner faces: flat normals from computeVertexNormals() already point to +z / -z
     geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-    const mat = new THREE.MeshLambertMaterial({
-      vertexColors: true, map: tex || null, emissive: 0x262626, transparent: true, opacity: 1,
-    });
+    const mat = keep(tex ? 'banner' : 'banner-plain', () => new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x262626, transparent: true }));
+    mat.map = tex || null; mat.opacity = 1;
     this.banners = new THREE.Mesh(geo, mat);
     this.banners.frustumCulled = false;
     this.group.add(this.banners);
@@ -1482,6 +1572,131 @@ export class Scenery {
       if (score < bestScore) { bestScore = score; best = { x, d: dd, ang, side, min: fp.min, max: fp.max }; }
     }
     return best;
+  }
+
+  coneGroves(push) {
+    const W = this.world, rng = this.rng, L = W.L, dEnd = W.dEnd;
+    const greens = [new THREE.Color(0x1b8048), new THREE.Color(0x219555), new THREE.Color(0x29aa62), new THREE.Color(0x17703f)];
+    const tip = new THREE.Color(0xe6f1fb);
+    for (const side of [-1, 1]) {
+      for (let d = -45; d < dEnd + 40; d += rng.range(8, 15)) {
+        const cluster = rng.int(1, 2);
+        for (let c = 0; c < cluster; c++) {
+          const dd = d + rng.range(-5, 5);
+          const hw = W.halfWidth(dd);
+          const x = side * Math.min(hw + rng.range(40, 78), 99);
+          const s = rng.range(1.0, 2.3) * (1 + 0.5 * clamp(dd / L, 0, 1));
+          const g1 = greens[rng.int(0, greens.length - 1)];
+          const y = Math.min(this.surfaceY(x - 1.5 * s, dd), this.surfaceY(x + 1.5 * s, dd), this.surfaceY(x, dd - 1.5 * s), this.surfaceY(x, dd + 1.5 * s)) - 0.1;
+          const rot = rng.next() * 3;
+          push(dd, (a) => {
+            const z = -dd;
+            a.cone(x, y + 0.2 * s, z, 1.7 * s, 2.5 * s, 5, rot, g1, tip);
+            a.cone(x, y + 1.5 * s, z, 1.25 * s, 2.2 * s, 5, rot + 0.4, g1, tip);
+            a.cone(x, y + 2.6 * s, z, 0.85 * s, 1.9 * s, 5, rot + 0.8, g1, tip);
+          });
+        }
+      }
+    }
+  }
+
+  planBank() {
+    const defs = BANK_KITS.map(kitDef);
+    if (defs.some((d) => !d || !d.geometry)) return false;
+    const W = this.world, rng = this.rng, L = W.L, dEnd = W.dEnd, th = this.theme;
+    const lists = BANK_KITS.map(() => []);
+    const lowest = (x, dd, rx, rd) => Math.min(this.surfaceY(x - rx, dd), this.surfaceY(x + rx, dd), this.surfaceY(x, dd - rd), this.surfaceY(x, dd + rd), this.surfaceY(x, dd));
+    const add = (type, x, dd, s, yaw, sink, tint, rx = 1.5 * s, rd = rx) => lists[BANK_KITS.indexOf(type)].push({ d: dd, x, y: lowest(x, dd, rx, rd) - sink, s, yaw, tint });
+    const grow = (dd) => 1 + 0.5 * clamp(dd / L, 0, 1);
+    const tree = (x, dd) => {
+      const t = rng.range(0, 1), type = t < 0.45 ? 'pine_tall' : t < 0.8 || th.id === 'volcano' ? 'pine_classic' : 'birch_single';
+      const s = rng.range(0.85, 1.7) * grow(dd) * (type === 'pine_tall' ? 1 : 1.35), k = rng.range(0.9, 1.08);
+      add(type, x, dd, s, rng.range(0, TAU), 0.3 * s, [k, k, k]);
+    };
+    const step = Math.max(1, dEnd / 2200);   // (very long mountains: the same number of trees, spread a little wider)
+    for (const side of [-1, 1]) {
+      for (let d = -45; d < dEnd + 40; d += rng.range(9, 16) * step) {
+        for (let c = rng.int(1, 2); c > 0; c--) {
+          const dd = d + rng.range(-5, 5);
+          tree(side * Math.min(W.halfWidth(dd) + rng.range(30, 76), 99), dd);
+        }
+      }
+      // rock walls that break the smooth bank: a row of tiles (never the same twice in a row), closed by a tree
+      const tint = th.id === 'canyon' ? [1.3, 0.82, 0.6] : th.id === 'volcano' || th.id === 'kabus' ? [0.72, 0.62, 0.66] : [1, 1, 1];
+      for (let d = rng.range(30, 70); d < dEnd; d += rng.range(75, 130) * step) {
+        const off = rng.range(19, 34), n = rng.int(2, 4);
+        let dd = d, last = -1;
+        for (let i = 0; i < n; i++) {
+          let k = rng.int(0, WALL_KITS.length - 2);
+          if (k >= last && last >= 0) k++;
+          last = k;
+          const type = WALL_KITS[k], s = rng.range(1.5, 2.3) * grow(dd) * (type === 'rock_large' ? 1.5 : type === 'snow_bank' ? 1.8 : 1);
+          const x = side * Math.min(W.halfWidth(dd) + off + rng.range(-3, 3), 96);
+          const half = (type === 'rock_large' ? 2 : type === 'snow_bank' ? 2.6 : 4) * s;
+          if (this.clearOfStatics(x, dd, half * 0.6)) add(type, x, dd, s, -side * Math.PI / 2 + rng.range(-0.25, 0.25), 0.9 * s, type === 'snow_bank' ? [1, 1, 1] : tint, s * 1.2, half * 0.5);
+          dd += half * 1.7;
+        }
+        tree(side * Math.min(W.halfWidth(dd) + off, 98), dd + 3);
+      }
+    }
+    const mat = keep('bank-kit', () => kitMaterial({ glow: 0.35 }));
+    this.bank = lists.map((list, k) => {
+      if (!list.length) return null;
+      list.sort((a, b) => a.d - b.d);
+      const n = list.length, d = new Float32Array(n), m = new Float32Array(n * 16), c = new Float32Array(n * 3);
+      list.forEach((p, i) => {
+        d[i] = p.d;
+        _m4.compose(_p3.set(p.x, p.y, -p.d), _q4.setFromAxisAngle(UP, p.yaw), _s3.set(p.s, p.s, p.s)).toArray(m, i * 16);
+        c.set(p.tint, i * 3);
+      });
+      const geo = defs[k].geometry.clone();   // (dispose() frees what the group holds: the kit's own geometry stays)
+      const mesh = new THREE.InstancedMesh(geo, mat, n);
+      mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3);
+      mesh.frustumCulled = false; mesh.count = 0;
+      this.group.add(mesh);
+      return { mesh, d, m, c, i0: -1, i1: -1 };
+    }).filter(Boolean);
+    return true;
+  }
+
+  // Copy the instances inside the window to the front of each mesh (only when the window moves past one).
+  updateBank(d0, d1) {
+    for (const B of this.bank || []) {
+      let i0 = 0, i1 = 0;
+      const d = B.d, n = d.length;
+      while (i0 < n && d[i0] < d0) i0++;
+      i1 = i0;
+      while (i1 < n && d[i1] < d1) i1++;
+      if (i0 === B.i0 && i1 === B.i1) continue;
+      B.i0 = i0; B.i1 = i1;
+      const M = B.mesh.instanceMatrix.array, C = B.mesh.instanceColor.array;
+      for (let k = i0 * 16, j = 0; k < i1 * 16; k++, j++) M[j] = B.m[k];
+      for (let k = i0 * 3, j = 0; k < i1 * 3; k++, j++) C[j] = B.c[k];
+      B.mesh.count = i1 - i0;
+      B.mesh.instanceMatrix.needsUpdate = true; B.mesh.instanceColor.needsUpdate = true;
+    }
+  }
+
+  // From DAĞ 11 one landmark stands on a bank before each gate (never on the track, nothing to hit).
+  planSetPieces(push) {
+    const W = this.world, L = W.lvl;
+    if (!L || !(L.n >= 11) || !L.gates) return;
+    const list = SET_PIECES[this.theme.id] || SET_PIECES.canyon;
+    L.gates.forEach((g, i) => {
+      const def = kitDef(list[(this.seed + i) % list.length]);
+      if (!def || !def.geometry) return;
+      const d = g.d - 40, side = (this.seed + i) & 1 ? 1 : -1, s = clamp(0.75 + g.minR * 0.09, 0.8, 2.6);
+      const rad = Math.max(-def.bbox[0], def.bbox[3]) * s;
+      const x = side * Math.min(W.halfWidth(d) + 14 + rad, 110), y = this.surfaceY(x, d) - 0.12 * def.height * s;
+      push(d, (a) => {
+        _m4.compose(_p3.set(x, y, -d), _q4.setFromAxisAngle(UP, -side * Math.PI / 2 * 0.7), _s3.set(s, s, s));
+        a.geo(def.geometry.index ? def.geometry.toNonIndexed() : def.geometry, _m4);
+        if (def.spin) {
+          _mA.makeTranslation(def.hub[0], def.hub[1], def.hub[2]).premultiply(_m4);
+          a.geo(def.spin.index ? def.spin.toNonIndexed() : def.spin, _mA);
+        }
+      });
+    });
   }
 
   buildDecor() {
@@ -1551,29 +1766,9 @@ export class Scenery {
       });
     }
 
-    // pine groves on the far banks
-    const greens = [new THREE.Color(0x1b8048), new THREE.Color(0x219555), new THREE.Color(0x29aa62), new THREE.Color(0x17703f)];
-    const tip = new THREE.Color(0xe6f1fb);
-    for (const side of [-1, 1]) {
-      for (let d = -45; d < dEnd + 40; d += rng.range(8, 15)) {
-        const cluster = rng.int(1, 2);
-        for (let c = 0; c < cluster; c++) {
-          const dd = d + rng.range(-5, 5);
-          const hw = W.halfWidth(dd);
-          const x = side * Math.min(hw + rng.range(40, 78), 99);
-          const s = rng.range(1.0, 2.3) * (1 + 0.5 * clamp(dd / L, 0, 1));
-          const g1 = greens[rng.int(0, greens.length - 1)];
-          const y = Math.min(this.surfaceY(x - 1.5 * s, dd), this.surfaceY(x + 1.5 * s, dd), this.surfaceY(x, dd - 1.5 * s), this.surfaceY(x, dd + 1.5 * s)) - 0.1;
-          const rot = rng.next() * 3;
-          push(dd, (a) => {
-            const z = -dd;
-            a.cone(x, y + 0.2 * s, z, 1.7 * s, 2.5 * s, 5, rot, g1, tip);
-            a.cone(x, y + 1.5 * s, z, 1.25 * s, 2.2 * s, 5, rot + 0.4, g1, tip);
-            a.cone(x, y + 2.6 * s, z, 0.85 * s, 1.9 * s, 5, rot + 0.8, g1, tip);
-          });
-        }
-      }
-    }
+    // pine groves and rock walls on the banks: kit models drawn instanced (the old cone trees while the pack is not in)
+    if (!this.planBank()) this.coneGroves(push);
+    this.planSetPieces(push);
 
     // ski lift: pylons + cables (static); chairs are a separate InstancedMesh
     this.planLift(push);
@@ -1591,7 +1786,7 @@ export class Scenery {
     }
     this.decorV[n] = acc.n;
     const geo = acc.build(true);
-    const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+    const mat = lambert();
     this.decor = new THREE.Mesh(geo, mat);
     this.decor.frustumCulled = false;
     this.group.add(this.decor);
@@ -1613,6 +1808,7 @@ export class Scenery {
     const k = 1 + ball.r * 0.4;
     const i0 = this.lowerBoundD(ball.d - 110 - 7 * ball.r);
     const i1 = this.lowerBoundD(ball.d + 340 + 14 * ball.r + k);
+    this.updateBank(ball.d - 110 - 7 * ball.r, ball.d + 340 + 14 * ball.r + k);
     if (i0 === this.decorWin0 && i1 === this.decorWin1) return;
     this.decorWin0 = i0; this.decorWin1 = i1;
     const v0 = this.decorV[i0], v1 = this.decorV[i1];
@@ -1727,7 +1923,7 @@ export class Scenery {
     a.box(-0.8, -2.4, 0.35, 0.04, 0.2, 0.04, 0, dark);
     a.box(0.8, -2.4, 0.35, 0.04, 0.2, 0.04, 0, dark);
     const geo = a.build(true);
-    const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+    const mat = lambert();
     const per = Math.max(4, Math.floor(Math.abs(L.len) / 34));
     this.chairPer = per;
     this.chairs = new THREE.InstancedMesh(geo, mat, per * 2);
@@ -1787,7 +1983,7 @@ export class Scenery {
     a.tri(t0[0], t0[1], t0[2], t1[0], t1[1], t1[2], tip[0], tip[1], tip[2], white);
     a.tri(t0[0], t0[1], t0[2], tip[0], tip[1], tip[2], t1[0], t1[1], t1[2], white);
     const geo = a.build(true);
-    const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+    const mat = lambert();
     const list = [];
     // along the piste edge, alternating sides
     let k = 0;
@@ -1841,7 +2037,7 @@ export class Scenery {
     a.tri(nose[0], nose[1], nose[2], wl[0], wl[1], wl[2], tail[0], tail[1], tail[2], c);
     a.tri(nose[0], nose[1], nose[2], tail[0], tail[1], tail[2], wr[0], wr[1], wr[2], c);
     const geo = a.build(true);
-    const mat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, fog: false });
+    const mat = keep('birds', () => new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, fog: false }));
     this.birdN = 9;
     this.birds = new THREE.InstancedMesh(geo, mat, this.birdN);
     this.birds.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -1999,7 +2195,7 @@ export class Scenery {
     this.actorPos = geo.attributes.position;
     this.actorPos.setUsage(THREE.DynamicDrawUsage);
     this.actorOut = this.actorPos.array;
-    this.actors = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
+    this.actors = new THREE.Mesh(geo, lambert());
     this.actors.frustumCulled = false;
     this.group.add(this.actors);
 
@@ -2027,9 +2223,9 @@ export class Scenery {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(c4, 4));
-    const m = new THREE.MeshBasicMaterial({
+    const m = keep('ufo-beam', () => new THREE.MeshBasicMaterial({
       vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, blending: THREE.AdditiveBlending, fog: false,
-    });
+    }));
     this.beam = new THREE.Mesh(g, m);
     this.beam.frustumCulled = false;
     this.beam.renderOrder = 5;
@@ -2262,13 +2458,15 @@ export class Scenery {
       if (o.material) {
         const ms = Array.isArray(o.material) ? o.material : [o.material];
         for (const m of ms) {
-          if (m.map) m.map.dispose();
-          if (m.emissiveMap) m.emissiveMap.dispose();
+          if (m.userData.keep) continue;
+          m.map?.dispose();
           m.dispose();
         }
       }
       if (o.isInstancedMesh) o.dispose();
     });
+    this.bannerTex?.dispose();
+    for (const k in this._bdTex) this._bdTex[k].tex?.dispose();
     this.hemi.dispose?.();
     this.sun.dispose?.();
     this.group.clear();

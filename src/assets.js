@@ -13,8 +13,9 @@
 //     kind / theme   as in assets-src/<kit>/kit.json ('house', 'landmark', 'villager' ... / 'village', 'istanbul' ...)
 //   ferris_wheel, windmill: + spin (the wheel's geometry, centred on its hub) and hub [x, y, z]: a second mesh at hub, turned about +Z.
 //   yeti: { scene, clips } instead of geometry (skinned; `GLB.yeti = kit('yeti')` feeds cloneYeti() in glb.js). Its colours expect the skin tint [2, 1.95, 2].
-//   kitMaterial()            -> a new material that shows a kit as on its Blender sheet (flat Lambert, blue snow shade, a small gain): one per mode is enough for
-//                                 any number of InstancedMesh / BatchedMesh. Keep it FrontSide (DoubleSide turns snow_globe into a solid ball), add no AO / gradient.
+//   kitMaterial({ glow, floor }) -> a new material that shows a kit as on its Blender sheet (flat Lambert, blue snow shade, a small gain): one per mode is enough for
+//                                 any number of InstancedMesh / BatchedMesh. glow lights the window-yellow vertex colours, floor = the least share of its own
+//                                 colour a model keeps in dark or tinted light. One program for all values. Keep it FrontSide (DoubleSide turns snow_globe into a solid ball), add no AO / gradient.
 //   Look at a kit in the game's own renderer: ?debug&hq&gallery=town
 //
 // KENNEY SET
@@ -128,7 +129,7 @@ async function fetchPack(base, name) {
 
 // ---------- kits (see the top of the file) ----------
 export const MODE_KITS = {
-  menu: ['landmarks', 'nature'],
+  menu: ['nature', 'cast', 'town', 'landmarks'],
   cig: ['town', 'nature', 'cast', 'landmarks'],
   rush: ['cast', 'nature', 'landmarks'],
   arena: ['nature'],
@@ -136,7 +137,7 @@ export const MODE_KITS = {
 const KIT = {}, kitP = {};
 
 // The gain undoes what the game's lights take off compared with the Blender sheets (facades about a quarter darker, snow a warm grey).
-export const kitMaterial = () => patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, color: new THREE.Color(1.18, 1.2, 1.24) }), { snow: true });
+export const kitMaterial = ({ glow = 0.35, floor = 0.35 } = {}) => patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, color: new THREE.Color(1.18, 1.2, 1.24) }), { snow: true, kit: { glow, floor } });
 
 export const kit = (key) => KIT[key] || null;
 
