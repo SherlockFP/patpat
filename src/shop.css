@@ -22,6 +22,7 @@
   font-size: 34px; line-height: 1; letter-spacing: 0.01em; transform: rotate(-2deg); transform-origin: left center;
   text-shadow: 0 3px 0 var(--ink), 2px 2px 0 var(--ink), -2px 2px 0 var(--ink), 2px -2px 0 var(--ink), -2px -2px 0 var(--ink), 0 6px 12px rgba(10, 30, 60, 0.35);
 }
+:lang(en) .cs-title { font-size: clamp(22px, 6.8vw, 34px); }   /* WARDROBE is wider than DOLAP: it ran under the purse */
 .cs-sub { margin-top: 5px; font-size: 12px; font-weight: 800; letter-spacing: 0.14em; color: var(--ink); }
 .cs-coins {
   display: flex; align-items: center; gap: 6px; padding: 6px 12px 6px 10px; border-radius: 16px;
@@ -213,6 +214,15 @@
     linear-gradient(35deg, rgba(0, 50, 110, 0) 0 52%, rgba(0, 50, 110, 0.24) 52% 100%),
     linear-gradient(150deg, var(--a), var(--b));
 }
+.p-shard { background: linear-gradient(115deg, transparent 38%, rgba(255, 255, 255, 0.6) 38% 52%, transparent 52%), linear-gradient(35deg, transparent 52%, rgba(20, 60, 190, 0.3) 52%), linear-gradient(150deg, var(--a), var(--c)); }
+.p-flowers {
+  background: radial-gradient(circle at 32% 26%, rgba(255, 255, 255, 0.45), transparent 38%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-14 -14 28 28'%3E%3Cg fill='%23fff'%3E%3Cellipse rx='2.9' ry='10'/%3E%3Cellipse rx='2.9' ry='10' transform='rotate(60)'/%3E%3Cellipse rx='2.9' ry='10' transform='rotate(120)'/%3E%3C/g%3E%3Ccircle r='3' fill='%239fe0ff'/%3E%3C/svg%3E") 3px 6px / 36px 36px, var(--a);
+}
+.p-aurora { background: radial-gradient(circle at 34% 28%, rgba(255, 255, 255, 0.5), transparent 24%), radial-gradient(ellipse 95% 46% at 40% 78%, var(--a) 0 58%, var(--b) 72%, var(--c) 92%, transparent), var(--a); }
+.p-crown { background: linear-gradient(transparent 14%, var(--c) 14% 27%, transparent 27%), radial-gradient(circle at 34% 34%, #7a4ab0, var(--a) 45%, var(--b) 100%); }
+.p-curtain { background: linear-gradient(transparent 44%, var(--c) 44% 57%, transparent 57%), radial-gradient(circle at 34% 28%, rgba(255, 255, 255, 0.45), transparent 34%), repeating-linear-gradient(90deg, var(--b) 0 3px, var(--a) 7px, var(--b) 11px); }
+.cs-prev .dgs.crn { top: -10px; width: 14px; height: 24px; margin-left: -7px; }
 .p-tiles {
   background:
     linear-gradient(rgba(23, 52, 92, 0.6) 2px, transparent 2px) 0 0 / 14px 14px,
@@ -586,6 +596,7 @@
 .cs-vb.buy.poor, .cs-vb.buy.lock { background: linear-gradient(180deg, #bcc7d6, #98a7bb); text-shadow: 0 2px 0 #6d7c92; }
 .cs-vb.buy.on { background: linear-gradient(180deg, #ffe27a, var(--gold)); color: var(--ink); text-shadow: none; }
 .cs-coll { width: 100%; max-width: 520px; margin: 0 auto; padding: 2px 16px 0; flex: none; box-sizing: border-box; }
+.cs-gems { float: right; font-size: 13px; color: var(--ink); }
 .cs-collt { font-size: 13px; letter-spacing: 0.03em; color: var(--ink); }
 .cs-collb { height: 7px; margin-top: 3px; border-radius: 4px; background: rgba(23, 52, 92, 0.2); overflow: hidden; }
 .cs-collb i { display: block; height: 100%; background: linear-gradient(90deg, #ffe066, #ff9a3a); }
@@ -598,6 +609,7 @@
 .cs-prev.fxp .fg { font-style: normal; font-size: 40px; line-height: 1; color: #fff; text-shadow: 0 2px 0 var(--ink), 2px 0 0 var(--ink), -2px 0 0 var(--ink); }
 .cs-up .ui.mini { position: relative; width: 48px; height: 48px; flex: none; font-size: 0; }
 .cs-up .ui.mini .cs-prev { position: absolute; left: 0; top: 0; transform: scale(0.55); transform-origin: top left; }
+.cs-up .ui.mini .cs-prev.trail { width: 87px; }   /* (100 % of the 48 px box left no ribbon to see) */
 .cs-up .ui.set { display: flex; flex-wrap: wrap; gap: 2px; width: 100px; font-size: 0; flex: none; }
 .cs-up .ui.set .ui.mini { width: 24px; height: 24px; }
 .cs-up .ui.set .ui.mini .cs-prev { transform: scale(0.27); }

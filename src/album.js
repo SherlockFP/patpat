@@ -27,14 +27,17 @@ const INFO = [
   ['Taksi', 'Taksimetre hâlâ yazıyor.', TOWN], ['İtfaiye', 'Kar yangını söndürmez.', TOWN], ['Ambulans', 'Siren içeriden geliyor.', TOWN],
   ['Traktör', 'Tarla yarım kaldı.', TOWN], ['Sokak Lambası', 'İçin aydınlandı.', TOWN], ['Fıçı', 'Turşu çıktı.', TOWN],
 ];
+// [id, icon, name, sky, ground]: a found place is a little postcard in its own colours
 const PLACES = [
-  ['snow', '🏔️', 'Karlı Zirve'], ['forest', '🌲', 'Çam Ormanı'], ['greenhill', '🌼', 'Yeşil Tepe'], ['kapadokya', '🎈', 'Kapadokya'], ['town', '🏘️', 'Kasaba'],
-  ['desert', '🏜️', 'Çöl Kanyonu'], ['icecave', '🧊', 'Buz Mağarası'], ['candy', '🍭', 'Şeker Diyarı'], ['sakura', '🌸', 'Sakura Vadisi'], ['istanbul', '🌉', 'İstanbul Boğazı'],
-  ['neon', '🌃', 'Neon Gece'], ['moon', '🌙', 'Ay Yüzeyi'], ['pirate', '🏴‍☠️', 'Korsan Koyu'], ['volcano', '🌋', 'Volkan'], ['aurora', '🌌', 'Kuzey Işıkları'],
-  ['bamboo', '🎋', 'Bambu Ormanı'], ['glacier', '❄️', 'Buz Krallığı'], ['carnival', '🎡', 'Lunapark'],
+  ['snow', '🏔️', 'Karlı Zirve', '#6db7ff', '#eaf4ff'], ['forest', '🌲', 'Çam Ormanı', '#8fd3ff', '#3c9a5a'], ['greenhill', '🌼', 'Yeşil Tepe', '#9be0ff', '#7ccf4f'], ['kapadokya', '🎈', 'Kapadokya', '#ffb27a', '#d99a62'], ['town', '🏘️', 'Kasaba', '#ffd28a', '#e9eef8'],
+  ['desert', '🏜️', 'Çöl Kanyonu', '#ffcf6e', '#d9843a'], ['icecave', '🧊', 'Buz Mağarası', '#3f7fe0', '#9fe6ff'], ['candy', '🍭', 'Şeker Diyarı', '#ffb3e0', '#ff7fbf'], ['sakura', '🌸', 'Sakura Vadisi', '#ffd6ea', '#f49ac2'], ['istanbul', '🌉', 'İstanbul Boğazı', '#ff9d6b', '#2f7dc8'],
+  ['neon', '🌃', 'Neon Gece', '#2a1560', '#ff4fd8'], ['moon', '🌙', 'Ay Yüzeyi', '#0f1636', '#a9b4cc'], ['pirate', '🏴‍☠️', 'Korsan Koyu', '#6fd6e8', '#e8c98a'], ['volcano', '🌋', 'Volkan', '#7a2430', '#3b2230'], ['aurora', '🌌', 'Kuzey Işıkları', '#0f2f5c', '#3dd6a8'],
+  ['bamboo', '🎋', 'Bambu Ormanı', '#c8f0b0', '#5fae4a'], ['glacier', '❄️', 'Buz Krallığı', '#8fc8ff', '#cfefff'], ['carnival', '🎡', 'Lunapark', '#ffc65c', '#e8503a'],
 ];
 // ids of runner/secretzones.js ZONES (that chunk is not imported here)
-const ZONES = [['gercekci', '📷', 'GERÇEKÇİ'], ['cizgi', '🖍️', 'ÇİZGİ FİLM'], ['murekkep', '✏️', 'ÇÖP ADAM'], ['orman', '🍄', 'TUHAF ORMAN'], ['piksel', '👾', 'RETRO PİKSEL'], ['neon', '🕹️', 'NEON SYNTHWAVE'], ['blok', '🧱', 'BLOK DÜNYA']];
+const ZONES = [['gercekci', '📷', 'GERÇEKÇİ', '#a9c4d8', '#7d8a92'], ['cizgi', '🖍️', 'ÇİZGİ FİLM', '#ffe14a', '#ff8a3a'], ['murekkep', '✏️', 'ÇÖP ADAM', '#f3f0e6', '#3a3a44'], ['orman', '🍄', 'TUHAF ORMAN', '#7a4fc0', '#3f8a5a'], ['piksel', '👾', 'RETRO PİKSEL', '#3fb7ff', '#4fae3a'], ['neon', '🕹️', 'NEON SYNTHWAVE', '#3a1470', '#ff3fb0'], ['blok', '🧱', 'BLOK DÜNYA', '#8fd0ff', '#6fae3f']];
+// each town is shown by its landmark from the same sprite sheet (no extra draw call)
+const TOWN_PIC = { alpine: 'house_tall', ski: 'gondola_station', harbour: 'ship', castle: 'castle', downtown: 'skyscraper', metro: 'stadium', colony: 'rocket_pad' };
 const TOWNS = { alpine: ['🏡', 'Dağ Köyü', 1], ski: ['🎿', 'Kayak Merkezi', 6], harbour: ['⚓', 'Buz Limanı', 11], castle: ['🏰', 'Kale Kasabası', 16], downtown: ['🏙️', 'Şehir Merkezi', 21], metro: ['🌆', 'Megakent', 31], colony: ['🚀', 'Uzay Kolonisi', 36] };
 
 /** the three pages as plain data (no DOM): items {id, icon?, name, line, where, n, got} */
@@ -43,11 +46,11 @@ export function albumPages(meta) {
   let zones = [];
   try { const z = JSON.parse(localStorage.getItem('patpat.secretZones') || '[]'); if (Array.isArray(z)) zones = z; } catch { /* a broken key is an empty page */ }
   const things = EAT_TYPES.map((id, i) => ({ id, name: INFO[i][0], line: INFO[i][1], where: INFO[i][2], n: a.eat[id] || 0, got: !!a.eat[id] }));
-  const places = PLACES.map(([id, icon, name]) => ({ id, icon, name, where: 'Yeti Rush’ta gez', got: meta.cardSeen(id) }))
-    .concat(ZONES.map(([id, icon, name]) => ({ id, icon, name, where: 'Rush’taki gizli geçit', got: zones.includes(id), secret: true })));
+  const places = PLACES.map(([id, icon, name, sky, ground]) => ({ id, icon, name, sky, ground, where: 'Yeti Rush’ta gez', got: meta.cardSeen(id) }))
+    .concat(ZONES.map(([id, icon, name, sky, ground]) => ({ id, icon, name, sky, ground, where: 'Rush’taki gizli geçit', got: zones.includes(id), secret: true })));
   const towns = [...new Set(WORLD_TOWN)].map((id) => {
     const t = a.towns[id], [icon, name, mountain] = TOWNS[id];
-    return { id, icon, name, got: !!t, n: t?.chain || 0, fin: !!t?.fin, where: `DAĞ ${mountain} kasabası` };
+    return { id, icon, name, pic: TOWN_PIC[id], got: !!t, n: t?.chain || 0, fin: !!t?.fin, where: `DAĞ ${mountain} kasabası` };
   });
   return [['ŞEYLER', things, 'cig'], ['YERLER', places, 'rush'], ['KASABALAR', towns, 'cig']].map(([title, items, mode], i) => {
     const have = items.filter((x) => x.got).length;
@@ -117,6 +120,7 @@ const CSS = `
 .al-card{background:#f6faff;border-radius:16px;padding:8px;text-align:center;box-shadow:0 3px 0 #8fb2e6;min-width:0}
 .al-card.no{background:#dbe8fb;box-shadow:none;border:2px dashed #47648f}
 .al-pic{width:96px;height:96px;margin:0 auto 4px;background-repeat:no-repeat;display:flex;align-items:center;justify-content:center;font-size:52px}
+.al-pic.post{width:auto;border-radius:10px;border:4px solid #fff;box-shadow:0 2px 6px rgba(23,52,92,.35)}
 .al-card.no .al-pic{filter:brightness(0);opacity:.28}
 .al-name{font-size:14px;font-weight:900;line-height:1.2}
 .al-n{display:inline-block;margin-top:3px;background:#17345c;color:#fff;border-radius:9px;padding:1px 8px;font-size:12px}
@@ -152,8 +156,13 @@ export function openAlbum({ root, meta, lib, onClose, onGo } = {}) {
   function card(p, it, i) {
     const c = h('div', 'al-card' + (it.got ? '' : ' no'));
     const pic = h('div', 'al-pic');
-    if (p.page === 1 && sheet?.has.has(i)) {
-      const col = i % COLS, row = Math.floor(i / COLS);
+    const at = p.page === 1 ? i : EAT_TYPES.indexOf(it.pic);
+    if (it.sky && it.got) {
+      pic.classList.add('post');
+      pic.style.backgroundImage = `radial-gradient(ellipse 75% 46% at 50% 100%, ${it.ground} 98%, transparent), linear-gradient(${it.sky}, #ffffff)`;
+    }
+    if (sheet?.has.has(at)) {
+      const col = at % COLS, row = Math.floor(at / COLS);
       pic.style.backgroundImage = `url(${sheet.url})`;
       pic.style.backgroundSize = `${COLS * 100}% ${sheet.rows * 100}%`;
       pic.style.backgroundPosition = `${(col / (COLS - 1)) * 100}% ${(row / (sheet.rows - 1)) * 100}%`;

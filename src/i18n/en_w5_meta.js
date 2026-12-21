@@ -138,6 +138,7 @@ export const words = {
   "ŞEYLER": "THINGS",
   "YERLER": "PLACES",
   "Gezildi": "Visited",
+  "Bedava Köy Binası": "Free Village Building",
   "Büyük final görüldü ✓": "Grand finale seen ✓",
   "Büyük final seni bekliyor": "The grand finale awaits",
   "BULMAYA GİT ▶": "GO FIND THEM ▶",
@@ -145,6 +146,8 @@ export const words = {
 export const patterns = [
   [/^En iyi zincir (\d+)$/, 'Best chain $1'],
   [/^(\d+)\/(\d+) bulundu$/, '$1/$2 found'],
+  [/^%(\d+) ✓$/, '$1% ✓'],
+  [/^%(\d+) 💎(\d+)$/, '$1% 💎$2'],
   [/^DAĞ (\d+) kasabası$/, 'MOUNTAIN $1 town'],
   [/^Altın Halka (\d+) · \+(\d+) 💎$/, 'Gold Ring $1 · +$2 💎'],
   [/^Vergi \+(\d+) ❄️\/gün$/, 'Tax +$1 ❄️/day'],

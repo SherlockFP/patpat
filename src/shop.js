@@ -84,6 +84,8 @@ const wobRing = (n, hMin, hRange, from = 0, span = 360) => ringOf(n, 'td', (i) =
   '--d': `-${((i * 0.43) % 1.7).toFixed(2)}s`,
 }));
 const PARTS = {
+  shard: { behind: ringOf(14, 'qu', (i) => ({ '--r': `${Math.round((360 / 14) * i)}deg`, '--h': `${14 + ((i * 5) % 9)}px` })) },
+  crown: { behind: [-32, -16, 0, 16, 32].map((r, i) => P('dgs crn', { '--x': `${18 + i * 16}%`, '--r': `${r}deg` })) },
   tendrils: { behind: wobRing(11, 14, 9) },
   flame: {
     behind: ringOf(9, 'fl', (i) => ({
@@ -352,6 +354,8 @@ export function openShop({ save, onClose, onSelect } = {}) {
   const collB = h('div', 'cs-collb');
   const collI = h('i');
   collB.appendChild(collI);
+  const gemT = h('span', 'cs-gems');   // the 💎 purse: the header only shows ❄️
+  coll.appendChild(gemT);
   coll.appendChild(collT);
   coll.appendChild(collB);
   const filtBar = h('div', 'cs-filt');
@@ -497,6 +501,7 @@ export function openShop({ save, onClose, onSelect } = {}) {
     pv = it;
     render(it.id, bought);
     showCoins(save.coins, bought);
+    gemT.textContent = '💎 ' + save.crystals();
     if (onSelect) onSelect(kind, it.id);
   }
 
@@ -646,6 +651,7 @@ export function openShop({ save, onClose, onSelect } = {}) {
     const all = sortCatalog(catalog(kind));
     const own = (it) => { const st = stateOf(it); return st.owned; };
     const n0 = all.filter(own).length;
+    gemT.textContent = '💎 ' + save.crystals();
     collT.textContent = `KOLEKSİYON ${n0}/${all.length} · %${Math.round((n0 / Math.max(1, all.length)) * 100)}`;
     collI.style.width = `${Math.round((n0 / Math.max(1, all.length)) * 100)}%`;
     const list = all.filter((it) => {

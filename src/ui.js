@@ -404,7 +404,7 @@ export class UI {
     if (pct > (this._chP || 0) && !e.classList.contains('pulse')) { e.classList.add('pulse'); setTimeout(() => e.classList.remove('pulse'), 450); }
     this._chP = pct;
     e.classList.toggle('bonus', !!i.chapterBonus); e.classList.toggle('dirty', !i.chapterClean); e.classList.toggle('near', near);   // (the flag at the end pulses inside the last 100 m)
-    e.firstChild.style.width = `${pct}%`;
+    e.firstChild.style.transform = `scaleX(${pct / 100})`;
     const lb = i.chapterBonus ? 'BONUS' : 'BÖL ' + i.chapter;      // micro-label left of the bar (en: CH n): the bar is the chapter progress
     if (lb !== this._chL) { this._chL = lb; e.lastChild.textContent = lb; this.el.goal.dataset.ch = tr(lb); }
   }
@@ -719,6 +719,7 @@ export class UI {
     this.resultFx(anyRec);
     if (ftEl) ftEl.classList.remove('slidein');   // the run-1 reward is there at once: the card never shows up empty
     this.goalAnimate();
+    this.el.resPct.classList.toggle('long', fmtN(score).length > 9);
     this.countUp(score, (v) => { this.el.resPct.textContent = fmtN(v); }, 600, { tick: true, done: () => this.resultScoreDone(anyRec) });
     this.flushNotices(mrep.notices);
     if (pg && pg.dc && pg.dc.hits.length) this.timers.push(setTimeout(() => { snd(pg.dc.chest ? 'milestone' : 'chime', 4); if (pg.dc.chest) { this.confetti(60); this.toastSoft(`🎁 ${tr('GÜNLÜK HEDEF')}`, { prio: 2 }); } }, 900));
@@ -871,7 +872,7 @@ export class UI {
       const nm = String(g.name).replace(/\s*Sv\d+$/, '');
       const lv = (nm.match(/[aeıioöuüAEIİOÖUÜ](?=[^aeıioöuüAEIİOÖUÜ]*$)/) || ['e'])[0];
       const back = /[aıouAIOU]/.test(lv), endsV = /[aeıioöuüAEIİOÖUÜ]$/.test(nm);
-      const dat = `${nm}'${endsV ? 'y' : ''}${back ? 'a' : 'e'}`;
+      const dat = getLang() === 'en' ? tr(nm) + ':' : `${nm}'${endsV ? 'y' : ''}${back ? 'a' : 'e'}`;   // (the dative is Turkish only)
       h += left > 0 ? `<div class="rg-goal">${uiSvgHtml(g.icon)} ${dat} <b>${fmtN(left)} ❄️</b> kaldı</div>` : `<div class="rg-goal">${uiSvgHtml(g.icon)} ${tr(g.name)} <b>${tr('HAZIR!')}</b></div>`;
       h += bar(g.price > 0 ? Math.max(0, g.have - gained) / g.price : 0, g.frac);
       h += `<div class="rg-sub"><span>${fmtN(g.have)} / ${fmtN(g.price)} ❄️</span>${gained ? `<em>+${fmtN(gained)}</em>` : ''}</div>`;
@@ -1086,7 +1087,7 @@ export class UI {
     if (mode && (mChanged || val !== this.gVal || text !== this.gTxt)) {
       this.el.goalLbl.textContent = text ? text : mode === 'clean' ? (val > 0 ? `TEMİZ KAT: ${val} m` : 'TEMİZ KAT') : mode === 'cp' ? `SIRADAKİ: ${val} m` : mode === 'rec' ? `REKORA ${val} m` : mode === 'new' ? 'YENİ REKOR!' : mode === 'cannon' ? `KAR KANONU ×${val}` : mode === 'boss' ? 'YETİ ÖNÜNDE!' : mode === 'fury' ? 'YETİ ÖFKESİ' : '⚠ YETİ ÖFKESİ';
     }
-    if (mode && (mChanged || pct !== this.gPct)) this.el.goalFill.style.width = `${pct}%`;
+    if (mode && (mChanged || pct !== this.gPct)) this.el.goalFill.style.transform = `scaleX(${pct / 100})`;   // (a width transition made one layout per frame)
     if (text && !mChanged && pct > this.gPct) this.runnerGoalPop();   // mission progress moved: the pill pulses
     this.gMode = mode; this.gVal = val; this.gPct = pct; this.gTxt = text;
   }
@@ -2109,12 +2110,14 @@ export class UI {
       this.el.resExtra.classList.toggle('hidden', !html);
       this.resultFx(rec);
       this.goalAnimate();
+      this.el.resPct.classList.toggle('long', fmtTons(tons).length > 7);
       this.countUp(tons, (v) => { this.el.resPct.textContent = fmtTons(v); this.el.resTons.textContent = `${fmtN(dd * (v / Math.max(tons, 0.0001)))} m`; }, 1200, { tick: true, done: () => this.resultScoreDone(rec) });
       this.flushNotices(mrep.notices);
       return;
     }
 
     { const cb = document.getElementById('btn-card'); if (cb) cb.style.display = 'none'; const os = document.getElementById('btn-share'); if (os) os.style.display = ''; }
+    this.el.resPct.classList.remove('long');
     this.el.resBadge.classList.add('hidden');
     this.el.resTitle.textContent = title;
     this.el.resSub.textContent = sub || '';

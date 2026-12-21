@@ -146,7 +146,7 @@ export const REWARDS = [
     [35, 'Konfeti Çöküşü', 'death', 'olum_konfeti', 3], [45, 'Mavi Alev', 'blast', 'aura_mavi', 5], [50, 'Şimşek Zinciri', 'trail', 'simsek_zincir', 9], [60, 'Buz Yeti', 'yeti', 'yeti_buz', 5],
     [65, 'Roket', 'emote', 'em_roket', 5], [75, 'Yıldız Uçuşu', 'death', 'olum_yildiz', 7], [80, 'Altın Yağmuru', 'death', 'olum_altin', 8], [90, 'Zafer Zıplaması', 'emote', 'em_zafer', 4],
     [95, 'Elmas Tozu', 'trail', 'elmas_tozu', 19]].map(([at, ...x]) => cosRow('lv' + at, { at }, ...x)),
-  ...[10, 25, 40, 55, 70, 85, 100].map((at, i) => ({ id: 'lv' + at, at, name: 'Köy Arsası ' + (i + 2), build: 1 })),
+  ...[10, 25, 40, 55, 70, 85, 100].map((at) => ({ id: 'lv' + at, at, name: 'Bedava Köy Binası', build: 1 })),
   { id: 'k5', kabus: 5, name: 'Kristal', crystals: 8 },
   cosRow('k10', { kabus: 10 }, 'Taç', 'hat', 'hat_tac', 9),
   cosRow('k20', { kabus: 20 }, 'Ay Tozu', 'trail', 'ay_tozu', 8),

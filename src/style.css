@@ -177,7 +177,8 @@ html, body {
 .res-stars { font-size: 56px; display: flex; gap: 8px; margin: 2px 0; }
 .res-stars span { color: rgba(255, 255, 255, 0.25); text-shadow: 0 3px 0 var(--ink); transform: scale(0.6); transition: transform 0.3s cubic-bezier(.2, 1.8, .4, 1), color 0.1s; }
 .res-stars span.on { color: var(--gold); transform: scale(1.15); }
-.res-pct { font-size: 70px; line-height: 1; margin-top: 4px; }
+.res-pct { font-size: 70px; line-height: 1; margin-top: 4px; white-space: nowrap; }
+#result .res-pct.long { font-size: min(52px, 14vw); }   /* '94.780 ton' stays on one line */
 .res-label { font-weight: 800; font-size: 15px; opacity: 0.9; margin-top: -2px; letter-spacing: 0.08em; }
 .res-tons { font-size: 26px; color: #e3f3ff; margin-top: 4px; }
 .res-sub:empty { display: none; }
@@ -387,7 +388,7 @@ body.blast #speedlines { opacity: 0.25 !important; }
   width: 156px; height: 20px; border-radius: 10px; overflow: hidden; pointer-events: none;
   background: rgba(23, 52, 92, 0.45); border: 2px solid var(--ink);
 }
-.hud-goal .goal-fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: linear-gradient(90deg, #7fc2ff, #ffffff); transition: width 0.15s linear; }
+.hud-goal .goal-fill { position: absolute; left: 0; top: 0; bottom: 0; width: 100%; transform: scaleX(0); transform-origin: left; background: linear-gradient(90deg, #7fc2ff, #ffffff); transition: transform 0.15s linear; }
 .hud-goal .goal-lbl {
   position: relative; display: block; text-align: center; font-weight: 900; font-size: 11px; line-height: 16px; letter-spacing: 0.04em; color: #fff; white-space: nowrap;
   text-shadow: 0 1px 0 var(--ink), 1px 1px 0 var(--ink), -1px 1px 0 var(--ink), 1px -1px 0 var(--ink), -1px -1px 0 var(--ink);
@@ -1284,7 +1285,7 @@ html .fm-main > .fm-best .bv { font-size: 22px; }
 #hud.rush.rush.rush .hud-goal { top: calc(var(--sat) + 90px); width: min(334px, calc(100vw - 124px)); height: 26px; border-radius: 13px; border-width: 2px; background: #08162f; }
 #hud.rush.rush.rush .hud-goal .goal-lbl { -webkit-text-stroke: 3px rgba(8, 22, 48, 0.92); paint-order: stroke fill; display: block; font-size: 15px; line-height: 22px; letter-spacing: 0.02em; overflow: hidden; text-overflow: ellipsis; padding: 0 6px; }
 .chap-bar { position: absolute; left: 0; right: 0; margin: 0 auto; top: calc(var(--sat) + 116px); width: 206px; height: 4px; border-radius: 2px; background: rgba(8, 22, 48, 0.5); overflow: hidden; pointer-events: none; }
-.chap-bar i { display: block; height: 100%; width: 0; background: #6dff8f; transition: width 0.15s linear; }
+.chap-bar i { display: block; height: 100%; width: 100%; transform: scaleX(0); transform-origin: left; background: #6dff8f; transition: transform 0.15s linear; }
 .chap-bar.dirty i { background: #8fd0ff; }
 .chap-bar.bonus i { background: #ffd23a; }
 .chap-pill { white-space: nowrap; position: absolute; left: 50%; top: calc(var(--sat) + 132px); transform: translateX(-50%); opacity: 0; pointer-events: none; padding: 4px 14px 5px; border-radius: 14px; background: rgba(10, 25, 55, 0.92); color: #ffd23a; font-weight: 900; font-size: clamp(11px, 4vw, 15px); letter-spacing: 0.05em; white-space: normal; text-align: center; line-height: 1.15; max-width: min(86vw, 330px); box-sizing: border-box; text-shadow: 0 1px 0 var(--ink); background: rgba(8, 18, 42, 0.96); border: 1px solid rgba(255, 210, 58, 0.45); box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45); }
@@ -1442,6 +1443,7 @@ body:has(.fm-ov) #result { visibility: hidden; }   /* a panel (GÜÇ ...) over t
 #hud.rush.rush.rush .hud-goal { top: calc(var(--sat) + 72px); }
 #hud.rush.rush.rush .chap-pill { top: calc(var(--sat) + 108px); max-width: calc(100vw - 20px); font-size: 13px; letter-spacing: 0.03em; }
 #hud.rush.rush.rush:has(.hud-goal.rage:not(.hidden), .hud-goal.fury:not(.hidden)) .chap-pill { top: calc(var(--sat) + 118px); }   /* the RAGE / FURY pill stays up during a chapter name: the name drops under it */
+#hud.goal-intro.rush.rush.rush .chap-pill { top: calc(var(--sat) + 140px); }   /* so does the first goal, two lines tall and scaled up */
 #hud.rush.rush.rush ~ #toast-soft:not(.res) { top: calc(var(--sat) + 108px); }
 #hud.rush.rush.rush ~ #danger, #hud.rush.rush.rush.has-goal ~ #danger { top: calc(var(--sat) + 102px); font-size: 12px; padding: 1px 9px 2px; white-space: nowrap; letter-spacing: 0.04em; opacity: 0.92; animation: none; }   /* a one-line chip under the mission pill, never a slab over the lane */
 

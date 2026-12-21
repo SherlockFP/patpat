@@ -137,12 +137,12 @@ SKINS.push(...EFFECT_BALLS.map((d) => d.item));
 
 // KARAKTER snowballs: one small passive Rush ability each (endless Rush only; read by runner.js).
 SKINS.push(
-  CR('kr_cicek', 'Buz Çiçeği', 'rare', 30, '#2a62c8', '#ffffff', '#9fe0ff', 'dots'),
+  CR('kr_cicek', 'Buz Çiçeği', 'rare', 30, '#2a62c8', '#ffffff', '#9fe0ff', 'flowers'),
   CR('kr_kehribar', 'Kehribar', 'rare', 45, '#ffc23a', '#c8700c', '#5a2a04', 'facets'),
-  CR('kr_kutup', 'Kutup Gecesi', 'epic', 90, '#101c4a', '#3dffb0', '#a060ff', 'swirl'),
-  CR('kr_yumak', 'Kristal Yumak', 'legendary', 150, '#7fe3ff', '#ffffff', '#3a6cff', 'facets'),
-  { id: 'tac_kabus', name: 'Kâbus Tacı', rarity: 'mythic', price: 0, new: true, unlock: { crown: 'KABUS' }, preview: { a: '#3a1a5a', b: '#120820', c: '#ffcc3a', pattern: 'tiles', glow: true } },
-  { id: 'tac_perde', name: 'Perde Ustası', rarity: 'legendary', price: 0, new: true, unlock: { crown: 'PERDE' }, preview: { a: '#c8142c', b: '#7a0618', c: '#ffcc3a', pattern: 'stripes', glow: true } },
+  CR('kr_kutup', 'Kutup Gecesi', 'epic', 90, '#101c4a', '#3dffb0', '#a060ff', 'aurora'),
+  CR('kr_yumak', 'Kristal Yumak', 'legendary', 150, '#7fe3ff', '#ffffff', '#3a6cff', 'shard'),
+  { id: 'tac_kabus', name: 'Kâbus Tacı', rarity: 'mythic', price: 0, new: true, unlock: { crown: 'KABUS' }, preview: { a: '#3a1a5a', b: '#120820', c: '#ffcc3a', pattern: 'crown', glow: true } },
+  { id: 'tac_perde', name: 'Perde Ustası', rarity: 'legendary', price: 0, new: true, unlock: { crown: 'PERDE' }, preview: { a: '#c8142c', b: '#7a0618', c: '#ffcc3a', pattern: 'curtain', glow: true } },
 );
 
 export const ABILITIES = {
@@ -210,7 +210,7 @@ export const TRAILS = [
   { id: 'ay_tozu', name: 'Ay Tozu', rarity: 'epic', price: 1500, new: true, preview: { a: '#f4f8ff', b: '#8aa4d8', pattern: 'solid', glow: true } },
   { id: 'disko_izi', name: 'Disko İzi', rarity: 'epic', price: 1800, new: true, preview: { a: '#ff6ad5', b: '#6ad5ff', pattern: 'swirl', glow: true } },
   // ---- KRİSTAL RAFI
-  { ...CR('kr_iz_kutup', 'Kutup Işığı İzi', 'epic', 60, '#3dffb0', '#a060ff', undefined, 'swirl') },
+  { ...CR('kr_iz_kutup', 'Kutup Işığı İzi', 'epic', 60, '#3dffb0', '#a060ff', undefined, 'solid') },
   { ...CR('kr_iz_safir', 'Safir İzi', 'legendary', 120, '#bfe0ff', '#1a48d0', undefined, 'bands') },
   // ---- GÖREVLER ödülü (özel), bkz. SKINS
   { id: 'lg_kp', name: 'Kartopu Ligi İzi', rarity: 'rare', price: 0, unlock: { challenge: 'lg_kp' }, preview: { a: '#9fd0ff', b: '#ffffff', pattern: 'solid', glow: true } },
