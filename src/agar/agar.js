@@ -16,6 +16,7 @@ import { meta } from '../meta.js';
 import { t } from '../i18n.js';
 import { takeArenaInvite, arenaInviteUrl } from './invite.js';
 import { SPD, EAT_K, KR, MATCH_T, speedFor, camLz, boostFor, pullOf, suckReach, tireMul, RING_AT, RING_K, RING_WARN, RAIN_FIRST, RAIN_GAP, RAIN_NEAR } from './chase.js';
+const hyp = (x, z) => Math.sqrt(x * x + z * z); // Math.hypot boxed its result (~20 KB/frame in think/simulate)
 export { SPD };
 // bot personalities: 0 none(human/boss) 1 Avci 2 Korkak 3 Toplayici 4 Kurnaz 5 Zorba
 const PERS_PREY = [1, 1.7, 0.45, 0.5, 0.8, 1]; // prey scan range multiplier
@@ -32,7 +33,7 @@ const FR = 26; // kar kalesi radius
 const PAINT_R = 90;
 const FORT_POS = [[0, -520], [450, 260], [-450, 260]];
 const NBUR = 8, BUR_R = 6, BUR_IN = 3.4, BUR_M = 80, BUR_T = 5, BUR_CD = 4; // GİZLİ YUVA: snow burrows small balls can hide in
-const BUR = (() => { const a = []; for (let k = 0; k < NBUR; k++) { const an = 0.35 + k * 0.7854 + (k % 2) * 0.12; let d = 330 + ((k * 3) % 4) * 140; for (let t = 0; t < 4; t++) { const x = Math.cos(an) * d, z = Math.sin(an) * d; if (FORT_POS.some(([fx, fz]) => Math.hypot(x - fx, z - fz) < 90)) d += 110; } a.push({ x: Math.cos(an) * d, z: Math.sin(an) * d }); } return a; })();
+const BUR = (() => { const a = []; for (let k = 0; k < NBUR; k++) { const an = 0.35 + k * 0.7854 + (k % 2) * 0.12; let d = 330 + ((k * 3) % 4) * 140; for (let t = 0; t < 4; t++) { const x = Math.cos(an) * d, z = Math.sin(an) * d; if (FORT_POS.some(([fx, fz]) => hyp(x - fx, z - fz) < 90)) d += 110; } a.push({ x: Math.cos(an) * d, z: Math.sin(an) * d }); } return a; })();
 const FLEE_ANG = [0.8, -0.8, 1.6, -1.6];
 const GS = 40, GN = 55; // food grid (GN * GS >= 2 * R)
 const MAXM = LIM.MAXM;
@@ -104,7 +105,7 @@ function canvasTex(w, h, draw, repeat) {
 }
 
 function sm(k) { return k * k * (3 - 2 * k); }
-function nearPeer(peer, orr, keep, x, z) { return peer !== null && Math.hypot(x - peer.x, z - peer.z) < peer.r + orr + keep; }
+function nearPeer(peer, orr, keep, x, z) { return peer !== null && hyp(x - peer.x, z - peer.z) < peer.r + orr + keep; }
 
 function uploadSpan(attr, first, end) {
   if (end <= first) return;
@@ -189,6 +190,13 @@ export class AgarMode {
     this._lbCmp = (a, b) => b.mass - a.mass;
 
     this.sumT = 0; this.prevRank = 99; this.rival = -1; this.rivalT = 0;
+    // every field the match adds later, declared up front: each late `this.x =` was a new hidden class that deoptimised simulate/think (~50 KB/frame of boxed doubles)
+    this.tmpP = { x: 0, z: 0 }; this.tmpF = { x: 0, z: 0 };
+    this._ts = { thr: null, thrD: 0, prey: null, preyD: 0, preyNear: false, peer: null, peerD: 0, lurk: null, bd: 0 }; // thinkScan / thinkFood results this.kLastT = -99; this.revId = -1; this.strT = false;
+    this.apexM = this._pm = this.revT = this._ageT = this._lm = this._quipT = this.relocT = this.callUntil = this._sfT = this._dT = this.arrAng = this.earned = this.xpGain = this.nearT = this.bigT = 0;
+    this.deaths = this.bestStreak = this.kStreak = this.earlyEats = this.lastRankToast = 0; this.rankBest = 99; this.firstEat = this.matchDone = this.newBest = this.feedDirty = this.chatDirty = this.arrOn = this._early = false;
+    this.match = this.bty = this._brRender = this.msDone = this.ghost = this._sf = null;
+    this._tt = this._lbls = this._seen = this._kArrow = this._thr = this._cd = this._mapBg = this._mapSeed = this.arrT = this.deadKiller = undefined;
     this.initData();
     this.buildScene();
     this.buildForts();
@@ -593,14 +601,14 @@ export class AgarMode {
     for (let k = 1; k < NOWN; k++) {
       const o = this.owners[k];
       if (!o.alive || !o.bot || o.human) continue;
-      const d = Math.hypot(o.lx - me.lx, o.lz - me.lz);
+      const d = hyp(o.lx - me.lx, o.lz - me.lz);
       if (d < 90) { near++; if (o.mass > me.mass * 0.35 && o.mass < me.mass * 0.85 && o.cellN === 1) pn++; } else if (d > 160 && o.cellN === 1 && (!far || Math.random() < 0.3)) far = o;
     }
     if ((near >= (early ? 5 : this.time - me.t0 > 60 ? 4 : 3) && pn > 0) || !far) return;
     // relocations are rare and always happen OFF-SCREEN (both where the bot was and where it lands), so nobody sees a bot pop in/out
     if (this.time < (this.relocT || 0)) return;
     const view = this.camH * 1.25 + 30;
-    if (Math.hypot(far.lx - this.camX, far.lz - this.camZ) < view) return;
+    if (hyp(far.lx - this.camX, far.lz - this.camZ) < view) return;
     this.relocT = this.time + 9 + Math.random() * 5;
     const a = Math.random() * 6.2832, d = view + 10 + Math.random() * 25, m = me.mass * (early ? 0.4 + Math.random() * 0.45 : pn === 0 ? 0.5 + Math.random() * 0.3 : 0.5 + Math.random() * 0.8);
     this.placeBot(far, me.lx + Math.cos(a) * d, me.lz + Math.sin(a) * d, Math.max(12, m));
@@ -720,7 +728,7 @@ export class AgarMode {
     for (let t = 0; t < 10; t++) {
       this.randPos(p, 25);
       let ok = !this.props.blockedAt(p.x, p.z, 4);
-      if (ok && o.bot && t < 9 && this.state === 'play' && Math.hypot(p.x - this.camX, p.z - this.camZ) < this.camH * 1.25 + 30) ok = false; // bots never pop in on screen
+      if (ok && o.bot && t < 9 && this.state === 'play' && hyp(p.x - this.camX, p.z - this.camZ) < this.camH * 1.25 + 30) ok = false; // bots never pop in on screen
       for (let i = 0; i < CAP; i++) { const c = this.cells[i]; if (c.on && c.m > m * 0.8 && (c.x - p.x) * (c.x - p.x) + (c.z - p.z) * (c.z - p.z) < 900) { ok = false; break; } }
       if (ok) break;
     }
@@ -730,7 +738,7 @@ export class AgarMode {
       for (let t = 0; t < 12; t++) {
         const f = this.forts[(Math.random() * this.forts.length) | 0], a0 = Math.atan2(-f.z, -f.x) + (Math.random() - 0.5) * 1.2, dd = FR + 34, x = f.x + Math.cos(a0) * dd, z = f.z + Math.sin(a0) * dd;
         let near = 1e9;
-        for (let i = 0; i < CAP; i++) { const c = this.cells[i]; if (!c.on || c.m < m * 2) continue; const sd = 45 + 5 * Math.sqrt(c.m); const d = Math.hypot(c.x - x, c.z - z) - sd; if (d < near) near = d; }
+        for (let i = 0; i < CAP; i++) { const c = this.cells[i]; if (!c.on || c.m < m * 2) continue; const sd = 45 + 5 * Math.sqrt(c.m); const d = hyp(c.x - x, c.z - z) - sd; if (d < near) near = d; }
         if (near > best) { best = near; bx = x; bz = z; }
         if (near > 0) break;
       }
@@ -935,12 +943,12 @@ export class AgarMode {
     this.onMove = (e) => {
       if (e.pointerType === 'mouse') {
         const w = d.clientWidth || 1, h = d.clientHeight || 1;
-        const dx = e.clientX - w / 2, dy = e.clientY - h / 2, len = Math.hypot(dx, dy);
+        const dx = e.clientX - w / 2, dy = e.clientY - h / 2, len = hyp(dx, dy);
         this.setDir(dx, dy, len, 0.18 * Math.min(w, h));
         return;
       }
       if (e.pointerId !== this.stickId) return;
-      const dx = e.clientX - this.sx, dy = e.clientY - this.sy, len = Math.hypot(dx, dy);
+      const dx = e.clientX - this.sx, dy = e.clientY - this.sy, len = hyp(dx, dy);
       this.setDir(dx, dy, len, 55);
       const k = len > 55 ? 55 / len : 1;
       this.hud.knob.style.transform = 'translate(' + dx * k + 'px,' + dy * k + 'px)';
@@ -968,7 +976,7 @@ export class AgarMode {
         default: break;
       }
       const kx = this.keys.r - this.keys.l, kz = this.keys.d - this.keys.u;
-      if (kx || kz) this.setDir(kx, kz, Math.hypot(kx, kz), 1);
+      if (kx || kz) this.setDir(kx, kz, hyp(kx, kz), 1);
       else if (this.stickId === null && dn === 0) this.inp.mag = 0;
     };
     window.addEventListener('keydown', this.onKey);
@@ -1008,7 +1016,7 @@ export class AgarMode {
   eject(o) {
     if (!o.alive || o.hideT > 0 || (o.ejCd || 0) > 0) return false;
     o.ejCd = 0.12;
-    const L = Math.hypot(o.ldx, o.ldz) || 1, ux = o.ldx / L, uz = o.ldz / L;
+    const L = hyp(o.ldx, o.ldz) || 1, ux = o.ldx / L, uz = o.ldz / L;
     let did = false;
     for (let i = 0; i < CAP; i++) {
       const c = this.cells[i];
@@ -1103,10 +1111,10 @@ export class AgarMode {
   }
 
   /** EMME: the heavier ball drags a smaller one that slips past its edge toward its centre; reach and pull grow with size (chase.js pullOf) */
-  suck(ca, cb, d2, dt) {
+  suck(ca, cb, dt) { // (d2 recomputed here: a double argument was boxed on every pair, every frame)
     const big = ca.m > cb.m ? ca : cb, sm = big === ca ? cb : ca, so = this.owners[sm.o], bo = this.owners[big.o];
     if (so.shield > 0 || so.hideT > 0 || so.boss || bo.boss || bo.hideT > 0) return;
-    const d = Math.sqrt(d2) + 1e-4, p = pullOf(big.m, sm.m, big.r, d - big.r - sm.r, false);
+    const ex = cb.x - ca.x, ez = cb.z - ca.z, d = Math.sqrt(ex * ex + ez * ez) + 1e-4, p = pullOf(big.m, sm.m, big.r, d - big.r - sm.r, false);
     if (p <= 0) return;
     const k = Math.min(0.9, p * dt / d); sm.x += (big.x - sm.x) * k; sm.z += (big.z - sm.z) * k;
     if (big.o === this.me || sm.o === this.me || !(this.vacT > 0)) { this.vacT = 0.2; this.vacX = big.x; this.vacZ = big.z; this.vacR = big.r + suckReach(big.m, big.r); }
@@ -1146,7 +1154,7 @@ export class AgarMode {
 
   // ------------------------------------------------------------------ simulation (single player + host)
   simulate(dt) {
-    const owners = this.owners, cells = this.cells;
+    const owners = this.owners;
     if (this.mp !== 'client') this.dirTick(dt);
     this.stormTick(dt); this.rainTick(dt);
     this.props.tick(dt);
@@ -1163,7 +1171,14 @@ export class AgarMode {
       me.dx = i.dx; me.dz = i.dz; me.mag = i.mag;
       if (i.mag > 0) { me.ldx = i.dx; me.ldz = i.dz; }
     }
-    // owners: timers + ai
+    this.simOwners(dt); const n = this.simMove(dt); this.simPairs(n, dt); this.simFood(n, dt); // split: a rare branch deopts one small method, not all of simulate (boxed doubles while it re-warms)
+    for (let v = 0; v < NVIR; v++) if (!this.von[v]) { this.vt[v] -= dt; if (this.vt[v] <= 0) { const p = this.tmpP || (this.tmpP = { x: 0, z: 0 }); this.randPos(p, 12); this.vx[v] = p.x; this.vz[v] = p.z; this.von[v] = 1; this.vDirty = true; } }
+    for (let p = 0; p < NPUP; p++) if (!this.pon[p]) { this.pt[p] -= dt; if (this.pt[p] <= 0) { const q = this.tmpP || (this.tmpP = { x: 0, z: 0 }); this.randPos(q, 12); this.px[p] = q.x; this.pz[p] = q.z; this.ptype[p] = Math.random() < 0.04 ? 4 : (Math.random() * 4) | 0; this.pon[p] = 1; this.setPupColor(p); } }
+  }
+
+  /** owners: timers + ai */
+  simOwners(dt) {
+    const owners = this.owners, cells = this.cells;
     for (let k = 0; k < NOWN; k++) {
       const o = owners[k];
       if (o.boostT > 0) o.boostT -= dt;
@@ -1199,6 +1214,10 @@ export class AgarMode {
         }
       }
     }
+  }
+  /** movement + per-cell timers; fills this.act, returns how many cells are active */
+  simMove(dt) {
+    const owners = this.owners, cells = this.cells;
     // movement
     const f = Math.exp(-4 * dt);
     let n = 0;
@@ -1222,13 +1241,13 @@ export class AgarMode {
       if (c.bt > 0) c.bt -= dt;
       else if (this.terrain.rampAt(c.x, c.z, c.r) >= 0) {
         c.rampT = 1.2;
-        const rl = Math.hypot(c.mvx, c.mvz) + 0.001;
+        const rl = hyp(c.mvx, c.mvz) + 0.001;
         c.vx += (c.mvx / rl) * 55; c.vz += (c.mvz / rl) * 55;
         if (c.o === this.me) this.snd('slide', undefined, undefined, 0.9); else this.snd('slide', c.x, c.z, 0.6);
       }
-      if (zone === 1 && c.o === this.me && Math.hypot(c.mvx, c.mvz) > 6) this.snd('slide');
+      if (zone === 1 && c.o === this.me && hyp(c.mvx, c.mvz) > 6) this.snd('slide');
       let vx = c.mvx + c.vx, vz = c.mvz + c.vz;
-      if (c.merge <= 0 && o.cellN > 1) { const ax = o.cx - c.x, az = o.cz - c.z; const ad = Math.hypot(ax, az) + 0.01; vx += (ax / ad) * 2.5; vz += (az / ad) * 2.5; }
+      if (c.merge <= 0 && o.cellN > 1) { const ax = o.cx - c.x, az = o.cz - c.z; const ad = hyp(ax, az) + 0.01; vx += (ax / ad) * 2.5; vz += (az / ad) * 2.5; }
       c.x += vx * dt; c.z += vz * dt;
       c.vx *= f; c.vz *= f;
       if (c.merge > 0) c.merge -= dt;
@@ -1241,6 +1260,11 @@ export class AgarMode {
       if (c.m > 400) c.m -= c.m * 0.0006 * dt; // big balls slowly shrink: growth stays gradual (halved: a big ball is not punished for being big)
       if (this.zn.st === 2 && this.mp !== 'client' && c.m > 10 && !(o.shield > 0 && o.prot)) { const zx = c.x - this.zn.cx, zz = c.z - this.zn.cz; if (zx * zx + zz * zz > this.zn.r * this.zn.r) c.m = Math.max(10, c.m - (c.m * 0.025 + 0.6) * dt); }
     }
+    return n;
+  }
+  /** cell vs cell: merge, eat, suction, duel */
+  simPairs(n, dt) {
+    const owners = this.owners, cells = this.cells;
     // cell vs cell
     const gk = Math.min(1, dt * 10);
     for (let a = 0; a < n; a++) {
@@ -1252,7 +1276,7 @@ export class AgarMode {
         const dx = cb.x - ca.x, dz = cb.z - ca.z;
         if (dx > 150 || dx < -150 || dz > 150 || dz < -150) continue;
         const d2 = dx * dx + dz * dz, rs = ca.r + cb.r;
-        if (d2 >= rs * rs) { if (ca.o !== cb.o && this.mp !== 'client' && (ca.m >= 60 || cb.m >= 60)) this.suck(ca, cb, d2, dt); continue; }
+        if (d2 >= rs * rs) { if (ca.o !== cb.o && this.mp !== 'client' && (ca.m >= 60 || cb.m >= 60)) this.suck(ca, cb, dt); continue; }
         if (ca.o === cb.o) {
           if (ca.merge > 0 || cb.merge > 0) {
             const d = Math.sqrt(d2) + 0.001, push = (rs - d) * 0.5 * gk;
@@ -1269,70 +1293,83 @@ export class AgarMode {
         // EAT_K: how much heavier you must be to eat (was 1.25 — with the bounce that read as "I can't eat it, we just collide")
         if (ca.m > cb.m * EAT_K && d2 < Math.pow(ca.r - cb.r * 0.25, 2)) this.eatCell(ca, cb);
         else if (cb.m > ca.m * EAT_K && d2 < Math.pow(cb.r - ca.r * 0.25, 2)) this.eatCell(cb, ca);
-        else if (this.mp !== 'client' && (ca.m >= 60 || cb.m >= 60)) this.suck(ca, cb, d2, dt); // overlapping but not inside yet: keep reeling it in
+        else if (this.mp !== 'client' && (ca.m >= 60 || cb.m >= 60)) this.suck(ca, cb, dt); // overlapping but not inside yet: keep reeling it in
         // near-equal balls just pass through each other (agar.io) — bumping them read as "we can't eat each other, we only collide"
       }
     }
+  }
+  /** one ball against the pellets under it (small method: hot every frame, it reaches optimised code quickly; the interpreter boxed every double) */
+  simEat(c, o, dt) {
+    const pull = o.magnet > 0 ? 14 : 0, reach = c.r + pull;
+    const gx0 = clampN(((c.x - reach + R) / GS) | 0, 0, GN - 1), gx1 = clampN(((c.x + reach + R) / GS) | 0, 0, GN - 1);
+    const gz0 = clampN(((c.z - reach + R) / GS) | 0, 0, GN - 1), gz1 = clampN(((c.z + reach + R) / GS) | 0, 0, GN - 1);
+    const r2 = c.r * c.r, p2 = reach * reach;
+    for (let gx = gx0; gx <= gx1; gx++) {
+      for (let gz = gz0; gz <= gz1; gz++) {
+        let i = this.ghead[gx * GN + gz];
+        while (i !== -1) {
+          const nx = this.fnext[i];
+          const dx = this.fx[i] - c.x, dz = this.fz[i] - c.z, d2 = dx * dx + dz * dz;
+          if (d2 < r2) {
+            this.eatPellet(c, o, i);
+          } else if (pull && d2 < p2) {
+            const dd = Math.sqrt(d2), st = Math.min(dd - c.r * 0.5, 30 * dt);
+            if (st > 0) this.foodMove(i, this.fx[i] - (dx / dd) * st, this.fz[i] - (dz / dd) * st);
+          }
+          i = nx;
+        }
+      }
+    }
+  }
+  eatPellet(c, o, i) {
+    const v = this.fv[i];
+    let pv = o.bot ? v * (this.time - this.sessT < 150 ? 0.5 : this.time - this.sessT < 240 ? 0.75 : 1) : v;
+    if (o.bot && c.m > this.botCap * capK(o.id)) pv *= 0.1;
+    for (let q = 0; q < this.forts.length; q++) { const f = this.forts[q]; if (!(f.pa > 0.5 && f.pc === c.o)) continue; const px = this.fx[i] - f.x, pz = this.fz[i] - f.z; if (px * px + pz * pz < PAINT_R * PAINT_R) { pv *= 1.2; break; } }
+    if (!o.bot && c.o === this.me) { const ag = this.time - o.t0; if (ag < 45) pv *= 1 + 1.6 * (1 - ag / 45); if (this.under) pv *= 1.35; } // early-game reward: pellets feed up to 2.6x for the first 45 s
+    c.m = Math.min(MAXM, c.m + pv); o.xpRun += v;
+    if (c.o === this.me) { this.snd('pellet'); if (!this.firstEat && this.state === 'play') { this.firstEat = true; this.toast('İLK YEMEK! 🎉'); this.audio?.milestone?.(1); } }
+    if (i < FOOD) { const p = this.tmpP || (this.tmpP = { x: 0, z: 0 }); this.foodPos(p); this.foodPlace(i, p.x, p.z, this.baseVal(i)); } else this.foodPlace(i, 0, 0, 0);
+  }
+  /** ice spikes (obstacle or shatter) and power-ups for one ball (own small method, see simEat) */
+  simHazards(c, o) {
+    if (c.m < VIR_MIN && !o.boss) {
+      // an ice spike this ball is too small to shatter is a solid obstacle: push out + knock back
+      for (let v = 0; v < NVIR; v++) {
+        if (!this.von[v]) continue;
+        const dx = c.x - this.vx[v], dz = c.z - this.vz[v], lim = c.r + VIRR * 0.95, d2 = dx * dx + dz * dz;
+        if (d2 >= lim * lim) continue;
+        const d = Math.sqrt(d2) + 1e-4;
+        this.bounceOff(c, o, dx / d, dz / d, lim - d, 0);
+      }
+    }
+    if (c.m >= VIR_MIN && o.shield <= 0 && !o.boss) {
+      for (let v = 0; v < NVIR; v++) {
+        if (!this.von[v]) continue;
+        const dx = this.vx[v] - c.x, dz = this.vz[v] - c.z, lim = c.r - 0.9;
+        if (dx * dx + dz * dz < lim * lim) { this.popCell(c, v); break; }
+      }
+    }
+    if (!o.bot) {
+      for (let p = 0; p < NPUP; p++) {
+        if (!this.pon[p]) continue;
+        const dx = this.px[p] - c.x, dz = this.pz[p] - c.z, lim = c.r + 1.4;
+        if (dx * dx + dz * dz < lim * lim) { this.pon[p] = 0; this.pt[p] = 18; this.applyPickup(o, this.ptype[p]); }
+      }
+    }
+  }
+  /** food, crystals, power-ups, props */
+  simFood(n, dt) {
+    const owners = this.owners, cells = this.cells;
     // food, crystals, power-ups
     for (let a = 0; a < n; a++) {
       const c = cells[this.act[a]];
       if (!c.on) continue;
       const o = owners[c.o];
-      const pull = o.magnet > 0 ? 14 : 0, reach = c.r + pull;
-      const gx0 = clampN(((c.x - reach + R) / GS) | 0, 0, GN - 1), gx1 = clampN(((c.x + reach + R) / GS) | 0, 0, GN - 1);
-      const gz0 = clampN(((c.z - reach + R) / GS) | 0, 0, GN - 1), gz1 = clampN(((c.z + reach + R) / GS) | 0, 0, GN - 1);
-      const r2 = c.r * c.r, p2 = reach * reach;
-      for (let gx = gx0; gx <= gx1; gx++) {
-        for (let gz = gz0; gz <= gz1; gz++) {
-          let i = this.ghead[gx * GN + gz];
-          while (i !== -1) {
-            const nx = this.fnext[i];
-            const dx = this.fx[i] - c.x, dz = this.fz[i] - c.z, d2 = dx * dx + dz * dz;
-            if (d2 < r2) {
-              const v = this.fv[i];
-              let pv = o.bot ? v * (this.time - this.sessT < 150 ? 0.5 : this.time - this.sessT < 240 ? 0.75 : 1) : v;
-              if (o.bot && c.m > this.botCap * capK(o.id)) pv *= 0.1;
-              for (const f of this.forts) if (f.pa > 0.5 && f.pc === c.o) { const px = this.fx[i] - f.x, pz = this.fz[i] - f.z; if (px * px + pz * pz < PAINT_R * PAINT_R) { pv *= 1.2; break; } }
-              if (!o.bot && c.o === this.me) { const ag = this.time - o.t0; if (ag < 45) pv *= 1 + 1.6 * (1 - ag / 45); if (this.under) pv *= 1.35; } // early-game reward: pellets feed up to 2.6x for the first 45 s
-              c.m = Math.min(MAXM, c.m + pv); o.xpRun += v;
-              if (c.o === this.me) { this.snd('pellet'); if (!this.firstEat && this.state === 'play') { this.firstEat = true; this.toast('İLK YEMEK! 🎉'); this.audio?.milestone?.(1); } }
-              if (i < FOOD) { const p = this.tmpP || (this.tmpP = { x: 0, z: 0 }); this.foodPos(p); this.foodPlace(i, p.x, p.z, this.baseVal(i)); } else this.foodPlace(i, 0, 0, 0);
-            } else if (pull && d2 < p2) {
-              const dd = Math.sqrt(d2), st = Math.min(dd - c.r * 0.5, 30 * dt);
-              if (st > 0) this.foodMove(i, this.fx[i] - (dx / dd) * st, this.fz[i] - (dz / dd) * st);
-            }
-            i = nx;
-          }
-        }
-      }
+      this.simEat(c, o, dt);
       this.props.interact(c, this.act[a], o, dt);
-      if (c.m < VIR_MIN && !o.boss) {
-        // an ice spike this ball is too small to shatter is a solid obstacle: push out + knock back
-        for (let v = 0; v < NVIR; v++) {
-          if (!this.von[v]) continue;
-          const dx = c.x - this.vx[v], dz = c.z - this.vz[v], lim = c.r + VIRR * 0.95, d2 = dx * dx + dz * dz;
-          if (d2 >= lim * lim) continue;
-          const d = Math.sqrt(d2) + 1e-4;
-          this.bounceOff(c, o, dx / d, dz / d, lim - d, 0);
-        }
-      }
-      if (c.m >= VIR_MIN && o.shield <= 0 && !o.boss) {
-        for (let v = 0; v < NVIR; v++) {
-          if (!this.von[v]) continue;
-          const dx = this.vx[v] - c.x, dz = this.vz[v] - c.z, lim = c.r - 0.9;
-          if (dx * dx + dz * dz < lim * lim) { this.popCell(c, v); break; }
-        }
-      }
-      if (!o.bot) {
-        for (let p = 0; p < NPUP; p++) {
-          if (!this.pon[p]) continue;
-          const dx = this.px[p] - c.x, dz = this.pz[p] - c.z, lim = c.r + 1.4;
-          if (dx * dx + dz * dz < lim * lim) { this.pon[p] = 0; this.pt[p] = 18; this.applyPickup(o, this.ptype[p]); }
-        }
-      }
+      this.simHazards(c, o);
     }
-    for (let v = 0; v < NVIR; v++) if (!this.von[v]) { this.vt[v] -= dt; if (this.vt[v] <= 0) { const p = this.tmpP || (this.tmpP = { x: 0, z: 0 }); this.randPos(p, 12); this.vx[v] = p.x; this.vz[v] = p.z; this.von[v] = 1; this.vDirty = true; } }
-    for (let p = 0; p < NPUP; p++) if (!this.pon[p]) { this.pt[p] -= dt; if (this.pt[p] <= 0) { const q = this.tmpP || (this.tmpP = { x: 0, z: 0 }); this.randPos(q, 12); this.px[p] = q.x; this.pz[p] = q.z; this.ptype[p] = Math.random() < 0.04 ? 4 : (Math.random() * 4) | 0; this.pon[p] = 1; this.setPupColor(p); } }
   }
 
   // ------------------------------------------------------------------ GİZLİ YUVA
@@ -1358,7 +1395,7 @@ export class AgarMode {
     const a = this.audio;
     if (!a || !a.arena) return;
     let v = k === undefined ? 1 : k;
-    if (x !== undefined) v *= clampN(1 - Math.hypot(x - this.camX, z - this.camZ) / (this.camH * 1.3 + 40), 0, 1);
+    if (x !== undefined) v *= clampN(1 - hyp(x - this.camX, z - this.camZ) / (this.camH * 1.3 + 40), 0, 1);
     if (v > 0.04) { if (kind === 'bump') a.bump?.(v); else a.arena(kind, v); }
   }
   /** an event that belongs to one owner: local sound, a message to the remote human, or a faint positional sound for bots */
@@ -1376,7 +1413,7 @@ export class AgarMode {
     for (let n = 0; n < want; n++) {
       const b = cand.splice((Math.random() * cand.length) | 0, 1)[0];
       const a = (n / 4) * 6.2832 + Math.random() * 1.2, d = 20 + Math.random() * 24, x = me.cx + Math.cos(a) * d, z = me.cz + Math.sin(a) * d, nm = 6 + Math.random() * 4;
-      const k2 = x * x + z * z > (R - 8) * (R - 8) ? (R - 8) / Math.hypot(x, z) : 1, px = x * k2, pz = z * k2;
+      const k2 = x * x + z * z > (R - 8) * (R - 8) ? (R - 8) / hyp(x, z) : 1, px = x * k2, pz = z * k2;
       for (let i = 0; i < CAP; i++) { const c = this.cells[i]; if (c.on && c.o === b.id) { c.x = c.tx = px; c.z = c.tz = pz; c.px0 = c.lsx = px; c.pz0 = c.lsz = pz; c.m = nm; c.r = KR * Math.sqrt(nm); c.vx = c.vz = 0; } }
       b.mass = nm; b.cx = b.lx = px; b.cz = b.lz = pz; b.preyT = this.time + 25; b.shield = 0;
       if (n === 0) { b.realName = b.name; this.setName(b, t('🎯 av'), false); b.name = b.realName; b.hiT = this.time + 25; }
@@ -1385,9 +1422,9 @@ export class AgarMode {
   }
   preyThink(o) {
     const me = this.owners[this.me];
-    if (o.wanderT <= 0 || Math.hypot(o.tx - o.lx, o.tz - o.lz) < 5) { o.wanderT = 2 + Math.random() * 2; const a = Math.random() * 6.2832, d = 18 + Math.random() * 34; o.tx = me.cx + Math.cos(a) * d; o.tz = me.cz + Math.sin(a) * d; }
+    if (o.wanderT <= 0 || hyp(o.tx - o.lx, o.tz - o.lz) < 5) { o.wanderT = 2 + Math.random() * 2; const a = Math.random() * 6.2832, d = 18 + Math.random() * 34; o.tx = me.cx + Math.cos(a) * d; o.tz = me.cz + Math.sin(a) * d; }
     o.wanderT -= 0.016;
-    const dx = o.tx - o.lx, dz = o.tz - o.lz, dl = Math.hypot(dx, dz) + 0.001;
+    const dx = o.tx - o.lx, dz = o.tz - o.lz, dl = hyp(dx, dz) + 0.001;
     o.dx = dx / dl; o.dz = dz / dl; o.mag = 0.7; o.ldx = o.dx; o.ldz = o.dz;
     if (o.hiT && this.time > o.hiT) { o.hiT = 0; this.setName(o, o.realName, false); }
   }
@@ -1411,7 +1448,7 @@ export class AgarMode {
     if (!o) { b.next = 30; return; }
     if (!o.away) this.removeBot(o, false);
     const me = this.owners[this.me], p = { x: 0, z: 0 };
-    for (let t = 0; t < 12; t++) { this.randPos(p, 90); if (!me.alive || Math.hypot(p.x - me.cx, p.z - me.cz) > 260) break; }
+    for (let t = 0; t < 12; t++) { this.randPos(p, 90); if (!me.alive || hyp(p.x - me.cx, p.z - me.cz) > 260) break; }
     this.setColor(o, 0x7a3cff); this.setName(o, t('👑💀 BOSS TOPU'), false);
     this.newCell(o, p.x, p.z, BOSSM);
     o.boss = true; o.bot = true; o.human = null; o.away = false; o.alive = true; o.wasAlive = true; o.cellN = 1; o.mass = BOSSM; o.cx = o.lx = p.x; o.cz = o.lz = p.z; o.shield = 0; o.preyT = 0; o.hideT = 0;
@@ -1429,10 +1466,10 @@ export class AgarMode {
   bossThink(o) {
     o.aiT -= 0.016; if (o.aiT > 0) return; o.aiT = 0.25;
     let best = null, bd = 190;
-    for (let i = 0; i < CAP; i++) { const c = this.cells[i]; if (!c.on || c.o === o.id || c.m * 1.25 > BOSSM) continue; const ow = this.owners[c.o]; if (ow.hideT > 0) continue; const d = Math.hypot(c.x - o.lx, c.z - o.lz) + (ow.bot ? 40 : 0); if (d < bd) { bd = d; best = c; } }
+    for (let i = 0; i < CAP; i++) { const c = this.cells[i]; if (!c.on || c.o === o.id || c.m * 1.25 > BOSSM) continue; const ow = this.owners[c.o]; if (ow.hideT > 0) continue; const d = hyp(c.x - o.lx, c.z - o.lz) + (ow.bot ? 40 : 0); if (d < bd) { bd = d; best = c; } }
     if (best) { o.tx = best.x; o.tz = best.z; }
-    else { o.wanderT -= 0.25; if (o.wanderT <= 0 || Math.hypot(o.tx - o.lx, o.tz - o.lz) < 20) { const p = this.tmpP || (this.tmpP = { x: 0, z: 0 }); this.randPos(p, 90); o.tx = p.x; o.tz = p.z; o.wanderT = 10; } }
-    const dx = o.tx - o.lx, dz = o.tz - o.lz, dl = Math.hypot(dx, dz) + 0.001;
+    else { o.wanderT -= 0.25; if (o.wanderT <= 0 || hyp(o.tx - o.lx, o.tz - o.lz) < 20) { const p = this.tmpP || (this.tmpP = { x: 0, z: 0 }); this.randPos(p, 90); o.tx = p.x; o.tz = p.z; o.wanderT = 10; } }
+    const dx = o.tx - o.lx, dz = o.tz - o.lz, dl = hyp(dx, dz) + 0.001;
     o.dx = dx / dl; o.dz = dz / dl; o.mag = best ? 0.9 : 0.5; o.ldx = o.dx; o.ldz = o.dz;
   }
   bossContact(B, X, d2) {
@@ -1509,7 +1546,7 @@ export class AgarMode {
       r.next -= dt;
       if (r.next <= 0 && (this.match ? this.boss.id < 0 && this.av.st === 0 && this.wo.st === 0 : this.dirOk())) { const a = Math.random() * 6.2832, me = this.owners[this.me];
         if (this.match && me.alive) { const d = RAIN_NEAR[0] + Math.random() * (RAIN_NEAR[1] - RAIN_NEAR[0]); r.x = me.lx + Math.cos(a) * d; r.z = me.lz + Math.sin(a) * d; } else { const d = Math.sqrt(Math.random()) * (R - 140); r.x = Math.cos(a) * d; r.z = Math.sin(a) * d; } // match: it lands near you, so the crowd meets you there
-        const lim = this.zn.st === 2 ? this.zn.r - 70 : R - 140, ex = r.x - (this.zn.st === 2 ? this.zn.cx : 0), ez = r.z - (this.zn.st === 2 ? this.zn.cz : 0), el = Math.hypot(ex, ez); if (el > lim) { const k = lim / el, ox = this.zn.st === 2 ? this.zn.cx : 0, oz = this.zn.st === 2 ? this.zn.cz : 0; r.x = ox + ex * k; r.z = oz + ez * k; }
+        const lim = this.zn.st === 2 ? this.zn.r - 70 : R - 140, ex = r.x - (this.zn.st === 2 ? this.zn.cx : 0), ez = r.z - (this.zn.st === 2 ? this.zn.cz : 0), el = hyp(ex, ez); if (el > lim) { const k = lim / el, ox = this.zn.st === 2 ? this.zn.cx : 0, oz = this.zn.st === 2 ? this.zn.cz : 0; r.x = ox + ex * k; r.z = oz + ez * k; }
         r.st = 1; r.t = 5; this.toast('PELET YAĞMURU GELİYOR!'); this.pushFeed('Pelet yağmuru geliyor! Haritadaki işarete koş'); this.audio?.milestone?.(2); }
       return;
     }
@@ -1532,7 +1569,7 @@ export class AgarMode {
       return;
     }
     s.t -= dt; s.x += s.dx * dt; s.z += s.dz * dt;
-    if (Math.hypot(s.x, s.z) > R - 60) { s.dx = -s.dx; s.dz = -s.dz; }
+    if (hyp(s.x, s.z) > R - 60) { s.dx = -s.dx; s.dz = -s.dz; }
     // scatter pellets that sit inside the storm
     const n = Math.ceil(dt * 220), p = this.tmpP || (this.tmpP = { x: 0, z: 0 });
     for (let k = 0; k < n; k++) {
@@ -1541,7 +1578,7 @@ export class AgarMode {
       const i = this.ghead[gx * GN + gz];
       if (i === -1 || i >= FOOD) continue;
       p.x = this.fx[i] + rnd(-48, 48); p.z = this.fz[i] + rnd(-48, 48);
-      const e = Math.hypot(p.x, p.z); if (e > R - 3) { p.x *= (R - 3) / e; p.z *= (R - 3) / e; }
+      const e = hyp(p.x, p.z); if (e > R - 3) { p.x *= (R - 3) / e; p.z *= (R - 3) / e; }
       this.foodMove(i, p.x, p.z);
     }
     for (let i = 0; i < CAP; i++) { const c = this.cells[i]; if (c.on && (c.x - s.x) * (c.x - s.x) + (c.z - s.z) * (c.z - s.z) < s.r * s.r) { c.vx += s.dx * 0.8 * dt; c.vz += s.dz * 0.8 * dt; } }
@@ -1597,7 +1634,7 @@ export class AgarMode {
   }
   avHidden(c, x, z, r, m) {
     if (x !== undefined) { c.x = x; c.z = z; c.r = r; c.m = m; }
-    if (c.m < VIR_MIN) for (let v = 0; v < NVIR; v++) if (this.von[v] && Math.hypot(this.vx[v] - c.x, this.vz[v] - c.z) < c.r + 9) return true;
+    if (c.m < VIR_MIN) for (let v = 0; v < NVIR; v++) if (this.von[v] && hyp(this.vx[v] - c.x, this.vz[v] - c.z) < c.r + 9) return true;
     return c.m < 500 && this.terrain.zone(c.x, c.z) === 2;
   }
   avTick(dt) {
@@ -1822,14 +1859,30 @@ export class AgarMode {
   }
 
   // ------------------------------------------------------------------ bot AI
-  think(o) {
-    const cells = this.cells;
+  /** think, food: the best pellet near the bot (own method, see thinkScan); its weighted distance in this._ts.bd */
+  thinkFood(o, peer) {
+    const cx = o.lx, cz = o.lz, orr = o.maxR, keep = 32 + orr * 2;
+    let best = -1, bd = 1e9;
+    const rad = 28;
+    const gx0 = clampN(((cx - rad + R) / GS) | 0, 0, GN - 1), gx1 = clampN(((cx + rad + R) / GS) | 0, 0, GN - 1);
+    const gz0 = clampN(((cz - rad + R) / GS) | 0, 0, GN - 1), gz1 = clampN(((cz + rad + R) / GS) | 0, 0, GN - 1);
+    for (let gx = gx0; gx <= gx1; gx++) for (let gz = gz0; gz <= gz1; gz++) {
+      for (let i = this.ghead[gx * GN + gz]; i !== -1; i = this.fnext[i]) {
+        if (nearPeer(peer, orr, keep, this.fx[i], this.fz[i])) continue;
+        const d = hyp(this.fx[i] - cx, this.fz[i] - cz) / (this.fv[i] >= 5 ? 3 : this.fv[i] >= 2 ? 1.5 : 1);
+        if (d < bd) { bd = d; best = i; }
+      }
+    }
+    this._ts.bd = bd;
+    return best;
+  }
+  /** think, part 1: one pass over the balls (own method: a rare branch in think no longer drops this hot loop to the interpreter). Results in this._ts */
+  thinkScan(o, blind) {
+    const cells = this.cells, S = this._ts;
     let thr = null, thrD = 1e9, prey = null, preyS = 0, preyD = 0, preyNear = false, peer = null, peerD = 0;
     const cx = o.lx, cz = o.lz, om = o.maxM, orr = o.maxR;
     const pe = o.pers, pmul = PERS_PREY[pe], tmul = PERS_THR[pe];
     let lurk = null, lurkD = 260;
-    const keep = 32 + orr * 2; // edge gap kept from a near-equal human: food, pickups, the king next to him are not worth hovering around him
-    const blind = o.dumbT > this.time; // a mistake: for a second the bot does not notice bigger balls
     for (let i = 0; i < CAP; i++) {
       const c = cells[i];
       if (!c.on || c.o === o.id || this.owners[c.o].hideT > 0) continue;
@@ -1846,6 +1899,15 @@ export class AgarMode {
         if (s > preyS) { preyS = s; prey = c; preyD = d; preyNear = gap < 10 + orr * 4; }
       } else if (!this.owners[c.o].bot && d < 260 && (!peer || d < peerD)) { peer = c; peerD = d; } // a human we can neither eat nor fear: do not hover around him (seen far off, so a goal by him is dropped before the bot gets there)
     }
+    S.thr = thr; S.thrD = thrD; S.prey = prey; S.preyD = preyD; S.preyNear = preyNear; S.peer = peer; S.peerD = peerD; S.lurk = lurk;
+  }
+  think(o) {
+    const cx = o.lx, cz = o.lz, om = o.maxM, orr = o.maxR, pe = o.pers;
+    const keep = 32 + orr * 2; // edge gap kept from a near-equal human: food, pickups, the king next to him are not worth hovering around him
+    const blind = o.dumbT > this.time; // a mistake: for a second the bot does not notice bigger balls
+    this.thinkScan(o, blind);
+    const S = this._ts, prey = S.prey, preyD = S.preyD, preyNear = S.preyNear, peer = S.peer, peerD = S.peerD, lurk = S.lurk;
+    let thr = S.thr; const thrD = S.thrD;
     let tx = 0, tz = 0, mode = 0, pk = -1, hunt = false;
     if (thr) { if (!o.hadThr) { o.hadThr = true; o.reactT = this.time + (pe === 2 ? 0.15 : 0.35) + Math.random() * 0.4; } if (this.time < o.reactT) thr = null; } else o.hadThr = false; // late reaction: the threat is noticed 0.35-0.75 s after it shows up
     if (thr) {
@@ -1853,12 +1915,12 @@ export class AgarMode {
       tx = cx - (thr.x - cx); tz = cz - (thr.z - cz);
       if (om < VIR_MIN) {
         let bd = 45, bv = -1;
-        for (let v = 0; v < NVIR; v++) { if (!this.von[v]) continue; const d = Math.hypot(this.vx[v] - cx, this.vz[v] - cz); if (d < bd) { bd = d; bv = v; } }
+        for (let v = 0; v < NVIR; v++) { if (!this.von[v]) continue; const d = hyp(this.vx[v] - cx, this.vz[v] - cz); if (d < bd) { bd = d; bv = v; } }
         if (bv >= 0) { tx = this.vx[bv]; tz = this.vz[bv]; }
       }
       if (om < BUR_M && o.cellN === 1 && o.burCd <= 0) {
         let bb = -1, bdd = 90;
-        for (let b = 0; b < NBUR; b++) { const d = Math.hypot(BUR[b].x - cx, BUR[b].z - cz); if (d < bdd) { bdd = d; bb = b; } }
+        for (let b = 0; b < NBUR; b++) { const d = hyp(BUR[b].x - cx, BUR[b].z - cz); if (d < bdd) { bdd = d; bb = b; } }
         if (bb >= 0) { tx = BUR[bb].x; tz = BUR[bb].z; o.fleeT = 1.2; }
       }
       if (thrD < orr * 1.5 + 4 && o.boostCd <= 0 && om > 40 && Math.random() < 0.18) this.boost(o);
@@ -1866,7 +1928,7 @@ export class AgarMode {
     } else if (o.id === this.rival && this.rivalGo(o)) {
       mode = 2; hunt = true; const me = this.owners[this.me];
       tx = me.lx + (me.lx - cx) * 0.05; tz = me.lz + (me.lz - cz) * 0.05;
-      if (o.boostCd <= 0 && om > 60 && Math.hypot(me.lx - cx, me.lz - cz) < orr * 3.2 + me.maxR && Math.random() < 0.4) this.boost(o);
+      if (o.boostCd <= 0 && om > 60 && hyp(me.lx - cx, me.lz - cz) < orr * 3.2 + me.maxR && Math.random() < 0.4) this.boost(o);
     } else if (prey && (o.id % 3 !== 0 || pe === 1 || pe === 5 || preyNear)) { // within reach every personality commits (it used to orbit the prey eating the pellets around it)
       mode = 2; hunt = true;
       if ((pe === 1 || pe === 5) && Math.random() < 0.12) this.emote(o, '😈');
@@ -1876,11 +1938,11 @@ export class AgarMode {
         else if (om > prey.m * 2.6 && om > 120 && o.cellN < 3 && o.splitCd <= 0 && Math.random() < 0.25) { o.ldx = (tx - cx) / (preyD + 0.01); o.ldz = (tz - cz) / (preyD + 0.01); this.split(o); }
       }
     } else if (lurk) {
-      mode = 2; const ld = Math.hypot(lurk.x - cx, lurk.z - cz) + 0.01, st = lurk.r * 2.2 + orr * 1.6 + 14;
+      mode = 2; const ld = hyp(lurk.x - cx, lurk.z - cz) + 0.01, st = lurk.r * 2.2 + orr * 1.6 + 14;
       tx = lurk.x + (-(lurk.z - cz) / ld) * st; tz = lurk.z + ((lurk.x - cx) / ld) * st; // circle the big one at a safe distance, wait for a split
-    } else if (this.king && this.king.alive && this.king !== o && o.id % 4 === 1 && om > this.king.mass * 0.5 && Math.hypot(this.king.lx - cx, this.king.lz - cz) < 240 && !nearPeer(peer, orr, keep, this.king.lx, this.king.lz)) {
+    } else if (this.king && this.king.alive && this.king !== o && o.id % 4 === 1 && om > this.king.mass * 0.5 && hyp(this.king.lx - cx, this.king.lz - cz) < 240 && !nearPeer(peer, orr, keep, this.king.lx, this.king.lz)) {
       mode = 2; tx = this.king.lx; tz = this.king.lz;
-    } else if (this.rain.st > 0 && o.id % 2 === 0 && Math.hypot(this.rain.x - cx, this.rain.z - cz) < 650 && !nearPeer(peer, orr, keep, this.rain.x, this.rain.z)) {
+    } else if (this.rain.st > 0 && o.id % 2 === 0 && hyp(this.rain.x - cx, this.rain.z - cz) < 650 && !nearPeer(peer, orr, keep, this.rain.x, this.rain.z)) {
       mode = 3; tx = this.rain.x; tz = this.rain.z; // the PELET YAĞMURU beacon gathers the crowd
     } else if (o.id % 3 !== 1 && (pk = this.pickupNear(cx, cz, 70 + orr * 2)) >= 0 && !nearPeer(peer, orr, keep, this.px[pk], this.pz[pk])) {
       mode = 3; tx = this.px[pk]; tz = this.pz[pk]; // contest power-ups with the player
@@ -1888,31 +1950,21 @@ export class AgarMode {
       mode = 3; tx = this.tmpF.x; tz = this.tmpF.z;
     } else {
       // food
-      let best = -1, bd = 1e9;
-      const rad = 28;
-      const gx0 = clampN(((cx - rad + R) / GS) | 0, 0, GN - 1), gx1 = clampN(((cx + rad + R) / GS) | 0, 0, GN - 1);
-      const gz0 = clampN(((cz - rad + R) / GS) | 0, 0, GN - 1), gz1 = clampN(((cz + rad + R) / GS) | 0, 0, GN - 1);
-      for (let gx = gx0; gx <= gx1; gx++) for (let gz = gz0; gz <= gz1; gz++) {
-        for (let i = this.ghead[gx * GN + gz]; i !== -1; i = this.fnext[i]) {
-          if (nearPeer(peer, orr, keep, this.fx[i], this.fz[i])) continue;
-          const d = Math.hypot(this.fx[i] - cx, this.fz[i] - cz) / (this.fv[i] >= 5 ? 3 : this.fv[i] >= 2 ? 1.5 : 1);
-          if (d < bd) { bd = d; best = i; }
-        }
-      }
+      const best = this.thinkFood(o, peer), bd = this._ts.bd;
       const pt = this.props.tmpT;
       if (this.props.bestFor(cx, cz, om, orr, pt) && !nearPeer(peer, orr, keep, pt.x, pt.z) && (best < 0 || pt.g * (bd + 12) > PERS_PROP[pe] * (pt.d + 12))) { tx = pt.x; tz = pt.z; if (pe === 3 && Math.random() < 0.06) this.emote(o, '🍕'); } else if (best >= 0) { tx = this.fx[best]; tz = this.fz[best]; if (pe === 2 && Math.random() < 0.02) this.emote(o, '🍕'); } else {
         o.wanderT -= 0.2;
-        if (o.wanderT <= 0 || Math.hypot(o.tx - cx, o.tz - cz) < 8) { const p = this.tmpP || (this.tmpP = { x: 0, z: 0 }); this.randPos(p, 20); o.tx = p.x; o.tz = p.z; o.wanderT = 8; }
+        if (o.wanderT <= 0 || hyp(o.tx - cx, o.tz - cz) < 8) { const p = this.tmpP || (this.tmpP = { x: 0, z: 0 }); this.randPos(p, 20); o.tx = p.x; o.tz = p.z; o.wanderT = 8; }
         tx = o.tx; tz = o.tz;
       }
     }
     // what is left by the near-equal human (a wander point, a lurk spot): go the other way, the bot used to graze around him at bump range
     if (mode !== 1 && !hunt && nearPeer(peer, orr, keep, tx, tz)) { tx = cx + cx - peer.x; tz = cz + cz - peer.z; }
     let dx = tx - cx, dz = tz - cz;
-    const dl = Math.hypot(dx, dz) + 0.001;
+    const dl = hyp(dx, dz) + 0.001;
     dx /= dl; dz /= dl;
     // HIZ PEDİ: a lit pad that is close and roughly on the way (within ~35 deg; a hunter only if it is nearer than the prey) is worth the small detour
-    for (let p = 0, pd = this.terrain.pad; p < NPAD; p++) { if (this.padT[p] > 0) continue; const px = pd[p * 3] - cx, pz = pd[p * 3 + 1] - cz, pl = Math.hypot(px, pz); if (pl > PAD_R && pl < 70 + orr * 3 && (mode !== 2 || pl < dl) && px * dx + pz * dz > pl * 0.82) { dx = px / pl; dz = pz / pl; break; } }
+    for (let p = 0, pd = this.terrain.pad; p < NPAD; p++) { if (this.padT[p] > 0) continue; const px = pd[p * 3] - cx, pz = pd[p * 3 + 1] - cz, pl = hyp(px, pz); if (pl > PAD_R && pl < 70 + orr * 3 && (mode !== 2 || pl < dl) && px * dx + pz * dz > pl * 0.82) { dx = px / pl; dz = pz / pl; break; } }
     // a bot that is being chased stays off the ice (it would slide straight into the hunter); everybody dodges the storm
     if (mode === 1) {
       const T = this.terrain, la = 28;
@@ -1927,9 +1979,9 @@ export class AgarMode {
     o.tiring = mode === 1;
     if (mode === 1) {
       if (thrD < orr * 1.2 + 3 && Math.random() < (pe === 4 ? 0.1 : 0.3)) { const a = (Math.random() < 0.5 ? -1 : 1) * (0.7 + Math.random() * 0.8), cs = Math.cos(a), sn = Math.sin(a), px = dx * cs - dz * sn; dz = dx * sn + dz * cs; dx = px; } // panic: a wrong turn when the hunter is right there
-      if (Math.hypot(cx, cz) > R - 45 || (this.zn.st === 2 && Math.hypot(cx - this.zn.cx, cz - this.zn.cz) > this.zn.r - 40)) o.tire = Math.min(8, o.tire + 1.2); // cornered against the wall / ring: tires fast
+      if (hyp(cx, cz) > R - 45 || (this.zn.st === 2 && hyp(cx - this.zn.cx, cz - this.zn.cz) > this.zn.r - 40)) o.tire = Math.min(8, o.tire + 1.2); // cornered against the wall / ring: tires fast
     }
-    if (this.storm.on) { const sx = cx - this.storm.x, sz = cz - this.storm.z, sd = Math.hypot(sx, sz); if (sd < this.storm.r + 30) { dx += (sx / (sd + 0.01)) * 1.3; dz += (sz / (sd + 0.01)) * 1.3; } }
+    if (this.storm.on) { const sx = cx - this.storm.x, sz = cz - this.storm.z, sd = hyp(sx, sz); if (sd < this.storm.r + 30) { dx += (sx / (sd + 0.01)) * 1.3; dz += (sz / (sd + 0.01)) * 1.3; } }
     if (this.av.st > 0 && !this.avHidden(this._ah || (this._ah = { x: 0, z: 0, r: 0, m: 0 }), cx, cz, orr, om)) {
       const av = this.av, anx = -Math.sin(av.a), anz = Math.cos(av.a), pn = cx * anx + cz * anz - av.off;
       if (Math.abs(pn) < av.w + 25 && !(av.st === 2 && (cx * Math.cos(av.a) + cz * Math.sin(av.a)) < av.s - 40)) { const sg = pn >= 0 ? 1 : -1; dx += anx * sg * 2.2; dz += anz * sg * 2.2; }
@@ -1937,15 +1989,15 @@ export class AgarMode {
     if (om > 150) {
       for (let v = 0; v < NVIR; v++) {
         if (!this.von[v]) continue;
-        const vx = cx - this.vx[v], vz = cz - this.vz[v], vd = Math.hypot(vx, vz);
+        const vx = cx - this.vx[v], vz = cz - this.vz[v], vd = hyp(vx, vz);
         if (vd < orr + 8) { dx += (vx / vd) * 1.6; dz += (vz / vd) * 1.6; }
       }
     }
     { const rp = this.props.tmpT; rp.x = 0; rp.z = 0; this.props.repel(cx, cz, orr, rp); dx += rp.x; dz += rp.z; }
-    if (this.zn.st === 2) { const zx = cx - this.zn.cx, zz = cz - this.zn.cz, zd = Math.hypot(zx, zz); if (zd > this.zn.r - 30) { dx -= (zx / (zd + 0.01)) * 2.6; dz -= (zz / (zd + 0.01)) * 2.6; } }
-    const ed = Math.hypot(cx, cz);
+    if (this.zn.st === 2) { const zx = cx - this.zn.cx, zz = cz - this.zn.cz, zd = hyp(zx, zz); if (zd > this.zn.r - 30) { dx -= (zx / (zd + 0.01)) * 2.6; dz -= (zz / (zd + 0.01)) * 2.6; } }
+    const ed = hyp(cx, cz);
     if (ed > R - 14) { dx -= (cx / ed) * 1.8; dz -= (cz / ed) * 1.8; }
-    const l2 = Math.hypot(dx, dz) + 0.001;
+    const l2 = hyp(dx, dz) + 0.001;
     o.dx = dx / l2; o.dz = dz / l2; o.mag = 1; o.ldx = o.dx; o.ldz = o.dz;
     if (mode === 0 && o.mag) o.mag = 1;
     if (!blind && !thr && o.cellN === 1 && o.id !== this.rival && Math.random() < 0.012) o.dumbT = this.time + 0.8 + Math.random() * 0.9;
@@ -1989,7 +2041,7 @@ export class AgarMode {
     for (let i = 0; i < CAP; i++) {
       const c = cells[i];
       if (!c.on || ow[c.o].hideT > 0) continue;
-      for (const f of F) { const fx = c.x - f.x, fz = c.z - f.z; if (fx * fx + fz * fz < FR * FR && !f.list.includes(c.o)) f.list.push(c.o); }
+      for (let q = 0; q < F.length; q++) { const f = F[q], fx = c.x - f.x, fz = c.z - f.z; if (fx * fx + fz * fz < FR * FR && !f.list.includes(c.o)) f.list.push(c.o); }
     }
     for (const f of F) {
       const L = f.list;
@@ -2015,7 +2067,7 @@ export class AgarMode {
 
   fortGoal(o) {
     let bd = 1e9, bf = null;
-    for (const f of this.forts) { if (f.own === o.id && f.prog >= 1) continue; const d = Math.hypot(f.x - o.lx, f.z - o.lz); if (d < bd) { bd = d; bf = f; } }
+    for (const f of this.forts) { if (f.own === o.id && f.prog >= 1) continue; const d = hyp(f.x - o.lx, f.z - o.lz); if (d < bd) { bd = d; bf = f; } }
     if (!bf || bd > 700) return false;
     const t = this.tmpF || (this.tmpF = { x: 0, z: 0 }); t.x = bf.x; t.z = bf.z; return true;
   }
@@ -2038,7 +2090,7 @@ export class AgarMode {
       const c = cells[i];
       if (!c.on) continue;
       const o = owners[c.o];
-      const e = Math.hypot(c.x - o.cx, c.z - o.cz) + c.r;
+      const e = hyp(c.x - o.cx, c.z - o.cz) + c.r;
       if (e > o.ext) o.ext = e;
     }
   }
@@ -2203,7 +2255,7 @@ export class AgarMode {
     g.t -= dt;
     const i = this.inp, sp = 24;
     g.x += i.dx * i.mag * sp * dt; g.z += i.dz * i.mag * sp * dt;
-    const d = Math.hypot(g.x, g.z); if (d > R - 3) { g.x *= (R - 3) / d; g.z *= (R - 3) / d; }
+    const d = hyp(g.x, g.z); if (d > R - 3) { g.x *= (R - 3) / d; g.z *= (R - 3) / d; }
     g.ct -= dt;
     if (g.ct <= 0 && g.n < 7) {
       g.ct = 0.1;
@@ -2220,7 +2272,7 @@ export class AgarMode {
     hudText(g.lab, 'GÖLGE: ' + Math.max(0, Math.ceil(g.t)) + ' sn · +' + Math.round(g.bonus) + ' kütle');
     const K = g.kl;
     if (K && K.alive && K.cellN > 0) {
-      const kdist = Math.hypot(K.lx - g.x, K.lz - g.z);
+      const kdist = hyp(K.lx - g.x, K.lz - g.z);
       if (kdist > K.maxR + 16) g.armed = true;  // ghost starts on the killer: must leave and come back
       if (!g.rev && g.armed && kdist < K.maxR + 4) { g.rev = true; g.bonus += 10; g.rv.textContent = 'İNTİKAM ALINDI! +10 kütle'; g.rv.style.color = '#7dff9a'; this.snd('pellet'); }
       let tx = K.lx, tz = K.lz, bm = -1;
@@ -2988,7 +3040,7 @@ export class AgarMode {
     if (this.camKick > 0) { this.camKick = Math.max(0, this.camKick - dt * 0.12); ht *= 1 + this.camKick; }
     ht = Math.min(ht, 1500);
     this.camH += (ht - this.camH) * Math.min(1, dt * 1.4);
-    const cdist = Math.hypot(this.camX, this.camZ), clim = R * 0.97;
+    const cdist = hyp(this.camX, this.camZ), clim = R * 0.97;
     if (cdist > clim) { this.camX *= clim / cdist; this.camZ *= clim / cdist; }
     this._camera.position.set(this.camX, this.camH, this.camZ + this.camH * 0.6);
     this._camera.lookAt(this.camX, 0, this.camZ);
@@ -3001,7 +3053,7 @@ export class AgarMode {
     this.props.render(this.camX, this.camH, hx, zmin, zmax, cells, owners, me, this.camZ);
     {
       const st0 = this.storm; let heavy = 0;
-      if (st0.on) { const d = Math.hypot(this.camX - st0.x, this.camZ - st0.z); heavy = clampN(1.4 - d / (st0.r * 1.2), 0, 1); }
+      if (st0.on) { const d = hyp(this.camX - st0.x, this.camZ - st0.z); heavy = clampN(1.4 - d / (st0.r * 1.2), 0, 1); }
       if (this.wo.k > heavy) heavy = this.wo.k;
       this.snowfall.update(dt, this.time, this.camX, this.camZ, this.camH, asp, this._camera.fov, this.sz.y * this.renderer.getPixelRatio(), heavy);
     }
@@ -3028,7 +3080,7 @@ export class AgarMode {
     { const sh = this.meShadow; if (me.alive) { sh.visible = true; sh.position.set(me.lx + me.maxR * 0.08, 0.4, me.lz + me.maxR * 0.14); sh.scale.setScalar(me.maxR * 1.32 + 1); } else sh.visible = false;
       const pr = this.pulseRing; if (this.pulseT >= 0 && me.alive) { this.pulseT += 0.016; const q = this.pulseT / 1.1; if (q >= 1) { this.pulseT = -1; pr.visible = false; } else { pr.visible = true; pr.position.set(me.lx, 0.7, me.lz); pr.scale.setScalar(me.maxR * (1.2 + q * 3.5) + 2); pr.material.opacity = 0.9 * (1 - q); } } else pr.visible = false; }
     const cr = this.crown;
-    if (king && king.alive) { const cs = king === me ? Math.min(Math.max(king.maxR * 1.1, camH * 0.06), king.maxR * 0.55) : Math.max(king.maxR * 1.1, camH * 0.06); { const bm = this.beam, bh = camH * 1.6, bw = Math.max(king.maxR * 0.5, camH * 0.012); bm.visible = true; bm.position.set(king.lx, bh * 0.5, king.lz); bm.scale.set(bw, bh, bw); const kd = me.alive ? Math.hypot(king.lx - me.lx, king.lz - me.lz) / (camH * 0.9) : 1; bm.material.opacity = (0.26 + 0.1 * Math.sin(this.time * 4)) * Math.min(1, Math.max(0.15, kd * kd)); } cr.visible = true; cr.position.set(king.lx, king.maxR * 2 + cs * 0.5, king.lz); cr.scale.setScalar(cs); if (this.qLv < 2) cr.rotation.y = this.time * 1.6; } else { cr.visible = false; if (this.beam) this.beam.visible = false; }
+    if (king && king.alive) { const cs = king === me ? Math.min(Math.max(king.maxR * 1.1, camH * 0.06), king.maxR * 0.55) : Math.max(king.maxR * 1.1, camH * 0.06); { const bm = this.beam, bh = camH * 1.6, bw = Math.max(king.maxR * 0.5, camH * 0.012); bm.visible = true; bm.position.set(king.lx, bh * 0.5, king.lz); bm.scale.set(bw, bh, bw); const kd = me.alive ? hyp(king.lx - me.lx, king.lz - me.lz) / (camH * 0.9) : 1; bm.material.opacity = (0.26 + 0.1 * Math.sin(this.time * 4)) * Math.min(1, Math.max(0.15, kd * kd)); } cr.visible = true; cr.position.set(king.lx, king.maxR * 2 + cs * 0.5, king.lz); cr.scale.setScalar(cs); if (this.qLv < 2) cr.rotation.y = this.time * 1.6; } else { cr.visible = false; if (this.beam) this.beam.visible = false; }
     this.burRingM.opacity = 0.45 + 0.25 * Math.sin(this.time * 3);
     if (me.alive) mr.material.color.setHex(king === me ? 0xffd23a : 0xffffff); // the king of the arena is ringed in gold under its crown
     { const v = this.vacRing; if (this.vacT > 0) { const q = (this.time * 2.4) % 1; v.visible = true; v.position.x = this.vacX; v.position.z = this.vacZ; v.scale.setScalar(this.vacR * (1.12 - 0.3 * q)); v.material.opacity = 0.7 * (1 - q * q); } else v.visible = false; }
@@ -3344,7 +3396,7 @@ export class AgarMode {
       this.stormSndT -= dt;
       if (this.stormSndT <= 0) {
         this.stormSndT = 3;
-        const v = clampN(1 - Math.hypot(st.x - this.camX, st.z - this.camZ) / (st.r * 3.5), 0, 1);
+        const v = clampN(1 - hyp(st.x - this.camX, st.z - this.camZ) / (st.r * 3.5), 0, 1);
         if (v > 0.05) this.audio?.arena?.('storm', v);
       }
     }
@@ -3457,7 +3509,7 @@ export class AgarMode {
         if (false) {
           if (this.arrT === undefined || this.time - this.arrT > 0.4) {
             this.arrT = this.time; let sx = 0, sz = 0, n = 0;
-            for (let k = 0; k < 160; k++) { const i = (Math.random() * FOOD) | 0; if (this.fv[i] <= 0) continue; const d = Math.hypot(this.fx[i] - me.cx, this.fz[i] - me.cz); if (d < 40 || d > 320) continue; sx += this.fx[i] - me.cx; sz += this.fz[i] - me.cz; n++; }
+            for (let k = 0; k < 160; k++) { const i = (Math.random() * FOOD) | 0; if (this.fv[i] <= 0) continue; const d = hyp(this.fx[i] - me.cx, this.fz[i] - me.cz); if (d < 40 || d > 320) continue; sx += this.fx[i] - me.cx; sz += this.fz[i] - me.cz; n++; }
             if (n) this.arrAng = Math.atan2(sx, -sz);
             this.arrOn = n > 0;
           }
@@ -3468,9 +3520,9 @@ export class AgarMode {
     if (this.state === 'play' && me.alive && this.time - me.t0 < 60) {
       if (this.arrT === undefined || this.time - this.arrT > 0.35) {
         this.arrT = this.time; let bd = 160, tx = 0, tz = 0, f = false;
-        for (let k = 0; k < NOWN; k++) { const o = this.owners[k]; if (o === me || !o.alive || o.mass > me.mass * 0.8) continue; const d = Math.hypot(o.cx - me.cx, o.cz - me.cz); if (d < bd) { bd = d; tx = o.cx - me.cx; tz = o.cz - me.cz; f = true; } }
-        if (!f) { bd = 260; for (let i = FOOD; i < FT; i++) { if (this.fv[i] < 2) continue; const d = Math.hypot(this.fx[i] - me.cx, this.fz[i] - me.cz); if (d > 12 && d < bd) { bd = d; tx = this.fx[i] - me.cx; tz = this.fz[i] - me.cz; f = true; } } }
-        if (!f) { let sx = 0, sz = 0, n = 0; for (let k = 0; k < 160; k++) { const i = (Math.random() * FOOD) | 0; if (this.fv[i] <= 0) continue; const d = Math.hypot(this.fx[i] - me.cx, this.fz[i] - me.cz); if (d < 30 || d > 320) continue; sx += this.fx[i] - me.cx; sz += this.fz[i] - me.cz; n++; } if (n) { tx = sx; tz = sz; f = true; } }
+        for (let k = 0; k < NOWN; k++) { const o = this.owners[k]; if (o === me || !o.alive || o.mass > me.mass * 0.8) continue; const d = hyp(o.cx - me.cx, o.cz - me.cz); if (d < bd) { bd = d; tx = o.cx - me.cx; tz = o.cz - me.cz; f = true; } }
+        if (!f) { bd = 260; for (let i = FOOD; i < FT; i++) { if (this.fv[i] < 2) continue; const d = hyp(this.fx[i] - me.cx, this.fz[i] - me.cz); if (d > 12 && d < bd) { bd = d; tx = this.fx[i] - me.cx; tz = this.fz[i] - me.cz; f = true; } } }
+        if (!f) { let sx = 0, sz = 0, n = 0; for (let k = 0; k < 160; k++) { const i = (Math.random() * FOOD) | 0; if (this.fv[i] <= 0) continue; const d = hyp(this.fx[i] - me.cx, this.fz[i] - me.cz); if (d < 30 || d > 320) continue; sx += this.fx[i] - me.cx; sz += this.fz[i] - me.cz; n++; } if (n) { tx = sx; tz = sz; f = true; } }
         this.arrOn = f; if (f) this.arrAng = Math.atan2(tx, -tz);
       }
       h.arrow.style.opacity = this.arrOn ? '0.9' : '0'; h.arrow.style.transform = 'rotate(' + (this.arrAng || 0) + 'rad)';
@@ -3563,7 +3615,7 @@ export class AgarMode {
     {
       const z = this.zn; let txt = '', col = '#8ff4ff';
       if (z.st === 1) txt = '❄ BUZ ÇEMBERİ! Çember ' + Math.ceil(z.t) + ' sn sonra daralıyor';
-      else if (z.st === 2) { const out = me.alive && Math.hypot(me.cx - z.cx, me.cz - z.cz) > z.r; if (out) { txt = '⚠ ÇEMBERİN DIŞINDASIN! Kütle eriyor'; col = '#ff6b5e'; } else txt = '❄ Çemberin içinde kal · ' + Math.max(1, Math.ceil(this.match ? this.match.t : 60 - z.t)) + ' sn'; }
+      else if (z.st === 2) { const out = me.alive && hyp(me.cx - z.cx, me.cz - z.cz) > z.r; if (out) { txt = '⚠ ÇEMBERİN DIŞINDASIN! Kütle eriyor'; col = '#ff6b5e'; } else txt = '❄ Çemberin içinde kal · ' + Math.max(1, Math.ceil(this.match ? this.match.t : 60 - z.t)) + ' sn'; }
       if (txt !== h.zn._t) { h.zn._t = txt; h.zn.textContent = txt; h.zn.style.opacity = txt ? '1' : '0'; }
       if (txt && h.zn._c !== col) { h.zn._c = col; h.zn.style.color = col; }
     }
@@ -3605,7 +3657,7 @@ export class AgarMode {
     for (let i = 0; i < NOWN; i++) {
       const o = this.owners[i];
       if (!o.alive || o === me || o.hideT > 0) continue;
-      if (wr && Math.hypot(o.cx - me.cx, o.cz - me.cz) * sc > wr) continue;
+      if (wr && hyp(o.cx - me.cx, o.cz - me.cz) * sc > wr) continue;
       g.fillStyle = o.mass > me.mass * EAT_K && me.alive ? '#ff6b6b' : '#d8ecff';
       const s = 1.2 + Math.min(2.2, Math.log10(o.mass + 1) * 0.6);
       g.fillRect(c0 + o.cx * sc - s / 2, c0 + o.cz * sc - s / 2, s, s);
