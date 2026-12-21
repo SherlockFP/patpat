@@ -1690,5 +1690,5 @@ body:has(#pause:not(.hidden)) #toast-soft, body:has(#pause:not(.hidden)) #banner
 .rx-up.rx-ftue.big { padding: 20px 14px; font-size: 19px; }
 .rx-up.rx-ftue.big b { display: block; font-size: 26px; }
 .rx-up.rx-ftue.big small { font-size: 16px; }
-.res-extra .rx-rec { font-weight: 900; }
+.res-extra .rx-dist { font-weight: 900; font-size: 14px; white-space: nowrap; }
 .res-extra .rv-note { font-size: 11px; opacity: 0.85; }

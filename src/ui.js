@@ -638,7 +638,7 @@ export class UI {
     if (tipTxt && !rk.score) html = `<div class="rx-advice">${tr(tipTxt)}</div>` + html;
     if (early) {
       det = '';
-      html = `<div class="rx-line rx-rec">🏔 ${fmtN(distance)} m · ${tr('MESAFE REKORU')} ${fmtN(Math.max(this._bestD || 0, distance))} m</div>` + ftsCard;
+      html = `<div class="rx-line rx-dist">🏔 ${fmtN(distance)} m · ${tr('MESAFE REKORU')} ${fmtN(Math.max(this._bestD || 0, distance))} m</div>` + ftsCard;
       this._nupOn = true; this._nupAfford = false;   // (no GÜÇ button either)
     }
     if (det) html += `<div class="rx-qtoggle">▸ Detaylar</div><div class="rx-qlist hidden">${det}</div>`;
@@ -687,7 +687,7 @@ export class UI {
     }
     this._recReveal = hold ? () => { this.el.resBadge.classList.remove('hidden'); this.el.resTons.textContent = gap; } : null;
     this.el.resTons.classList.toggle('dl', pg && !rl.rec ? !!nearTxt : !!rl.delta && rl.delta[0] !== '+');
-    this.el.resSub.textContent = mChip ? '' : pg && rl.rec ? nearTxt : tr(rl.goal);
+    this.el.resSub.textContent = mChip ? '' : pg && rl.rec ? nearTxt : !showMs && pg && nearTxt ? '' : tr(rl.goal);   // (one goal until missions are back)
     this.el.resSub.classList.remove('chip');
     this.el.resSub.style.setProperty('--f', `${Math.round(clamp01(nf) * 100)}%`);
     this.el.resCoins.classList.add('hidden');
