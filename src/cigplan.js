@@ -40,13 +40,13 @@ export const TOWN_SECS = 8;
 const KH = ['k_house_a', 'k_house_b', 'k_house_c', 'k_house_d', 'k_house_e'];
 const CARS = ['k_sedan', 'k_taxi', 'car', 'car_blue'];
 export const TOWN_THEMES = [
-  { id: 'alpine', name: 'Dağ Köyü', houses: KH.concat(['house', 'house_tall', 'shop', 'barn', 'cabin']), otel: 'hotel', kule: 'clocktower', kale: 'castle', dress: ['k_fence', 'k_planter'], cars: CARS, ground: 0xe6eefa, road: 0xaec2e2 },
-  { id: 'ski', name: 'Kayak Merkezi', houses: ['cabin', 'house_tall', 'k_house_a', 'k_house_c', 'k_house_f', 'k_house_h', 'k_house_j', 'k_tent'], otel: 'hotel', kule: 'clocktower', kale: 'gondola_station', dress: ['k_fence', 'k_lantern', 'snowmobile'], cars: ['snowmobile', 'k_suv', 'k_van', 'bus'], ground: 0xeaf1fc, road: 0xb6c9ea },
-  { id: 'harbour', name: 'Buz Limanı', houses: ['shop', 'house', 'barn', 'kiosk', 'k_house_b', 'k_house_d', 'k_house_g', 'k_house_k'], otel: 'apartment', kule: 'water_tower', kale: 'ship', dress: ['k_barrel', 'k_crate'], cars: ['truck', 'k_delivery', 'k_van'], ground: 0xdfebf8, road: 0x9fb8da },
-  { id: 'castle', name: 'Kale Kasabası', houses: KH.concat(['house', 'house_tall', 'barn']), otel: 'hotel', kule: 'clocktower', kale: 'castle', dress: ['k_fence', 'k_flag'], cars: ['k_tractor', 'k_pickup', 'car'], ground: 0xe6e8f8, road: 0xaeb6da },
-  { id: 'downtown', name: 'Şehir Merkezi', houses: ['apartment', 'shop', 'house_tall', 'k_house_c', 'k_house_e', 'k_house_i', 'k_house_l'], otel: 'skyscraper', kule: 'radio_tower', kale: 'stadium', dress: ['k_lantern', 'traffic_cone', 'k_planter', 'bench'], cars: CARS, ground: 0xd8e2f4, road: 0x8fa2c8 },
-  { id: 'colony', name: 'Uzay Kolonisi', houses: ['apartment', 'skyscraper', 'water_tower', 'house_tall', 'kiosk'], otel: 'apartment', kule: 'radio_tower', kale: 'rocket_pad', dress: ['k_lantern', 'k_hex_block', 'traffic_cone'], cars: ['car_blue', 'bus', 'k_ambulance', 'k_van'], ground: 0xdcdcf6, road: 0x9a98d0 },
-  { id: 'metro', name: 'Megakent', houses: ['skyscraper', 'apartment', 'house_tall', 'shop'], otel: 'skyscraper', kule: 'radio_tower', kale: 'stadium', dress: ['k_lantern', 'traffic_cone', 'k_hex_block'], cars: ['bus', 'k_taxi', 'k_firetruck'], ground: 0xd2ddf2, road: 0x8294c0 },
+  { id: 'alpine', houses: KH.concat(['house', 'house_tall', 'shop', 'barn', 'cabin']), otel: 'hotel', kule: 'clocktower', kale: 'castle', dress: ['k_fence', 'k_planter'], cars: CARS, ground: 0xe6eefa, road: 0xaec2e2 },
+  { id: 'ski', houses: ['cabin', 'house_tall', 'k_house_a', 'k_house_c', 'k_house_f', 'k_house_h', 'k_house_j', 'k_tent'], otel: 'hotel', kule: 'clocktower', kale: 'gondola_station', dress: ['k_fence', 'k_lantern', 'snowmobile'], cars: ['snowmobile', 'k_suv', 'k_van', 'bus'], ground: 0xeaf1fc, road: 0xb6c9ea },
+  { id: 'harbour', houses: ['shop', 'house', 'barn', 'kiosk', 'k_house_b', 'k_house_d', 'k_house_g', 'k_house_k'], otel: 'apartment', kule: 'water_tower', kale: 'ship', dress: ['k_barrel', 'k_crate'], cars: ['truck', 'k_delivery', 'k_van'], ground: 0xdfebf8, road: 0x9fb8da },
+  { id: 'castle', houses: KH.concat(['house', 'house_tall', 'barn']), otel: 'hotel', kule: 'clocktower', kale: 'castle', dress: ['k_fence', 'k_flag'], cars: ['k_tractor', 'k_pickup', 'car'], ground: 0xe6e8f8, road: 0xaeb6da },
+  { id: 'downtown', houses: ['apartment', 'shop', 'house_tall', 'k_house_c', 'k_house_e', 'k_house_i', 'k_house_l'], otel: 'skyscraper', kule: 'radio_tower', kale: 'stadium', dress: ['k_lantern', 'traffic_cone', 'k_planter', 'bench'], cars: CARS, ground: 0xd8e2f4, road: 0x8fa2c8 },
+  { id: 'colony', houses: ['apartment', 'skyscraper', 'water_tower', 'house_tall', 'kiosk'], otel: 'apartment', kule: 'radio_tower', kale: 'rocket_pad', dress: ['k_lantern', 'k_hex_block', 'traffic_cone'], cars: ['car_blue', 'bus', 'k_ambulance', 'k_van'], ground: 0xdcdcf6, road: 0x9a98d0 },
+  { id: 'metro', houses: ['skyscraper', 'apartment', 'house_tall', 'shop'], otel: 'skyscraper', kule: 'radio_tower', kale: 'stadium', dress: ['k_lantern', 'traffic_cone', 'k_hex_block'], cars: ['bus', 'k_taxi', 'k_firetruck'], ground: 0xd2ddf2, road: 0x8294c0 },
 ];
 const THEME_OF_WORLD = [0, 1, 2, 3, 4, 4, 6, 5];   // worlds 5-6 (DAĞ 21-30) downtown, 7 (DAĞ 31-35) the skyscraper megacity, 8 (space) the colony
 export const townTheme = (n) => TOWN_THEMES[THEME_OF_WORLD[Math.min(7, Math.floor((n - 1) / 5))]];
@@ -233,17 +233,18 @@ export function planHw(P, d) {
 // TERRAIN (no uphill but a bowl's way out, <= 0.25 over the grade): the plan's landforms as a height offset on the slope (world.baseY). drop: the ground falls h over [d0, d1] (steep at the lip, the
 // ball flies off it: cigplus), plateau: a near-flat shelf (rises h against the grade), bowl: a dip of h and back, canyon: walls close in (P.widths),
 // town: the slope eases to almost level over a metres (k = what it takes off the grade), the hill behind the finish rises mh
+// (its own function: terrainAt runs hundreds of times a frame and must stay small enough to be inlined, or every call allocates its result)
+function townRise(t, d) {
+  const x = Math.min(d, t.d1) - t.d0, m = clamp((d - t.m0) / t.ml, 0, 1);
+  return t.k * (x < t.a ? x * x / (2 * t.a) : x - t.a / 2) + t.mh * m * m * (3 - 2 * m);
+}
 export function terrainAt(P, d) {
   const T = P.terrain;
   let y = 0;
   for (let i = 0; i < T.length; i++) {
     const t = T[i];
     if (d <= t.d0) break;
-    if (t.type === 'town') {
-      const x = Math.min(d, t.d1) - t.d0, m = clamp((d - t.m0) / t.ml, 0, 1);
-      y += t.k * (x < t.a ? x * x / (2 * t.a) : x - t.a / 2) + t.mh * m * m * (3 - 2 * m);
-      continue;
-    }
+    if (t.type === 'town') { y += townRise(t, d); continue; }
     const u = d >= t.d1 ? 1 : (d - t.d0) / (t.d1 - t.d0);
     if (t.type === 'drop') y -= t.h * (1 - (1 - u) * (1 - u));
     else if (t.type === 'plateau') y += t.h * u * u * (3 - 2 * u);
