@@ -10,18 +10,42 @@ const STATIC = ['critter_arcticfox', 'critter_bunny', 'critter_clownbot', 'critt
   'train_car_yellow', 'train_car_orange', 'train_car_ice', 'train_ride', 'train_ride_ice', 'prop_fence', 'prop_log_fallen', 'critter_skier', 'prop_snowchunk'];
 let _clone = null;
 
+async function gltfLoader() {
+  const [{ GLTFLoader }, su] = await Promise.all([import('three/examples/jsm/loaders/GLTFLoader.js'), import('three/examples/jsm/utils/SkeletonUtils.js')]);
+  _clone = su.clone;
+  return new GLTFLoader();
+}
+
+async function fetchGltf(loader, url) {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  return loader.parseAsync(await r.arrayBuffer(), '');
+}
+
+/** A kit model that keeps its nodes (see the top of assets.js): skinned -> { scene, clips }; with a "spin" node -> { geometry, spin, hub } */
+export async function loadKitGlb(url) {
+  const { scene, animations } = await fetchGltf(await gltfLoader(), url);
+  if (animations.length) return { scene, clips: animations };
+  scene.updateMatrixWorld(true);
+  const out = {};
+  scene.traverse((o) => {
+    if (!o.isMesh) return;
+    const g = toFloat(o.geometry).applyMatrix4(o.matrixWorld);
+    let p = o;
+    while (p && p.name !== 'spin') p = p.parent;
+    if (p) { out.hub = p.getWorldPosition(new THREE.Vector3()).toArray(); out.spin = g.translate(-out.hub[0], -out.hub[1], -out.hub[2]); } else out.geometry = g;
+  });
+  if (!out.geometry || !out.spin) throw new Error('body or spin mesh missing');
+  return out;
+}
+
 /** names: a subset to load first (a new player's first run: the yeti + coin); a later full call skips what is already in */
 export async function loadGlbs(base = './models/', names = ['yeti'].concat(STATIC)) {
   try {
-    const [{ GLTFLoader }, su] = await Promise.all([import('three/examples/jsm/loaders/GLTFLoader.js'), import('three/examples/jsm/utils/SkeletonUtils.js')]);
-    _clone = su.clone;
-    const loader = new GLTFLoader();
+    const loader = await gltfLoader();
     await Promise.all(names.filter((n) => !GLB[n]).map(async (name) => {
       try {
-        const r = await fetch(`${base}${name}.glb`);
-        if (!r.ok) throw new Error('HTTP ' + r.status);
-        const buf = await r.arrayBuffer();
-        const gltf = await new Promise((ok, no) => loader.parse(buf, '', ok, no));
+        const gltf = await fetchGltf(loader, `${base}${name}.glb`);
         if (name === 'yeti') {
           if (!gltf.animations.length) throw new Error('no clips');
           GLB.yeti = { scene: gltf.scene, clips: gltf.animations };

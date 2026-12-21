@@ -18,6 +18,11 @@
 //   The Blender GLBs (public/models/*.glb) got one offline pass (dedup + KHR_mesh_quantization, which GLTFLoader decodes natively):
 //     npx @gltf-transform/cli dedup a.glb t.glb && npx @gltf-transform/cli quantize --quantize-normal 8 t.glb a.glb
 //
+//   KITS: our own Blender models (assets-src/<kit>/*.glb + kit.json, made by scripts/blender/<kit>.py) go into the SAME binary format, one pack per kit:
+//     node scripts/build-models.mjs --kit [town nature ...]      (no names = every kit)  ->  public/models/kit_<kit>.json + kit_<kit>.bin.gz
+//   A skinned model or one with a "spin" node keeps its nodes: public/models/kit_<key>.glb (dedup + quantize as above), listed under "glb" in the kit's json.
+//   Colours go in as they are: COLOR_0 already holds the baked occlusion and top light. After a release that shipped a kit, bump CACHE in public/sw.js with it.
+//
 // ---------------------------------------------------------------------------------------------
 // BINARY FORMAT  (public/models/kenney.bin.gz = gzip of the binary below, little endian; layout described by kenney.json, version 2)
 //   For each model, in manifest order, back to back, every block padded to a multiple of 4 bytes:
@@ -34,7 +39,9 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
 import zlib from 'node:zlib';
+import { execFileSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -726,27 +733,78 @@ export function packModel(m) {
   return { P, C, q, nv };
 }
 
+const pad4 = (n) => (4 - (n & 3)) & 3;
+const r5 = (x) => Math.round(x * 1e4) / 1e4;
+
+/** quantise a baked model, append it to a v1 binary { chunks, offset } and return its manifest entry */
+function appendModel(out, m) {
+  const { P, C, q, nv } = packModel(m);
+  // stats from the DEQUANTISED data so the manifest equals what the runtime will see
+  const dq = new Float64Array(P.length);
+  for (let i = 0; i < P.length; i++) dq[i] = P[i] * q;
+  const bb = bounds(dq);
+  const cxm = (bb[0] + bb[3]) / 2, cym = (bb[1] + bb[4]) / 2, czm = (bb[2] + bb[5]) / 2;
+  let r2 = 0;
+  for (let i = 0; i < dq.length; i += 3) {
+    const dx = dq[i] - cxm, dy = dq[i + 1] - cym, dz = dq[i + 2] - czm;
+    r2 = Math.max(r2, dx * dx + dy * dy + dz * dz);
+  }
+  const push = (a) => {
+    const b = Buffer.from(a.buffer, a.byteOffset, a.byteLength), at = out.offset;
+    out.chunks.push(b, Buffer.alloc(pad4(b.length)));
+    out.offset += b.length + pad4(b.length);
+    return at;
+  };
+  return { tris: nv / 3, verts: nv, posOffset: push(P), colOffset: push(C), scale: q, radius: r5(Math.sqrt(r2)), height: r5(bb[4]), bbox: bb.map(r5) };
+}
+
+const newManifest = (credits) => ({
+  version: 1,
+  format: {
+    endian: 'little',
+    position: 'int16 x3 per vertex, metres = value * model.scale, non-indexed triangle list (3 verts per tri)',
+    color: 'uint8 x3 per vertex, sRGB-encoded; decode to linear floats on load (three vertex colours are linear)',
+    normals: 'not stored; computeVertexNormals() on the non-indexed geometry gives flat normals',
+    alignment: 'every block starts on a 4-byte boundary (offsets in bytes)',
+  },
+  credits,
+  models: {},
+});
+
+// --kit <name>: assets-src/<name> -> kit_<name>.json + kit_<name>.bin.gz (+ kit_<key>.glb for the models that keep their nodes)
+function buildKit(name) {
+  const dir = path.join(ROOT, 'assets-src', name);
+  const manifest = newManifest('PATPAT (own models)'), out = { chunks: [], offset: 0 };
+  manifest.glb = {};
+  for (const { key, kind, theme, tris } of JSON.parse(fs.readFileSync(path.join(dir, 'kit.json'), 'utf8'))) {
+    const file = path.join(dir, key + '.glb'), { json } = parseGlb(fs.readFileSync(file), file);
+    const { pos, col } = bakeGlb(file);
+    if (pos.length !== tris * 9) throw new Error(`${file}: ${pos.length / 9} tris, kit.json says ${tris}`);
+    const nodes = !!json.skins || json.nodes.some((n) => n.name === 'spin');
+    const { posOffset, colOffset, scale, ...size } = appendModel(nodes ? { chunks: [], offset: 0 } : out, { pos, col });
+    // same tiers as the Kenney set, by size (0 tiny .. 4 huge)
+    const meta = { tier: [0.6, 1.4, 3.5, 10].findIndex((r) => size.radius < r), kind, theme };
+    if (meta.tier < 0) meta.tier = 4;
+    if (!nodes) { manifest.models[key] = { ...size, posOffset, colOffset, scale, ...meta }; continue; }
+    delete size.verts;
+    manifest.glb[key] = { ...size, ...meta };
+    const tmp = path.join(os.tmpdir(), `kit_${process.pid}.glb`), dst = path.join(OUT_DIR, `kit_${key}.glb`);
+    const cli = (...a) => execFileSync('npx', ['--yes', '@gltf-transform/cli@4', ...a], { stdio: ['ignore', 'ignore', 'inherit'] });
+    cli('dedup', file, tmp);
+    cli('quantize', '--quantize-normal', '8', tmp, dst);
+    fs.rmSync(tmp);
+    console.log(`kit_${key}.glb ${fmtBytes(fs.statSync(dst).size)}`);
+  }
+  packRuntime(manifest, Buffer.concat(out.chunks), 'kit_' + name);
+}
+
 function main() {
   const srcRoot = path.resolve(process.argv[2] || process.env.KENNEY_DIR || DEFAULT_SRC);
   if (!fs.existsSync(srcRoot)) { console.error('Kenney source folder not found: ' + srcRoot); process.exit(1); }
   if (!SELECTION.length) { console.error('SELECTION is empty'); process.exit(1); }
   fs.mkdirSync(OUT_DIR, { recursive: true });
 
-  const chunks = [];
-  let offset = 0;
-  const manifest = {
-    version: 1,
-    format: {
-      endian: 'little',
-      position: 'int16 x3 per vertex, metres = value * model.scale, non-indexed triangle list (3 verts per tri)',
-      color: 'uint8 x3 per vertex, sRGB-encoded; decode to linear floats on load (three vertex colours are linear)',
-      normals: 'not stored; computeVertexNormals() on the non-indexed geometry gives flat normals',
-      alignment: 'every block starts on a 4-byte boundary (offsets in bytes)',
-    },
-    credits: '3D modeller: Kenney (kenney.nl) — CC0 1.0',
-    models: {},
-  };
-  const pad4 = (n) => (4 - (n & 3)) & 3;
+  const out = { chunks: [], offset: 0 }, manifest = newManifest('3D modeller: Kenney (kenney.nl) — CC0 1.0');
   const rows = [];
   const warnings = [];
   const seen = new Set();
@@ -758,35 +816,11 @@ function main() {
     const tris = m.pos.length / 9;
     const budget = triBudget(sel);
     if (tris > budget) warnings.push(`OVER BUDGET ${sel.key}: ${tris} tris > ${budget}`);
-    const { P, C, q, nv } = packModel(m);
-    // stats from the DEQUANTISED data so the manifest equals what the runtime will see
-    const dq = new Float64Array(P.length);
-    for (let i = 0; i < P.length; i++) dq[i] = P[i] * q;
-    const bb = bounds(dq);
-    const cxm = (bb[0] + bb[3]) / 2, cym = (bb[1] + bb[4]) / 2, czm = (bb[2] + bb[5]) / 2;
-    let r2 = 0;
-    for (let i = 0; i < dq.length; i += 3) {
-      const dx = dq[i] - cxm, dy = dq[i + 1] - cym, dz = dq[i + 2] - czm;
-      r2 = Math.max(r2, dx * dx + dy * dy + dz * dz);
-    }
-    const posBuf = Buffer.from(P.buffer, P.byteOffset, P.byteLength);
-    const colBuf = Buffer.from(C.buffer, C.byteOffset, C.byteLength);
-    const posOffset = offset;
-    chunks.push(posBuf, Buffer.alloc(pad4(posBuf.length)));
-    offset += posBuf.length + pad4(posBuf.length);
-    const colOffset = offset;
-    chunks.push(colBuf, Buffer.alloc(pad4(colBuf.length)));
-    offset += colBuf.length + pad4(colBuf.length);
-    const r5 = (x) => Math.round(x * 1e4) / 1e4;
-    manifest.models[sel.key] = {
-      tris, verts: nv, posOffset, colOffset, scale: q,
-      radius: r5(Math.sqrt(r2)), height: r5(bb[4]),
-      bbox: bb.map(r5), tier: sel.tier, kind: sel.kind,
-      pack: sel.pack, file: sel.file + '.glb',
-    };
-    rows.push({ key: sel.key, src: `${sel.pack.replace('kenney_', '')}/${sel.file}`, tris, w: bb[3] - bb[0], h: bb[4], l: bb[5] - bb[2], r: Math.sqrt(r2), bytes: posBuf.length + colBuf.length, open: m.stats.openEdges, textured: !!m.stats.textured });
+    const e = appendModel(out, m), bb = e.bbox;
+    manifest.models[sel.key] = { ...e, tier: sel.tier, kind: sel.kind, pack: sel.pack, file: sel.file + '.glb' };
+    rows.push({ key: sel.key, src: `${sel.pack.replace('kenney_', '')}/${sel.file}`, tris, w: bb[3] - bb[0], h: bb[4], l: bb[5] - bb[2], r: e.radius, bytes: e.verts * 9, open: m.stats.openEdges, textured: !!m.stats.textured });
   }
-  const bin = Buffer.concat(chunks);
+  const bin = Buffer.concat(out.chunks);
   packRuntime(manifest, bin);
 
   // credits file
@@ -814,9 +848,8 @@ function main() {
   if (bin.length > 3 * 1024 * 1024) console.warn('WARNING: kenney.bin exceeds 3 MB budget');
 }
 
-// v1 (pos + col) -> v2 (+ per-face Int8 normals, exact float32 radius / height), written as kenney.bin.gz + kenney.json.
-export function packRuntime(manifest, bin) {
-  const pad4 = (n) => (4 - (n & 3)) & 3;
+// v1 (pos + col) -> v2 (+ per-face Int8 normals, exact float32 radius / height), written as <name>.bin.gz + <name>.json.
+export function packRuntime(manifest, bin, name = 'kenney') {
   const chunks = [];
   let offset = 0;
   const push = (b) => { const at = offset; chunks.push(b, Buffer.alloc(pad4(b.length))); offset += b.length + pad4(b.length); return at; };
@@ -847,10 +880,10 @@ export function packRuntime(manifest, bin) {
   manifest.version = 2;
   manifest.format.normals = 'int8 x3 per triangle (flat), value / 127, at norOffset';
   const out = Buffer.concat(chunks);
-  fs.writeFileSync(path.join(OUT_DIR, 'kenney.bin.gz'), zlib.gzipSync(out, { level: 9 }));
-  fs.writeFileSync(path.join(OUT_DIR, 'kenney.json'), JSON.stringify(manifest));
-  fs.rmSync(path.join(OUT_DIR, 'kenney.bin'), { force: true });   // (the raw copy is not shipped: 1 MB on disk and on the wire)
-  console.log(`kenney.bin.gz ${fmtBytes(fs.statSync(path.join(OUT_DIR, 'kenney.bin.gz')).size)} (raw ${fmtBytes(out.length)})`);
+  fs.writeFileSync(path.join(OUT_DIR, name + '.bin.gz'), zlib.gzipSync(out, { level: 9 }));
+  fs.writeFileSync(path.join(OUT_DIR, name + '.json'), JSON.stringify(manifest));
+  fs.rmSync(path.join(OUT_DIR, name + '.bin'), { force: true });   // (the raw copy is not shipped: 1 MB on disk and on the wire)
+  console.log(`${name}.bin.gz ${fmtBytes(fs.statSync(path.join(OUT_DIR, name + '.bin.gz')).size)} (raw ${fmtBytes(out.length)})`);
 }
 
 // --pack: re-pack the shipped v1 kenney.bin (+ kenney.json) into the v2 runtime files, no Kenney sources needed
@@ -860,4 +893,10 @@ function repack() {
   packRuntime(manifest, fs.readFileSync(path.join(OUT_DIR, 'kenney.bin')));
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) (process.argv.includes('--pack') ? repack : main)();
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const k = process.argv.indexOf('--kit');
+  if (k > 0) {
+    const names = process.argv.slice(k + 1);
+    for (const n of names.length ? names : fs.readdirSync(path.join(ROOT, 'assets-src'))) buildKit(n);
+  } else (process.argv.includes('--pack') ? repack : main)();
+}
