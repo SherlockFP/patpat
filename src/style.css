@@ -997,7 +997,7 @@ body:has(.perk-pick:not(.out)) #hint, body:has(.perk-pick:not(.out)) .rtag, body
 .ftue-splash .fs-tap{margin-top:42px;padding:16px 34px;border-radius:40px;background:#ff7a2f;color:#fff;font-size:clamp(22px,7vw,34px);font-weight:900;box-shadow:0 6px 0 #c55414;animation:ftpulse 1s ease-in-out infinite}
 @keyframes ftpulse{50%{transform:scale(1.07)}}
 .fm-ftue{position:absolute;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;background:rgba(10,25,50,.6);padding:20px}
-.fm-ftcard{width:min(340px,100%);background:#fff;color:var(--ink,#17345c);border-radius:22px;padding:22px 18px;text-align:center;box-shadow:0 10px 40px rgba(0,0,0,.35)}
+.fm-ftcard{text-shadow:none;width:min(340px,100%);background:#fff;color:var(--ink,#17345c);border-radius:22px;padding:22px 18px;text-align:center;box-shadow:0 10px 40px rgba(0,0,0,.35)}
 .ftc-ic{font-size:54px;line-height:1.1}.ftc-t{font-size:26px;font-weight:900;margin:4px 0}.ftc-d{font-size:15px;opacity:.85;margin-bottom:14px}.ftc-step{font-size:12px;font-weight:800;opacity:.5}
 .ftc-skin{background:#eef6ff;border-radius:14px;padding:10px;margin-bottom:14px;display:flex;flex-direction:column;gap:6px;font-size:14px}
 .ftc-skin .gb{display:block;height:8px;border-radius:6px;background:#cfe0f5;overflow:hidden}.ftc-skin .gb i{display:block;height:100%;background:#ff7a2f}
@@ -1408,7 +1408,7 @@ body:has(.fm-ov) #result { visibility: hidden; }   /* a panel (GÜÇ ...) over t
 .hud-goal .chap-bar i, .hud-goal .chap-bar::after, .hud-goal .chap-bar b { border-radius: 0; }
 .hud-goal .chap-bar::after, .hud-goal .chap-bar b { display: none; }
 .hud-goal .chap-bar.near i { box-shadow: 0 0 8px #fff; }
-.hud-goal[data-ch]::after { content: attr(data-ch); position: absolute; right: 4px; top: 3px; padding: 0 5px; border-radius: 8px; background: #08162f; font-size: 11px; line-height: 14px; z-index: 2; font-weight: 900; letter-spacing: 0.04em; color: #b8f5c8; text-shadow: 0 1px 0 var(--ink), 1px 0 0 var(--ink), -1px 0 0 var(--ink); }
+.hud-goal[data-ch]::after { content: attr(data-ch); flex: none; align-self: center; position: relative; margin: 0 4px; padding: 0 5px; border-radius: 8px; background: #08162f; font-size: 11px; line-height: 14px; z-index: 2; font-weight: 900; letter-spacing: 0.04em; color: #b8f5c8; text-shadow: 0 1px 0 var(--ink), 1px 0 0 var(--ink), -1px 0 0 var(--ink); }
 .hud-goal:has(.chap-bar[hidden])::after { display: none; }
 #result.rr { justify-content: flex-start; }   /* Rush result: the score block floats in the free space, the card hugs RETRY (no empty gap between them) */
 #result.rr .res-top { margin: auto 0; }
@@ -1671,3 +1671,24 @@ body:has(#cig-crush.on) #hud.cig-lvl .cmb { top: calc(var(--sat) + 124px); }   /
 body:has(#pause:not(.hidden)) #toast-soft, body:has(#pause:not(.hidden)) #banner, body:has(#pause:not(.hidden)) .rk-tick { visibility: hidden; }   /* nothing talks over the pause card */
 #result.rr #btn-card.btn.big { min-height: 44px; }   /* the share chip: a full 44 px tap target */
 .hud-coins .hc-n { margin-left: 0.25em; }
+
+/* goal strip: the chapter badge is in the row beside the text, not on top of it */
+#hud.rush.rush.rush .hud-goal[data-ch]:not(.hidden) { display: flex !important; align-items: center; }
+#hud.rush.rush.rush .hud-goal[data-ch] .goal-lbl { flex: 1; min-width: 0; padding-right: 4px; }
+#hud.rush.rush.rush .hud-goal:has(.chap-bar[hidden])[data-ch] .goal-lbl { padding-right: 8px; }
+/* one-line tips and banners (ui.js fitLine shrinks a long one) */
+#hint > div:last-child { white-space: nowrap; max-width: none; }
+#hud-card { max-width: 96vw; }
+#hud-card b { white-space: nowrap; }
+/* boss bar (main.js bossEl) under the progress bar; messages park below the whole block */
+.cig-boss { top: calc(var(--sat, 0px) + 96px); }
+#hud.bossfight.bossfight.bossfight.bossfight.bossfight ~ #toast-soft:not(.res), #hud.bossfight ~ #banner { top: calc(var(--sat, 0px) + 168px); }
+/* result chips never clip on a 360 px screen */
+.res-extra .rx-row { flex-wrap: wrap; }
+.res-extra .rx-row .rx-c { max-width: 100%; white-space: normal; }
+/* first results: the free ball is the one big card */
+.rx-up.rx-ftue.big { padding: 20px 14px; font-size: 19px; }
+.rx-up.rx-ftue.big b { display: block; font-size: 26px; }
+.rx-up.rx-ftue.big small { font-size: 16px; }
+.res-extra .rx-rec { font-weight: 900; }
+.res-extra .rv-note { font-size: 11px; opacity: 0.85; }
