@@ -2,7 +2,6 @@
 //
 //   townLayout({ d0, d1, hw, U, Rb, n, theme, rng, def, hot }) -> { items, crossD, plazaD, plazaR, sh, Wt, U }     the part the ball can roll through
 //   skyline({ d0, d1, hwAt, Ut, theme, rng, def }) -> items                                                       scenery on the banks' terraces and the hill
-//   bankY(ax, Ut) / BANK_K                                                                                        the terraces' profile (world.groundY, world.colX)
 //   resolveTheme(theme, has) -> { houses, otel, kule, kale, hill, car, street, lamp, tree }                       type names that exist, kit first
 //
 // U = the radius of the ball that arrives: everything is measured in it. A house is 1.1-2 U tall (0.55-1 ball diameters), the KULE / KALE keep the radius of
@@ -16,17 +15,8 @@ export const TOWN_MIN_N = 40, TOWN_MAX_N = 90;   // buildings (houses + ladder +
 const BODY = 0.6;            // a building's walls reach about this share of its bounding radius
 export const HOUSE_H = [1.12, 1.95];   // house height in U
 
-// The banks beside a town: three terraces, each a riser and a flat to build on. BANK_K / BANK_H = the profile's knots (distance past the slope's edge, height) in Ut.
-export const BANK_K = [0, 0.45, 1.05, 3.55, 4.3, 6.9, 7.8, 10.6, 12.5];
-export const BANK_H = [0, 0.05, 0.7, 0.75, 1.75, 1.82, 3.1, 3.2, 5];
+// The banks' profile is world.js BANK_K / BANK_H; FLAT = the parts of it to build on.
 const FLAT = [[1.05, 3.55], [4.3, 6.9], [7.8, 10.6]];
-export function bankY(ax, Ut) {
-  const u = ax / Ut, n = BANK_K.length - 1;
-  if (u >= BANK_K[n]) return (BANK_H[n] + (u - BANK_K[n]) * 0.8) * Ut;
-  let i = 1;
-  while (u > BANK_K[i]) i++;
-  return (BANK_H[i - 1] + (BANK_H[i] - BANK_H[i - 1]) * (u - BANK_K[i - 1]) / (BANK_K[i] - BANK_K[i - 1])) * Ut;
-}
 
 // kit(key) types carry the prefix t_ in the library (world.regKit): they never reach the slope's food lists
 export function resolveTheme(th, has) {

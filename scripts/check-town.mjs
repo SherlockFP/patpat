@@ -46,6 +46,15 @@ for (const n of NS) {
   const { townTons } = await import('../src/townplan.js');
   const { browserLib } = await import('./node-kits.mjs');
   const lib = await browserLib(), ms = () => Number(process.hrtime.bigint()) / 1e6;   // (sim-cig stubs performance.now)
+  // the town without its lazy builder (townbuild.js did not load): rows of old houses, all of the town's volume, nothing outside the slope
+  const oldLib = Object.fromEntries(Object.entries(lib).filter(([k]) => !/^[kt]_/.test(k)));
+  for (const n of [1, 6, 12, 18, 24, 34, 39]) {
+    const P = dagPlan(n), w = new World(new THREE.Scene(), oldLib, { seed: P.seed, level: P });
+    w.placeSkyline = w.placeFinaleTown = undefined; w.townIt = P.items.find((i) => i.kind === 'townrun'); w.buildTown(P.town.Ut); w.clearTown(); w.buildTown(P.rEnd);
+    const tw = w.statics.filter((p) => p.twn);
+    ok(tw.length === 40 && Math.abs(w.townVol - 1) < 1e-6 && tw.every((p) => Math.abs(p.x) <= w.halfWidth(p.d) && p.d < P.length), `dag${n}: the plain town has ${tw.length} houses, volume ${w.townVol.toFixed(2)}`);
+    w.dispose();
+  }
   for (const n of [1, 12, 24, 29, 39]) for (const k of n <= 5 ? [1, 1.5, 2] : [1, 1.25, 1.5]) {   // (past DAĞ 5 the size cap CFG.lvl.capK is 1.5 x rEnd: 2 x never arrives)
     const P = dagPlan(n), it = P.items.find((i) => i.kind === 'townrun'), blitz = n === 29;
     let w, best = 1e9;

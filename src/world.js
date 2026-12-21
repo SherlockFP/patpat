@@ -27,7 +27,6 @@ import { t, getLang } from './i18n.js';
 import { patchMaterial } from './shaders.js';
 import { kit, kitMaterial } from './assets.js';
 import { calmMotion } from './speedcues.js';
-import { townLayout, skyline, resolveTheme, townTons, massOf, bankY, BANK_K } from './townplan.js';
 
 // Movement modes for props.
 export const MOVE_NONE = 0, MOVE_SKI = 1, MOVE_WANDER = 2, MOVE_CROSS = 3, MOVE_ARMY = 77, MOVE_ENEMY = 55, MOVE_PULL = 88, MOVE_CHUNK = 99;
@@ -101,9 +100,18 @@ const POLE_MAT = new THREE.MeshLambertMaterial({ color: 0xffffff });
 const KIT_MAT = [];   // [day, night], made on first use
 const kitMat = (night) => KIT_MAT[+night] ||= kitMaterial({ glow: night ? 1 : 0.35, floor: 0.35 });
 const SHARED = new Set([MAT, SNOW_MAT, RAMP_MAT, ROAD_MAT, POLE_MAT]);
-// special buildings of a town (cigtown.js plays their effect): kind -> [first mountain, icon, kit key, old prop, size]
-const HOT = { fire: [1, '🎆', 'markethall', 'kiosk', 1.05], water: [4, '💧', null, 'water_tower', 1], toy: [6, '🎁', 'house_toyshop', 'shop', 1], power: [8, '⚡', 'robotfactory', 'barn', 1.05], mill: [13, '💨', 'windmill', 'wind_turbine', 1.35] };
-const RUBBLE_N = 24;
+
+// The banks beside a town: three terraces, each a riser and a flat to build on. BANK_K / BANK_H = the profile's knots (distance past the slope's edge, height) in Ut.
+const BANK_K = [0, 0.45, 1.05, 3.55, 4.3, 6.9, 7.8, 10.6, 12.5];
+const BANK_H = [0, 0.05, 0.7, 0.75, 1.75, 1.82, 3.1, 3.2, 5];
+function bankY(ax, Ut) {
+  const u = ax / Ut, n = BANK_K.length - 1;
+  if (u >= BANK_K[n]) return (BANK_H[n] + (u - BANK_K[n]) * 0.8) * Ut;
+  let i = 1;
+  while (u > BANK_K[i]) i++;
+  return (BANK_H[i - 1] + (BANK_H[i] - BANK_H[i - 1]) * (u - BANK_K[i - 1]) / (BANK_K[i] - BANK_K[i - 1])) * Ut;
+}
+
 
 const STRUCT = new Set(['lift_pylon', 'water_tower', 'gondola_station', 'hotel', 'clocktower', 'apartment']);
 
@@ -1230,156 +1238,15 @@ export class World {
     return len;
   }
 
-  // The kits' town models join the library as t_<key>: 'building' or street 'static', town = 1 (the slope's catalogue skips them). Asked again whenever a town is
-  // built: a pack that lands late still makes it, one that never does leaves the old models (townplan.js resolveTheme).
-  regKit(th) {
-    const lib = this.lib, K = th.kit || {}, reg = (keys, kind) => {
-      for (const key of keys) {
-        const D = key && !lib['t_' + key] && kit(key);
-        if (!D || !D.geometry) continue;
-        lib['t_' + key] = { ...D, name: 't_' + key, kind, town: 1 };
-        if (D.spin) lib['t_' + key + '_spin'] = { ...D, geometry: D.spin, spin: null, name: 't_' + key + '_spin', kind: 'static', town: 1 };
-      }
-    };
-    reg([...(K.houses || []), K.otel, K.kule, K.kale, ...(K.hill || []), ...Object.values(HOT).map((h) => h[2])], 'building');
-    reg([...(K.street || []), 'lamppost', 'tree_decor', 'pine_tall'], 'static');
-    reg(K.cars || [], 'car');
-    return resolveTheme(th, (n) => !!(lib[n] && lib[n].geometry));
-  }
-
-  // KASABA, first half: what you see from far up the slope (townplan.js skyline). Built once, just before it comes out of the haze; the playable part follows
-  // at the final gate, sized by the ball that arrives.
-  placeSkyline() {
-    const P = this.lvl, T = P.town, lib = this.lib, U = this.tz.U, th = this.townTypes = this.regKit(T.theme || TOWN_THEMES[0]), r0 = this.rng;
-    this.skyDone = true;
-    this.rng = makeRng((this.seed ^ 0x51c7e1) >>> 0);
-    const night = this.townLook && this.townLook.night;
-    let hill = null;
-    // (DAĞ 13+: the slope itself still shows many types here, so the banks use the first three houses only)
-    const theme = P.n > 12 ? { ...th, houses: th.houses.slice(0, 3) } : th;
-    for (const q of skyline({ d0: T.d0 - 0.5 * U, length: P.length, hwAt: (d) => this.halfWidth(d), Ut: U, theme, rng: this.rng, def: (t) => lib[t], kale: th.kale })) {
-      const D = lib[q.type], p = this.add(q.type, q.x, q.d, { s: q.r / D.radius, sMin: 0.02, rot: q.rot, decor: true, phase: 0 });
-      if (!p) continue;
-      p.sky = 1;
-      if (q.role === 'hill') hill = p;
-      if (q.role === 'sky' && night && !D.town) p.tint = [this.pt0 * 1.3, this.pt1 * 1.1, this.pt2 * 0.78];
+  // the town when its builder (townbuild.js) could not be loaded: the old houses in rows beside an open street, so the mountain can still be won
+  plainTown(it, U) {
+    const P = this.lvl, T = P.town, th = T.theme || TOWN_THEMES[0], d0 = it.start, d1 = Math.min(d0 + it.len, T.d1), n = 40, H = th.houses.filter((e) => this.lib[e]);
+    for (let i = 0; i < n; i++) {
+      const e = H[i % H.length], p = this.add(e, (i % 2 ? 1 : -1) * (i % 4 < 2 ? 1.7 : 3.9) * U, lerp(d0 + 2 * U, d1 - 2 * U, i / n), { s: 1.1 * U / this.lib[e].radius, sMin: 0.02, tonK: 1.5 });
+      if (p) { p.twn = 1; p.lad = 0; p.tw = 1 / n; this.townVol += p.tw; }
     }
-    this.rng = r0;
-    const l = this.makeLabel('🏘️ ' + T.name, '#ffb347', 560);
-    if (l) {
-      l.material.depthTest = false;   // (no cloud in front of the name)
-      this.townSign = l;   // the name floats over the monument on the hill, like a pin on a map
-      l.userData.y = hill.y + hill.h;
-      l.position.set(0, l.userData.y, -hill.d);
-      this.group.add(l);
-    }
-  }
-
-  // KASABA: a real street in the valley. townplan.js decides what stands where; this only builds it. Built lazily (update: just before the final gate) and
-  // sized from the ball that arrives, Ra = clamp(ball.r, rEnd, 2 rEnd). BÜYÜK GEL, ÇOK YIK: the ladder (EV / OTEL corners, KULE, KALE) keeps the PLAN ball's
-  // sizes (TOWN_LAD), so the HUD ladder is a goal you can bring. Each prop gets p.twn = 1 and a share p.tw of this.townVol: ladder LAD_W, the houses the rest.
-  placeFinaleTown(it, Ra) {
-    const P = this.lvl, T = P.town, Rb = T.Rb || T.R, lib = this.lib, U = Ra || Rb, d0 = it.start, d1 = Math.min(it.start + it.len, T.d1);
-    if (!this.skyDone) this.placeSkyline();   // (a warp, a very short mountain)
-    const th = this.townTypes = this.regKit(T.theme || TOWN_THEMES[0]), has = (n) => !!(lib[n] && lib[n].geometry);
-    const r0 = this.rng, Rg = this.rng = makeRng((this.seed ^ 0x70a4c3) >>> 0);   // own stream: the town is built late, the rest of the slope must not depend on when
-    let hw = 1e9; for (let d = d0 + 0.2 * (d1 - d0); d <= d1; d += 8) hw = Math.min(hw, this.halfWidth(d));   // (DAĞ 30+: the valley is still opening at the town gate, cigplan)
-    // special buildings: 1 on DAĞ 1, 2 to DAĞ 9, 3 to DAĞ 24, 4 after; which kinds, by mountain (the newest one always)
-    const kinds = Object.keys(HOT).filter((k) => P.n >= HOT[k][0]), nHot = P.n < 2 ? 1 : P.n < 10 ? 2 : P.n < 25 ? 3 : 4, hot = [];
-    const news = kinds.pop(), order = [news, ...kinds.map((_, i) => kinds[(i + P.n) % kinds.length])];
-    for (let i = 0; i < nHot; i++) {
-      const kind = order[i % order.length], [, , key, old, k] = HOT[kind], type = key && has('t_' + key) ? 't_' + key : has(old) ? old : th.houses[0];
-      hot.push({ kind, type, k: k * 0.7 });
-    }
-    const Ly = this.townPlan = townLayout({ d0, d1, hw, U, Rb, n: P.n, theme: th, rng: Rg, def: (t) => lib[t], hot }), { items, sh, Wt } = Ly;
     this.zones.push({ d0: d0 - 6, d1: d1 + 6, kind: 'town' });
-    const night = this.townLook && this.townLook.night, mass = massOf(items, townTons(P.n, P.rEnd, U / P.rEnd)), hots = [];
-    let vf = 0, vl = 0;
-    const tw = [];
-    items.forEach((q, i) => {
-      const D = lib[q.type], hl = Math.min(hw, this.halfWidth(q.d)) - 0.5, p = D && this.add(q.type, clamp(q.x, -hl, hl), q.d, { s: q.r / D.radius, sMin: 0.02, sy: q.sy, rot: q.rot, tonK: 1.5, phase: Rg.range(0, 6.28) });   // (no Math.random: the late build must not shift the run's random stream)
-      if (!p) return;
-      const lad = q.role === 'lad' || q.role === 'kule' || q.role === 'kale';
-      p.twn = 1; p.lad = lad ? 1 : 0; p.mass = mass[i];
-      if (q.role === 'kule') p.kule = 1; else if (q.role === 'kale') p.kale = 1;
-      if (q.hot) {
-        p.hot = q.hot; hots.push(p);
-        const l = this.makeLabel(HOT[q.hot][1], '#ffc84a', 116);
-        if (l) { const w = 1.05 * U; l.scale.set(w, w * 96 / 116, 1); l.position.set(p.x, p.y + p.h + 0.55 * w, -p.d); this.group.add(l); p.tag = l; (this.labels ||= []).push(p); }
-      } else if (night && p.kind === 'building' && !D.town) p.tint = [this.pt0 * 1.3, this.pt1 * 1.1, this.pt2 * 0.78];   // dusk / night: warm lit windows
-      p.tw = p.r * p.r;
-      if (lad) vl += p.tw; else vf += p.tw;
-      tw.push(p);
-    });
-    // townVol: the ladder layer weighs LAD_W, the houses the rest (a ball that only rolls the street must not reach TOWN_NEED on the crunch alone)
-    const lw = !vl || !vf ? 1 : P.n <= 2 ? 0.5 : P.n <= 5 ? 0.45 : LAD_W;   // (DAĞ 1-2: no KALE, a first town should be won by rolling it; 3-5 still lean on the crunch)
-    for (const p of tw) { p.tw *= (p.lad ? lw / vl : (vl ? 1 - lw : 1) / vf); this.townVol += p.tw; }
-    // life: people / penguins wander the street and run from the ball (updateMovers: p.flee)
-    const walk = ['person', 'penguin', 'skier'].filter(has).slice(0, P.n > 12 ? 1 : 2), nw = walk.length ? 14 : 0;
-    for (let k = 0; k < nw; k++) { const e = walk[k % walk.length], p = this.add(e, Rg.range(-sh, sh) * 0.9, Rg.range(d0, d1 - U), { s: clamp(Rg.range(0.13, 0.18) * U / lib[e].radius, 0.08, 20), sMin: 0.08, move: MOVE_WANDER, phase: Rg.range(0, 6.28) }); if (p) p.flee = 1; }
-    this.townInfo = { d0, d1, sh, Wt, U, theme: (T.theme || TOWN_THEMES[0]).id, n: tw.length, houses: Ly.count, hot: hots, far: P.length + 8 * this.tz.U };
-    this.buildRoad(Ly, d0, d1, hw, T.theme || TOWN_THEMES[0]);
-    this.rng = r0;
-    return it.len;
-  }
-
-  // The town's street: ONE vertex-coloured mesh (main street, cross streets, plaza, ploughed snow at the corners) on the valley floor, its rim in the snow's own
-  // colour, so it lies in the snow instead of on it. The floor under it is level from side to side (townW = 1): rows on the terrain's grid lines are enough.
-  buildRoad({ sh = 0, crossD = [], plazaD, plazaR, pitch = 0, U }, d0, d1, hw, th, up = 0) {   // (up: a little higher over an uneven slope, sh 0: a plaza alone)
-    const pos = [], col = [], c = new THREE.Color(), lt = this.townLook && this.townLook.tint;
-    const hue = (hex, k = 1) => { c.setHex(hex); if (lt) { c.r *= lt[0]; c.g *= lt[1]; c.b *= lt[2]; } return [c.r * k, c.g * k, c.b * k]; };
-    const G = hue(th.ground), R0 = hue(th.road), RUT = hue(th.road, 0.88), MID = hue(th.road, 1.07), CURB = hue(0xffffff), LINE = hue(0xfff3d0);
-    const y = (d) => { const j = Math.floor(d / ROW) * ROW; return lerp(this.baseY(j), this.baseY(j + ROW), (d - j) / ROW); }, lift = 0.03 + 0.003 * U + up;
-    const v = (x, d, k, h = 0) => { pos.push(x, y(d) + lift + h, -d); col.push(k[0], k[1], k[2]); };
-    const rows = (a, b) => { const o = [a]; for (let d = (Math.floor(a / ROW) + 1) * ROW; d < b - 0.05; d += ROW) o.push(d); o.push(b); return o; };
-    // a strip along d: xs = its lines across, ks = their colours
-    const strip = (xs, ks, a, b, h, fade = 0) => {
-      const ds = rows(a, b), f = (d, k) => { const u = clamp(Math.min(d - a, b - d) / fade, 0, 1); return fade ? [lerp(G[0], k[0], u), lerp(G[1], k[1], u), lerp(G[2], k[2], u)] : k; };   // (its ends run out in the snow)
-      for (let j = 0; j < ds.length - 1; j++) for (let i = 0; i < xs.length - 1; i++) {
-        const A = ds[j], B = ds[j + 1], p = xs[i], q = xs[i + 1], m = f(A, ks[i]), n = f(A, ks[i + 1]), M = f(B, ks[i]), N = f(B, ks[i + 1]);
-        v(p, A, m, h); v(q, A, n, h); v(p, B, M, h); v(q, A, n, h); v(q, B, N, h); v(p, B, M, h);
-      }
-    };
-    const mound = (x, d, r) => { for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2, b = (i + 1) / 10 * Math.PI * 2, p = (t, k) => [x + Math.cos(t) * r * k, d + Math.sin(t) * r * k]; const [ax, ad] = p(a, 1), [bx, bd] = p(b, 1), [cx, cd] = p(a, 0.5), [ex, ed] = p(b, 0.5); v(ax, ad, CURB); v(bx, bd, CURB); v(cx, cd, CURB, 0.17 * r); v(bx, bd, CURB); v(ex, ed, CURB, 0.17 * r); v(cx, cd, CURB, 0.17 * r); v(cx, cd, CURB, 0.17 * r); v(ex, ed, CURB, 0.17 * r); v(x, d, CURB, 0.22 * r); } };
-    const cr = 0.42 * pitch, X = [1.16, 1, 0.98, 0.62, 0.42, 0.22, 0], K = [G, CURB, R0, RUT, R0, MID, MID];
-    for (const d of crossD) { const ds = [d - cr, d - 0.8 * cr, d + 0.8 * cr, d + cr], ks = [G, R0, R0, G]; for (let i = 0; i < 3; i++) for (let k = 0; k < 8; k++) { const p = -hw + k * hw / 4, q = p + hw / 4, A = ds[i], B = ds[i + 1]; v(p, A, ks[i]); v(q, A, ks[i]); v(p, B, ks[i + 1]); v(q, A, ks[i]); v(q, B, ks[i + 1]); v(p, B, ks[i + 1]); } }
-    // the plaza: rings of paving round the KULE
-    const RG = [0, 0.5, 0.52, 0.86, 0.88, 1], RK = [MID, MID, RUT, R0, CURB, G], pr = Math.min(plazaR, hw);
-    for (let i = 0; i < 5; i++) for (let k = 0; k < 28; k++) {
-      const a = k / 28 * Math.PI * 2, b = (k + 1) / 28 * Math.PI * 2, p = (t, f, kk) => v(Math.sin(t) * pr * f, plazaD + Math.cos(t) * pr * f, kk, 0.02 + 0.002 * U);
-      p(a, RG[i], RK[i]); p(b, RG[i], RK[i]); p(b, RG[i + 1], RK[i + 1]); p(a, RG[i], RK[i]); p(b, RG[i + 1], RK[i + 1]); p(a, RG[i + 1], RK[i + 1]);
-    }
-    if (sh) strip(X.map((k) => -k * sh).concat(X.slice(0, -1).reverse().map((k) => k * sh)), K.concat(K.slice(0, -1).reverse()), d0 - 3 * U, d1 + 2.5 * U, 0.01 + 0.001 * U, Math.max(2.5 * U, ROW + 1));
-    if (sh && /downtown|metro|colony/.test(th.id)) for (let d = d0; d < d1; d += 1.3 * U) if (Math.abs(d - plazaD) > pr) strip([-0.045 * U, 0.045 * U], [LINE, LINE], d, d + 0.6 * U, 0.04 + 0.004 * U);
-    for (const d of crossD) for (const s of [-1, 1]) for (const e of [-1, 1]) mound(s * (sh + 0.32 * U), d + e * (cr + 0.1 * U), 0.36 * U);
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    g.computeVertexNormals();
-    const m = this.townRoad = new THREE.Mesh(g, ROAD_MAT);
-    m.frustumCulled = false; m.renderOrder = -1;
-    this.group.add(m);
-  }
-
-  // PATRON köyü: a small village the boss is guarding (DAĞ 5, 10, ...): two curved rows of houses along its run-up, two tall pylons at the mouth of the arena and
-  // lit lamps, all to be seen from 250 m. Not part of any town %.
-  placeBossVillage() {
-    const P = this.lvl, V = P.village, Rg = makeRng((this.seed ^ 0x5b0a7) >>> 0), lib = this.lib, th = this.regKit(V.theme), rE = P.rEnd, d0 = P.dF - 170, d1 = P.dF - 45;
-    const night = this.townLook && this.townLook.night, houses = th.houses.slice(0, 4);
-    const put = (e, x, d, tr, rot) => { const D = lib[e]; if (!D) return null; const p = this.add(e, x, d, { phase: Rg.range(0, 6.28), s: tr / D.radius, sMin: 0.02, rot, tonK: 1.5 }); if (p && night && !D.town) p.tint = [this.pt0 * 1.25, this.pt1 * 1.08, this.pt2 * 0.8]; return p; };
-    const step = Math.max(9, 2.1 * rE), n = Math.max(4, Math.round((d1 - d0) / step));
-    for (let k = 0, last = -1; k < n; k++) for (const side of [-1, 1]) for (let row = 0; row < 2; row++) {
-      const u = (k + 0.5 * row) / n, d = lerp(d0, d1, u) + Rg.range(-0.15, 0.15) * step, hw = this.halfWidth(d);
-      let e = Rg.int(0, houses.length - 1); if (e === last) e = (e + 1) % houses.length; last = e;
-      const D = lib[houses[e]], tr = Rg.range(1.3, 1.7) * (row ? 1.35 : 1) * rE * D.radius / D.height;   // (by height: 0.65-1.15 balls)
-      const bow = Math.sin(u * Math.PI) * 0.12, x = side * clamp(hw * ((row ? 0.9 : 0.64) + bow), 1.9 * rE, hw - 0.45 * tr);
-      put(houses[e], x, d, tr, (side > 0 ? -1 : 1) * Rg.range(0.95, 1.25));
-      if (!row && th.lamp && k % 2) put(th.lamp, side * Math.max(1.5 * rE, hw * 0.45), d + 0.5 * step, 0.55 * rE, 0);
-    }
-    if (th.kule) for (const side of [-1, 1]) put(th.kule, side * (this.halfWidth(d1) - 0.6 * rE), d1 + 12, 2.2 * rE, 0);   // the pylons: four balls tall
-    this.buildRoad({ plazaD: P.dF - 20, plazaR: Math.min(0.85 * this.halfWidth(P.dF - 20), Math.max(2.6 * (P.bossR || rE), 3 * rE)), U: rE }, 0, 0, 1e9, V.theme, 0.22);   // the plaza it stands on
-    const l = this.makeLabel('🏚️ ' + V.name, '#ff8a5a');
-    if (l) { const lw = clamp(rE * 3, 12, 40); l.scale.set(lw, lw * 0.3, 1); l.position.set(0, this.groundY(0, d0) + 2.4 * rE + lw * 0.3, -d0); this.group.add(l); this.villageSign = l; }
+    this.townInfo = { d0, d1, sh: 0.75 * U, Wt: 5 * U, U, theme: th.id, n, houses: n, hot: [], far: P.length + 8 * this.tz.U };
   }
 
   // take the playable part down again (its skyline stays): buildTown can run once more
@@ -1388,7 +1255,7 @@ export class World {
     for (const p of this.movers) if (p.flee) p.alive = false;
     this.statics = this.statics.filter((p) => !p.twn);
     this.zones = this.zones.filter((z) => z.kind !== 'town');
-    this.group.remove(this.townRoad); this.townRoad.geometry.dispose();
+    if (this.townRoad) { this.group.remove(this.townRoad); this.townRoad.geometry.dispose(); }
     this.townVol = 0; this.townInfo = null; this.townIt = this.townRun;
   }
 
@@ -1399,7 +1266,7 @@ export class World {
     this.townIt = null;
     this.zones = this.zones.filter((z) => !(z.kind === 'town' && z.d0 === it.start - 6));
     this.townRun = it;
-    this.placeFinaleTown(it, clamp(r, P.rEnd, P.town.Umax));   // (a late ball that beats the plan by more than that has earned a town smaller than itself)
+    (this.placeFinaleTown || this.plainTown).call(this, it, clamp(r, P.rEnd, P.town.Umax));   // (a late ball that beats the plan by more than that has earned a town smaller than itself)
   }
 
   placeGolden(d, gr, T, hw) {
@@ -1707,21 +1574,6 @@ export class World {
       t: 0, delay, dur, dir, ax, az, fired: false, p, tint: null, bld, rb: -1 });
   }
 
-  // what a fallen building leaves: broken beams and stones under a cap of its roof's snow. One instanced mesh, the oldest mound makes room for the newest.
-  rubbleAt(q, k) {
-    let m = this.rubbleMesh;
-    if (!m) {
-      m = this.rubbleMesh = new THREE.InstancedMesh(rubbleGeo(), this.mat, RUBBLE_N);
-      m.frustumCulled = false; m.count = 0;
-      this.group.add(m);
-    }
-    if (q.rb < 0) { q.rb = this.rubbleI++ % RUBBLE_N; m.count = Math.min(RUBBLE_N, this.rubbleI); }
-    const w = 0.62 * q.r * (0.5 + 0.5 * k);
-    _p.set(q.x, q.y, -q.d); _q.setFromAxisAngle(_up, q.rot); _s.set(w, w * (0.2 + 0.8 * k), w);
-    m.setMatrixAt(q.rb, _m.compose(_p, _q, _s));
-    m.instanceMatrix.needsUpdate = true;
-  }
-
   updateFalls(dt) {
     const a = this.falls;
     let n = 0;
@@ -1729,7 +1581,7 @@ export class World {
       const q = a[i];
       q.t += dt;
       if (!q.fired && q.t >= q.delay) { q.fired = true; if (this.onTopple) this.onTopple(q.p); }
-      if (q.bld) { const u = (q.t - q.delay) / q.dur; if (u > 0.35) this.rubbleAt(q, Math.min(1, (u - 0.35) / 0.65)); if (u < 1) a[n++] = q; }
+      if (q.bld) { const u = (q.t - q.delay) / q.dur; if (u > 0.35) this.rubbleAt?.(q, Math.min(1, (u - 0.35) / 0.65)); if (u < 1) a[n++] = q; }
       else if (q.t < q.delay + q.dur + 3.5) a[n++] = q;
     }
     a.length = n;
@@ -1813,7 +1665,7 @@ export class World {
       }
     }
     this.zones.push({ d0: P.dF - 175, d1: P.dF + 20, kind: 'boss' });
-    if (P.village) this.placeBossVillage();
+    if (P.village) this.placeBossVillage?.();
     return 100;
   }
 
@@ -2216,7 +2068,7 @@ export class World {
     if (ball) { this.ballR = ball.r; this.ballX = ball.x; }
     this.growWidth(ballD);
     if (this.tz && ballD > this.lvl.dF - Math.max(430, 340 + 12 * this.tz.U)) {   // (before the haze lets go of it)
-      if (!this.skyDone) this.placeSkyline();
+      if (!this.skyDone && this.placeSkyline) this.placeSkyline();
       else if (this.townIt) this.buildTown(this.tz.U);   // the town for the ball that usually arrives ...
       else if (ball && this.townInfo && !this.townFit && ballD > this.lvl.dF - Math.max(70, 7 * ball.r)) {   // ... and once more, behind the final gate, for a ball that is far from that
         this.townFit = 1;
@@ -2616,7 +2468,7 @@ export class World {
     this.scene.remove(this.group);
     const shared = new Set();
     for (const k in this.lib) if (k !== 'chunk') shared.add(this.lib[k].geometry);
-    if (RUBBLE_GEO) shared.add(RUBBLE_GEO);
+    if (this.rubbleMesh) shared.add(this.rubbleMesh.geometry);
     this.group.traverse((o) => {
       if (o.isSprite) { o.material.map?.dispose(); o.material.dispose(); return; }
       if (!o.isMesh) return;
@@ -2629,26 +2481,6 @@ export class World {
   }
 }
 
-// a mound of radius 1 and height ~0.7: tilted beams and blocks, a snow cap on top
-let RUBBLE_GEO = null;
-function rubbleGeo() {
-  if (RUBBLE_GEO) return RUBBLE_GEO;
-  const R = makeRng(77), pos = [], col = [], c = new THREE.Color(), e = new THREE.Euler();
-  const put = (g, hex) => { const n = g.toNonIndexed().attributes.position; c.setHex(hex); for (let i = 0; i < n.count; i++) { pos.push(n.getX(i), n.getY(i), n.getZ(i)); col.push(c.r, c.g, c.b); } g.dispose(); };
-  put(new THREE.ConeGeometry(1, 0.5, 9, 1, true).translate(0, 0.2, 0), 0xd9e6f8);
-  put(new THREE.ConeGeometry(0.62, 0.34, 8, 1, true).rotateY(0.4).translate(0.05, 0.5, 0), 0xf6faff);
-  for (let i = 0; i < 9; i++) {
-    const a = i / 9 * 6.28 + R.range(-0.2, 0.2), k = R.range(0.45, 0.92), beam = i % 3 === 0;
-    const g = beam ? new THREE.BoxGeometry(0.1, 0.9, 0.1) : new THREE.BoxGeometry(R.range(0.2, 0.36), R.range(0.14, 0.3), R.range(0.2, 0.36));
-    const m = new THREE.Matrix4().makeRotationFromEuler(e.set(R.range(-0.9, 0.9), R.range(0, 6), R.range(-0.9, 0.9)));
-    put(g.applyMatrix4(m).translate(Math.cos(a) * k, 0.42 * (1 - k) + 0.12, Math.sin(a) * k), beam ? 0x8a5a34 : [0xc9785a, 0xe0b98a, 0x9aa6bd][i % 3]);
-  }
-  RUBBLE_GEO = new THREE.BufferGeometry();
-  RUBBLE_GEO.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  RUBBLE_GEO.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  RUBBLE_GEO.computeVertexNormals();
-  return RUBBLE_GEO;
-}
 const _m2 = new THREE.Matrix4();
 const _c2 = new THREE.Color(), _c3 = new THREE.Color();
 const _fax = new THREE.Vector3();
@@ -2708,6 +2540,12 @@ function mergeParts(parts, mat) {
   mesh.frustumCulled = false;
   return mesh;
 }
+
+// townbuild.js puts the town's builders on World (placeSkyline, placeFinaleTown, placeBossVillage). Loaded at once but not waited for; Node's checks build a town
+// in their first tick, so there it is read synchronously (no import.meta.env: the build drops that line).
+const townKit = (m) => m.install(World, { kit, clamp, lerp, ROW, LAD_W, ROAD_MAT, MOVE_WANDER });
+if (!import.meta.env) townKit(process.getBuiltinModule('module').createRequire(import.meta.url)('./townbuild.js'));
+else import('./townbuild.js').then(townKit).catch((e) => console.warn(e));
 
 function lbD(a, v) {
   let lo = 0, hi = a.length;
