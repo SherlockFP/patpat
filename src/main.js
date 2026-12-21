@@ -69,7 +69,7 @@ const MAX_LEVEL = 99;
 // ---------- renderer / scene ----------
 const canvas = document.getElementById('c');
 // Test browsers (navigator.webdriver) and software GL (SwiftShader / llvmpipe: the "GPU" is the CPU) get the cheapest settings from the start:
-// no MSAA, pixel ratio 1 (0.75 on software GL), "lite" extras off. Real phones get MSAA at a pixel ratio of at most 2 (1.75 on a mid-range GPU) and the ladder below.
+// no MSAA, pixel ratio 1 (0.5 on software GL), "lite" extras off. Real phones get MSAA at a pixel ratio of at most 2 (1.75 on a mid-range GPU) and the ladder below.
 const HQ = DEBUG && params.has('hq');   // ?debug&hq: art screenshots at full phone quality, even on a test browser (slow there)
 const AUTOMATED = !HQ && !!(typeof navigator !== 'undefined' && navigator.webdriver);
 // (the GPU name must be known before the context exists: MSAA is a context creation flag)
@@ -85,7 +85,7 @@ const SOFTWARE_GL = !HQ && /swiftshader|llvmpipe|software|basic render/i.test(GP
 const MID_GPU = /Adreno \(TM\) [1-6]\d\d|Mali-G(5|6|7)\d|PowerVR/.test(GPU);
 const AA = !SOFTWARE_GL && !AUTOMATED;
 const dprMax0 = AUTOMATED ? 1 : Math.min(window.devicePixelRatio || 1, 2);
-const dprMax = SOFTWARE_GL ? (AUTOMATED ? 0.75 : 1) : AA && MID_GPU ? Math.min(dprMax0, 1.75) : dprMax0;
+const dprMax = SOFTWARE_GL ? (AUTOMATED ? 0.5 : 1) : AA && MID_GPU ? Math.min(dprMax0, 1.75) : dprMax0;
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: AA, powerPreference: 'high-performance' });
 renderer.debug.checkShaderErrors = DEBUG || import.meta.env.DEV;   // (the status query after every link is a sync GPU round trip: release builds skip it)
 // Adaptive quality (makeGovernor, shaders.js): the resolution never changes. When the mean frame time of a 2 s window is above ADAPT_DOWN_MS only the
@@ -1360,7 +1360,7 @@ function cigFrame(dt) {
     if (G.crushT > 0 && ui.el.toastSoft?.firstChild) ui.el.toastSoft.querySelectorAll('.ts').forEach((e) => e.remove());   // the town-crush shot owns the screen: no leftover tip toast over it
     if (ui._cc2 && !ui._cc2.top) { ui._cc2.top = 1; ui._cc2.el.style.top = '30%'; }   // the ton counter rides in the upper third: the crush (street + buildings) owns the middle
     updateCamera(dt);
-    scenery.setBackdrop(G.lv || G.tier < 1 ? skyOfTheme(scenery.theme) || (G.lv?.n === 1 ? 'dawn' : null) : SKY_CYCLE[(G.tier - 1) % SKY_CYCLE.length]);
+    scenery.setBackdrop(G.state === 'menu' ? 'dawn' : G.lv || G.tier < 1 ? skyOfTheme(scenery.theme) || (G.lv?.n === 1 ? 'dawn' : null) : SKY_CYCLE[(G.tier - 1) % SKY_CYCLE.length]);
     scenery.update(gdt, camera, ball);
   }
   updateEnemyBars();
@@ -1473,6 +1473,14 @@ const _upY = new THREE.Vector3(0, 1, 0);
 // Lobby: tiny hop physics for the bounce lives in ball.js; here only the powder when it lands.
 function lobbyUpdate(dt) {
   if (lobbyPuffT > 0) lobbyPuffT -= dt;
+  if ((lobbyGapT -= dt) <= 0) { lobbyGapT = 0.4; lobbyGap = menus.ballGap(); }
+}
+// The menu's free strip differs per screen shape: the ball is fitted into it, so no card ever covers its face.
+let lobbyGapT = 0, lobbyGap = null, lobbyDy = 0;
+function frameLobbyBall(k) {
+  const h = window.innerHeight, w = window.innerWidth, y = lobbyGap ? lobbyGap.top + lobbyGap.height * 0.55 : h * 0.5;
+  lobbyDy += (h / 2 - y - lobbyDy) * k;
+  camera.setViewOffset(w, h, 0, lobbyDy, w, h);
 }
 ball.onHopLand = (v) => {
   if (G.state !== 'menu' || !fx) return;
@@ -1506,7 +1514,9 @@ function updateCamera(dt, snap = false) {
   if (menu) {
     // Lobby: the ball is the hero — close, centred, slowly orbited, spinning on the snow.
     const t = performance.now() * 0.00025;
-    back = 5.4 + r * 1.2; up = 1.25 + r * 1.6; ox = b.x + Math.sin(t) * 0.6;   // (high enough to see over the ledge into YETİ KÖYÜ)
+    // (far enough back that the ball, 1.25 r with its hop, fits 80 % of the free strip)
+    const fit = lobbyGap ? 1.25 * r * window.innerHeight / (0.8 * lobbyGap.height * Math.tan(camera.fov * Math.PI / 360)) : 0;
+    back = clamp(fit, 5.4 + r * 1.2, 20); up = back * 0.33; ox = b.x + Math.sin(t) * 0.6;   // (just high enough to see the village over the ledge)
     ball.spin.rotateY(dt * 0.7);
   }
   ball.rim.visible = menu;
@@ -1528,7 +1538,7 @@ function updateCamera(dt, snap = false) {
   // look down the slope: the look-at point follows the slope's drop, so the pitch stays steep over the ball
   const ahead = 8 + r * 2.6;
   _v.set(b.x * 0.92, b.y - (world.baseY(b.d) - world.baseY(b.d + ahead)), -(b.d + ahead));
-  if (menu) _v.set(b.x, b.y + 0.15, -b.d);   // (aimed a touch over the ball: it sits low, the trophy plaza clears the record card)
+  if (menu) { _v.set(b.x, b.y, -b.d); frameLobbyBall(k); } else if (camera.view) camera.clearViewOffset();
   if (ending) _v.set(b.x, b.y, -b.d);
   camLook.lerp(_v, snap ? 1 : 1 - Math.exp(-dt * 8));
   plus ? plus.lookAt(camera, camLook) : camera.lookAt(camLook);

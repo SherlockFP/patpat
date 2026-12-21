@@ -34,14 +34,8 @@
   position: absolute; inset: 0; z-index: 40; display: flex; flex-direction: column; pointer-events: none;
   padding-top: calc(var(--sat, env(safe-area-inset-top, 0px)) + 8px);
   background:
-    radial-gradient(ellipse 85% 42% at 50% 56%, rgba(40, 20, 100, 0) 0%, rgba(40, 20, 100, 0) 55%, rgba(26, 14, 78, 0.38) 100%),
-    linear-gradient(180deg, rgba(34, 24, 104, 0.84) 0%, rgba(40, 52, 140, 0.44) 17%, rgba(46, 78, 170, 0.14) 36%, rgba(36, 60, 140, 0.08) 56%, rgba(28, 22, 92, 0.58) 82%, rgba(22, 14, 74, 0.86) 100%);
-}
-.fm-main::before {
-  content: ""; position: absolute; z-index: -1; inset: 0 0 56%; pointer-events: none;
-  background: linear-gradient(180deg, #112560a6, transparent 55%), url("./sky/dawn.jpg") center 65% / cover;
-  mask-image: linear-gradient(#000 0% 85%, transparent);
-  -webkit-mask-image: linear-gradient(#000 0% 85%, transparent);
+    radial-gradient(ellipse 85% 42% at 50% 56%, rgba(40, 20, 100, 0) 0%, rgba(40, 20, 100, 0) 55%, rgba(22, 40, 110, 0.26) 100%),
+    linear-gradient(180deg, rgba(24, 52, 130, 0.5) 0%, rgba(40, 72, 160, 0.2) 17%, rgba(46, 78, 170, 0) 36%, rgba(36, 60, 140, 0) 56%, rgba(30, 62, 150, 0.4) 82%, rgba(18, 36, 104, 0.78) 100%);
 }
 .fm-main.fm-hide { display: none; }
 .fm-main.fm-under { visibility: hidden; }
@@ -224,7 +218,7 @@
 .fm-hgoal .gb { flex: none; width: 54px; height: 8px; border-radius: 4px; background: rgba(255, 255, 255, 0.2); overflow: hidden; }
 .fm-hgoal .gb i { display: block; height: 100%; background: linear-gradient(90deg, #ffe066, #ff9a3a); }
 .fm-hgoal .gc { flex: none; font-size: 11.5px; color: var(--gold); text-shadow: none; white-space: nowrap; }
-.fm-bot .fm-sgoal { height: 26px; margin: -6px 0 0; padding: 0 10px; gap: 7px; border-width: 2px; border-radius: 13px; font-size: 12px; box-shadow: none; width: min(calc(100% - 40px), 340px); }
+.fm-bot .fm-sgoal { height: 26px; margin: 0; padding: 0 10px; gap: 7px; border-width: 2px; border-radius: 13px; font-size: 12px; box-shadow: none; width: min(calc(100% - 40px), 340px); }
 .fm-bot .fm-sgoal .sg-b { width: 44px; height: 8px; }
 .fm-sgoal { display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 12px; margin: 0 auto 8px; width: min(calc(100% - 24px), 380px); box-sizing: border-box; border-radius: 14px; border: 2.5px solid var(--ink); background: #fff; color: var(--ink); font-size: 13px; font-weight: 800; cursor: pointer; text-align: left; text-shadow: none; flex: none; }
 .fm-sgoal .sg-t { flex: none; font-size: 11px; letter-spacing: 0.06em; opacity: 1; }
@@ -321,6 +315,7 @@
 @media (max-height: 590px) {
   .fm-info { display: none; }
 }
+@media (max-width: 374px) { .fm-top { gap: 5px; padding: 0 8px; } .fm-top .fm-cur { padding: 0 2px 0 5px; } .fm-top .fm-cur .num { min-width: 0; font-size: 14px; } }
 @media (max-width: 350px) {
   .fm-cur .num { font-size: 14px; min-width: 24px; }
   .fm-play { font-size: 40px; }
@@ -899,7 +894,7 @@
 .fm-boxbtns { display: flex; gap: 10px; width: 100%; max-width: 300px; }
 .fm-boxbtns .fm-btn { flex: 1; }
 
-.fm-toasts { position: absolute; left: 0; right: 0; top: 0; z-index: 95; display: flex; flex-direction: column; align-items: center; pointer-events: none; padding-top: calc(var(--sat, env(safe-area-inset-top, 0px)) + 8px); }
+.fm-toasts { position: absolute; left: 0; right: 0; top: 0; z-index: 95; display: flex; flex-direction: column; align-items: center; pointer-events: none; padding-top: calc(var(--sat, env(safe-area-inset-top, 0px)) + 62px); }   /* (under the profile / currency bar, over the logo) */
 .fm-toast {
   display: flex; align-items: center; gap: 10px; max-width: min(92vw, 380px); padding: 8px 16px 8px 10px; border-radius: 18px; border: 3px solid var(--ink);
   background: linear-gradient(180deg, #2c5799, var(--ink)); box-shadow: 0 5px 0 rgba(10, 25, 50, 0.8), 0 10px 24px rgba(10, 30, 60, 0.35);

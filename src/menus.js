@@ -2903,7 +2903,8 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
     r.modes.style.display = r.sMap.style.display === 'none' && r.sCig.style.display === 'none' ? 'none' : '';
     try {
       const l = lastGet();
-      const nm = !l ? '' : l.k === 'rush' ? 'YETİ RUSH' : l.k === 'cigE' ? 'ÇIĞ SONSUZ' : l.k === 'cigL' ? 'ÇIĞ Sv ' + l.n : l.k === 'arena' ? 'KARTOPU ARENA' : 'MACERA ' + l.n;
+      const nm = !l || l.k === 'rush' ? '' :   // (PLAY right below already is YETİ RUSH)
+        l.k === 'cigE' ? 'ÇIĞ SONSUZ' : l.k === 'cigL' ? 'ÇIĞ Sv ' + l.n : l.k === 'arena' ? 'KARTOPU ARENA' : 'MACERA ' + l.n;
       r.lastChip.textContent = nm ? '↻ Tekrar oyna: ' + nm : '';
       r.lastChip.style.display = nm ? '' : 'none';
     } catch { /* ignore */ }
@@ -3455,6 +3456,8 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
   }
 
   return {
+    /** The free strip between the record card and the bottom block (px): the lobby camera puts the ball there. */
+    ballGap() { const b = refs && refs.mid.getBoundingClientRect(); return b && b.height > 0 ? b : null; },
     showMain, hideMain, toastAchievement, showDailyIfAvailable, refresh, isOpen, back, setHold() { /* toasts are menu-only now; kept for old callers */ },
     // campaign
     showLevelComplete, showLevelFailed, showLevelIntro, openMap, openCigLevels, showCigIntro,
