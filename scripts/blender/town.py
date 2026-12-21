@@ -12,10 +12,10 @@ def lin(h):
     return tuple(((int(h[i:i+2], 16) / 255) / 12.92 if int(h[i:i+2], 16) / 255 <= .04045 else ((int(h[i:i+2], 16) / 255 + .055) / 1.055) ** 2.4) for i in (0, 2, 4))
 
 C = {k: lin(v) for k, v in dict(
-    coral='F2705B', mustard='F2B233', teal='23A6A0', cream='FBE8C4', red='D9433F', blue='3F7FD1', navy='34508C',
+    coral='F2705B', mustard='F2B233', teal='23A6A0', cream='FFEAC2', peach='F9B79A', red='D9433F', blue='3F7FD1', navy='34508C',
     pink='F58FB0', purple='8E6AD0', green='3FA466', dgreen='237A56', mint='9CDDB8', sky='8FCBF0', orange='F08A36',
     wood='A8683C', dwood='6E4128', stone='B9B4C4', dstone='7D7891', brick='C4604A', sand='E8BC7A', clay='CF8350',
-    snow='F6FAFF', ice='BFE3F7', dice='86BEE6', glass='FFD76A', pane='5FB6E8', white='FFF9EF', black='2E2B3D',
+    snow='F6FAFF', ice='BFE3F7', dice='86BEE6', glass='FFCB4A', pane='5FB6E8', white='FFF9EF', black='2E2B3D',
     bread='D9913F', crust='B5682A', metal='9AA6BA', dmetal='5C6680', lime='A6E34A', cyan='38E1E8', magenta='F0479E', night='4A3A78').items()}
 
 class M:
@@ -25,8 +25,8 @@ class M:
 
     def tint(s, col):   # slight per-part hue / value variation
         h, l, sat = colorsys.rgb_to_hls(*col)
-        if col == C['snow']: return col
-        return colorsys.hls_to_rgb((h + s.rng.uniform(-.008, .008)) % 1, l * s.rng.uniform(.94, 1.06), sat)
+        if col in (C['snow'], C['glass']): return col   # bake() recognises these two
+        return colorsys.hls_to_rgb((h + s.rng.uniform(-.012, .012)) % 1, l * s.rng.uniform(.92, 1.08), sat)
 
     def poly(s, pts, col):
         s.polys.append(([s.T @ Vector(p) for p in pts], col))
@@ -131,78 +131,94 @@ class M:
 
     # ---- snow
     def cap(s, x, y, z, rx, ry, th=.5, n=12, drip=.5, square=False):
-        """thick soft snow lying on a flat top, with drips over the edge"""
-        def ring(k, zz, dz=None):
-            out = []
-            for i in range(n):
-                a = TAU * (i + .5) / n; c, sn = math.cos(a), math.sin(a)
-                if square:
-                    m = max(abs(c), abs(sn)); c, sn = c / m, sn / m
-                    if abs(abs(c) - abs(sn)) < .2: c *= .95; sn *= .95
-                out.append((x + rx * k * c, y + ry * k * sn, zz - (dz[i] if dz else 0)))
-            return out
-        dr = [(drip if i % 3 == 0 else drip * .45 if i % 3 == 1 else .08) * s.rng.uniform(.8, 1.2) for i in range(n)]
-        rings = [ring(1.02, z, dr), ring(1.09, z + th * .45), ring(.82, z + th), ring(.4, z + th * 1.18)]
+        """thick soft snow lying on a flat top, with blunt drips over the edge"""
+        if square:   # two points per rounded corner, the rest spread over the long sides
+            e = .07 * min(rx, ry); long_ = max(0, n - 8); k = [0, 0, 0, 0]
+            for i in range(long_):
+                j = max(range(4), key=lambda q: ((rx, ry)[q % 2] / (k[q] + 1), -q)); k[j] += 1
+            base = []
+            for q, (ax, ay, bx, by) in enumerate(((-rx + e, -ry, rx - e, -ry), (rx, -ry + e, rx, ry - e), (rx - e, ry, -rx + e, ry), (-rx, ry - e, -rx, -ry + e))):
+                base += [(ax + (bx - ax) * i / (k[q] + 1), ay + (by - ay) * i / (k[q] + 1)) for i in range(k[q] + 2)]
+        else: base = [(rx * math.cos(TAU * (i + .5) / n), ry * math.sin(TAU * (i + .5) / n)) for i in range(n)]
+        n = len(base); m_ = min(rx, ry)
+        def ring(grow, zz, dz=None):
+            return [(x + bx * (1 + grow / rx), y + by * (1 + grow / ry), zz - (dz[i] if dz else 0)) for i, (bx, by) in enumerate(base)]
+        dr = [drip * (1, .85, .12)[i % 3] * s.rng.uniform(.85, 1.15) for i in range(n)]
+        rings = [ring(.16, z, dr), ring(.21, z + th * .4), ring(-.2 * min(1, m_), z + th)]
         for a, b in zip(rings, rings[1:]):
             for i in range(n):
                 j = (i + 1) % n; s.poly([a[i], a[j], b[j], b[i]], C['snow'])
-        for i in range(n): s.poly([rings[-1][i], rings[-1][(i+1) % n], (x, y, z + th * 1.25)], C['snow'])
+        for i in range(n): s.poly([rings[-1][i], rings[-1][(i+1) % n], (x, y, z + th * 1.35)], C['snow'])
 
-    def gable(s, x, y, z, w, d, h, roof, wall='cream', over=.6, th=.3, snow=.42, segs=5, axis='y', cover=.66):
-        """roof with ridge along Y (gable faces the front). w = wall width, d = wall depth"""
+    def gable(s, x, y, z, w, d, h, roof, wall='cream', over=.6, th=.34, snow=.42, segs=5, axis='y', cover=.66):
+        """roof with ridge along Y (gable faces the front) and eaves that kick out. w = wall width, d = wall depth"""
         old = s.T
         if axis == 'x':
             s.T = old @ Matrix.Translation((x, y, 0)) @ Matrix.Rotation(math.pi / 2, 4, 'Z'); x = y = 0    # axis x: w is still the span, d the ridge length
-        half = w / 2 + over; slope = h / (w / 2); ze = z - over * slope; D = d / 2 + over * .8
+        half = w / 2 + over; slope = h / (w / 2); D = d / 2 + over * .8
+        fr = min(.12, .6 * snow / (slope * half))   # half width of the flat snow ridge, always above the roof ridge
+        zr = lambda f: z + h - slope * half * f if half * f <= w / 2 else z - (half * f - w / 2) * slope * .45
         for yy, fl in ((-d/2, 1), (d/2, -1)):
             s.poly([(x - w/2, y + yy, z), (x + w/2, y + yy, z), (x, y + yy, z + h)][::fl], C[wall])
+        col = s.tint(C[roof]); P = (0, w / 2 / half, 1)
         for sx in (-1, 1):
-            s.hull([(x + sx * a, y + yy, zz + t) for a, zz in ((half, ze), (0, z + h)) for yy in (-D, D) for t in (0, th)], C[roof], True)
-            # snow blanket with a scalloped, dripping lower edge
-            rows = []
-            lobes = max(2, min(4, segs - 1)); n_ = lobes * 3
+            put = lambda pts: s.poly(pts if sx > 0 else pts[::-1], col)
+            pt = lambda f, yy, t: (x + sx * half * f, y + yy, zr(f) + t)
+            for a, b in zip(P, P[1:]):
+                put([pt(a, -D, th), pt(b, -D, th), pt(b, D, th), pt(a, D, th)]); put([pt(a, D, 0), pt(b, D, 0), pt(b, -D, 0), pt(a, -D, 0)])
+            put([pt(1, -D, th), pt(1, -D, 0), pt(1, D, 0), pt(1, D, th)])
+            end = lambda yy: [pt(f, yy, 0) for f in P] + [pt(f, yy, th) for f in P[::-1]]
+            put(end(-D)); put(end(D)[::-1])
+            # snow blanket: rounded ridge, then blunt lobes that hang towards the eaves
+            rows = []; lobes = max(2, min(4, segs - 1)); n_ = lobes * 3
             for i in range(n_ + 1):
-                u = -D * .94 + D * 1.88 * i / n_
+                u = -D * .95 + D * 1.9 * i / n_
                 if i % 3 == 0: k = cover
-                elif i % 3 == 1: amp = s.rng.uniform(.1, .24); k = min(.99, cover + amp)
-                else: k = min(.99, cover + amp * .92)
-                at = lambda f, t: (x + sx * half * f, y + u, z + h + (ze - z - h) * f + th + t)
-                rows.append([(x, y + u, z + h + th + snow * 1.15), at(k * .72, snow), at(k, snow * .7), at(k + .025, 0)])
+                elif i % 3 == 1: amp = s.rng.uniform(.12, .25); k = min(.97, cover + amp)
+                else: k = min(.97, cover + amp * .92)
+                rows.append([pt(fr, u, th + snow * 1.1), pt(.5, u, th + snow * 1.1), pt(k, u, th + snow * .8), pt(k + .03, u, th)])
+            mid = n_ // 2; tri = [(rows[0][0], rows[i][1], rows[i+1][1]) if i < mid else (rows[-1][0], rows[i][1], rows[i+1][1]) for i in range(n_)] + [(rows[0][0], rows[mid][1], rows[-1][0])]
+            for q in tri: s.poly(q[::sx], C['snow'])   # fanned by hand: the exporter makes slivers out of the collinear edge
             for a, b in zip(rows, rows[1:]):
-                for j in range(3):
+                for j in (1, 2):
                     q = [a[j], a[j+1], b[j+1], b[j]]; s.poly(q if sx > 0 else q[::-1], C['snow'])
             for r, fl in ((rows[0], 1), (rows[-1], -1)):
-                q = r + [(x, r[0][1], z + h + th)]; fl *= sx
+                q = r + [(x, r[0][1], z + h + th), (x, r[0][1], r[0][2])]; fl *= sx
                 s.poly(q[::-1] if fl > 0 else q, C['snow'])
+        u, top, t = D * .95, zr(fr) + th + snow * 1.1, half * fr
+        s.poly([(x - t, y - u, top), (x + t, y - u, top), (x + t, y + u, top), (x - t, y + u, top)], C['snow'])
         s.T = old
 
-    def cone_roof(s, x, y, z, r, h, col, n=8, snow=True, ball=None):
-        s.cyl(x, y, z, r, h, C[col], n=n, r2=0, bottom=True)
-        if snow:
-            k = .5; top = z + h
-            ring = [(x + r * f * math.cos(math.pi / n + TAU * i / (n * 2) * 1), y + r * f * math.sin(math.pi / n + TAU * i / (n * 2)), top - h * f + .06)
-                    for i in range(n * 2) for f in [(k + .16 if i % 2 else k - .02)]]
-            out = [(x + (p[0] - x) * 1.1, y + (p[1] - y) * 1.1, p[2]) for p in ring]
-            for i in range(n * 2):
-                j = (i + 1) % (n * 2)
-                s.poly([out[i], out[j], (x, y, top + h * .05)], C['snow'])
-        if ball: s.lathe(x, y, [(0, z + h - .1), (.3, z + h + .2), (0, z + h + .55)], C[ball], n=6)
+    def snow_cone(s, x, y, top, r, h, lobes=5, rim=True):
+        """snow on a cone tip: r, h = radius and height covered by the longest drip"""
+        n = lobes * 3; ring, low = [], []
+        for i in range(n):
+            f = (1, .94, .66)[i % 3] * (s.rng.uniform(.9, 1) if i % 3 == 0 else 1); a = TAU * (i + .5) / n
+            ring.append((x + r * f * 1.12 * math.cos(a), y + r * f * 1.12 * math.sin(a), top - h * f + .16))
+            low.append((x + r * f * math.cos(a), y + r * f * math.sin(a), top - h * f - .2))
+        for i in range(n):
+            j = (i + 1) % n
+            s.poly([ring[i], ring[j], (x, y, top + .22)], C['snow'])
+            if rim: s.poly([low[i], low[j], ring[j], ring[i]], C['snow'])
 
-    def chimney(s, x, y, z, h, col='brick', w=.9):
+    def cone_roof(s, x, y, z, r, h, col, n=8, snow=True, ball=None):
+        """witch-hat roof: flared skirt, steep tip"""
+        rot = lambda rr, zz: [(x + rr * math.cos(math.pi / n + TAU * i / n), y + rr * math.sin(math.pi / n + TAU * i / n), zz) for i in range(n)]
+        s.poly(rot(r, z)[::-1], C[col])
+        s.lathe(x, y, [(r, z), (r * .7, z + h * .24), (0, z + h)], C[col], n=n)
+        if snow: s.snow_cone(x, y, z + h, r * .64, h * .76 * .64 / .7, max(3, n // 2))
+        if ball: s.lathe(x, y, [(0, z + h - .1), (.36, z + h + .3), (0, z + h + .75)], C[ball], n=6)
+
+    def chimney(s, x, y, z, h, col='brick', w=1.1):
         s.box(x, y, z, w, w, h, C[col], top=(1.08, 1.08))
-        s.box(x, y, z + h, w * 1.35, w * 1.35, .42, C['snow'], ch=.16, v=True, bottom=True)
+        s.box(x, y, z + h, w * 1.42, w * 1.42, .55, C['snow'], ch=.2, v=True, bottom=True, top=(.8, .8))
 
     def finial_flag(s, x, y, z, col):
         s.box(x, y, z, .18, .18, 1.6, C['dwood'])
         s.hull([(x + .05, y - .05, z + 1.55), (x + .05, y - .05, z + .75), (x + 1.3, y - .05, z + 1.15), (x + .05, y + .07, z + 1.55), (x + .05, y + .07, z + .75), (x + 1.3, y + .07, z + 1.15)], C[col], True)
 
-    def drift(s, x, y, rx, ry, h=.45, n=6):
-        s.lathe(x, y, [(rx, 0), (rx * .75, h * .7), (0, h)], C['snow'], n=n, sy=ry / rx)
-
-    def icicles(s, face, off, u0, u1, z, n=5, l=.5):
-        for i in range(n):
-            u = u0 + (u1 - u0) * (i + .5) / n; ll = l * (1 if i % 2 == 0 else .55)
-            s.slab(face, off, [(u - .17, z), (u, z - ll), (u + .17, z)], .1, C['ice'])
+    def drift(s, x, y, rx, ry, h=.5, n=7):
+        rx *= 1.45; ry *= 1.45; s.lathe(x, y, [(rx, 0), (rx * .6, h * .72), (0, h)], C['snow'], n=n, sy=ry / rx)
 
 # ====================================================================== HOUSES
 def chalet(m):
@@ -213,7 +229,6 @@ def chalet(m):
     m.gable(0, 0, 4.25, 5.8, 4.8, 2.5, 'red', 'wood', over=1.05, th=.34, snow=.55, segs=4)
     m.door(0, 2.3, -1.4, .7, 1.2, 2.0, 'teal')
     m.window(0, 2.3, 1.1, 1.35, 1.9, 1.35, sill=True, snow=True)
-    for u in (-2.85, -0.0): pass
     m.rect(0, 2.3, .0 - .05 + 1.1 - 1.23, 1.35, .42, 1.35, .14, C['teal']); m.rect(0, 2.3, 1.1 + 1.23, 1.35, .42, 1.35, .14, C['teal'])
     # balcony
     m.box(0, -2.75, 3.0, 5.2, .9, .28, C['dwood'], bottom=True)
@@ -242,9 +257,9 @@ def townhouse(m):
 
 def cottage_l(m):
     m.box(-1.2, .6, 0, 4.4, 4.4, 2.9, C['mustard'], ch=.3, v=True)
-    m.box(2.0, -.5, 0, 3.4, 5.2, 2.5, C['cream'], ch=.3, v=True)
+    m.box(2.0, -.5, 0, 3.4, 5.2, 2.5, C['peach'], ch=.3, v=True)
     m.gable(-1.0, .6, 2.9, 4.4, 4.8, 2.6, 'teal', 'mustard', axis='x', over=.55, snow=.5, segs=3)
-    m.gable(2.0, -.5, 2.5, 3.4, 5.2, 2.2, 'teal', 'cream', over=.5, snow=.5, segs=3)
+    m.gable(2.0, -.5, 2.5, 3.4, 5.2, 2.2, 'teal', 'peach', over=.5, snow=.5, segs=3)
     m.door(0, 1.6, -1.6, 0, 1.2, 2.1, 'coral')
     m.window(0, 1.6, -2.85, 1.0, .9, 1.1, arched=True, sill=True, snow=True)
     m.window(0, 3.1, 2.0, .8, 1.7, 1.3, sill=True, snow=True)
@@ -262,21 +277,19 @@ def bakery(m):
     m.window(0, 2.4, .9, .75, 3.1, 1.55, frame='wood')
     for u in (.1, .9, 1.7): m.disc(0, 2.56, u, 1.12, .3, .1, C['bread'], n=6)
     m.awning(0, 2.4, .9, 3.2, 3.8, 'coral', 'white', out=1.2, drop=.6, n=6)
-    # the giant pretzel on the roof
-    old = m.T; m.T = Matrix.Translation((0, -.7, 5.6))
-    def tube(path, r):
-        rings = []
-        for i, p in enumerate(path):
-            t = (Vector(path[min(i+1, len(path)-1)]) - Vector(path[max(i-1, 0)])).normalized()
-            a = Vector((0, 1, 0)); b = t.cross(a).normalized()
-            rings.append([Vector(p) + (a * math.cos(TAU * k / 5) + b * math.sin(TAU * k / 5)) * r for k in range(5)])
-        for a, b in zip(rings, rings[1:]):
-            for k in range(5): m.poly([a[k], a[(k+1) % 5], b[(k+1) % 5], b[k]], C['bread'])
-        m.poly(rings[0], C['crust']); m.poly(rings[-1][::-1], C['crust'])
-    half = [(1.15, -.35, -.75), (.35, -.15, -.15), (-.6, 0, .55), (-1.35, 0, 1.25), (-2.0, 0, .95), (-2.15, 0, .05), (-1.6, 0, -.75), (-.7, 0, -1.15), (0, 0, -1.2)]
-    tube(half + [(-x, y, z) for x, y, z in half[::-1][1:-3]] + [(-.35, .15, -.15), (-1.15, .35, -.75)], .34)
-    m.T = old
-    m.box(-1.2, -.6, 3.9, .35, .35, 1.0, C['dwood']); m.box(1.2, -.6, 3.9, .35, .35, 1.0, C['dwood'])
+    # the giant pretzel on the roof: two crossing arms, two big loops
+    rings = []; r = .4
+    side = [(1.0, -1.0), (.15, .05), (-.75, 1.2), (-1.6, 1.35), (-2.25, .55), (-1.9, -.6), (-1.05, -1.3)]
+    path = [(x, -.42 + .1 * i if i < 3 else 0, z) for i, (x, z) in enumerate(side)] + [(0, 0, -1.5)]
+    path += [(-x, .1 if y < -.25 and i < 2 else 0, z) for i, (x, y, z) in enumerate(path[:-1])][::-1]
+    path[-1] = (-1.0, -.42, -1.0)
+    for i, p in enumerate(path):
+        t = (Vector(path[min(i+1, len(path)-1)]) - Vector(path[max(i-1, 0)])).normalized()
+        a = Vector((0, 1, 0)); b = t.cross(a).normalized()
+        rings.append([Vector(p) + Vector((-.3, -.7, 6.35)) + (a * math.cos(TAU * k / 5) + b * math.sin(TAU * k / 5)) * r for k in range(5)])
+    for a, b in zip(rings, rings[1:]):
+        for k in range(5): m.poly([a[k], a[(k+1) % 5], b[(k+1) % 5], b[k]], C['bread'])
+    m.poly(rings[0], C['crust']); m.poly(rings[-1][::-1], C['crust'])
     m.window(1, 3.2, 0, 1.0, 1.5, 1.4)
     m.chimney(2.3, 1.3, 3.8, 2.3)
 
@@ -287,12 +300,16 @@ def toyshop(m):
     m.disc(0, 2.3, -.9, 1.55, 1.3, .2, C['white'], n=9); m.disc(0, 2.5, -.9, 1.55, 1.02, .02, C['pane'], n=9, sides=False)
     for u, z, c in ((-1.4, .9, 'red'), (-.75, .9, 'mustard'), (-1.05, 1.45, 'teal')): m.rect(0, 2.52, u, z, .55, .55, .14, C[c])
     for i, c in enumerate(['red', 'white', 'teal', 'white', 'coral']): m.rect(0, 2.3, -2.0 + i * 1.0, 3.0, .9, .45, .18, C[c])
-    # toy blocks, stacked beside the door and a spinning top on the gable
+    # toy blocks, stacked beside the door and a a teddy on the gable
     m.box(-2.9, -2.6, 0, 1.2, 1.2, 1.2, C['coral'], ch=.15, v=True)
     m.box(-2.75, -2.55, 1.2, .9, .9, .9, C['teal'], ch=.12, v=True)
     m.disc(0, 2.3, 0, 4.9, .75, .18, C['white'], n=7); m.disc(0, 2.48, 0, 4.9, .52, .02, C['red'], n=7, sides=False)
-    m.lathe(0, 0, [(0, 6.9), (1.0, 7.9), (.85, 8.3), (.2, 8.5), (.18, 9.0), (0, 9.05)], C['teal'], n=8)
-    m.lathe(0, 0, [(1.03, 7.85), (1.03, 8.1), (.9, 8.3)], C['coral'], n=8)
+    # giant teddy head riding the ridge
+    y = -1.1
+    m.lathe(0, y, [(.8, 6.9), (1.35, 7.75), (1.05, 8.75), (0, 9.15)], C['bread'], n=8)
+    for x in (-1.0, 1.0): m.disc(0, .25, x, 8.85, .5, .5, C['bread'], n=6, cy=y + .2); m.disc(0, .76, x, 8.85, .28, .02, C['peach'], n=5, cy=y + .2, sides=False)
+    m.disc(0, 1.05, 0, 7.6, .52, .5, C['cream'], n=6, cy=y); m.disc(0, 1.56, 0, 7.75, .2, .06, C['black'], n=4, cy=y, sides=False)
+    for x in (-.5, .5): m.disc(0, 1.2, x, 8.2, .17, .12, C['black'], n=5, cy=y, sides=False)
     m.window(1, 2.7, 0, 1.0, 1.4, 1.4, arched=True);
 
 def inn(m):
@@ -308,8 +325,8 @@ def inn(m):
     m.gable(0, -2.0, 6.6, 2.0, 1.6, .95, 'brick', 'cream', over=.3, th=.2, snow=.3, segs=3)
     m.window(0, 2.8, 0, 5.55, .9, .95, arched=True)
     # hanging sign
-    m.box(3.55, -3.0, 2.45, .2, 1.3, .2, C['dwood'], bottom=True)
-    m.box(3.55, -3.35, 1.25, .2, .95, 1.05, C['mustard'], bottom=True)
+    m.box(3.1, -3.0, 2.5, .24, 1.3, .24, C['dwood'], bottom=True)
+    m.box(3.1, -3.35, 1.1, 1.35, .24, 1.4, C['coral'], bottom=True); m.disc(0, 3.47, 3.1, 1.8, .45, .04, C['glass'], n=4, sides=False)
     for x in (-3.0,): m.chimney(x, .5, 5.6, 2.2)
     m.window(1, 3.9, 0, 3.3, 1.4, 1.2)
 
@@ -445,7 +462,8 @@ def station(m):
 def castle(m):
     m.box(0, .3, 0, 8.6, 7.0, 4.2, C['stone'], ch=.25)
     for x in (-3.0, -1.0, 1.0, 3.0):
-        for y in (-3.0, 3.6): m.box(x, y, 4.2, 1.0, .55, .85, C['stone'])
+        m.box(x, -3.0, 4.2, 1.0, .55, .85, C['stone'])
+        if abs(x) < 2: m.box(x, 3.6, 4.2, 1.0, .55, .85, C['stone'])
     for y in (-1.3, .7, 2.3):
         for x in (-4.0, 4.0): m.box(x, y, 4.2, .55, 1.0, .85, C['stone'])
     for sx in (-1, 1):
@@ -492,12 +510,10 @@ def apt_round(m):
     z = 2.8
     for i in range(4):
         m.cyl(0, 0, z, 3.0, 2.3, C['sky' if i % 2 else 'blue'], n=12)
-        for k in (-1, 0, 1):
+        for k in (-1, 0, 1, 3):
             old = m.T; m.T = Matrix.Rotation(k * TAU / 6, 4, 'Z')
-            m.window(0, 2.9, 0, z + .4, 1.0, 1.4)
+            m.window(0, 2.9, 0, z + .35, 1.25, 1.55)
             m.T = old
-        for k in (3,):
-            old = m.T; m.T = Matrix.Rotation(k * TAU / 6, 4, 'Z'); m.window(0, 2.9, 0, z + .4, 1.0, 1.4); m.T = old
         z += 2.3
         m.cyl(0, 0, z, 3.35, .35, C['white'], n=12, bottom=True); z += .35
     m.cap(0, 0, z, 3.2, 3.2, th=.35, n=12, drip=.5)
@@ -528,18 +544,25 @@ def apt_step(m):
     m.box(0, 0, 14.4, .3, .3, 1.8, C['dmetal']); m.lathe(0, 0, [(0, 16.0), (.4, 16.4), (0, 16.8)], C['red'], n=6)
 
 def tower_spire(m):
-    """tall glassy tower with a slanted crown"""
-    m.box(0, 0, 0, 6.4, 6.4, 1.8, C['navy'], ch=.3)
-    m.box(0, 0, 1.8, 5.0, 5.0, 14.0, C['teal'], ch=.9, top=(.86, .86))
-    for i in range(6):
-        z = 2.9 + i * 2.15; k = 1 - .14 * (z - 1.8) / 14
-        for f in range(4): m.rect(f, 2.5 * k - .03, 0, z, 2.9 * k, 1.15, .1, C['glass' if (i + f) % 3 == 0 else 'ice'])
-    m.box(0, 0, 15.8, 5.0, 5.0, .5, C['white'], ch=.15, bottom=True)
-    m.hull([(x, y, z) for x in (-1.9, 1.9) for y, z in ((-1.9, 16.3), (1.9, 16.3), (1.9, 20.0), (-1.9, 17.3))], C['mustard'])
-    m.hull([(x, y, z + t) for x in (-2.05, 2.05) for y, z in ((-2.0, 17.3), (2.0, 20.05)) for t in (0, .5)], C['snow'], True)
-    m.box(1.0, 1.0, 19.3, .28, .28, 2.4, C['dmetal']); m.lathe(1.0, 1.0, [(0, 21.5), (.4, 21.9), (0, 22.3)], C['red'], n=6)
-    m.door(0, 3.2, 0, 0, 2.2, 1.45, 'mustard', arched=False)
-    for u in (-2.2, 2.2): m.window(0, 3.2, u, .3, 1.2, 1.1, glass='ice')
+    """faceted glass tower, two setbacks and a golden needle"""
+    m.box(0, 0, 0, 7.0, 7.0, 2.2, C['navy'], ch=.5)
+    m.cap(0, 0, 2.2, 3.4, 3.4, th=.3, n=16, drip=.4, square=True)
+    z = 2.3
+    for r, floors, col in ((3.1, 4, 'teal'), (2.35, 3, 'teal')):
+        h = floors * 2.0 + .5
+        m.cyl(0, 0, z, r, h, C[col], n=8)
+        for i in range(floors):
+            for k in range(8):
+                if k == 4: continue
+                old = m.T; m.T = Matrix.Rotation(k * TAU / 8, 4, 'Z')
+                m.rect(0, r * .924, 0, z + .45 + i * 2.0, r * .6, 1.5, .06, C['glass' if (i * 3 + k * 5 + floors) % 7 < 3 else 'ice'], sides=False)
+                m.T = old
+        z += h
+        m.cyl(0, 0, z, r + .3, .4, C['white'], n=8, bottom=True); m.cap(0, 0, z + .4, r + .15, r + .15, th=.3, n=12, drip=.5); z += .4
+    m.cyl(0, 0, z, 1.6, 1.3, C['coral'], n=8)
+    m.cone_roof(0, 0, z + 1.3, 1.95, 5.2, 'mustard', n=8, ball='red')
+    m.door(0, 3.5, 0, 0, 2.0, 1.7, 'mustard')
+    for u in (-2.3, 2.3): m.window(0, 3.5, u, .5, 1.3, 1.2)
 
 def stadium(m):
     n = 20
@@ -547,7 +570,10 @@ def stadium(m):
     ring([(8.6, 0), (9.2, 3.4)], 'cream')
     ring([(9.45, 3.4), (9.45, 3.9)], 'coral'); ring([(9.2, 3.4), (9.45, 3.4)], 'coral')
     ring([(9.45, 3.9), (8.6, 4.45), (7.9, 3.9)], 'snow')
-    ring([(7.9, 3.9), (5.4, .8)], 'blue')
+    for i in range(n):   # two tiers of seats in coloured blocks
+        a0 = TAU * i / n + math.pi / n; a1 = a0 + TAU / n
+        ring([(7.9, 3.9), (6.8, 2.5)], ('blue', 'blue', 'coral', 'mustard')[i % 4], a0, a1, 1)
+        ring([(6.8, 2.5), (6.6, 2.0)], 'white', a0, a1, 1); ring([(6.6, 2.0), (5.4, .8)], ('teal', 'mustard', 'blue', 'blue')[i % 4], a0, a1, 1)
     ring([(5.4, .8), (5.4, .2)], 'white'); ring([(5.4, .2), (0, .2)], 'green')
     ring([(2.0, .23), (1.6, .23)], 'white', seg=14)
     for i in range(n):
@@ -556,9 +582,9 @@ def stadium(m):
     for sx in (-1, 1):
         for sy in (-1, 1):
             x, y = sx * 7.4, sy * 5.9
-            m.box(x, y, 0, .6, .6, 7.2, C['dmetal'], top=(.7, .7))
-            m.box(x, y, 7.2, 2.0, .7, 1.2, C['dmetal'], ch=.15, bottom=True)
-            for f in (0, 2): m.rect(f, .35, 0, 7.4, 1.6, .8, .06, C['glass'], cx=x, cy=y)
+            m.box(x, y, 0, 1.1, 1.1, 7.2, C['navy'], top=(.65, .65))
+            m.box(x, y, 7.0, 2.8, 1.0, 1.8, C['navy'], ch=.25, bottom=True)
+            for f in (0, 2): m.rect(f, .5, 0, 7.3, 2.2, 1.15, .06, C['glass'], cx=x, cy=y, sides=False)
     m.box(0, -6.8, 0, 4.6, 1.2, 4.0, C['coral'], ch=.25)
     m.door(0, 7.4, -1.0, 0, 1.3, 2.2, 'navy'); m.door(0, 7.4, 1.0, 0, 1.3, 2.2, 'navy')
     m.cap(0, -6.8, 4.0, 2.3, .6, th=.35, n=12, drip=.4, square=True)
@@ -573,9 +599,12 @@ def theatre(m):
     m.slab(0, 1.9, pts, .25, C['mustard'])
     for (x0, z0), (x1, z1) in zip(pts, pts[1:]):
         m.poly([(x0, -1.9, z0), (x0, 3.1, z0), (x1, 3.1, z1), (x1, -1.9, z1)][::-1], C['teal'])
-        if (z0 + z1) / 2 > 6.4: m.poly([(x0 * 1.02, -1.7, z0 + .25), (x1 * 1.02, -1.7, z1 + .25), (x1 * 1.02, 2.9, z1 + .25), (x0 * 1.02, 2.9, z0 + .25)], C['snow'])
+        if (z0 + z1) / 2 > 6.4: 
+            f0, f1 = (x0 * 1.03, -2.0, z0 + .45), (x1 * 1.03, -2.0, z1 + .45)
+            m.poly([f0, (x0 * 1.03, 2.95, z0 + .45), (x1 * 1.03, 2.95, z1 + .45), f1], C['snow']); m.poly([(x0, -2.0, z0), f0, f1, (x1, -2.0, z1)], C['snow'])
+            if (z0 < 6.4) or (z1 < 6.4): e = 0 if z0 < z1 else 1; g, x, z = (f0, f1)[e], (x0, x1)[e], (z0, z1)[e]; q = [g, (x, -2.0, z), (x, 2.95, z), (g[0], 2.95, g[2])]; m.poly(q if e else q[::-1], C['snow'])
     m.poly([(x, 3.1, z) for x, z in pts][::-1], C['magenta'])
-    m.disc(0, 2.15, 0, 6.6, .9, .15, C['white'], n=10); m.disc(0, 2.3, 0, 6.6, .55, .04, C['coral'], n=5)
+    m.disc(0, 2.15, 0, 6.6, .9, .15, C['white'], n=10); m.slab(0, 2.3, [((.75, .34)[i % 2] * math.sin(TAU * i / 10), 6.6 + (.75, .34)[i % 2] * math.cos(TAU * i / 10)) for i in range(10)][::-1], .05, C['coral'], sides=False)
     for i in range(7):   # marquee bulbs
         a = math.pi + math.pi * (i + .5) / 7
         m.lathe(3.45 * math.cos(a), -2.0 + 3.45 * .55 * math.sin(a), [(0, 4.3), (.22, 4.55), (0, 4.8)], C['glass'], n=5)
@@ -590,13 +619,13 @@ def theatre(m):
 def igloo(m):
     R = 3.4
     prof = [(R * math.cos(a), R * math.sin(a)) for a in (0, .3, .6, .9, 1.2)] + [(0, R * 1.02)]
-    for i, ((r0, z0), (r1, z1)) in enumerate(zip(prof, prof[1:])):
-        n = 14 if i < 3 else 10
+    n = 14
+    for i, ((r0, z0), (r1, z1)) in enumerate(zip(prof[:-1], prof[1:-1])):   # the top is under the snow cap
         for k in range(n):
             a0 = TAU * k / n; a1 = a0 + TAU / n
             q = [(r0 * math.cos(a0), r0 * math.sin(a0), z0), (r0 * math.cos(a1), r0 * math.sin(a1), z0), (r1 * math.cos(a1), r1 * math.sin(a1), z1), (r1 * math.cos(a0), r1 * math.sin(a0), z1)]
-            m.poly(q[:3] if r1 == 0 else q, C['snow' if i >= 3 else ('dice' if (i + k) % 2 else 'ice')])
-    m.cap(0, 0, 3.05, 1.6, 1.6, th=.4, n=12, drip=.45)
+            m.poly(q, C['snow' if i >= 3 else ('dice' if (i + k) % 2 else 'ice')])
+    m.cap(0, 0, 2.6, 1.75, 1.75, th=.85, n=12, drip=.4)
     for a, b, c in ((0, 0, 'ice'),):
         n = 7
         arc = lambda r, y: [(r * math.cos(math.pi * i / n), y, r * math.sin(math.pi * i / n)) for i in range(n + 1)]
@@ -619,7 +648,7 @@ def adobe(m):
     block(-1.2, .6, 3.2, 3.6, 3.4, 2.4, 'sand')
     block(3.0, -.4, 0, 2.6, 3.4, 2.4, 'sand')
     m.cap(-1.2, .6, 5.75, 1.5, 1.4, th=.3, n=12, drip=.35, square=True)
-    m.cap(1.3, .8, 3.35, .8, 1.6, th=.25, n=9, drip=.3, square=True)
+    m.cap(1.1, .4, 3.3, .42, 1.3, th=.3, n=10, drip=.1, square=True)
     for x in (-2.6, -1.2, .2, 1.3): m.box(x, -2.4, 2.65, .3, .7, .3, C['dwood'])
     for x in (-2.2, -.2): m.box(x, -1.2, 4.9, .26, .6, .26, C['dwood'])
     m.door(0, 2.12, -1.4, 0, 1.15, 2.1, 'teal', frame='cream')
@@ -640,11 +669,11 @@ def mushroom(m):
     cap = [(4.3, 3.7), (4.55, 4.2), (3.9, 5.5), (2.5, 6.6), (0, 7.1)]
     m.lathe(0, 0, cap, C['red'], n=14)
     m.cap(0, 0, 6.35, 2.4, 2.4, th=.65, n=14, drip=.7)
-    for a, z, r, s_ in ((-1.6, 4.9, 4.1, .6), (-.5, 5.6, 3.55, .5), (-2.6, 5.5, 3.6, .45), (.6, 4.8, 4.15, .55), (2.2, 5.2, 3.85, .5), (3.9, 4.8, 4.1, .6)):
+    for a, z, r, s_ in ((-1.75, 4.75, 4.2, .75), (-.85, 5.1, 4.0, .6), (-2.7, 5.0, 4.05, .6), (0, 4.75, 4.2, .7), (1.7, 4.9, 4.1, .7), (3.5, 4.75, 4.2, .7)):
         d = Vector((math.cos(a), math.sin(a), 0)); p = d * r + Vector((0, 0, z))
         nrm = (d * .75 + Vector((0, 0, .66))).normalized(); t = nrm.orthogonal().normalized(); b = nrm.cross(t)
-        ring = [p + nrm * .12 + (t * math.cos(TAU * i / 7) + b * math.sin(TAU * i / 7)) * s_ for i in range(9)]
-        for i in range(9): m.poly([ring[i], ring[(i+1) % 9], p + nrm * .22], C['white'])
+        ring = [p + nrm * .12 + (t * math.cos(TAU * i / 7) + b * math.sin(TAU * i / 7)) * s_ for i in range(7)]
+        for i in range(7): m.poly([ring[i], ring[(i+1) % 7], p + nrm * .26], C['white'])
     m.door(0, 2.2, 0, 0, 1.3, 2.3, 'wood', frame='mustard')
     for a in (-.85, .85):
         old = m.T; m.T = Matrix.Rotation(a, 4, 'Z'); m.window(0, 2.05, 0, 1.6, .95, .95, frame='teal', arched=True); m.T = old
@@ -657,7 +686,7 @@ def mushroom(m):
 def arcade(m):
     m.box(0, 0, 0, 6.6, 5.0, 4.4, C['night'], ch=.3)
     m.box(0, 0, 4.4, 7.0, 5.4, .45, C['magenta'], ch=.14, bottom=True)
-    m.cap(0, .3, 4.85, 3.2, 2.2, th=.35, n=16, drip=.4, square=True)
+    m.cap(0, 0, 4.85, 3.4, 2.6, th=.35, n=18, drip=.4, square=True)
     m.arch(0, 2.5, 0, 0, 3.0, 3.0, .2, C['cyan'], n=8); m.arch(0, 2.7, 0, 0, 2.45, 2.7, .03, C['glass'], n=8)
     for u in (-.62, .62): m.rect(0, 2.73, u, 0, 1.05, 2.0, .05, C['purple'])
     for u in (-2.55, 2.55):
@@ -678,7 +707,7 @@ def moondome(m):
     m.lathe(0, 0, [(3.52, 1.55), (3.45, 2.05), (3.3, 2.45)], C['orange'], n=14)
     for a in (-.85, .85, 2.2, -2.2):
         old = m.T; m.T = Matrix.Rotation(a, 4, 'Z')
-        m.disc(0, 3.3, 0, 2.3, .65, .25, C['metal'], n=9); m.disc(0, 3.55, 0, 2.3, .45, .02, C['cyan'], n=9, sides=False)
+        m.disc(0, 2.8, 0, 2.3, .65, .75, C['metal'], n=9); m.disc(0, 3.55, 0, 2.3, .45, .02, C['cyan'], n=9, sides=False)
         m.T = old
     m.box(0, -3.6, 0, 2.6, 2.0, 2.7, C['metal'], ch=.6)
     m.door(0, 4.6, 0, 0, 1.4, 2.1, 'blue', frame='orange')
@@ -689,9 +718,10 @@ def moondome(m):
     m.cap(0, 0, 3.9, 1.8, 1.8, th=.35, n=10, drip=.45)
     # dish
     m.box(-1.6, .8, 3.4, .3, .3, 2.2, C['metal'])
-    m.lathe(-1.6, .8, [(0, 5.4), (.9, 5.75), (1.3, 6.35)], C['white'], n=9)
-    m.lathe(-1.6, .8, [(1.3, 6.35), (.8, 6.0), (0, 5.8)], C['coral'], n=9)
-    m.lathe(-1.6, .8, [(0, 6.3), (.22, 6.55), (0, 6.8)], C['red'], n=6)
+    old = m.T; m.T = Matrix.Translation((-1.6, .8, 5.5)) @ Matrix.Rotation(.75, 4, 'X')
+    m.lathe(0, 0, [(0, -.2), (1.1, .1), (1.65, .75)], C['white'], n=10); m.lathe(0, 0, [(1.65, .75), (1.0, .35), (0, .15)], C['coral'], n=10)
+    m.cyl(0, 0, .15, .12, .9, C['metal'], n=4); m.lathe(0, 0, [(0, .85), (.34, 1.15), (0, 1.5)], C['mustard'], n=6)
+    m.T = old
 
 def robotfactory(m):
     m.box(0, 0, 0, 8.6, 5.6, 3.6, C['sky'], ch=.3)
@@ -721,46 +751,49 @@ def robotfactory(m):
 
 # ====================================================================== STREET
 def fountain(m):
-    m.lathe(0, 0, [(2.3, 0), (2.45, .7), (2.0, .72), (1.95, .45)], C['stone'], n=10)
+    m.lathe(0, 0, [(2.3, 0), (2.5, .65)], C['stone'], n=10)
+    m.lathe(0, 0, [(2.55, .6), (2.35, .95), (1.95, .85), (1.9, .5)], C['snow'], n=10)
     m.lathe(0, 0, [(1.95, .5), (0, .55)], C['pane'], n=10)
-    m.cyl(0, 0, .5, .45, 1.3, C['cream'], n=6)
-    m.lathe(0, 0, [(.35, 1.6), (1.15, 2.05), (.9, 2.1), (0, 2.05)], C['stone'], n=8)
-    m.lathe(0, 0, [(.55, 2.05), (.3, 2.8), (.5, 3.2), (0, 3.45)], C['ice'], n=6)
+    m.cyl(0, 0, .5, .5, 1.3, C['cream'], n=6)
+    m.lathe(0, 0, [(.35, 1.6), (1.35, 2.1), (0, 2.2)], C['coral'], n=8)
+    m.lathe(0, 0, [(.65, 2.1), (.35, 2.9), (.6, 3.35), (0, 3.75)], C['ice'], n=6)
 
 def lamppost(m):
-    m.cyl(0, 0, 0, .5, .45, C['navy'], n=6, r2=.35)
-    m.cyl(0, 0, .45, .2, 3.2, C['navy'], n=5)
-    m.cyl(0, 0, 3.65, .34, .9, C['glass'], n=6, r2=.55, bottom=True)
-    m.cyl(0, 0, 4.55, .8, .4, C['navy'], n=6, r2=.2, bottom=True)
-    m.cap(0, 0, 4.72, .48, .48, th=.22, n=6, drip=.14)
+    m.cyl(0, 0, 0, .65, .55, C['navy'], n=6, r2=.42)
+    m.cyl(0, 0, .55, .26, 2.9, C['navy'], n=5)
+    m.cyl(0, 0, 3.45, .42, 1.15, C['glass'], n=6, r2=.72, bottom=True)
+    m.cyl(0, 0, 4.6, 1.0, .5, C['navy'], n=6, r2=.4, bottom=True)
+    m.cap(0, 0, 4.85, .62, .62, th=.3, n=9, drip=.16)
 
 def stall(m):
-    m.box(0, 0, 0, 2.8, 1.4, 1.05, C['wood'], ch=.12)
-    for x in (-1.3, 1.3): m.box(x, .55, 1.0, .18, .18, 1.6, C['dwood'])
-    m.awning(0, -.7, 0, 3.05, 3.2, 'red', 'white', out=1.6, drop=.55, n=4)
-    for x, c in ((-.8, 'orange'), (0, 'lime'), (.8, 'red')):
-        m.lathe(x, -.15, [(.38, 1.05), (.26, 1.35), (0, 1.5)], C[c], n=5)
+    m.box(0, 0, 0, 2.9, 1.4, 1.05, C['wood'], ch=.12)
+    m.rect(0, .7, 0, .3, 2.3, .5, .06, C['cream'])
+    for x in (-1.25, 1.25): m.box(x, .5, 1.0, .26, .26, 1.7, C['dwood'])
+    m.awning(0, -.7, 0, 3.05, 3.4, 'red', 'white', out=1.7, drop=.55, n=4)
+    m.poly([(1.7, .7, 3.05), (1.7, .7, 1.95), (-1.7, .7, 1.95), (-1.7, .7, 3.05)], C['red'])
+    m.hull([(x * k, y, 3.05 - (.7 - y) * .32 + t) for x in (-1, 1) for k, y, t in ((1.75, .75, 0), (1.75, .15, 0), (1.55, .65, .38), (1.55, .25, .3), (.7, -.15, 0), (.6, .1, .28))], C['snow'], True)
+    for x, c in ((-.85, 'orange'), (0, 'lime'), (.85, 'red')):
+        m.lathe(x, -.2, [(.46, 1.05), (.34, 1.42), (0, 1.65)], C[c], n=5)
 
 def busstop(m):
     m.box(0, 0, 0, 3.4, 1.8, .18, C['dstone'])
     m.box(0, .7, .18, 3.0, .18, 2.3, C['sky'])
-    for x in (-1.5, 1.5): m.box(x, .35, .18, .2, .9, 2.3, C['teal'])
-    m.box(0, .1, 2.48, 3.5, 1.9, .25, C['teal'], ch=.08, bottom=True)
-    m.cap(0, .1, 2.73, 1.7, .9, th=.22, n=10, drip=.2, square=True)
-    m.box(0, .35, .6, 2.2, .55, .18, C['wood'], bottom=True)
-    m.box(1.9, -.7, 0, .18, .18, 2.4, C['dmetal']); m.disc(0, .78, 1.9, 2.65, .42, .14, C['mustard'], n=8)
+    for x in (-1.5, 1.5): m.box(x, .35, .18, .28, .9, 2.3, C['teal'])
+    m.box(0, .1, 2.48, 3.6, 1.9, .3, C['teal'], ch=.08, bottom=True)
+    m.cap(0, .1, 2.78, 1.68, .82, th=.28, n=11, drip=.24, square=True)
+    m.box(0, .3, .6, 2.2, .6, .22, C['wood'], bottom=True)
+    m.box(1.95, -.7, 0, .26, .26, 2.4, C['navy']); m.disc(0, .78, 1.95, 2.75, .55, .18, C['mustard'], n=8)
 
 def tree(m):
-    m.cyl(0, 0, 0, .45, .7, C['dwood'], n=6)
-    tiers = [(2.0, .6, 1.9), (1.6, 1.8, 1.75), (1.15, 3.0, 1.7)]
-    for i, (r, z, h) in enumerate(tiers):
-        m.cyl(0, 0, z, r, h, C['dgreen' if i != 1 else 'green'], n=8, r2=0, bottom=i == 0, rot=i * .4)
-        m.cyl(0, 0, z + h * .56, r * .5, h * .46, C['snow'], n=8, r2=0, rot=i * .4)
-    for k, (r, z) in enumerate(((1.55, 1.0), (1.2, 2.2), (.75, 3.4))):
+    m.cyl(0, 0, 0, .6, 1.0, C['dwood'], n=6)
+    for i, (r, z, h) in enumerate(((2.2, .8, 2.3), (1.75, 2.2, 2.1), (1.25, 3.5, 2.0))):
+        m.cyl(0, 0, z, r, h, C['green' if i == 1 else 'dgreen'], n=8, r2=0, bottom=i == 0, rot=i * .4)
+        m.snow_cone(0, 0, z + h, r * .68, h * .68, 3)
+    for k, (r, z) in enumerate(((1.95, 1.05), (1.5, 2.5))):
         for j in range(3):
-            a = TAU * j / 3 + k * .9 - math.pi / 2; x, y = r * math.cos(a), r * math.sin(a)
-            m.lathe(x, y, [(0, z - .26), (.27, z), (0, z + .26)], C[['red', 'mustard', 'sky'][(j + k) % 3]], n=4)
-    m.lathe(0, 0, [(0, 4.45), (.42, 4.95), (0, 5.5)], C['glass'], n=4)
+            a = TAU * j / 3 + k * 1.0 - math.pi / 2 + .3; x, y = r * math.cos(a), r * math.sin(a)
+            m.lathe(x, y, [(0, z - .34), (.36, z), (0, z + .34)], C[['red', 'mustard', 'sky'][(j + k) % 3]], n=4)
+    m.lathe(0, 0, [(0, 5.4), (.55, 6.05), (0, 6.8)], C['glass'], n=4)
 
 def wheel(m, x, y, r, w):
     old = m.T; m.T = Matrix.Translation((x, y, r)) @ Matrix.Rotation(math.pi / 2 if x > 0 else -math.pi / 2, 4, 'Y')
@@ -769,13 +802,14 @@ def wheel(m, x, y, r, w):
     m.T = old
 
 def car(m):
-    m.box(0, 0, .35, 2.0, 3.6, .85, C['coral'], ch=.4, v=True)
-    m.box(0, .25, 1.2, 1.75, 2.0, .85, C['pane'], top=(.8, .72))
-    m.box(0, .3, 2.05, 1.5, 1.55, .22, C['coral'])
-    m.box(0, .3, 2.27, 1.4, 1.45, .3, C['snow'], ch=.3, v=True, top=(.8, .8))
-    for x in (-1.0, 1.0):
-        for y in (-1.15, 1.2): wheel(m, x, y, .45, .35)
-    for u in (-.6, .6): m.disc(0, 1.8, u, .9, .18, .08, C['glass'], n=4, sides=False)
+    m.box(0, 0, .35, 2.3, 3.7, .95, C['coral'], ch=.4, v=True)
+    m.box(0, .35, 1.3, 2.0, 2.2, .75, C['pane'], top=(.84, .76))
+    m.box(0, .35, 2.05, 1.8, 1.85, .2, C['coral'])
+    m.box(0, .35, 2.25, 1.75, 1.8, .4, C['snow'], ch=.35, v=True, top=(.78, .78))
+    m.rect(0, 1.85, 0, .4, 1.5, .28, .1, C['white'])
+    for x in (-1.12, 1.12):
+        for y in (-1.15, 1.2): wheel(m, x, y, .52, .42)
+    for u in (-.55, .55): m.disc(0, 1.85, u, .98, .24, .06, C['glass'], n=6, sides=False)
 
 def bus(m):
     m.box(0, 0, .5, 2.6, 6.4, 2.6, C['mustard'], ch=.45, v=True)
@@ -783,8 +817,10 @@ def bus(m):
     for f in (1, 3): m.rect(f, 1.3, -.4 if f == 1 else .4, 1.7, 4.4, .95, .05, C['pane'], sides=False)
     for f in (1, 3):
         for u in (-1.2, .4): m.rect(f, 1.36, u, 1.7, .16, .95, .03, C['mustard'], sides=False)
+    for f in (1, 3): m.rect(f, 1.3, 0, 1.1, 5.2, .3, .04, C['red'], sides=False)
     m.rect(0, 3.2, 0, 1.6, 1.9, 1.15, .06, C['pane']); m.rect(2, 3.2, 0, 1.8, 1.7, .8, .05, C['pane'], sides=False)
-    for u in (-.8, .8): m.disc(0, 3.2, u, 1.0, .24, .08, C['glass'], n=4)
+    m.rect(0, 3.2, 0, .5, 1.7, .3, .1, C['white'])
+    for u in (-.75, .75): m.disc(0, 3.2, u, 1.15, .27, .06, C['glass'], n=6, sides=False)
     for x in (-1.3, 1.3):
         for y in (-2.0, 2.1): wheel(m, x, y, .55, .4)
 
@@ -826,7 +862,7 @@ def bake(polys):
         for i in range(len(pts)): nrm += (pts[i] - c).cross(pts[(i + 1) % len(pts)] - c)
         nrm.normalize()
         q = nrm.to_track_quat('Z', 'Y').to_matrix()
-        dirs = [q @ d for d in RAYS]
+        dirs = [q @ d for d in RAYS]; lo = min(p.z for p in pts); span = max(p.z for p in pts) - lo
         corner = []
         for p in pts:
             o = p.lerp(c, .12) + nrm * .03
@@ -840,9 +876,13 @@ def bake(polys):
                 if loc is not None: occ += 1 - .6 * dist / reach
             ao = max(0, 1 - 1.05 * occ / len(dirs))
             ao = .12 + .88 * ao
-            top = (.84 + .16 * min(1, max(0, p.z / H)) ** .6) * (1 + .05 * nrm.z)
+            top = (.88 + .12 * min(1, max(0, p.z / H)) ** .6) * (1 + .05 * nrm.z)
+            t = (p.z - lo) / span if span > .05 else 1   # each face also fades from its foot to its head
+            if col == C['snow']: top = .97 + .05 * t if nrm.z > .45 else .86 + .1 * t; tone = (1, 1, 1) if nrm.z > .45 else (.80, .91, 1.06)
+            elif col == C['glass']: top = 1.05; tone = (1, .72 + .36 * t, .45 + .75 * t)   # lamp glow
+            else: top *= .89 + .17 * t; tone = (top ** -.45, 1, top ** -.1)   # darker = warmer, so cream and mustard never go olive
             shade = (.40, .48, .78)   # shadows lean blue, like the snow light
-            corner.append(tuple(min(1, col[k] * top * (shade[k] + (1 - shade[k]) * ao)) for k in range(3)))
+            corner.append(tuple(min(1, col[k] * tone[k] * top * (shade[k] + (1 - shade[k]) * ao)) for k in range(3)))
         cols.append(corner)
     return cols
 
@@ -955,6 +995,6 @@ def main():
     if not only: json.dump(kit, open(os.path.join(OUT, 'kit.json'), 'w'), indent=1)
     print('TRIS total', sum(i['tris'] for i in infos), {k['key']: k['tris'] for k in kit})
     print('OUT OF BUDGET', over)
-    if argv: preview(objs, infos, argv[0], only or ['house_chalet', 'house_bakery', 'clocktower', 'castle', 'townhall', 'stadium'])
+    if argv: preview(objs, infos, argv[0], only or ['house_chalet', 'house_bakery', 'house_toyshop', 'clocktower', 'castle', 'townhall', 'stadium', 'tower_spire'])
 
 main()
