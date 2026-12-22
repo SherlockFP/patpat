@@ -15,7 +15,11 @@ const KIT = {
   castle: { houses: ['house_townhouse', 'house_inn', 'house_chalet'], otel: 'church', kule: 'clocktower', kale: 'castle', hill: ['ice_palace'], street: ['stall'], cars: ['car'] },
   downtown: { houses: ['apt_balcony', 'apt_step', 'theatre', 'house_townhouse'], otel: 'apt_step', kule: 'ferris_wheel', kale: 'stadium', hill: ['tower_spire'], street: ['busstop'], cars: ['car'] },
   colony: { houses: ['moondome', 'robotfactory', 'arcade', 'apt_round'], otel: 'apt_round', kule: 'observatory', kale: null, hill: ['ringed_planet'], street: ['fountain'], cars: ['bus'] },
-  metro: { houses: ['apt_round', 'apt_step', 'theatre', 'apt_balcony'], otel: 'apt_round', kule: 'tower_spire', kale: 'stadium', hill: ['sky_castle'], street: ['busstop'], cars: ['bus'] },
+  kristal: { houses: ['apt_round', 'apt_step', 'house_chalet', 'house_townhouse'], otel: 'apt_round', kule: 'tower_spire', kale: 'ice_palace', hill: ['sky_castle'], street: ['lamppost'], cars: ['bus'] },
+  pazar: { houses: ['house_bakery', 'house_toyshop', 'house_townhouse', 'house_inn', 'arcade'], otel: 'markethall', kule: 'clocktower', kale: 'castle', hill: ['galata_tower'], street: ['awning_stall', 'food_cart'], cars: ['car'] },
+  tuz: { houses: ['house_cottage', 'house_chalet', 'house_bakery', 'house_townhouse'], otel: 'station', kule: 'windmill', kale: 'galleon', hill: ['galata_tower'], street: ['salt_cone', 'wood_pier'], cars: ['car'] },
+  yayla: { houses: ['yayla_house', 'house_cottage', 'house_chalet', 'yayla_house'], otel: 'house_inn', kule: 'windmill', kale: 'castle', hill: ['stone_bridge'], street: ['serender'], cars: ['car'] },
+  kaplica: { houses: ['bath_house', 'house_townhouse', 'house_cottage', 'house_bakery'], otel: 'house_inn', kule: 'tower_spire', kale: 'theatre', hill: ['ice_palace'], street: ['fountain'], cars: ['bus'] },
 };
 for (const t of TOWN_THEMES) t.kit = KIT[t.id];
 Object.assign(LABEL, {
@@ -119,7 +123,7 @@ export function install(World, { kit, clamp, lerp, ROW, LAD_W, ROAD_MAT, MOVE_WA
     }
     const Ly = this.townPlan = townLayout({ d0, d1, hw, U, Rb, n: P.n, theme: th, rng: Rg, def: (t) => lib[t], hot }), { items, sh, Wt } = Ly;
     this.zones.push({ d0: d0 - 6, d1: d1 + 6, kind: 'town' });
-    const night = this.townLook && this.townLook.night, mass = massOf(items, townTons(P.n, P.rEnd, U / P.rEnd)), hots = [];
+    const night = this.townLook && this.townLook.night, mass = massOf(items, townTons(P.e || P.n, P.rEnd, U / P.rEnd)), hots = [];
     let vf = 0, vl = 0;
     const tw = [];
     items.forEach((q, i) => {

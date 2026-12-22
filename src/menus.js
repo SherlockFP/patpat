@@ -14,7 +14,8 @@
 import { SKINS, TRAILS, setGoldBall } from './skins.js';
 import { POSTCARDS, ACHIEVEMENTS, EGGS, DAILY_REWARDS, UPGRADES, GUC, POWER_BRANCHES, SLED_PACK, UNLOCK_END, UNLOCK_LV, UNLOCK_LV_MAX, WELCOME, isUnlocked, welcomeGift, meta as metaApi } from './meta.js';
 import { ACTS, LEVELS, levelById, BONUS } from './campaign.js';
-import { dagPlan, kabusPlan, DAG_COUNT, planBrief } from './cigplan.js';
+import { dagPlan, kabusPlan, DAG_COUNT, KABUS_COUNT, planBrief } from './cigplan.js';
+import { REGIONS, REGION_N } from './regions.js';
 import { KINDS, catalog } from './cosmetics.js';
 import { hideBoot, runnerDeathText } from './ui.js';
 import { PUBLIC_URL } from './sharecard.js';
@@ -2304,7 +2305,7 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
 
   // KABUS: the harder remix of the 40 mountains, a toggle on the ÇIĞ panel once all are cleared. Records live under plan.id (main.js kabusRec).
   let kabusMode = false;
-  const kabusOpen = () => (save.cigCleared() | 0) >= DAG_COUNT;
+  const kabusOpen = () => (save.cigCleared() | 0) >= KABUS_COUNT;
   const kRec = (n) => { try { return cb.kabusRec?.(n) || { stars: 0, best: null }; } catch { return { stars: 0, best: null }; } };
   const kCrown = (n) => { try { return !!meta.mastery().kabus[n]; } catch { return false; } };
   const lvStars = (n) => (kabusMode ? kRec(n).stars : save.cigLvStars(n));
@@ -2357,21 +2358,13 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
 
   function shake(b) { b.classList.add('fm-shake'); sfx('error'); setTimeout(() => b.classList.remove('fm-shake'), 340); }
 
-  // ÇIĞ map theme bands (8 mountains each): sky colours top -> bottom of the band
-  const CIG_BANDS = [
-    { name: 'KARLI ZİRVELER', c: ['#cfe9ff', '#8cc4f2'] },
-    { name: 'GÜN BATIMI', c: ['#ffd9a8', '#f39a6a'] },
-    { name: 'PEMBE ŞAFAK', c: ['#f9d2ea', '#c99ae0'] },
-    { name: 'GECE', c: ['#5a6fc0', '#2c3577'] },
-    { name: 'YANARDAĞ', c: ['#c7795e', '#5c2f36'] },
-  ];
-
   // the ÇIĞ panel: next mountain button, the 30-mountain grid, endless (opens with DAĞ 10) and the daily mountain (opens with DAĞ 3)
   function openCigLevels(focus) {
     sfx('click');
     if (!kabusOpen()) kabusMode = false;
     let next = save.cigNext();
-    if (kabusMode) { next = 1; while (next < DAG_COUNT && kCrown(next)) next++; }   // the first mountain without its crown
+    if (kabusMode) { next = 1; while (next < KABUS_COUNT && kCrown(next)) next++; }   // the first mountain without its crown
+    const count = kabusMode ? KABUS_COUNT : DAG_COUNT;
     const cleared = save.cigCleared();
     const p = openPanel({ id: 'cig', title: 'ÇIĞ', sub: '⭐ ' + save.cigLvTotalStars() + '/' + DAG_COUNT * 3, pills: ['coins', 'crystals'] });
     const list = p.list;
@@ -2384,38 +2377,47 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
     if (kabusOpen()) {
       const kr = button('fm-cgrow kabus' + (kabusMode ? ' on' : ''), '', () => { kabusMode = !kabusMode; openCigLevels(); });
       let kn = 0; try { kn = Object.keys(meta.mastery().kabus).length; } catch { /* ignore */ }
-      add(kr, el('span', 'ic', kabusMode ? '⛰️' : '👑'), add(el('span', 'tx'), el('b', '', kabusMode ? 'DAĞLARA DÖN' : 'KABUS MODU'), el('small', '', kabusMode ? 'Normal dağlar' : '👑 ' + kn + '/' + DAG_COUNT + ' · daha zor, 2x ❄️')));
+      add(kr, el('span', 'ic', kabusMode ? '⛰️' : '👑'), add(el('span', 'tx'), el('b', '', kabusMode ? 'DAĞLARA DÖN' : 'KABUS MODU'), el('small', '', kabusMode ? 'Normal dağlar' : '👑 ' + kn + '/' + KABUS_COUNT + ' · daha zor, 2x ❄️')));
       top.appendChild(kr);
     }
 
-    // the mountain path: one winding SVG trail down the 40 mountains, 8 per theme band (zig-zag per band), a town beside every 5th (boss) node
-    const ROW = 78, TOP = 46, BANDS = CIG_BANDS, H = TOP + DAG_COUNT * ROW + 10;
+    // the mountain range: one winding road through the regions (regions.js), REGION_N mountains each, a town beside every boss node;
+    // the regions that are not playable yet stand at the end as grey silhouettes
+    const ROW = 78, HEAD = 58, BAND = HEAD + REGION_N * ROW, SOON = 150;
+    const nOpen = count / REGION_N, soon = kabusMode ? [] : REGIONS.slice(nOpen), H = nOpen * BAND + soon.length * SOON;
     const map = el('div', 'fm-cmap');
     setCss(map, 'height', H + 'px');
     const pts = [];
-    for (let n = 1; n <= DAG_COUNT; n++) { const i = n - 1, k = i % 8, dir = Math.floor(i / 8) % 2 ? -1 : 1; pts.push([+(50 + dir * 30 * Math.sin((k + 0.5) / 8 * Math.PI * 2)).toFixed(1), TOP + i * ROW + ROW / 2]); }
-    for (let bi = 0; bi * 8 < DAG_COUNT; bi++) {
-      const B = BANDS[bi % BANDS.length], band = el('div', 'fm-cband');
-      setCss(band, 'top', (bi ? TOP + bi * 8 * ROW : 0) + 'px'); setCss(band, 'height', (bi ? 8 * ROW : TOP + 8 * ROW) + 'px');
-      setCss(band, '--b1', B.c[0]); setCss(band, '--b2', B.c[1]);
-      const bt = el('span', 'bt' + (bi % 2 ? ' r' : ''), (bi * 8 + 1) + '-' + Math.min(DAG_COUNT, bi * 8 + 8) + ' · ');   // (right-hand label where the band's first node sits on the left)
-      bt.appendChild(el('b', '', B.name));
+    for (let n = 1; n <= count; n++) { const i = n - 1; pts.push([+(50 + 30 * Math.sin((i + 0.5) / 10 * Math.PI * 2)).toFixed(1), Math.floor(i / REGION_N) * BAND + HEAD + (i % REGION_N) * ROW + ROW / 2]); }
+    const svgEl = (tag, attrs) => { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
+    const svgOk = typeof document.createElementNS === 'function';
+    let unlocked = 1; try { unlocked = kabusMode ? KABUS_COUNT : save.cigUnlocked(); } catch { /* ignore */ }
+    for (let bi = 0; bi < nOpen + soon.length; bi++) {
+      const G = REGIONS[bi], isSoon = bi >= nOpen, from = bi * REGION_N + 1, lk = isSoon || from > unlocked;
+      const band = el('div', 'fm-cband' + (lk ? ' lk' : ''));
+      setCss(band, 'top', (isSoon ? nOpen * BAND + (bi - nOpen) * SOON : bi * BAND) + 'px'); setCss(band, 'height', (isSoon ? SOON : BAND) + 'px');
+      setCss(band, '--b1', G.c[0]); setCss(band, '--b2', G.c[1]);
+      if (svgOk) {
+        const sv = svgEl('svg', { class: 'sil', viewBox: '0 0 100 32', preserveAspectRatio: 'none', 'aria-hidden': 'true' });
+        sv.appendChild(svgEl('path', { d: G.path }));
+        band.appendChild(sv);
+      }
+      const bt = button('bt', '', () => { sfx('click'); openRegionCard(p, bi); });
+      add(bt, el('b', '', G.name), el('small', '', isSoon ? 'YAKINDA' : from + '-' + (from + REGION_N - 1)), el('small', 'w', G.word));
       band.appendChild(bt);
+      if (lk) band.appendChild(el('span', 'q', '?'));
       map.appendChild(band);
     }
-    if (typeof document.createElementNS === 'function') {
-      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-      svg.setAttribute('viewBox', '0 0 100 ' + H); svg.setAttribute('preserveAspectRatio', 'none'); svg.setAttribute('aria-hidden', 'true');
-      for (const [cls, upto] of [['road', DAG_COUNT], ['base', DAG_COUNT], ['prog', Math.min(DAG_COUNT, cleared + 1)]]) {
+    if (svgOk) {
+      const svg = svgEl('svg', { class: 'road-svg', viewBox: '0 0 100 ' + H, preserveAspectRatio: 'none', 'aria-hidden': 'true' });
+      for (const [cls, upto] of [['road', count], ['base', count], ['prog', Math.min(count, cleared + 1)]]) {
         const d = curvePath(pts.slice(0, upto));
-        if (!d) continue;
-        const pa = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-        pa.setAttribute('class', cls); pa.setAttribute('d', d); svg.appendChild(pa);
+        if (d) svg.appendChild(svgEl('path', { class: cls, d }));
       }
       map.appendChild(svg);
     }
     let focusEl = null;
-    for (let n = 1; n <= DAG_COUNT; n++) {
+    for (let n = 1; n <= count; n++) {
       const st = lvStars(n);
       const locked = !kabusMode && n > save.cigUnlocked();
       const boss = n % 5 === 0;
@@ -2472,6 +2474,31 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
 
     if (focusEl) { try { setTimeout(() => focusEl.scrollIntoView({ block: 'center' }), 30); } catch { /* ignore */ } }
     return p;
+  }
+
+  // a region's card: its story, its one rule in a sentence, and the way in
+  function openRegionCard(p, bi) {
+    closeCard();
+    sfx('open');
+    const G = REGIONS[bi], from = bi * REGION_N + 1, soon = G.open === false;
+    let unlocked = 1; try { unlocked = save.cigUnlocked(); } catch { /* ignore */ }
+    const back = el('div', 'fm-lback');
+    back.addEventListener('click', () => { sfx('close'); closeCard(); });
+    const card = el('div', 'fm-lcard');
+    setCss(card, '--ca', G.c[0]); setCss(card, '--cb', G.c[1]);
+    const lbig = el('div', 'lbig', '🗺️');
+    setCss(lbig, '--ca', G.c[0]); setCss(lbig, '--cb', G.c[1]);
+    add(card, add(el('div', 'fm-lhead'), lbig, add(el('div', ''), el('div', 'l1', soon ? 'YAKINDA' : 'DAĞ ' + from + '-' + (from + REGION_N - 1)), el('div', 'l2', G.name)),
+      button('fm-x', '✕', () => { sfx('close'); closeCard(); }, 'Kapat')));
+    if (!soon) {
+      card.appendChild(el('div', 'fm-lbest', G.line));
+      card.appendChild(add(el('div', 'fm-lintro'), el('span', 'ii', '⭐'), el('span', '', G.how)));
+      if (from <= unlocked) card.appendChild(button('fm-btn big green', 'OYNA ▶', () => { sfx('confirm'); closeCard(); openCigCard(p, Math.max(from, Math.min(from + REGION_N - 1, unlocked))); }));
+      else card.appendChild(el('div', 'fm-lbest', 'Önce DAĞ ' + (from - 1) + "'i bitir"));
+    } else card.appendChild(el('div', 'fm-lbest', 'Bu bölge yolda. Dağın devamı var!'));
+    p.el.appendChild(back);
+    p.el.appendChild(card);
+    cardRef = { back, card };
   }
 
   function secBtn(cls, emoji, label, fn) {
@@ -2705,7 +2732,7 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
     // late game (every town and the 100 levels done): KABUS crowns, then act crowns
     try {
       const k = campInfo(), ms = meta.mastery(), kn = Object.keys(ms.kabus).length, an = Object.keys(ms.acts).length;
-      if ((save.cigCleared() | 0) >= DAG_COUNT && kn < DAG_COUNT) c.push({ name: 'KABUS tacı', frac: 0.5 + 0.4 * kn / DAG_COUNT, txt: `👑 ${kn}/${DAG_COUNT}`, fn: () => { kabusMode = true; startCig(); } });
+      if ((save.cigCleared() | 0) >= KABUS_COUNT && kn < KABUS_COUNT) c.push({ name: 'KABUS tacı', frac: 0.5 + 0.4 * kn / KABUS_COUNT, txt: `👑 ${kn}/${KABUS_COUNT}`, fn: () => { kabusMode = true; startCig(); } });
       if (k.done && an < 10) c.push({ name: 'Perde tacı', frac: 0.5 + 0.4 * an / 10, txt: `👑 ${an}/10`, fn: () => goMacera() });
     } catch { /* ignore */ }
     let best = null;

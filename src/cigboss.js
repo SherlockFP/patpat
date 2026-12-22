@@ -12,7 +12,7 @@ let POP_MAT = null;
 
 // how long a fight with these phases takes (game seconds)
 const span = (L) => {
-  const all = L.n >= 40 ? ['balls', 'laser', 'shield'] : KIND[L.bossId] || KIND.yeti;
+  const all = L.n === 40 || L.n === 50 ? ['balls', 'laser', 'shield'] : KIND[L.bossId] || KIND.yeti;
   return L.n <= 5 ? all.slice(0, 1) : all;
 };
 // the distance before the finish line at which the fight must start to have its time: 230 m for a small ball, more for a fast giant

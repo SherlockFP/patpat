@@ -924,10 +924,15 @@
 /* the mountain path map: theme bands, a winding snow road, nodes on it, a town beside every boss */
 .fm-cmap { position: relative; width: 100%; margin: 6px 0 12px; border-radius: 20px; border: 3px solid var(--ink); overflow: hidden; background: #8cc4f2; }
 .fm-cband { position: absolute; left: 0; right: 0; background: linear-gradient(180deg, var(--b1), var(--b2)); }
-.fm-cband::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 56px; opacity: 0.35; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 40' preserveAspectRatio='none'%3E%3Cpath d='M0 40 L0 26 L22 12 L36 22 L58 4 L80 24 L98 14 L122 28 L146 8 L166 22 L184 14 L200 24 L200 40Z' fill='%23fff'/%3E%3C/svg%3E") top / 100% 100% no-repeat; }
-.fm-cband .bt.r { left: auto; right: 10px; }
-.fm-cband .bt { position: absolute; left: 10px; top: 8px; padding: 2px 9px 3px; border-radius: 10px; background: rgba(8, 22, 48, 0.72); color: #fff; font-size: 12px; font-weight: 900; letter-spacing: 0.04em; text-shadow: none; }
-.fm-cmap svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.fm-cband .sil { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 110px; }
+.fm-cmap .fm-cband .sil path { fill: #fff; fill-opacity: 0.4; stroke: none; }
+.fm-cband.lk { filter: grayscale(0.85) brightness(0.8); }
+.fm-cband .q { position: absolute; right: 8%; bottom: 26px; font-size: 56px; font-weight: 900; color: #fff; opacity: 0.85; text-shadow: var(--ol-sm); pointer-events: none; }
+.fm-cband .bt { position: absolute; left: 8px; right: 8px; top: 8px; z-index: 2; display: flex; align-items: baseline; flex-wrap: wrap; justify-content: center; gap: 2px 10px; min-height: 40px; padding: 7px 10px 6px; border: 2.5px solid var(--ink); border-radius: 14px; background: rgba(8, 22, 48, 0.8); color: #fff; font-family: inherit; text-shadow: none; cursor: pointer; }
+.fm-cband .bt b { font-size: 17px; font-weight: 900; letter-spacing: 0.04em; }
+.fm-cband .bt small { font-size: 13px; font-weight: 800; opacity: 0.85; }
+.fm-cband .bt small.w { color: #ffe27a; opacity: 1; }
+.fm-cmap .road-svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .fm-cmap svg path { fill: none; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 .fm-cmap .road { stroke: rgba(255, 255, 255, 0.55); stroke-width: 22px; }
 .fm-cmap .base { stroke: rgba(10, 25, 55, 0.35); stroke-width: 6px; stroke-dasharray: 1 12; }
