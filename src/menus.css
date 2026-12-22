@@ -1181,3 +1181,10 @@ html .fm-main .fm-arena, html .fm-main .fm-modes .fm-mode { min-height: 44px; }
 /* the long call to action needs the whole card (the YENİ tag would sit on it) */
 html .fm-main .fm-modes .fm-mode.first.fm-new::after { display: none; }
 @media (max-width: 374px) { html .fm-main .fm-mode .mtx small { font-size: 9.5px; letter-spacing: -0.2px; } }
+/* short phones: the result card fits one screen (the missed goal is already ticked off in its row) */
+@media (max-height: 700px) {
+  .fm-resov.tight { gap: 4px; }
+  .fm-resov.tight .fm-rhint { display: none; }
+  .fm-resov.tight .fm-rgoal { padding-top: 1px; padding-bottom: 1px; }
+}
+.fm-main > .fm-bubble { text-shadow: none; }

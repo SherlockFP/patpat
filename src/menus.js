@@ -2181,7 +2181,7 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
       ov.appendChild(gl);
     }
 
-    const chips = [...new Set((Array.isArray(d.chips) ? d.chips.slice() : []).concat(rewardChips(rw)))];   // (one flake tile, even when the caller also passes one)
+    const chips = [...new Set((Array.isArray(d.chips) ? d.chips.slice() : []).concat(rewardChips(rw)))].filter((c) => keyOpen('season') || !c.startsWith('🧣'));   // (one flake tile, even when the caller also passes one)
     if (chips.length) {
       const rc = el('div', 'fm-rchips');
       const nh = chips.length - (/^(⚪|🏘️)/.test(chips[0]) ? 1 : 0), cols = nh <= 3 ? Math.max(1, nh) : (nh % 2 === 0 && nh !== 6 ? 2 : 3);
