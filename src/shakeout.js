@@ -15,7 +15,7 @@ const EXTRA = {
 };
 export const PHOTO_Y = 0.55;   // where the heap sits in the frame (share card and result card crop)
 export const MAX_ITEMS = 40, MAX_TYPES = 8;
-const SHAKE = 0.5, END = 2.3, FLIGHT = 0.55;
+const SHAKE = 0.5, END = 2.3, FLIGHT = 0.55, GLIDE = 1.5;
 
 /** The heap's cast: up to 3 rare types (RARE order), then the most numerous, 8 in all; `k` = how many of each are drawn (40 at most). */
 export function pickHeap(eaten, has) {
@@ -76,7 +76,8 @@ export class Shakeout {
     world.group.traverse((o) => { if (o.isSprite) o.layers.mask = 0; });   // the finish / gate signs of the run that just ended would stand in the picture
     for (const l of [world.statics, world.decor, world.movers]) for (const p of l) if (p.d > ball.d - this.r && p.d < ball.d + 6 * this.r && Math.abs(p.x - ball.x) < 3 * this.r + p.r) world.kill(p);   // the stage is clear
     this.from = camera.position.clone();
-    this.look0 = new THREE.Vector3(ball.x, this.y, -ball.d);
+    // start looking where the chase lens looked: aiming at the ball at once jumped it up the screen
+    this.look0 = camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(this.from.distanceTo(ball.group.position)).add(this.from);
     this.meshes = [];
     this.items = [];
     for (const e of list) {
@@ -170,10 +171,14 @@ export class Shakeout {
       ball.group.scale.set(1 + Math.sin(t * 40) * 0.08 * k, 1 - Math.sin(t * 40) * 0.08 * k, 1 + Math.sin(t * 40) * 0.08 * k);
     } else if (was < SHAKE) { ball.group.scale.set(1, 1, 1); ball.sync(); }
     // low in front of it: half the width fits the ball and both banks, the aim is above the ball so the town and the sky fill the top
-    const dist = (r * 2.1) / (Math.tan((camera.fov * Math.PI) / 360) * Math.min(camera.aspect, 0.8));
-    const cz = -(d + dist), e = this.reduced ? 1 : smooth(Math.min(1, t / SHAKE));
-    _v.set(x, Math.max(y + r * 1.5, this.world.groundY(x, d + dist) + r * 1.2), cz);
-    camera.position.lerpVectors(this.from, _v, e);
+    // never closer than 8 r (a wide screen came to 4.5 r: a face a third of the screen tall behind the cards), and the glide in takes GLIDE s, not the shake's half second
+    const dist = Math.max(8 * r, (r * 2.1) / (Math.tan((camera.fov * Math.PI) / 360) * Math.min(camera.aspect, 0.8)));
+    const cz = -(d + dist), e = this.reduced ? 1 : smooth(Math.min(1, t / GLIDE));
+    _v.set(x, Math.max(y + r * 0.55 + dist * 0.21, this.world.groundY(x, d + dist) + r * 1.2), cz);
+    // round the side of the ball, not over its head: a straight line from behind to in front dives at it
+    const fx = this.from.x - x, fz = this.from.z + d, a = Math.atan2(fx, fz) * (1 - e) + Math.PI * e, h = Math.hypot(fx, fz) * (1 - e) + dist * e;
+    const px = x + Math.sin(a) * h, pz = -d + Math.cos(a) * h;
+    camera.position.set(px, Math.max(this.from.y + (_v.y - this.from.y) * e, this.world.groundY(px, -pz) + r * 1.2), pz);
     _v.set(x, y + r * 0.55, -d);
     camera.lookAt(_p.lerpVectors(this.look0, _v, e));
     if (camera.view) camera.clearViewOffset();
