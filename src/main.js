@@ -2155,6 +2155,7 @@ if (DEBUG) {
     get music() { return music; },
     start: (a = false) => startCigEndless(typeof a === 'number' ? { seed: a } : { daily: !!a }),
     // ---- ÇIĞ DAĞLAR
+    week: async (key) => { const w = await import('./weekly.js'); startCigLevel(w.weekPlan(key), { force: true }); },
     cigLevel: (n, opts = {}) => { startCigLevel(opts.daily ? { daily: true } : n, { ...opts, force: true }); return cigSummary(); },
     plan: (n) => { const P = dagPlan(n); return { ...JSON.parse(JSON.stringify(P)), problems: validatePlan(P) }; },
     warp(d) {
