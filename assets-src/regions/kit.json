@@ -1,0 +1,128 @@
+[
+ {
+  "key": "yayla_house",
+  "height_m": 5.84,
+  "radius_m": 3.58,
+  "tris": 388,
+  "region": "yayla",
+  "kind": "building",
+  "theme": "yayla"
+ },
+ {
+  "key": "serender",
+  "height_m": 4.78,
+  "radius_m": 2.62,
+  "tris": 324,
+  "region": "yayla",
+  "kind": "static",
+  "theme": "yayla"
+ },
+ {
+  "key": "stone_bridge",
+  "height_m": 18.2,
+  "radius_m": 27.35,
+  "tris": 698,
+  "region": "yayla",
+  "kind": "building",
+  "theme": "yayla"
+ },
+ {
+  "key": "terrace_module",
+  "height_m": 2.0,
+  "radius_m": 6.56,
+  "tris": 259,
+  "region": "teras",
+  "kind": "static",
+  "theme": "teras"
+ },
+ {
+  "key": "bath_house",
+  "height_m": 4.59,
+  "radius_m": 3.26,
+  "tris": 390,
+  "region": "teras",
+  "kind": "building",
+  "theme": "teras"
+ },
+ {
+  "key": "ferry_ice",
+  "height_m": 14.9,
+  "radius_m": 15.0,
+  "tris": 1060,
+  "region": "bogaz",
+  "kind": "building",
+  "theme": "bogaz"
+ },
+ {
+  "key": "ice_floe",
+  "height_m": 0.9,
+  "radius_m": 9.26,
+  "tris": 234,
+  "region": "bogaz",
+  "kind": "static",
+  "theme": "bogaz"
+ },
+ {
+  "key": "mooring_bollard",
+  "height_m": 0.8,
+  "radius_m": 0.37,
+  "tris": 90,
+  "region": "bogaz",
+  "kind": "static",
+  "theme": "bogaz"
+ },
+ {
+  "key": "awning_stall",
+  "height_m": 3.2,
+  "radius_m": 1.88,
+  "tris": 224,
+  "region": "pazar",
+  "kind": "static",
+  "theme": "pazar"
+ },
+ {
+  "key": "lantern_string",
+  "height_m": 2.3,
+  "radius_m": 4.02,
+  "tris": 248,
+  "region": "pazar",
+  "kind": "static",
+  "theme": "pazar"
+ },
+ {
+  "key": "food_cart",
+  "height_m": 2.56,
+  "radius_m": 1.45,
+  "tris": 326,
+  "region": "pazar",
+  "kind": "static",
+  "theme": "pazar"
+ },
+ {
+  "key": "salt_cone",
+  "height_m": 1.5,
+  "radius_m": 1.44,
+  "tris": 68,
+  "region": "ayna",
+  "kind": "static",
+  "theme": "ayna"
+ },
+ {
+  "key": "flamingo",
+  "height_m": 1.57,
+  "radius_m": 0.77,
+  "tris": 228,
+  "region": "ayna",
+  "kind": "static",
+  "theme": "ayna"
+ },
+ {
+  "key": "wood_pier",
+  "height_m": 1.2,
+  "radius_m": 3.21,
+  "tris": 156,
+  "region": "ayna",
+  "kind": "static",
+  "theme": "ayna"
+ }
+]

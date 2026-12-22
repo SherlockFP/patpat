@@ -24,6 +24,7 @@ import { setIcon } from './uiicons.js';
 import { RAMP_AIR_K, ROLL_EVERY, fmtD, cigEndlessStartR, ENDLESS_BAND, ENDLESS_BANDS, evalCrown } from './cigplan.js';
 import { save } from './save.js';
 import { CigObs, obsItem, obsLen, OBS_AT } from './cigobs.js';
+import { CigRules } from './cigrules.js';
 import { sfx } from './sfx.js';
 
 // the town effects and the boss fight are a lazy chunk: asked at the first game, first needed half a minute in; without it the mountain plays as before
@@ -1249,6 +1250,7 @@ export class CigPlus {
       }
     }
     this.obs.draw(S, Gl, TP, t, b);
+    this.game?.rx?.draw(S, Gl, TP);
     this.game?.tx?.draw(S, Gl, TP, t, dt);
     this.game?.bx?.draw(S, TP, t);
     S.end(); Gl.end();
@@ -1450,7 +1452,7 @@ export class CigGame {
     this.pullBudget = 0;
     this.wave = { on: false, d: 0, v: 0, t: 0, warned: false, mesh: null, calm: 0, n: 0 };
     this.stats = newStats();
-    this.tx = null; this.bx = null;   // town effects / boss fight of this run
+    this.tx = null; this.bx = null; this.rx = null;   // town effects / boss fight / region rule of this run
     loadCigExtras();
     this.world.onArrive = (q) => this._arrive(q);
     this.world.onTopple = (t) => this._dominoFell(t);
@@ -1496,6 +1498,7 @@ export class CigGame {
     this.melting = 0;
     this.hudT = 0;
     this.labelsShown = 0; this.labelT = 0; this._hungry = false; this._recNear = false; this._recHit = false;
+    this.rx = this.L && (this.L.rule || this.L.gust || this.L.ribbon) ? new CigRules(this) : null;   // the region's rule
   }
 
   snowTons() { return (4 / 3) * Math.PI * this.ball.r ** 3 * CFG.snowDensity; }
@@ -1684,7 +1687,8 @@ export class CigGame {
     if (this.auto) G.targetX = this._botTarget(dt, lim);
     else G.targetX += steerM;
     const tw = this.L ? this.L.twist : null;
-    if (tw === 'wind') G.targetX += 5 * Math.sin(G.t * 0.45) * dt;   // twist: a side wind drifts the finger target, you have to hold against it
+    this.rx?.steer(dt);
+    if (tw === 'wind' && !this.L.gust) G.targetX += 5 * Math.sin(G.t * 0.45) * dt;   // twist: a side wind drifts the finger target, you have to hold against it
     G.targetX = clamp(G.targetX, -lim, lim);
     const slip = tw === 'ice' || G.lakeT > 0;   // (a frozen lake slides like the ICE twist, only harder)
     const lam = (CFG.steerLam / (1 + b.r * CFG.steerMassK)) * M.steerMul * (tw === 'ice' ? 0.8 : G.lakeT > 0 ? 0.55 : 1);
@@ -1692,8 +1696,9 @@ export class CigGame {
     const want = clamp((G.targetX - b.x) * lam, -maxV, maxV);
     b.vx += (want - b.vx) * (1 - Math.exp(-CFG.steerFilter * Math.max(1, M.steerMul) * (slip ? (G.lakeT > 0 ? 0.3 : 0.55) : 1) * dt));   // (ice twist / frozen lake: the ball slides)
 
+    this.rx?.tick(dt);
     // speed: heavier = faster
-    const target = this.targetSpeed();
+    const target = this.targetSpeed() * (this.rx?.speedK || 1);
     let acc = CFG.accel * M.accelMul * (G.recoverT > 0 ? CFG.recoverBoost : 1);
     if (this.L) acc *= 1 + 0.35 * G.dn;   // downhill: faster acceleration
     if (this.L && G.stripT > 0) acc *= 3;
@@ -1784,7 +1789,7 @@ export class CigGame {
     const ramp = w.rampAt(b.x, b.d);
     const rest = w.groundY(b.x, b.d) + ramp + this.plus.lift(b.x, b.d) + b.r * 0.92;
     if (b.airborne) {
-      b.vy -= CFG.gravity * M.gravityMul * dt;
+      b.vy -= CFG.gravity * M.gravityMul * (this.L?.gravK || 1) * dt;
       b.y += b.vy * dt;
       b.airTime += dt;
       if (b.y <= rest && b.vy < 0) this._land(rest);
@@ -1892,7 +1897,7 @@ export class CigGame {
     const G = this.G, b = this.ball, M = this.plus.mods;
     if (G.state !== 'play' && G.state !== 'end') return;
     const chunk = q.kind === 'chunk';
-    const gain = CFG.growK * q.r ** 3 * (chunk ? CFG.chunkGain : this._band()) * (this.feverT > 0 ? 1.15 : 1);
+    const gain = CFG.growK * q.r ** 3 * (chunk ? CFG.chunkGain : this._band()) * (this.feverT > 0 ? 1.15 : 1) * (this.rx?.gainK || 1);
     const rb = b.r;
     this._grow(b.r ** 3 + gain);
     const rel = clamp(q.r / Math.max(0.3, rb), 0, 1);
@@ -3011,7 +3016,7 @@ export class CigGame {
   _clearLoot() { this._dropLootGfx(this.loot); this.loot = null; }
   // called by the page before this game is replaced (retry / quit mid-loot): no DOM chip or GPU buffers left behind
   dispose() { this._clearLoot(); this._dropExtras(); }
-  _dropExtras() { this.tx?.dispose(); this.bx?.dispose(); this.tx = this.bx = null; }
+  _dropExtras() { this.tx?.dispose(); this.bx?.dispose(); this.rx?.dispose(); this.tx = this.bx = this.rx = null; }
   _lootHud(o, on) {
     if (!o.hud) return;
     if (!on) { try { o.hud.remove(); } catch { /* optional */ } o.hud = null; return; }
@@ -3112,6 +3117,7 @@ export class CigGame {
       if (this._heatFx <= 0) { this._heatFx = 0.14; this._h('burst', b.x, b.y + b.r * 0.2, b.d, 2, 0xff8a2a, 3, 0.12 + b.r * 0.05, 3); }
     } else this._inHeat = false;
     rate *= this._meltK;
+    if (this.rx) rate = this.rx.melt(rate);
     this.melting = rate;
     if (rate > 0) {
       b.setRadius(Math.cbrt(b.r ** 3 * (1 - rate * dt)));

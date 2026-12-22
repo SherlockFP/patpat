@@ -34,7 +34,7 @@ import { affordItem, nextGoal } from './menus.js';   // (the wardrobe, shop.js, 
 import { levelById, evalGoals, countStars } from './campaign.js';
 import { setIcon } from './uiicons.js';
 import { t as tr } from './i18n.js';
-import { dagPlan, kabusPlan, DAG_COUNT, evalStars, validatePlan, fmtD } from './cigplan.js';
+import { dagPlan, kabusPlan, DAG_COUNT, KABUS_COUNT, evalStars, validatePlan, fmtD } from './cigplan.js';
 // (the save file decides how many mountains can be unlocked / recorded: never offer one it cannot store)
 const MAX_DAG = Math.min(DAG_COUNT, CIG_LEVELS);
 // YETİ RUSH (the runner) is loaded on demand (keeps the first load small and ÇIĞ SONSUZ independent of it).
@@ -1139,7 +1139,7 @@ function startCigLevel(arg, opts = {}) {
   menus.closeAll();
   const daily = !!(arg && typeof arg === 'object' && arg.daily);
   const force = !!opts.force || DEBUG;
-  const kabus = !daily && !!opts.kabus && (force || save.cigCleared() >= DAG_COUNT);
+  const kabus = !daily && !!opts.kabus && (force || save.cigCleared() >= KABUS_COUNT);
   if (daily && !force && !save.cigDailyOpen()) { ui.toast?.("Günün Dağı için DAĞ 3'ü bitir"); return; }
   let n = daily ? DAILY_N[new Date().getDay()] : Math.max(1, Math.min(MAX_DAG, Math.round(Number(arg)) || 1));
   if (!daily && !force && n > save.cigUnlocked()) n = save.cigUnlocked();
