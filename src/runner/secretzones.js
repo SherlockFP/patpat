@@ -72,7 +72,7 @@ export class SecretZones {
     const f = typeof window !== 'undefined' ? window.__forceZone : null;
     if (f) { window.__forceZone = null; if (this.on) this.exit(false); const Z = zoneBy(f); if (Z) this.enter(Z, runner, runner.b.s + ZONE_LEN, true); }
     const ch = runner.chap;
-    if (!this.on && !this.used && this.roll && ch && !ch.bonus && ch.n === this.roll.n && runner.state === 'play') this.enter(zoneBy(this.roll.id), runner, Math.min(ch.s1 - 10, (ch.s0 ?? runner.b.s) + ZONE_LEN), false);      // anchored to the chapter start: the end (and the x2 stretch) does not depend on frame timing
+    if (!this.on && !this.used && this.roll && ch && !ch.bonus && ch.n === this.roll.n && runner.b.s >= (ch.r0 ?? ch.s0) && runner.state === 'play')      /* (never over the fork or the sprint) */ this.enter(zoneBy(this.roll.id), runner, Math.min(ch.s1 - 10, (ch.r0 ?? ch.s0 ?? runner.b.s) + ZONE_LEN), false);      // anchored to the chapter start: the end (and the x2 stretch) does not depend on frame timing
     if (!this.on) return;
     if (runner.b.s >= this.s1 || runner.state === 'over' || runner.state === 'finished') { this.exit(false); return; }
     this.frame(runner, dt);

@@ -423,10 +423,10 @@ function junction(f, { secBefore = 0 } = {}) {
 
 // ---------- SCORE: numbers grow fast, skill clearly out-scores passive play ----------
 {
-  const run = (skilled, pens = false) => {
+  const run = (skilled, pens = false, seed = 6) => {
     const rnd0 = Math.random; let q = 99991; Math.random = () => ((q = (q * 1664525 + 1013904223) >>> 0) / 4294967296);   // same dice for both runs: only the player differs
     localStorage.removeItem('patpat.chapSeen');      // (seed 6: on seed 5 the passive ball now rolls through a ring that lights a BLAST; over seeds 5-8 the ratio is 2.05 with the forks, 2.09 before) (the forks offer unseen places: every run of this comparison starts with the same memory, so they all meet the same roads)
-    const h = make({ seed: 6 }), r = h.runner; goLive(h);
+    const h = make({ seed }), r = h.runner; goLive(h);
     const out = { s30: 0, s60: 0, d60: 0 }; let k = 0, nextNear = 3, nextOver = 5, nextPerfect = 12, jn = null;
     while (r.time < 60 && k++ < 6000 && r.state === 'play') {
       if (k % 8 === 0) r.obstacles.clearRange(r.b.s - 3, r.b.s + 130);       // an empty road: only the score formula is measured, no smash / snow / star windfalls
@@ -447,8 +447,10 @@ function junction(f, { secBefore = 0 } = {}) {
   };
   const p = run(false), s = run(true), sp = run(true, true);
   ok('both score runs lived the full 60 s (' + p.t.toFixed(0) + ' / ' + s.t.toFixed(0) + ' s, ' + p.cause + '/' + s.cause + ' at ' + Math.round(p.d60) + ' m)', p.t >= 59.9 && s.t >= 59.9);
-  const ratio = (s.s60 / s.d60) / (p.s60 / p.d60);
-  console.log(`score sim: passive ${Math.round(p.s30)} @30 s / ${Math.round(p.s60)} @60 s (${Math.round(p.d60)} m); skilled ${Math.round(s.s30)} / ${Math.round(s.s60)} (${Math.round(s.d60)} m); skilled/passive per metre = ${ratio.toFixed(2)}x`);
+  const perM = (s, p) => (s.s60 / s.d60) / (p.s60 / p.d60);
+  // the ratio is the mean of seeds 5-12: one seed swings 1.8-2.5 on dice alone (new geometry shifts Math.random). When RUSH landed: seed 6 alone 2.06 -> 1.99, seeds 5-12 2.06 -> 2.07
+  let ratio = perM(s, p); for (const seed of [5, 7, 8, 9, 10, 11, 12]) ratio += perM(run(true, false, seed), run(false, false, seed)); ratio /= 8;
+  console.log(`score sim: passive ${Math.round(p.s30)} @30 s / ${Math.round(p.s60)} @60 s (${Math.round(p.d60)} m); skilled ${Math.round(s.s30)} / ${Math.round(s.s60)} (${Math.round(s.d60)} m); skilled/passive per metre = ${ratio.toFixed(2)}x (mean of seeds 5-12)`);
   ok('a passive 30 s run already reads in the thousands (>= 1500)', p.s30 >= 1500);
   ok('a passive 60 s run reads in the several thousands (>= 4000)', p.s60 >= 4000);
   ok('skilled play out-scores passive 2x to 4x per metre', ratio >= 2 && ratio <= 4);
@@ -743,7 +745,7 @@ function junction(f, { secBefore = 0 } = {}) {
     for (let i = 0; i < 2; i++) r.handle({ type: 'near', toughness: 3, side: 1, s: r.b.s, u: 0, boulder: true });
     ok('two boulder near-misses: counted, not yet stunned', r.duelNear === 2 && r.boss && !r.boss.stun);
     r.handle({ type: 'near', toughness: 3, side: 1, s: r.b.s, u: 0, boulder: true });
-    ok('the third stuns the Yeti: reward + it falls back', r.boss.stun === true && r.boss.ph === 'out' && r.coins - c0 >= 80 && r.score > s0);
+    ok('the third stuns the Yeti: the duel is won on the spot (same prize) and he drops ahead to be ridden', r.boss === null && r.coins - c0 === 200 && r.score > s0 && r.ride.busy);      // (YETI'YE BIN replaced the 2.4 s fall-back; check-yetiride covers the ride)
     r.handle({ type: 'near', toughness: 3, side: 1, s: r.b.s, u: 0 });
     ok('an ordinary near-miss is not a duel point', r.duelNear === 3);
     k = 0; while (r.boss && k++ < 600) step(h);
@@ -810,9 +812,9 @@ function junction(f, { secBefore = 0 } = {}) {
   }
   // -- upgrades: start size, melt resistance, magnet range, power durations; the score share is capped at 25% --
   {
-    const lv = { topSize: 5, topMelt: 5, topMagnet: 5 };
+    const val = { topSize: 0.75, topMelt: 0.3, topMagnet: 1.75 };      // (meta.upgradeValue of level 5)
     const fresh = make({ seed: 31 }), maxed = make({ seed: 31 });
-    Object.assign(maxed.ctx.meta, { upgradeLevel: (id) => lv[id] || 0, duration: (kk) => ({ magnet: 20, x2: 24, superjump: 20, rocket: 9 })[kk] || 0, charLevel: () => 5 });
+    Object.assign(maxed.ctx.meta, { upgradeValue: (id) => val[id] || 0, duration: (kk) => ({ magnet: 20, x2: 24, superjump: 20, rocket: 9 })[kk] || 0, charLevel: () => 5 });
     maxed.ctx.save.perm = () => ({ speed: 5 });
     fresh.runner.start(31, null, {}); maxed.runner.start(31, null, {});
     const a = fresh.runner, b = maxed.runner;
@@ -839,7 +841,7 @@ function junction(f, { secBefore = 0 } = {}) {
     ok('simit: a second forgiven crash from level 4', sk('simit', 1).simitMax === 1 && sk('simit', 4).simitMax === 2);
     ok('penguen: more followers with level', sk('penguen', 1).penN === 1 && sk('penguen', 5).penN === 3);
     { const x = sk('kofte', 5), y = sk('kofte', 1); x.handle({ type: 'pickup', kind: 'magnet', value: 1, s: 0, u: 0, h: 1 }); y.handle({ type: 'pickup', kind: 'magnet', value: 1, s: 0, u: 0, h: 1 }); ok('kofte: magnet lasts 1.7x at level 5, 1.3x at level 1', Math.abs(x.magnetT / y.magnetT - 1.7 / 1.3) < 1e-6); }
-    { const x = make({ seed: 34 }); x.ctx.meta.charLevel = () => { throw new Error('x'); }; x.ctx.meta.upgradeLevel = () => { throw new Error('x'); }; ok('a broken meta never breaks the run', (() => { try { x.runner.start(34, null, {}); step(x, 5); return true; } catch (e) { return false; } })()); }
+    { const x = make({ seed: 34 }); x.ctx.meta.charLevel = () => { throw new Error('x'); }; x.ctx.meta.upgradeValue = () => { throw new Error('x'); }; ok('a broken meta never breaks the run', (() => { try { x.runner.start(34, null, {}); step(x, 5); return true; } catch (e) { return false; } })()); }
   }
 }
 
@@ -1108,6 +1110,9 @@ function junction(f, { secBefore = 0 } = {}) {
   ok('pens: a skilled bot gets TAM SÜRÜ sometimes, a passive one rarely (' + sk.full + ' vs ' + pa.full + ')', sk.full >= 1 && pa.full <= 1 && pa.full < sk.full && sk.run > pa.run);
 }
 function clamp0(x) { return Math.max(0, Math.min(1, x)); }
+
+// resume safety (SHELL's 3-2-1)
+{ const h = make({ seed: 5 }), r = h.runner; goLive(h); const s0 = r.b.s, l0 = r.lane; r.holdFor(1); swipe(h, 40); step(h, 30); ok('holdFor: the world waits and a swipe made meanwhile is dropped', r.b.s === s0 && r.lane === l0); step(h, 40); ok('holdFor: then it rolls on, still in its lane', r.b.s > s0 && r.lane === l0); }
 
 console.log(`${n} checks: ${fails ? fails + ' failed' : 'ok'}`);
 process.exit(fails ? 1 : 0);

@@ -6,7 +6,7 @@ import * as THREE from 'three';
 export const GLB = {};
 const STATIC = ['critter_arcticfox', 'critter_bunny', 'critter_clownbot', 'critter_jelly', 'critter_lavabug', 'critter_miniyeti', 'critter_panda', 'critter_penguin',
   'critter_polarcub', 'critter_robot', 'critter_scorpion', 'critter_snowmini', 'critter_squirrel', 'prop_crate', 'prop_logpile', 'prop_pine', 'prop_rock_big',
-  'prop_rock_small', 'prop_sign', 'prop_sled', 'prop_snowman', 'prop_coin', 'prop_barrier', 'prop_cabin', 'train_loco', 'train_loco_ice', 'train_car_cyan',
+  'prop_rock_small', 'prop_sign', 'prop_sled', 'prop_snowman', 'prop_coin', 'prop_barrier', 'prop_cabin', 'train_loco', 'train_car_cyan',
   'train_car_yellow', 'train_car_orange', 'train_car_ice', 'train_ride', 'train_ride_ice', 'prop_fence', 'prop_log_fallen', 'critter_skier', 'prop_snowchunk'];
 let _clone = null;
 
@@ -57,9 +57,20 @@ export async function loadGlbs(base = './models/', names = ['yeti'].concat(STATI
         if (!g || !g.attributes.color) throw new Error('no coloured mesh');
         g.computeBoundingBox();
         GLB[name] = g;
+        if (name === 'train_loco') GLB.train_loco_ice = frosted(g);      // (the ice line's loco is the same model, frosted: one file less)
       } catch (e) { console.warn(`[glb] ${name}:`, e && e.message ? e.message : e); }
     }));
   } catch (e) { console.warn('[glb] unavailable, procedural models stay:', e && e.message ? e.message : e); }
+}
+
+// pull every baked colour toward ice blue, keeping its own light and dark
+function frosted(src) {
+  const g = src.clone(), c = g.attributes.color;
+  for (let i = 0; i < c.count; i++) {
+    const r = c.getX(i), gr = c.getY(i), b = c.getZ(i), l = 0.3 * r + 0.6 * gr + 0.1 * b;
+    c.setXYZ(i, r * 0.3 + 0.7 * (0.12 + 0.55 * l), gr * 0.3 + 0.7 * (0.35 + 0.6 * l), b * 0.3 + 0.7 * (0.62 + 0.5 * l));
+  }
+  return g;
 }
 
 // The GLBs are KHR_mesh_quantization (normalized int16 / int8 / uint8): applyMatrix4 would clamp metres back into [-1, 1], and callers

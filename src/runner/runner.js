@@ -18,12 +18,13 @@ import { patchMaterial } from '../shaders.js';
 import { nfBall, ncOn, nearFade, nearCut } from './nearfade.js';
 import { ppView, ppOcc } from './ppview.js';
 import { cloneYeti, GLB } from '../glb.js';
-import { isScoreRecord, gustAt, scoreMult, nextGoal, chainBonus, dangerBonus, checkpointReward, goalFor, meltRate, TURN_BUF, turnBuffered, turnGrade, turnReward, comboLevel, flowStateSecs, multStep, yetiFit, yetiSide, recordEqDist, pickMission, missionFrac, missionsLeft, nextMult, missionResultText, postcardLine, deathGoalKind, pickMiss, ChapterPlan, chapterStartS, startChapterPrice, startChapterLabel, chapterBiome, chapterReward, chapterLine, SPRINT_K, FORK_SECS, capUpgradeMult, upStartSize, upMeltMul, upMagnet, charStep } from './goals.js';
+import { isScoreRecord, gustAt, scoreMult, nextGoal, chainBonus, dangerBonus, checkpointReward, goalFor, meltRate, TURN_BUF, turnBuffered, turnGrade, turnReward, comboLevel, flowStateSecs, multStep, yetiFit, yetiSide, recordEqDist, pickMission, missionFrac, missionsLeft, nextMult, missionResultText, postcardLine, deathGoalKind, pickMiss, ChapterPlan, chapterStartS, startChapterPrice, startChapterLabel, chapterBiome, chapterReward, chapterLine, SPRINT_K, FORK_SECS, capUpgradeMult, charStep } from './goals.js';
 import { starProgress } from '../campaign.js';
 import { tierOf, tierInfo, TIER_AT, MAX_TIER, REC_POP, pbBeats, PB_NAME, PB_ICON, recPops, recMetres, beatHz, RECORD_NEAR } from './ladder.js';
-import { rivalScores, rivalName, nextAbove, weekDay, weekKey, weekInfo } from './rivals.js';
+import { rivalScores, rivalName, nextAbove, weekDay, weekKey, weekInfo, RIVAL_ICON } from './rivals.js';
 import { rollWeek, settleRun } from './progress.js';
 import { makeFork, placeIcon, PAYS, paintSigns, signMesh } from './forks.js';
+import { YetiRide } from './yetiride.js';
 import { HUNT_LEN, pickGoal1, goal1Text, mboxRoll, PEN_CAP, PEN_PAY, PEN_FULL, PEN_COIN, PEN_GOAL, penTarget } from './hunt.js';
 
 // YETİ RUSH — endless Temple-Run-style downhill run (RUNNER.md).
@@ -151,6 +152,12 @@ const TAG_KF = [
   { transform: 'translate(-50%,-78%) scale(1)', opacity: 1, offset: 0.62 },
   { transform: 'translate(-50%,-112%) scale(.96)', opacity: 0, offset: 1 },
 ];
+const PLUS_KF = [{ transform: 'scale(.4)', opacity: 0 }, { transform: 'scale(1.35)', opacity: 1, offset: 0.25 }, { transform: 'translateY(-34px) scale(1)', opacity: 0 }];
+const PLUS_OPT = { duration: 520, easing: 'ease-out', fill: 'forwards' };
+let _penMesh = null;      // (module singleton: a retry builds nothing and links nothing)
+// head and shoulders of yeti.glb in model units: height, half width, the height of their middle
+const PEEK_H = 1.8, PEEK_W = 1.45, PEEK_Y = 2.55;
+const YETI_FACE = '<svg viewBox="0 0 48 48" width="34" height="34" aria-hidden="true"><path d="M13 17 2 5q-2 14 7 18zM35 17 46 5q2 14-7 18z" fill="#e0a458"/><circle cx="24" cy="27" r="18" fill="#f3f0e8"/><ellipse cx="24" cy="30" rx="13" ry="12" fill="#3466c4"/><circle cx="18" cy="25" r="4.5" fill="#fff"/><circle cx="30" cy="25" r="4.5" fill="#fff"/><circle cx="19" cy="26" r="2.3" fill="#17345c"/><circle cx="29" cy="26" r="2.3" fill="#17345c"/><path d="M15 34q9 9 18 0z" fill="#17345c"/><path d="m18 34 2 4 2-3zM26 35l2 3 2-4z" fill="#fff"/></svg>';
 const TAG_OPT = { duration: 900, easing: 'ease-out', fill: 'forwards' };
 
 const TIERS = RCFG.tierR.length;
@@ -339,21 +346,22 @@ export class Runner {
     this.env = new Environment(scene, this.track, { lib: this.ctx.lib });
     if (this.tut || level?.biome === 'snow') this.env.setBackdrop('dawn');
     this.yeti = makeYeti(scene, this.ctx.lib, this.ctx.save);
+    this.ride = new YetiRide(this);
     this.avalanche = makeAvalanche(scene);
 
     // ---- size / hunger ----
     this.tier = level ? Math.max(0, Math.min(4, level.startTier ?? 1)) : (this.mut?.tier || 2);
     this.grow = level ? 0 : 0.5;            // progress to the next tier (0..1)
     // permanent upgrades (meta, GÜÇ / TOP branch; 0 when meta cannot say): start size, melt resistance, magnet range
-    this.upSize = this.upLv('topSize'); this.upMelt = this.upLv('topMelt'); this.upMag = this.upLv('topMagnet');
-    { const t0 = this.tier, add = upStartSize(this.upSize); if (add > 0) { const tot = Math.min(TIERS - 1.001, this.tier + this.grow + add); this.tier = Math.floor(tot); this.grow = tot - this.tier; } this.upTier = this.tier - t0; }
+    this.upSize = this.upVal('topSize', 1.2); this.upMelt = this.upVal('topMelt', 0.45); this.upMag = this.upVal('topMagnet', 3);      // (values, village perks folded in: tiers added, share of the melt removed, metres of magnet)
+    { const t0 = this.tier, add = this.upSize; if (add > 0) { const tot = Math.min(TIERS - 1.001, this.tier + this.grow + add); this.tier = Math.floor(tot); this.grow = tot - this.tier; } this.upTier = this.tier - t0; }
     const b = (this.b = { s: RUN_START, u: 0, h: 0, r: RCFG.tierR[this.tier], vs: opts.retry ? spd(0) : RCFG.startSpeed * 0.6, vu: 0, ve: 0, vh: 0, size: 2 });
     this.buffs.reset();
     b.r = this.radiusNow();
     b.size = this.sizeNow();
     this.rShown = b.r;
     this.meltK = level ? (level.id < 6 ? 0 : 0.35 + 0.25 * Math.min(1, (level.id - 6) / 40)) : 1;   // campaign: none before level 6, then gentle
-    this.meltK *= upMeltMul(this.upMelt);
+    this.meltK *= 1 - this.upMelt;
     this.meltGraceT = 0;
     this.meltWarnT = 0;
     this.hungerWarn = false;
@@ -468,7 +476,7 @@ export class Runner {
       const wk = weekKey();
       try {
         this.rvSettle = rollWeek(save, this.ctx.meta, wk, this.bestScore);
-        rivalScores(wk, save.runnerRv().A, weekDay(), this._rvSc); this._rvWk = wk; this._rvI = nextAbove(this._rvSc, 0); this.rvOn = true;
+        rivalScores(wk, save.runnerRv().A, weekDay(), this._rvSc); this._rvWk = wk; this._rvI = nextAbove(this._rvSc, 0); this.rvOn = nRuns >= 1 && !this.tut;      // (computer rivals: not on the first run, not while learning)
       } catch (e) { this.rvOn = false; }      // (a save without the Rush league fields just plays without rivals)
     }
     let nRuns = 0; try { nRuns = this.ctx.meta?.stats?.().runs || 0; } catch (e) { nRuns = 0; }
@@ -518,7 +526,7 @@ export class Runner {
     // ---- critters ----
     this.stompN = 0;
     this.stompTotal = 0;
-    this.penN = 0; this.penHist = []; this.penMeshes = this.penMeshes || [];   // KAR SÜRÜSÜ: little penguins following the ball
+    this.penN = 0; this.penHist = [];   // KAR SÜRÜSÜ: little penguins following the ball
     this.penRun = 0; this.penLost = 0; this.penWild = 0; this.penFull = 0; this.penTarget = penTarget(save.runnerPenBest?.() || 0, nRuns); this._village = save.runnerPen?.() || 0; this._igS = undefined; this._penK = -1;      // SÜRÜ SEFERİ: banked / snatched this run, chicks of the herd rescued this run (Penguen Top's starters are not), the run's target, the village before it
     this.snowChain = 0;
     this.snowT = -9;
@@ -654,7 +662,7 @@ export class Runner {
     this.chapterInit();
     this.starPips = this.starPips || [1, 1, 1];
     if (!level && !this.hintOn) this.goalIntro();
-    else if (!level) this._mrow = this._missionNow();      // (first runs show a hint instead of the intro line: the mission pill is still there from frame one)
+    else if (!level && !this.tut) this._mrow = this._missionNow();      // (first runs show a hint instead of the intro line: the mission pill is still there from frame one)
     if (!level) this._loopTick(true);      // (after the mission row exists: an open mission keeps the strip)
     this.updateHud();
     this.placeBall(true);
@@ -666,7 +674,7 @@ export class Runner {
     if (!this.buffs) return 1;
     const full = this._mult0(false);
     // what upgrades add to the multiplier (start size, Yeti Kaçağı, longer 2x) is capped at 25% of the same play without them (goals.js UP_SCORE_CAP)
-    return this.mutScore * (this.upOn || this.x2Up > 0 ? capUpgradeMult(full, this._mult0(true)) : full);
+    return (this.ride?.on ? 2 : 1) * this.mutScore * (this.upOn || this.x2Up > 0 ? capUpgradeMult(full, this._mult0(true)) : full);
   }
 
   _mult0(noUp) {
@@ -702,8 +710,8 @@ export class Runner {
 
   dur(kind) { return this.ctx.meta?.duration?.(kind) || RCFG.dur[kind]; }
 
-  /** permanent upgrade level 0..5 (meta.upgradeLevel; 0 when meta cannot say) */
-  upLv(id) { try { const v = this.ctx.meta?.upgradeLevel?.(id); return v > 0 ? Math.min(5, v | 0) : 0; } catch (e) { return 0; } }
+  /** a permanent upgrade's value (meta.upgradeValue; 0 when meta cannot say), never past max */
+  upVal(id, max) { try { const v = this.ctx.meta?.upgradeValue?.(id); return v > 0 ? Math.min(max, v) : 0; } catch (e) { return 0; } }
 
   // ---------- size ----------
   /** b.size: 1 + tier (obstacle "smash" comparisons use it). */
@@ -739,7 +747,7 @@ export class Runner {
     if (this.time < l.until) return 1;
     if (l.step === 3) {
       this.lesson = null; this.hintOn = false;
-      ui.runnerCoach?.(null);
+      ui.runnerCoach?.(null); this.finger(null);
       return 1;
     }
     const side = this.obstacles.lessonSide;
@@ -755,15 +763,35 @@ export class Runner {
         audio.star?.(l.step); platform.haptic('success');
         this.burst(12, 0xffd84c, 4);
       }
-      ui.runnerCoach?.(clean ? 'clear' : 'miss', l.step, l.passed);
+      ui.runnerCoach?.(clean ? 'clear' : 'miss', l.step, l.passed); this.finger(null);
       l.step++; l.crashes = this.crashes; l.acted = false; l.until = this.time + 0.95;
       return 1;
     }
     const intro = this.introK > 0.15;
     const ready = l.step === 0 || ahead < (l.step === 1 ? 10 : 11);
     ui.runnerCoach?.(intro ? 'yeti' : ready ? action : l.step === 1 ? 'grow' : 'bar', l.step, l.passed);
+    this.finger(!intro && ready && !correct && ahead > 0 ? (action === 'jump' ? 'up' : action === 'duck' ? 'down' : action) : null);
     if (intro || correct || ahead <= 0) return 1;
     return ready ? (l.step === 0 ? 0.62 : 0.32) : ahead < 18 ? 0.65 : 1;
+  }
+
+  /** the tutorial's finger: swipes the way the player should, again and again, until they do (dir null: gone) */
+  finger(dir) {
+    if (typeof document === 'undefined' || dir === this._fgDir) return;
+    this._fgDir = dir;
+    let e = this._fgEl;
+    if (!dir) { e?.remove(); this._fgEl = null; return; }
+    if (!e) { e = this._fgEl = document.createElement('div'); e.innerHTML = '<i></i>'; document.body.appendChild(e); }
+    e.className = 'rn-finger ' + dir;
+  }
+
+  /** SHELL's 3-2-1 after a resume: the world waits sec seconds (silently: the caller draws the numbers), nothing swiped meanwhile counts */
+  holdFor(sec) {
+    if (this.state !== 'play') return;
+    this.countT = Math.max(this.countT, sec); this.countQuiet = true; this.holding = true;
+    this.jumpBufT = 0; this.turnBufT = 0; this.laneBuf = 0; this.laneBufT = 0;
+    const i = this.ctx.input;
+    if (i.clear) i.clear(); else { i.consumeDx?.(); i.consumeLane?.(); i.consumeJump?.(); i.consumeDive?.(); i.consumeDoubleTap?.(); }
   }
 
   update(rdt) {
@@ -773,7 +801,7 @@ export class Runner {
     // Ski-jump slow-mo and the first-junction tutorial: ease into the slowed window, ease back out after.
     let want = 1;
     if (play && this.lesson) want = this.lessonTick();
-    if (play && this.b.s < this.slowUntil && !this.grounded) want = this.slowScale;
+    if (play && this.b.s < this.slowUntil && !this.grounded && !this.ride.busy) want = this.slowScale;
     if (play && this.juncSlow) want = Math.min(want, 0.5);
     if (this.tipSlowT > 0) { this.tipSlowT -= rdt; if (play) want = Math.min(want, 0.6); }
     if (this.tipCd > 0 && play) this.tipCd -= rdt;
@@ -841,6 +869,7 @@ export class Runner {
     this.updateYeti(this.countT > 0 ? rdt : dt);      // (the opening shot: the Yeti roars and runs in real time while the world waits)
     this.ctx.fx.update(dt, this.ctx.ball);
     this.updateCamera(rdt);
+    this.yetiPeek(rdt);
   }
 
   // lane count of the piece under the ball (3 -> 4 -> 5 as the track widens); lane = signed lane offset (half lanes when even)
@@ -895,6 +924,7 @@ export class Runner {
     }
     let lane = input.consumeLane();
     if (this.mutInv) lane = -lane;      // TERS DÜNYA
+    if (!counting) this.holding = false; else if (this.holding) lane = 0;
     if (lane && this._fkOpen && !counting) { this.chooseRoad(lane > 0 ? 1 : 0, false); input.endGesture?.(); lane = 0; }      // YOL AYRIMI: here a swipe picks the road
     if (this.wallRun) {
       // a missed turn is already a crash: nothing you do now counts
@@ -925,8 +955,9 @@ export class Runner {
     if (lane) { this.laneChange(lane); if (this.hintOn && !counting) { this.hintOn = false; ui.hint?.(false); } }
     this.targetU = this.lane * RCFG.laneW;
     if (!counting && !this.wallRun) {
-      if (input.consumeJump()) { ui.hint(false); this.hintOn = false; this.jumpBufT = RCFG.jumpBuf; }
-      if (input.consumeDive()) {
+      if (input.consumeJump()) { ui.hint(false); this.hintOn = false; if (this.ride.on) this.ride.launch(); else this.jumpBufT = RCFG.jumpBuf; }
+      if (this.ride.on) { if (input.consumeDive()) this.ride.pound(); }
+      else if (input.consumeDive()) {
         const now = this.time, dbl = this.bait > 0 && now - this.baitTap < 0.4;      // down, down: drop the bait
         this.baitTap = now;
         if (dbl && this.useBait(false)) this.baitTap = -9; else this.dive();
@@ -939,7 +970,7 @@ export class Runner {
     this.duckT -= dt;
 
     // ---- speed: downhill pace + size bonus; rocket overrides ----
-    const top0 = this.spd(b.s) * (1 + (SPRINT_K - 1) * this.sprK) * this.mutSpd * (1 + this.tier * RCFG.sizeSpeed) * (this.rocketT > 0 ? (this.boardOn ? 1.05 : 1.35) : 1) * (this.riskT > 0 ? 1.45 : 1) * (this.cardRiskT > 0 ? 1.04 : 1) * (this.slideT > 0 ? (this.abil === 'buzejder' ? 1.4 + 0.05 * this.cs : 1.2) : 1) * (this.rhythm ? this.rhythm.speedK : 1) * this.chapSpd;
+    const top0 = this.spd(b.s) * (1 + (SPRINT_K - 1) * this.sprK) * this.mutSpd * (1 + this.tier * RCFG.sizeSpeed) * (this.rocketT > 0 ? (this.boardOn ? 1.05 : 1.35) : 1) * (this.riskT > 0 ? 1.45 : 1) * (this.cardRiskT > 0 ? 1.04 : 1) * (this.slideT > 0 ? (this.abil === 'buzejder' ? 1.4 + 0.05 * this.cs : 1.2) : 1) * (this.rhythm ? this.rhythm.speedK : 1) * this.chapSpd * this.ride.speedK;
     // momentum (+15% at a full meter), BLAST (+30%) and the hop chain only ADD to the pace; the Yeti logic keeps reading the plain pace (top0), so a surge never reads as a stumble
     const top = this.level ? top0 : (top0 * (this.blastT > 0 ? 1.3 : 1 + 0.15 * this.mom) + this.hopV + (this.dashT > 0 ? 0.18 * top0 : 0) + (this.driftT > 0 ? this.driftK * top0 : 0));
     this.topV = top;
@@ -994,6 +1025,7 @@ export class Runner {
     this.sonicTick(dt);
 
     this.bossTick(dt);
+    this.ride.tick(dt);
     this.chaseTick(dt);
     this.progression(dt); this.perkTick();
     this.zoneTick();
@@ -2362,9 +2394,9 @@ export class Runner {
     const p = this._rvPend;
     if (p && this.time - this._rvAt > 0.35 && !ui.annBusy?.()) {      // lowest in the top-third slot: waits out a chapter / goal card
       this._rvPend = null;
-      const txt = p.a === p.b ? `#${p.a} ${rivalName(this._rvWk, p.a)} geçildi` : `#${p.a}-#${p.b} geçildi`;
+      const txt = `#${p.b} ${rivalName(this._rvWk, p.b)} geçildi`;      // (several passed at once: only the best of them is named)
       const pod = p.b <= 3;
-      ui.runnerTicker?.((this._rvTop ? t('İLK 10!') + ' ' : '') + (pod ? '🏆 ' : '') + t(txt), pod); this._rvTop = false;     // (translated before the prefixes: en_goals' anchored patterns miss '🏆 #3 …')
+      ui.runnerTicker?.((this._rvTop ? t('İLK 10!') + ' ' : '') + (pod ? '🏆 ' : RIVAL_ICON + ' ') + t(txt), pod); this._rvTop = false;     // (translated before the prefixes: en_goals' anchored patterns miss '🏆 #3 …')
       this._rvK = this.time - (this._rvKT || -9) < 3 ? this._rvK + 1 : 1;      // chain overtakes: the pitch climbs
       this.ctx.audio.milestone?.(Math.min(5, this._rvK));
       this._rvKT = this.time; this.ctx.platform.haptic('light');
@@ -2636,7 +2668,7 @@ export class Runner {
     const bi = biomeAt(this.b.s, _bi);
     if (!this.level) {
       if (bi.biome.id !== this._pcId) { this._pcId = bi.biome.id; this.postcard(bi.biome); }
-      if (this.time >= this._msT) { this._msT = this.time + 0.5; this._mrow = this._missionNow(); this.obstacles.critMul = this._mrow && this._mrow.id === 'stomp' ? 0.5 : 1; this._loopTick(); }   // (a fresh row list twice a second)
+      if (this.time >= this._msT) { this._msT = this.time + 0.5; this._mrow = this.tut ? null : this._missionNow(); this.obstacles.critMul = this._mrow && this._mrow.id === 'stomp' ? 0.5 : 1; this._loopTick(); }   // (a fresh row list twice a second)
     } else if (this.time >= (this._msT || 0)) this.updateStars();
     const prog = this.level ? clamp(this.b.s / this.level.length, 0, 1) : bi.t;
     const key = this.level ? this.level : bi.biome;
@@ -2664,6 +2696,7 @@ export class Runner {
   // Goal strip: the next checkpoint (every layer), "REKORA n m" when your record is near.
   updateGoal() {
     if (this.lesson) return;
+    if (this.tut) { this.ctx.ui.runnerGoal?.(null); return; }      // (learning: no mission line)
     if (this.level) { if (this.bossIntro === 1) this.ctx.ui.runnerGoal?.('boss', 0, clamp((this.level.length - this.b.s) / 150, 0, 1)); return; }
     if (this.furyT > 0 || this.fury > 0) return;
     const ui = this.ctx.ui, s = this.b.s;
@@ -2868,6 +2901,8 @@ export class Runner {
       this.score += bonus; this.coins += coins; this.roar(true);
       this.queueBanner('YETİ SERSEMLEDİ!', 5, 1.6, true);
       this.after(0.5, () => { this.float('+' + NUM(bonus) + ' · +' + coins + ' ❄️', 'big'); });
+      this.endBoss(true);      // (the usual prize right away: he does not fall back, he drops in front of you)
+      this.ride.offer();
     }
   }
 
@@ -2907,17 +2942,22 @@ export class Runner {
     const meta = this.ctx.meta, ui = this.ctx.ui;
     for (const u of this._unsubs || []) u();
     this._unsubs = [];
-    this.mystery = []; this._g1 = null; this._g1K = ''; this._idMult = -1; this._huntJust = false;
+    this.mystery = []; this._g1 = null; this._g1K = ''; this._idMult = -1; this._huntJust = false; this._chipT = 0;
     if (this.level || this.quietRun || !meta || !meta.letterHunt) { ui.runnerHunt?.(null); ui.runnerIdent?.(null); this.obstacles.setHunt?.(-1, ''); return; }
     this._huntSync(-1);
     if (meta.on) this._unsubs.push(meta.on('missionset', (d) => this._setCeremony(d)), meta.on('hunt', (d) => this._huntDone(d)));
-    ui.runnerIdentBig?.(true); this.after(2.6, () => ui.runnerIdentBig?.(false));
   }
   // the daily word on the HUD and the track (i = the letter that was just found, -1: none)
   _huntSync(i) {
     const H = this._hunt = this.ctx.meta.letterHunt(), en = getLang() === 'en', ui = this.ctx.ui;
     this.obstacles.setHunt(H.complete ? -1 : H.nextLetter, H.complete ? '' : en ? H.letterEn : H.letter);
-    ui.runnerHunt?.(H.complete && !this._huntJust ? null : { word: en ? H.wordEn : H.word, found: H.found, next: H.nextLetter }, i);
+    if (i >= 0) this._chipT = this.time + 2.2;      // the word and SET chips: only when a letter is taken, and they fade (runner.css)
+    this.chips(H, i);
+  }
+  chips(H, i) {
+    const on = this.time < this._chipT, ui = this.ctx.ui, en = getLang() === 'en';
+    if (on) ui.runnerHunt?.(H.complete && !this._huntJust ? null : { word: en ? H.wordEn : H.word, found: H.found, next: H.nextLetter }, i);
+    else { ui.runnerHunt?.(null); ui.runnerIdent?.(null); }
   }
   _huntDone(res) {
     const ui = this.ctx.ui, r = res.reward || {};
@@ -2942,7 +2982,8 @@ export class Runner {
     if (this.level || this.quietRun || !meta) return;
     let done = 0; const rows = this._mRows; if (rows) for (let i = 0; i < rows.length; i++) if (rows[i].done) done++;
     const m = meta.multiplier?.() ?? 1;
-    ui.runnerIdent?.(m, done, 3, !first && m > this._idMult && this._idMult > 0); this._idMult = m;
+    if (this.time < this._chipT) ui.runnerIdent?.(m, done, 3, !first && m > this._idMult && this._idMult > 0); else if (this._hunt) this.chips(this._hunt, -1);
+    this._idMult = m;
     const g = this._g1, want = this._g1Pick();
     const same = !!g && !!want && g.kind === want.kind && (g.kind === 'letter' ? g.i === want.i : g.kind === 'rival' ? g.place === want.place : g.tier === want.tier);
     if (!same) {
@@ -3054,7 +3095,12 @@ export class Runner {
     const ts = this.groundAt(b.s, b.u);
     const ps = this.obstacles.platformAt ? this.obstacles.platformAt(b.s, b.u) : -Infinity;
     const surf = Math.max(ts, ps ?? -Infinity);
-    if (this.zip) {
+    const rh = this.ride.height();
+    if (rh !== null) {
+      // on the Yeti: he carries the ball (no gravity, no holes)
+      this.grounded = false; b.vh = 0; this.fallLock = false; this.jumpBufT = 0;
+      b.h += (rh - b.h) * Math.min(1, dt * 14);
+    } else if (this.zip) {
       // Hanging from the rope: centre lane, fixed height, no gravity until the far end.
       this.grounded = false;
       b.vh = 0;
@@ -3534,6 +3580,17 @@ export class Runner {
     return true;
   }
 
+  /** '+' beside the ball on a snow pile (one element, one animation: replayed, never rebuilt) */
+  plusPop() {
+    if (typeof document === 'undefined') return;
+    let e = this._plusEl;
+    if (!e) { e = this._plusEl = document.createElement('div'); e.className = 'rn-plus'; e.textContent = '+'; document.body.appendChild(e); }
+    _v2.copy(this.ctx.ball.group.position).project(this.ctx.camera);
+    e.style.left = Math.round((_v2.x * 0.5 + 0.5) * window.innerWidth + 34) + 'px';
+    e.style.top = Math.round((0.5 - _v2.y * 0.5) * window.innerHeight - 30) + 'px';
+    if (!this._plusA) this._plusA = e.animate?.(PLUS_KF, PLUS_OPT); else { this._plusA.cancel(); this._plusA.play(); }
+  }
+
   // KAR SÜRÜSÜ: up to 5 tiny penguins queue behind the ball (each +0.1 on the multiplier); a crash scatters them.
   addPenguin() {
     if ((this.penOn ? this.penWild : this.penN) >= PEN_CAP) { this.score += 50 * this.mult; if (this.penOn) this.float('SÜRÜ DOLU! İGLOYA GİT', 'big'); return; }      // (SÜRÜ SEFERİ: the cap counts rescued chicks, so Penguen Top's starters never block one)
@@ -3549,41 +3606,38 @@ export class Runner {
     this.float('SÜRÜ DAĞILDI!', '');
   }
 
-  penMesh(i) {
-    let g = this.penMeshes[i];
-    if (g) return g;
-    g = new THREE.Group();
-    const dark = new THREE.MeshStandardMaterial({ color: 0x1a1d26, roughness: 0.8 }), white = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8 }), org = new THREE.MeshStandardMaterial({ color: 0xff9a2a, roughness: 0.7 });
-    const body = new THREE.Mesh(new THREE.SphereGeometry(0.5, 10, 8), dark); body.scale.set(0.9, 1.1, 0.8); body.position.y = 0.55;
-    const belly = new THREE.Mesh(new THREE.SphereGeometry(0.4, 10, 8), white); belly.scale.set(0.85, 1, 0.5); belly.position.set(0, 0.5, 0.25);
-    const beak = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.3, 6), org); beak.rotation.x = Math.PI / 2; beak.position.set(0, 0.8, 0.5);
-    g.add(body, belly, beak); g.scale.setScalar(0.55); g.visible = false;
-    this.ctx.scene.add(g); this.penMeshes[i] = g;
-    return g;
+  /** all followers in one instanced mesh of the cast penguin (the procedural fallback: a dark-backed, white-faced blob) */
+  penMesh() {
+    if (_penMesh) return _penMesh;
+    let geo = GLB.critter_penguin;
+    if (!geo) { geo = new THREE.SphereGeometry(0.42, 10, 8).translate(0, 0.45, 0); const p = geo.attributes.position, c = new Float32Array(p.count * 3); for (let i = 0; i < p.count; i++) { const w = p.getZ(i) > 0.18 ? 0.9 : 0.04; c[i * 3] = c[i * 3 + 1] = c[i * 3 + 2] = w; } geo.setAttribute('color', new THREE.BufferAttribute(c, 3)); }
+    const m = (_penMesh = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, emissive: 0x141a26 }), 5));
+    m.name = 'followers'; m.frustumCulled = false; m.count = 0; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    return m;
   }
 
+  // They waddle BESIDE the ball (left, right, left ...), turned half back to the camera: face, white belly, scarf and feet show (seen from behind a penguin is a black egg).
   updatePenguins(dt) {
     const b = this.b, t = this.time || 0;
+    const n = this.state === 'play' ? this.penN : 0;
+    if (!n) { if (_penMesh) _penMesh.count = 0; return; }
+    const m = this.penMesh(), tr = this.track;
+    if (m.parent !== this.ctx.scene) this.ctx.scene.add(m);
     const H = this.penHist || (this.penHist = []);
-    if (this.state === 'play') { H.push(b.s, b.u); if (H.length > 160) H.splice(0, 2); }
-    const tr = this.track;
-    for (let i = 0; i < 5; i++) {
-      const g = this.penMeshes[i] || (i < this.penN ? this.penMesh(i) : null);
-      if (!g) continue;
-      if (i >= this.penN || this.state !== 'play') { g.visible = false; continue; }
-      const lag = 2 * (4 + 5 * (i + 1));                    // samples back (H holds s,u pairs ~ one per frame)
-      const k = Math.max(0, H.length - 2 - lag);
-      let ps = H[k] - 0.0, pu = H[k + 1];
-      ps = Math.min(ps, b.s - 1.4 * (i + 1));
-      if (ps < 0) { g.visible = false; continue; }
-      const sf = tr.surfaceAt(ps, pu);
-      tr.toWorld(ps, pu, Math.max(0, sf === -Infinity ? 0 : sf) + Math.abs(Math.sin(t * 9 + i * 1.3)) * 0.25, _v2);
+    H.push(b.s, b.u); if (H.length > 160) H.splice(0, 2);
+    let k = 0;
+    for (let i = 0; i < n && i < 5; i++) {
+      const side = i & 1 ? 1 : -1, row = i >> 1, j = Math.max(0, H.length - 2 - 6 * (row + 1)), hw = Math.max(2, tr.halfWidth(b.s) || 3.8) - 0.4;
+      const ps = b.s - 0.2 - 1.15 * row - (i & 1) * 0.35, pu = clamp(H[j + 1] + side * (b.r + 0.75 + 0.18 * row), -hw, hw);
+      if (ps < 0) continue;
+      const sf = tr.surfaceAt(ps, pu), hop = Math.abs(Math.sin(t * 9 + i * 1.3));
+      tr.toWorld(ps, pu, Math.max(0, sf === -Infinity ? 0 : sf) + hop * 0.22, _v2);
       tr.frame(ps, _f2);
-      g.position.copy(_v2);
-      g.rotation.y = Math.atan2(_f2.tan.x, _f2.tan.z);
-      g.rotation.z = 0.12 * Math.sin(t * 9 + i * 1.3);
-      g.visible = true;
+      _q.setFromAxisAngle(WORLD_UP, Math.atan2(_f2.tan.x, _f2.tan.z) - side * 2.65);
+      _q2.setFromAxisAngle(Z_AXIS, 0.16 * Math.sin(t * 9 + i * 1.3));
+      m.setMatrixAt(k++, _m.compose(_v2, _q.multiply(_q2), _s.setScalar(0.85)));
     }
+    m.count = k; m.instanceMatrix.needsUpdate = true;
   }
 
   crash(e) {
@@ -3997,8 +4051,9 @@ export class Runner {
         this.snowT = this.time;
         this.addSnow((1 / RCFG.pilesPerTier[Math.min(3, this.tier)]) * (this.buffs.has('kar') ? 2 : 1) * (1 + 0.06 * Math.min(5, this.perm.size || 0)));
         audio.pop(0.4, Math.min(8, this.snowChain + 3));
-        this.squash = Math.max(this.squash, 0.2);
+        this.squash = -0.24; this.sqV = 0;      // (a swell: you got bigger)
         this.burst(8, 0xffffff, 2);
+        this.plusPop();
         if ((this.snowChain + 1) % 5 === 0) this.skillTag(`KAR SERİSİ x${this.snowChain + 1}`, '', Math.min(3, (this.snowChain + 1) / 5), 3);     // every 5th pile in a row
         break;
       }
@@ -4260,10 +4315,11 @@ export class Runner {
   }
 
   // Magnet: pull nearby flakes in by widening the pickup radius for flakes only.
-  magnetRadius() { const r = this.mutMag ? 4.5 : this.magnetT > 0 || this.buffs.has('miknatis') ? 4.5 : this.perk === 'miknatis' ? 3.2 : 0; return r > 0 ? r + upMagnet(this.upMag) : 0; }
+  magnetRadius() { const r = this.mutMag ? 4.5 : this.magnetT > 0 || this.buffs.has('miknatis') ? 4.5 : this.perk === 'miknatis' ? 3.2 : 0; return r > 0 ? r + this.upMag : 0; }
 
   finish() {
     if (this.state !== 'play') return;
+    this.ride.abort();
     this.state = 'finished';
     this.ctx.ball.emote('victory', 6, 6);
     this.finishT = 0;
@@ -4300,6 +4356,7 @@ export class Runner {
     if (this._scarfEl) this._scarfEl.style.display = 'none';
     if (this.state !== 'play') return;
     this.iglooDue();      // (an igloo crossed this frame banks the herd before the Yeti takes it)
+    this.ride.abort(); this.finger(null);
     this.saveGhost();
     this.endBoss(false);
     const { ui, audio, platform } = this.ctx;
@@ -5284,7 +5341,7 @@ export class Runner {
   // front shot: the camera starts ahead of the ball looking back at the whole Yeti (hold), then swings round the ball into the chase rig (swing). introK = how front-facing (1 -> 0)
   introTick(rdt) {
     this.introE = this.introPin ?? this.introE + rdt;       // (real time, from the first frame: the world is frozen during the hold; introPin = a bench hook that holds the shot still)
-    const quick = this.introK0 < 1, hold = quick ? 0.2 : 0.6, q = clamp((this.introE - hold) / (quick ? 0.3 : 0.9), 0, 1);
+    const quick = this.introK0 < 1, hold = quick ? 0.2 : 1.0, q = clamp((this.introE - hold) / (quick ? 0.3 : 0.9), 0, 1);
     this.introK = 1 - q * q * (3 - 2 * q);
     if (q >= 1) { this.introK0 = 0; this.introK = 0; }
   }
@@ -5310,9 +5367,54 @@ export class Runner {
     this.trauma = Math.min(1, this.trauma + (soft ? 0.06 : quiet ? 0.15 : 0.3));
   }
 
+  // RUSH chase: the Yeti is never a cropped scrap of fur. Far (gap > 9 m) he is not drawn and a face badge says how far; close, on a lunge,
+  // a sprint of his or a stumble he rises head and shoulders into the bottom corner away from the ball, in front of the lens, looking at it.
+  yetiClose() { return this.gap <= 9 || this.lungeT > 0 || this.stumbleT > 0 || this.pulseT > 0; }
+
+  yetiPeeks() { return !this.level && !this.boss && !this.ride?.busy && this.introK <= 0 && this.state === 'play' && !(this.chaseK > 0.01) && !(this.baitT > 0); }
+
+  /** after the camera: stand the Yeti in camera space (all scalars and scratch vectors: nothing allocated) */
+  yetiPeek(dt) {
+    const y = this.yeti, peeks = y && this.yetiPeeks(), close = peeks && this.yetiClose();
+    if (peeks) {
+      const want = this.b.u > 0.6 ? -1 : this.b.u < -0.6 ? 1 : y.side || 1;
+      if (want !== y.side) { if (y.side && y.peek > 0.05) y.peek = 0; y.side = want; }      // (changing corner: he ducks and comes up on the other side, never across the lane)
+      y.peek += ((close ? 1 : 0) - y.peek) * Math.min(1, dt * (close ? 9 : 5));
+      y.group.visible = y.peek > 0.03;
+    } else if (y) y.peek = 0;
+    this.yetiBadge(peeks && !close && y.peek < 0.05 && this.countT <= 0 && !this.tut && !this.hintOn);
+    if (!peeks || !y.group.visible) return;
+    const cam = this.ctx.camera, D = 2.4, vh = 2 * D * Math.tan(cam.fov * DEG / 2), vw = vh * cam.aspect, lk = this.lungeT > 0 ? Math.sin(Math.PI * (1 - this.lungeT / 0.9)) : 0;
+    const share = 0.15 + 0.025 * lk, sc = (share * vh) / PEEK_H, sd = y.side;
+    const cy = -1 + share + 0.075 - (1 - y.peek) * (2 * share + 0.1) + 0.012 * Math.sin(y.t * 9);
+    const cx = sd * Math.max(0.3, 1 - (PEEK_W * sc) / (vw / 2) - 0.02);
+    cam.updateMatrixWorld();
+    const e = cam.matrixWorld.elements;
+    _x.set(e[0], e[1], e[2]); _ax.set(e[4], e[5], e[6]); _v2.set(e[8], e[9], e[10]);      // the lens's right, up and backwards
+    _v.copy(cam.position).addScaledVector(_v2, -D).addScaledVector(_x, cx * vw / 2).addScaledVector(_ax, cy * vh / 2);
+    _q.setFromRotationMatrix(cam.matrixWorld);
+    _q2.setFromAxisAngle(_s.set(0, 1, 0), -sd * 0.38);      // turned in toward the ball, eyes still on the player
+    _q.multiply(_q2);
+    _q2.setFromAxisAngle(_s.set(0, 0, 1), sd * 0.1);
+    y.mesh.quaternion.copy(_q).multiply(_q2);
+    y.mesh.scale.setScalar(sc * (1 + y.roar * 0.05));
+    y.mesh.position.copy(_v).sub(_s.set(0, PEEK_Y, 0.5).multiplyScalar(sc).applyQuaternion(y.mesh.quaternion));
+  }
+
+  yetiBadge(on) {
+    if (typeof document === 'undefined') return;
+    let el = this._ybEl;
+    if (!on) { if (el && this._ybOn) { this._ybOn = false; el.style.display = 'none'; } return; }
+    if (!el) { el = this._ybEl = document.createElement('div'); el.className = 'rn-yeti'; el.innerHTML = YETI_FACE + '<b></b>'; document.body.appendChild(el); this._ybM = -1; }
+    if (!this._ybOn) { this._ybOn = true; el.style.display = ''; }
+    const m = Math.round(this.gap);
+    if (m !== this._ybM && el.lastChild) { this._ybM = m; el.lastChild.textContent = m + ' m'; }
+  }
+
   updateYeti(dt) {
     const y = this.yeti;
     const b = this.b;
+    if (this.ride.busy) { y.rim.value = 0.45; this.avalanche.group.visible = false; this.ride.pose(dt); return; }
     // Only when it's really on the track (at the very start it would be clamped onto the start line, right in
     // front of the camera).
     // (It is also shown on the start line: the first metres extrapolate the track backwards so it looms right behind the ball.)
@@ -5333,10 +5435,12 @@ export class Runner {
     }
     this.gapV = gapV;
     const ik = this.boss || this.level ? 0 : this.introK;
+    y.rim.value = Math.max(ik, this.yetiPeeks() ? 0.45 : 0);
+    const peeks = this.yetiPeeks();
     const show = ik > 0 || this.state !== 'idle' && (this.boss ? this.b.s + this.boss.off > 1 : this.b.s - gapV > 1 || (gapV < 12 && this.b.s < 40));
-    y.group.visible = show;
-    this.avalanche.group.visible = show && ik <= 0;
-    if (!show) return;
+    y.group.visible = show && !peeks;      // (peeking: yetiPeek decides, after the camera)
+    this.avalanche.group.visible = show && !peeks && ik <= 0;
+    if (!show && !peeks) return;
     y.t += dt;
     if (y.lit !== ik) { y.lit = ik; y.mat.color.copy(y.tint).multiplyScalar(1 + 1.4 * ik); }   // (the opening shot faces him with the sun behind: a fill light, or the first thing a player sees is a dark lump)
     // life: the sprint (YETİ KOŞUSU) / a roar / a close chase make it run harder, pulse and glow (all scalars: no allocation, the glow is one emissive colour)
@@ -5346,6 +5450,7 @@ export class Runner {
     if (Math.abs(heat - y.heat) > 0.01) { y.heat = heat; y.mat.emissive.setRGB(0.03 + 0.2 * heat, 0.035, 0.06); }
     if (this.gap < 7 && this.state === 'play') this.ctx.ball.emote('scared', 0.35, 3);   // the Yeti is close
     if (this.boss) this.avalanche.group.visible = false;
+    if (peeks) { if (y.mixer) { y.runA.timeScale = 1 + 0.5 * y.spr; y.mixer.update(dt); } return; }
     const gs = this.boss ? b.s + this.boss.off : b.s - Math.max(-0.5, gapV);
     const eat = this.baitT > 0 ? Math.min(1, (3 - this.baitT) * 5, this.baitT * 5) : 0;
     const tr = this.track;
@@ -5479,6 +5584,7 @@ export class Runner {
     this.camLoopK += (loopT - this.camLoopK) * kfil(snap, cdt, 5);
     if (loopT && this.camLoop !== lp.loop) { if (this.camLoop) this.camHiS = this.camLoop.s1 + this.camLoop.R * 0.5; this.loopRig(lp.loop); }
     const lk = this.camLoopK;
+    backT *= this.ride.camK; upT *= this.ride.camK;      // (on the Yeti: 25 % farther out)
     this.camBackS += (backT - this.camBackS) * kfil(snap, cdt, 5);
     this.camUpH += (upT - this.camUpH) * kfil(snap, cdt, 5);
     this.camLa += (laT - this.camLa) * kfil(snap, cdt, 5);
@@ -5718,9 +5824,12 @@ export class Runner {
 
   dispose() {
     this.keepPrograms();
+    this.ride?.abort();
     this.endChase(false);
-    for (const g of this.penMeshes || []) { this.ctx.scene.remove(g); g.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); }); }
-    this.penMeshes = [];
+    if (_penMesh) { _penMesh.count = 0; this.ctx.scene.remove(_penMesh); }
+    this.finger(null);
+    this._ybEl?.remove(); this._ybEl = null; this._ybOn = false;
+    this._plusA?.cancel(); this._plusEl?.remove(); this._plusEl = this._plusA = null;
     this._fkCards(null); { const m = signMesh(); if (m) { m.visible = false; m.parent?.remove(m); } }
     this._tagA?.cancel(); clearTimeout(this._tagTm); this._tagEl?.remove(); this._tagEl = this._tagM = this._tagS = this._tagA = null;
     this.stormEl?.remove(); this.stormEl = null;
@@ -5788,6 +5897,10 @@ function makeYeti(scene, lib, save) {
   // the GLB bakes its cream fur: no tint. The old fallback keeps its dark cool tint (warm vertex colours x navy read as a shadowy snow monster).
   // nearFade: any fragment on the ball's line of sight dissolves (wide radius), so the Yeti never covers the ball.
   const mat = nearFade(new THREE.MeshLambertMaterial({ vertexColors: !!(gl || def), color: gl ? 0xffffff : 0x30508c, emissive: 0x0a1630, flatShading: true, side: THREE.DoubleSide }), 0.6, 1.4, { r: 0.12, w: 0.08, a: 1 });   // (near fade only when it is nearly inside the lens: no screen-door ghost on the Yeti)
+  // a cool rim round him for the backlit opening shot and the corner peek (a uniform on the one material: no second light, no relink)
+  const rim = { value: 0 };
+  mat.onBeforeCompile = (sh) => { sh.uniforms.uYr = rim; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uYr;').replace('#include <opaque_fragment>', 'outgoingLight += uYr * pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 2.0) * vec3(0.55, 0.8, 1.0);\n#include <opaque_fragment>'); };
+  mat.customProgramCacheKey = () => 'yeti-rim';
   let mesh, mixer = null, runA = null, roarA = null, eg = null, em = null, eyes = null;
   if (gl) {
     { const y = fxOf(save, 'yeti'); mat.color.setRGB(y.tint[0], y.tint[1], y.tint[2]); if (y.em) mat.emissive.setHex(y.em); mat.userData.pulse = y.pulse || 0; mat.userData.em0 = mat.emissive.getHex(); }
@@ -5821,7 +5934,7 @@ function makeYeti(scene, lib, save) {
   scene.add(group);
   // ~3.3 m tall: big next to the ball, but it must not wall off the chase camera.
   const scale = gl ? RCFG.yetiH / 3.34 : def ? RCFG.yetiH / Math.max(0.5, def.height) : RCFG.yetiH / 3.2;
-  return { group, mesh, mat, tint: mat.color.clone(), lit: 0, mixer, runA, roarA, scale, t: 0, u: 0, spr: 0, roar: 0, heat: -1, fit: 1, dispose: () => { mat.dispose(); acc?.dispose(); mixer?.stopAllAction(); if (gl) mesh.traverse((o) => o.isSkinnedMesh && o.skeleton.dispose());      /* (the clone's bone texture: one 8x8 float texture leaked per run) */ if (eyes) { em.dispose(); eg.dispose(); eyes.dispose(); } if (!gl && !def) geo.dispose(); } };
+  return { group, mesh, mat, rim, side: 0, peek: 0, tint: mat.color.clone(), lit: 0, mixer, runA, roarA, scale, t: 0, u: 0, spr: 0, roar: 0, heat: -1, fit: 1, dispose: () => { mat.dispose(); acc?.dispose(); mixer?.stopAllAction(); if (gl) mesh.traverse((o) => o.isSkinnedMesh && o.skeleton.dispose());      /* (the clone's bone texture: one 8x8 float texture leaked per run) */ if (eyes) { em.dispose(); eg.dispose(); eyes.dispose(); } if (!gl && !def) geo.dispose(); } };
 }
 
 function makeAvalanche(scene) {
