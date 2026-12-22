@@ -20,5 +20,6 @@ export const words = {
   'SON BİR VURUŞ!': 'ONE MORE HIT!',
   'KAÇIRDIN!': 'MISSED!',
   'YENDİN!': 'YOU WIN!',
+  'PATRON YENİLDİ!': 'BOSS DEFEATED!',
 };
 export const patterns = [];
