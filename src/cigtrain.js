@@ -38,8 +38,9 @@ export class CigTrain {
   }
 
   get n() { return this.cars.length; }
-  scaleAt(d) { return clamp(0.5 * planAt(this.g.L, d), 0.9, 15); }
-  xAt(d, s) { return this.side * Math.max(0, this.g.world.halfWidth(d) - 1.3 * s); }
+  scaleAt(d) { return clamp(1.05 * planAt(this.g.L, d), 1.2, 42); }
+  // beside you, never out of the narrow portrait view: the slope can be many balls wide
+  xAt(d, s) { return this.side * Math.max(0, Math.min(this.g.world.halfWidth(d) - 1.3 * s, 0.6 * planAt(this.g.L, d) + 1.1 * s)); }
   need(k, d) { return planAt(this.g.L, d) * (0.85 + 0.03 * Math.min(k, 8)); }
 
   dispose() {
@@ -55,7 +56,7 @@ export class CigTrain {
     if (!this.on) {
       if (b.d < this.from) return;
       this.on = true;
-      this.d = b.d + 45 + 6 * b.r;
+      this.d = b.d + 40 + 4 * b.r;
       g._msg(3, '🚂 EKSPRES! SON VAGONDAN BAŞLA, LOKOMOTİFE KADAR YE!');
       g._h('sfx', 'rumble');
       g._h('haptic', 'warning');
@@ -64,10 +65,10 @@ export class CigTrain {
     let rear = this.d + this.k * pitch;
     // it never stops, but it is always there to be hunted: slower when you are far behind, it pulls ahead again when you have passed its tail
     const gap = rear - b.d;
-    if (gap < -pitch - b.r) this.catchUp = true; else if (gap > 14 + 2 * b.r) this.catchUp = false;
+    if (gap < -pitch - b.r) this.catchUp = true; else if (gap > 6 + b.r) this.catchUp = false;
     let v = 0.97 * g.targetSpeed(planAt(g.L, b.d), true);
     if (this.catchUp) v = Math.max(v, 1.3 * b.speed);
-    else if (gap > 30 + 5 * b.r) v = Math.min(v, 0.6 * b.speed);
+    else if (gap > 10 + 2 * b.r) v = Math.min(v, 0.75 * b.speed);
     this.d += v * dt;
     rear = this.d + this.k * pitch;
 
@@ -152,7 +153,7 @@ export class CigTrain {
     const gold = this.finale ? [1.7, 1.25, 0.35] : [1, 1, 1];
     const slope = (x, d, len) => Math.atan((w.groundY(x, d + len / 2) - w.groundY(x, d - len / 2)) / len);
     if (this.done) {   // the trophy: the engine rides on your ball until the finish
-      const s = 0.42 * b.r, y = b.y + 0.92 * b.r;
+      const s = 0.55 * b.r, y = b.y + 0.9 * b.r;
       if (have) this._put('loco', b.x, y, b.d, 0.1 * Math.sin(t * 9), s, s, s, ...gold);
     }
     if (this.on) {
@@ -164,14 +165,14 @@ export class CigTrain {
         if (have) this._put(car, x, y + hop, d, slope(x, d, pitch), s, s, s, ...(car === 'loco' ? gold : [1, 1, 1]));
         else S.emit(TP.cube, x, y + 1.4 * s, -d, 0, 2.2 * s, 2.4 * s, 3.7 * s, 0, 0, ...BOX[car], 1);
         if (car === 'loco') for (let j = 0; j < 7; j++) {   // the smoke scarf
-          const f = (t * 0.8 + j / 7) % 1, rr = s * (0.35 + 1.3 * f);
+          const f = (t * 0.8 + j / 7) % 1, rr = s * (0.18 + 0.65 * f);
           Gl.emit(TP.sphere, x, y + s * (3 + 2.5 * f), -(d + s - f * pitch * 1.8), 0, rr, rr, rr, 0, 0, 0.9, 0.92, 1, 3.6 * (1 - f));
         }
       }
       // the wagon to eat: a ring on the ground and an arrow above it, green when you are big enough, red when not
       const d = this.d + this.k * pitch, x = this.xAt(d, s), y = w.groundY(x, d), ok = b.r >= this.need(this.k, d);
       const col = ok ? [0.2, 1, 0.45] : [1, 0.28, 0.2], pu = 1 + 0.12 * Math.sin(t * 9);
-      Gl.emit(TP.ring, x, y + 0.3, -(d + pitch * 0.2), 0, 1.7 * s * pu, 1.7 * s * pu, 1.7 * s, Math.PI / 2, 0, col[0], col[1], col[2], 1);
+      Gl.emit(TP.ring, x, y + 0.3, -(d + pitch * 0.2), 0, 1.6 * s * pu, 1.6 * s * pu, 1.6 * s, Math.PI / 2, 0, col[0], col[1], col[2], 1);
       S.emit(TP.cube, x, y + s * (4.6 + 0.3 * Math.sin(t * 7)), -(d + pitch * 0.4), t * 3, 0.55 * s, 0.55 * s, 0.55 * s, 0.6, 0.6, col[0], col[1], col[2], 1);
       // the rail bed under it
       const rs = s, len = 6 * rs, i0 = Math.floor((b.d - 30) / len);

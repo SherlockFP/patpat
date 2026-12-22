@@ -69,7 +69,8 @@ export class CigRules {
     if (this.rule === 'twin') { this.twin = twinMesh(); game.plus.group.add(this.twin); }
     this.train = this.rule === 'train' ? new CigTrain(game) : null;
     // the hero of the strait: a ferry stuck in the ice beside the slope, one a mountain
-    this.ferry = this.rule === 'current' ? { d: Math.round(0.55 * L.dF), side: L.seed & 1 ? -1 : 1, state: 0, t: 0, mesh: null } : null;
+    const gi = L.gates.length >> 1;   // (mid-stage: never behind a gate's wall)
+    this.ferry = this.rule === 'current' ? { d: Math.round((L.gates[gi - 1].d + L.gates[gi].d) / 2), side: L.seed & 1 ? -1 : 1, state: 0, t: 0, mesh: null } : null;
     this._near2 = [];
   }
 
@@ -269,8 +270,8 @@ export class CigRules {
     if (F.state || off) return;
     if (F.d - b.d < 160 && !F.warned) { F.warned = true; g._msg(2, '⛴️ VAPUR BUZA SIKIŞMIŞ: halkadan geç!'); }
     if (!(pd < F.d && b.d >= F.d)) return;
-    const hw = w.halfWidth(F.d), x = F.side * hw * 0.55;
-    if (Math.abs(b.x - x) > hw * 0.35 + b.r) { F.state = 1; return; }
+    const { x, R } = this._hole();
+    if (Math.abs(b.x - x) > R + 0.6 * b.r) { F.state = 1; return; }
     g._h('sfx', 'rumble');
     if (b.r >= 1.1 * planAt(g.L, F.d)) {
       F.state = 2; F.t = 7;
@@ -283,6 +284,12 @@ export class CigRules {
     }
   }
 
+  // the crack ring beside the stuck ferry: inside the narrow portrait view, whatever the slope's width
+  _hole() {
+    const F = this.ferry, pr = planAt(this.g.L, F.d), hw = this.g.world.halfWidth(F.d);
+    return { x: F.side * Math.min(0.55 * hw, 0.9 * pr), R: Math.min(0.4 * hw, pr) };
+  }
+
   _drawFerry(Gl, TP) {
     const g = this.g, b = g.ball, w = g.world, F = this.ferry, t = this.t;
     if (!F.mesh) {
@@ -291,16 +298,16 @@ export class CigRules {
       F.mesh = new THREE.Mesh(def.geometry, FERRY_MAT ||= kitMaterial({ glow: 0.5 }));
       g.plus.group.add(F.mesh);
     }
-    const s = clamp(0.22 * planAt(g.L, F.d), 0.8, 7), hw = w.halfWidth(F.d), x = F.side * (hw + 3.2 * s);
+    const s = clamp(0.2 * planAt(g.L, F.d), 0.8, 8), hole = this._hole(), x = F.side * Math.min(w.halfWidth(F.d) + 3.2 * s, Math.abs(hole.x) + 0.5 * hole.R + 4.6 * s);
     const afloat = F.state === 2 || F.state === 3, gone = F.d < b.d - 40 - 20 * s || F.d > b.d + 500 || (F.state === 3 && F.t > -1 && F.d < b.d + 10);
     F.mesh.visible = !gone;
     if (gone) return;
     F.mesh.position.set(x, this._ground(x, F.d) - (afloat ? 0.5 : 0.1) * s + (afloat ? 0.3 * s * Math.sin(t * 2.5) : 0), -F.d);
-    F.mesh.rotation.set(0, Math.PI, F.side * (afloat ? 0.03 * Math.sin(t * 2) : 0.16));   // (stuck: it leans in the ice)
+    F.mesh.rotation.set(0, Math.PI - F.side * 0.35, F.side * (afloat ? 0.03 * Math.sin(t * 2) : 0.16));   // (stuck: it leans in the ice)
     F.mesh.scale.setScalar(s);
     if (!F.state) {   // the crack ring on the track: the place to roll through
-      const rx = F.side * hw * 0.55, R = hw * 0.3, pu = 1 + 0.08 * Math.sin(t * 6), big = b.r >= 1.1 * planAt(g.L, F.d);
-      for (const k of [1, 0.62]) Gl.emit(TP.ring, rx, this._ground(rx, F.d) + 0.3, -F.d, 0, R * k * pu, R * k * pu, R * k, Math.PI / 2, 0, big ? 0.3 : 0.1, big ? 1 : 0.55, big ? 0.55 : 0.95, 1);
+      const { x: rx, R } = hole, pu = 1 + 0.08 * Math.sin(t * 6), big = b.r >= 1.1 * planAt(g.L, F.d);
+      for (const k of [1, 0.8, 0.62]) Gl.emit(TP.ring, rx, this._ground(rx, F.d) + 0.3, -F.d, 0, R * k * pu, R * k * pu, R * k, Math.PI / 2, 0, big ? 0.2 : 1, big ? 1 : 0.62, big ? 0.45 : 0.12, 1);
     }
   }
 
