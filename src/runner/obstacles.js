@@ -3994,7 +3994,7 @@ KIND.laser = {
       const n = ob.pat.length, x = b / ob.per, k = Math.floor(x), f = x - k;
       const cur = ob.pat[((k % n) + n) % n], nxt = ob.pat[(((k + 1) % n) + n) % n];
       ob.offLane = cur; ob.nextOff = nxt;
-      for (let l = 0; l < NL; l++) {
+      for (let l = 0; l < ob.lane.length; l++) {      // (the lanes it was built with: the road may have widened since)
         const L = ob.lane[l];
         // lane l is ON when it is not the current off lane; the lane that is about to switch on (cur != nxt) flickers in the last 30% of the step
         const flicker = l === cur && nxt !== cur && f > 0.7;

@@ -24,6 +24,7 @@ import { tierOf, tierInfo, TIER_AT, MAX_TIER, REC_POP, pbBeats, PB_NAME, PB_ICON
 import { rivalScores, rivalName, nextAbove, weekDay, weekKey, weekInfo } from './rivals.js';
 import { rollWeek, settleRun } from './progress.js';
 import { makeFork, placeIcon, PAYS, paintSigns, signMesh } from './forks.js';
+import { YetiRide } from './yetiride.js';
 import { HUNT_LEN, pickGoal1, goal1Text, mboxRoll, PEN_CAP, PEN_PAY, PEN_FULL, PEN_COIN, PEN_GOAL, penTarget } from './hunt.js';
 
 // YETİ RUSH — endless Temple-Run-style downhill run (RUNNER.md).
@@ -345,6 +346,7 @@ export class Runner {
     this.env = new Environment(scene, this.track, { lib: this.ctx.lib });
     if (this.tut || level?.biome === 'snow') this.env.setBackdrop('dawn');
     this.yeti = makeYeti(scene, this.ctx.lib, this.ctx.save);
+    this.ride = new YetiRide(this);
     this.avalanche = makeAvalanche(scene);
 
     // ---- size / hunger ----
@@ -672,7 +674,7 @@ export class Runner {
     if (!this.buffs) return 1;
     const full = this._mult0(false);
     // what upgrades add to the multiplier (start size, Yeti Kaçağı, longer 2x) is capped at 25% of the same play without them (goals.js UP_SCORE_CAP)
-    return this.mutScore * (this.upOn || this.x2Up > 0 ? capUpgradeMult(full, this._mult0(true)) : full);
+    return (this.ride?.on ? 2 : 1) * this.mutScore * (this.upOn || this.x2Up > 0 ? capUpgradeMult(full, this._mult0(true)) : full);
   }
 
   _mult0(noUp) {
@@ -779,7 +781,7 @@ export class Runner {
     // Ski-jump slow-mo and the first-junction tutorial: ease into the slowed window, ease back out after.
     let want = 1;
     if (play && this.lesson) want = this.lessonTick();
-    if (play && this.b.s < this.slowUntil && !this.grounded) want = this.slowScale;
+    if (play && this.b.s < this.slowUntil && !this.grounded && !this.ride.busy) want = this.slowScale;
     if (play && this.juncSlow) want = Math.min(want, 0.5);
     if (this.tipSlowT > 0) { this.tipSlowT -= rdt; if (play) want = Math.min(want, 0.6); }
     if (this.tipCd > 0 && play) this.tipCd -= rdt;
@@ -932,8 +934,9 @@ export class Runner {
     if (lane) { this.laneChange(lane); if (this.hintOn && !counting) { this.hintOn = false; ui.hint?.(false); } }
     this.targetU = this.lane * RCFG.laneW;
     if (!counting && !this.wallRun) {
-      if (input.consumeJump()) { ui.hint(false); this.hintOn = false; this.jumpBufT = RCFG.jumpBuf; }
-      if (input.consumeDive()) {
+      if (input.consumeJump()) { ui.hint(false); this.hintOn = false; if (this.ride.on) this.ride.launch(); else this.jumpBufT = RCFG.jumpBuf; }
+      if (this.ride.on) { if (input.consumeDive()) this.ride.pound(); }
+      else if (input.consumeDive()) {
         const now = this.time, dbl = this.bait > 0 && now - this.baitTap < 0.4;      // down, down: drop the bait
         this.baitTap = now;
         if (dbl && this.useBait(false)) this.baitTap = -9; else this.dive();
@@ -946,7 +949,7 @@ export class Runner {
     this.duckT -= dt;
 
     // ---- speed: downhill pace + size bonus; rocket overrides ----
-    const top0 = this.spd(b.s) * (1 + (SPRINT_K - 1) * this.sprK) * this.mutSpd * (1 + this.tier * RCFG.sizeSpeed) * (this.rocketT > 0 ? (this.boardOn ? 1.05 : 1.35) : 1) * (this.riskT > 0 ? 1.45 : 1) * (this.cardRiskT > 0 ? 1.04 : 1) * (this.slideT > 0 ? (this.abil === 'buzejder' ? 1.4 + 0.05 * this.cs : 1.2) : 1) * (this.rhythm ? this.rhythm.speedK : 1) * this.chapSpd;
+    const top0 = this.spd(b.s) * (1 + (SPRINT_K - 1) * this.sprK) * this.mutSpd * (1 + this.tier * RCFG.sizeSpeed) * (this.rocketT > 0 ? (this.boardOn ? 1.05 : 1.35) : 1) * (this.riskT > 0 ? 1.45 : 1) * (this.cardRiskT > 0 ? 1.04 : 1) * (this.slideT > 0 ? (this.abil === 'buzejder' ? 1.4 + 0.05 * this.cs : 1.2) : 1) * (this.rhythm ? this.rhythm.speedK : 1) * this.chapSpd * this.ride.speedK;
     // momentum (+15% at a full meter), BLAST (+30%) and the hop chain only ADD to the pace; the Yeti logic keeps reading the plain pace (top0), so a surge never reads as a stumble
     const top = this.level ? top0 : (top0 * (this.blastT > 0 ? 1.3 : 1 + 0.15 * this.mom) + this.hopV + (this.dashT > 0 ? 0.18 * top0 : 0) + (this.driftT > 0 ? this.driftK * top0 : 0));
     this.topV = top;
@@ -1001,6 +1004,7 @@ export class Runner {
     this.sonicTick(dt);
 
     this.bossTick(dt);
+    this.ride.tick(dt);
     this.chaseTick(dt);
     this.progression(dt); this.perkTick();
     this.zoneTick();
@@ -2875,6 +2879,8 @@ export class Runner {
       this.score += bonus; this.coins += coins; this.roar(true);
       this.queueBanner('YETİ SERSEMLEDİ!', 5, 1.6, true);
       this.after(0.5, () => { this.float('+' + NUM(bonus) + ' · +' + coins + ' ❄️', 'big'); });
+      this.endBoss(true);      // (the usual prize right away: he does not fall back, he drops in front of you)
+      this.ride.offer();
     }
   }
 
@@ -3061,7 +3067,12 @@ export class Runner {
     const ts = this.groundAt(b.s, b.u);
     const ps = this.obstacles.platformAt ? this.obstacles.platformAt(b.s, b.u) : -Infinity;
     const surf = Math.max(ts, ps ?? -Infinity);
-    if (this.zip) {
+    const rh = this.ride.height();
+    if (rh !== null) {
+      // on the Yeti: he carries the ball (no gravity, no holes)
+      this.grounded = false; b.vh = 0; this.fallLock = false; this.jumpBufT = 0;
+      b.h += (rh - b.h) * Math.min(1, dt * 14);
+    } else if (this.zip) {
       // Hanging from the rope: centre lane, fixed height, no gravity until the far end.
       this.grounded = false;
       b.vh = 0;
@@ -4280,6 +4291,7 @@ export class Runner {
 
   finish() {
     if (this.state !== 'play') return;
+    this.ride.abort();
     this.state = 'finished';
     this.ctx.ball.emote('victory', 6, 6);
     this.finishT = 0;
@@ -4316,6 +4328,7 @@ export class Runner {
     if (this._scarfEl) this._scarfEl.style.display = 'none';
     if (this.state !== 'play') return;
     this.iglooDue();      // (an igloo crossed this frame banks the herd before the Yeti takes it)
+    this.ride.abort();
     this.saveGhost();
     this.endBoss(false);
     const { ui, audio, platform } = this.ctx;
@@ -5373,6 +5386,7 @@ export class Runner {
   updateYeti(dt) {
     const y = this.yeti;
     const b = this.b;
+    if (this.ride.busy) { y.rim.value = 0.45; this.avalanche.group.visible = false; this.ride.pose(dt); return; }
     // Only when it's really on the track (at the very start it would be clamped onto the start line, right in
     // front of the camera).
     // (It is also shown on the start line: the first metres extrapolate the track backwards so it looms right behind the ball.)
@@ -5542,6 +5556,7 @@ export class Runner {
     this.camLoopK += (loopT - this.camLoopK) * kfil(snap, cdt, 5);
     if (loopT && this.camLoop !== lp.loop) { if (this.camLoop) this.camHiS = this.camLoop.s1 + this.camLoop.R * 0.5; this.loopRig(lp.loop); }
     const lk = this.camLoopK;
+    backT *= this.ride.camK; upT *= this.ride.camK;      // (on the Yeti: 25 % farther out)
     this.camBackS += (backT - this.camBackS) * kfil(snap, cdt, 5);
     this.camUpH += (upT - this.camUpH) * kfil(snap, cdt, 5);
     this.camLa += (laT - this.camLa) * kfil(snap, cdt, 5);
@@ -5781,6 +5796,7 @@ export class Runner {
 
   dispose() {
     this.keepPrograms();
+    this.ride?.abort();
     this.endChase(false);
     if (_penMesh) { _penMesh.count = 0; this.ctx.scene.remove(_penMesh); }
     this._ybEl?.remove(); this._ybEl = null; this._ybOn = false;
