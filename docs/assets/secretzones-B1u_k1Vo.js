@@ -1,4 +1,4 @@
-import{i as e}from"./i18n-mfCy3QBH.js";import{A as t,Bn as n,Dt as r,Jn as i,S as a,T as o,Tt as s,Vn as c,Vt as l,_t as u,c as d,g as f,gt as p,ir as m,kn as h,mr as g,pr as _,q as v,v as ee,vt as y,wt as b,xt as x}from"./three.core-BGjshmlF.js";import{n as S}from"./shaders-DMGJR4oU.js";import{B as C,V as te}from"./index-CZfqXZfu.js";var w={zT:{value:0},zDpr:{value:1},zRes:{value:new _(1,1)},zW:{value:2},zWob:{value:0},zInk:{value:new f(0)}},T=`vec3( 0.299, 0.587, 0.114 )`,E=`
+import{i as e}from"./i18n-QhdfZZ4K.js";import{A as t,Bn as n,Dt as r,Jn as i,S as a,T as o,Tt as s,Vn as c,Vt as l,_t as u,c as d,g as f,gt as p,ir as m,kn as h,mr as g,pr as _,q as v,v as ee,vt as y,wt as b,xt as x}from"./three.core-BGjshmlF.js";import{n as S}from"./shaders-vL-WDPTJ.js";import{R as C,z as te}from"./index-D9RO-bPP.js";var w={zT:{value:0},zDpr:{value:1},zRes:{value:new _(1,1)},zW:{value:2},zWob:{value:0},zInk:{value:new f(0)}},T=`vec3( 0.299, 0.587, 0.114 )`,E=`
 uniform float zT;
 uniform float zDpr;
 uniform vec4 zBall;
@@ -55,7 +55,9 @@ float zN( vec3 w ) {
   ink = max( ink, ( 1.0 - smoothstep( 0.1, 0.22, abs( dot( n, v / dist ) ) ) ) * ( 1.0 - smoothstep( 0.6, 0.85, abs( n.y ) ) ) * ( 1.0 - smoothstep( 60.0, 110.0, dist ) ) );
   vec3 g = fract( w * 0.6 ) - 0.5;
   ink = max( ink, step( 0.96, zH( floor( w * 0.6 ) ) ) * ( 1.0 - step( 0.08, length( g ) ) ) * ( 1.0 - smoothstep( 15.0, 35.0, dist ) ) );
-  return mix( vec3( 0.97, 0.95, 0.9 ), vec3( 0.06, 0.06, 0.08 ), ink * 0.9 );
+  vec3 paper = mix( vec3( 0.95, 0.92, 0.85 ), vec3( 0.66, 0.6, 0.48 ), smoothstep( 0.9, 0.97, n.y ) ); // the road (flat, facing up) is a darker paper
+  paper = mix( paper, vec3( 1.0, 0.147, 0.069 ), smoothstep( 0.2, 0.35, a.r - a.b ) );                  // one accent: warm things (flakes, hazards) in coral
+  return mix( paper, vec3( 0.06, 0.06, 0.08 ), ink * 0.9 );
 }`},forest:{col:`vec3 zCol( vec3 c, vec3 w ) {
   float l = dot( c, ${T} );
   float s = smoothstep( 0.6, 0.85, min( c.r, min( c.g, c.b ) ) );
