@@ -3670,7 +3670,7 @@ function stuckTypes(b) { let n = 0; for (const k in b.stuck) n++; return n; }
 
 function newStats() {
   return { eats: 0, bumps: 0, gates: 0, gatesBroken: 0, maxCombo: 0, goldens: 0, waves: 0, tierT: [], stalls: 0, chunksEaten: 0, kills: 0, bosses: 0, smashes: 0,
-    bounces: 0, hits: 0, obsHits: 0, nearN: 0, near: null, eaten: {}, townChain: 0, finale: '', hk: {}, crates: 0, gold: 0, maxChain: 0, maxMul: 1, rivalEaten: 0, time: 0, statues: 0, secret: 0, throne: 0, rolls: 0, townPct: 0 };
+    bounces: 0, hits: 0, obsHits: 0, nearN: 0, near: null, eaten: {}, townChain: 0, finale: '', hk: {}, crates: 0, gold: 0, maxChain: 0, maxMul: 1, rivalEaten: 0, time: 0, statues: 0, secret: 0, throne: 0, rolls: 0, townPct: 0, express: 0 };
 }
 
 const _stickPos = new THREE.Vector3();

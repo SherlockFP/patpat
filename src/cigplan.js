@@ -1,4 +1,4 @@
-// cigplan.js — ÇIĞ DAĞLAR: the 40 finite mountains as pure data.
+// cigplan.js — ÇIĞ DAĞLAR: the 60 finite mountains as pure data.
 //
 // No DOM, no three.js: only config.js and rng.js, so it can be imported from node. The same n (and the same options)
 // always gives the same plan, so a retry is fair and the layout can be inspected: dagPlan(7) -> everything the world
@@ -15,8 +15,8 @@ import { getLang } from './i18n.js';
 import { OBS_AT, OBS_LEN, obsLen, obsCount, obsItem } from './cigobs.js';
 import { regionOf } from './regions.js';
 
-// 50 mountains. save.js CIG_LEVELS must be >= this or the last ones stay locked (main.js clamps to min(DAG_COUNT, CIG_LEVELS)).
-export const DAG_COUNT = 50;
+// 60 mountains. save.js CIG_LEVELS must be >= this or the last ones stay locked (main.js clamps to min(DAG_COUNT, CIG_LEVELS)).
+export const DAG_COUNT = 60;
 export const KABUS_COUNT = 40;   // KABUS (and the players who own it) stays the first 40 mountains however far the range grows
 
 // the first mountain that uses each mechanic (also drives the one-time intro card)
@@ -31,6 +31,7 @@ export const NAMES = [
   'Beyaz Orman', 'Sisli Geçit', 'Şehir Eteği', 'Çığ Yolu', 'Robot Ordusu', 'İkiz Çığ', 'Kayalık Duvar', 'Gökdelen Vadisi', 'Dağ Devi', 'Kış Kralı',
   'Buzul Kapısı', 'Fırtına Gözü', 'Altın Vadi', 'Kristal Zirve', 'Zirve Bekçisi', 'Kutup Işığı', 'Şimşek Geçidi', 'Hazine Dağı', 'Son Eşik', 'ÇIĞIN EFENDİSİ',
   'Bulut Kapısı', 'Serender Yolu', 'Yayla Hazinesi', 'Kemer Köprü', 'Bulutların Yetisi', 'İlk Basamak', 'Buharlı Yamaç', 'Beyaz Şelale', 'Sıcak Göller', 'Pamuk Golemi',
+  'Akıntı Başı', 'İskele Yolu', 'Sis Düdüğü', 'Buz Kanalı', 'Boğazın Bekçisi', 'Son Vagon', 'Telgraf Hattı', 'Kömür Katarı', 'Makas Başı', 'SON İSTASYON',
 ];
 // town names, one row a region (its 5th mountain is the PATRON's: no town); a mountain past the table keeps its own name
 const TOWNS = [
@@ -44,8 +45,10 @@ const TOWNS = [
   ['Yıldızlı', 'Kuyruklu', 'Aydede', 'Gözlemevi'],
   ['Serenderli', 'Sisdağı', 'Çayırlı', 'Yaylabaşı'],
   ['Ilıca', 'Pamukova', 'Buhar', 'Akpınar'],
+  ['Rıhtım', 'Vapurlu', 'Yalıboyu', 'Buzkapı'],
+  ['Garbaşı', 'Raylı', 'Makasçı', 'Telgraf'],
 ];
-// past DAĞ 40 a mountain keeps its own name, seed, region and rule, but is sized and paced like DAĞ e (18 at 41, 26 at 50): a 67 m ball cannot be won
+// past DAĞ 40 a mountain keeps its own name, seed, region and rule, but is sized and paced like DAĞ e (18 at 41, 26 at 50, 35 at 60): a 67 m ball cannot be won
 export const effN = (n) => (n > 40 ? 18 + Math.round((n - 41) * 0.9) : n);
 
 // ŞİMŞEK par (seconds). Fitted to the headless bot (scripts/sim-cig.mjs, noise 0.5 / latency 0.3): it finishes a mountain in about 22 + 0.4 n s,
@@ -68,6 +71,8 @@ export const TOWN_THEMES = [
   { id: 'pazar', houses: ['shop', 'house_tall', 'kiosk', 'k_house_b', 'k_house_e', 'house'], otel: 'hotel', kule: 'clocktower', kale: 'castle', dress: ['k_lantern', 'k_crate'], cars: ['k_van', 'k_delivery', 'k_taxi', 'car'], ground: 0xc6bce4, road: 0x8a6c80 },
   { id: 'tuz', houses: ['cabin', 'barn', 'kiosk', 'k_house_c', 'house'], otel: 'hotel', kule: 'water_tower', kale: 'ship', dress: ['k_crate', 'k_fence'], cars: ['truck', 'k_pickup', 'k_van'], ground: 0xf6dce4, road: 0xc496b0 },
   { id: 'yayla', houses: ['cabin', 'barn', 'house', 'k_house_a', 'k_house_c'], otel: 'hotel', kule: 'clocktower', kale: 'castle', dress: ['k_fence', 'k_planter'], cars: ['k_tractor', 'k_pickup', 'k_van', 'truck'], ground: 0xcfe6cc, road: 0xa8987c },
+  { id: 'iskele', houses: ['shop', 'house', 'house_tall', 'apartment', 'kiosk', 'k_house_b', 'k_house_d'], otel: 'apartment', kule: 'water_tower', kale: 'ship', dress: ['k_crate', 'k_barrel', 'k_lantern'], cars: ['k_taxi', 'bus', 'k_van', 'truck'], ground: 0xd6e6f0, road: 0x7f96aa },
+  { id: 'istasyon', houses: ['house_tall', 'shop', 'house', 'cabin', 'k_house_b'], otel: 'hotel', kule: 'clocktower', kale: 'gondola_station', dress: ['k_crate', 'k_barrel', 'k_lantern'], cars: ['truck', 'k_van', 'k_taxi', 'bus'], ground: 0xf0e6d0, road: 0x9a8670 },
   { id: 'kaplica', houses: ['house_tall', 'shop', 'house', 'cabin', 'kiosk'], otel: 'hotel', kule: 'radio_tower', kale: 'stadium', dress: ['k_planter', 'k_lantern'], cars: ['bus', 'k_taxi', 'car'], ground: 0xf0ece0, road: 0x8fbab8 },
 ];
 export const townTheme = (n) => TOWN_THEMES.find((t) => t.id === regionOf(n).town) || TOWN_THEMES[0];
@@ -89,6 +94,8 @@ export const MODS = [
   { id: 'gale', name: 'Kasırga', icon: '🌪️', twist: 'wind', night: true },
   { id: 'cloud', name: 'Bulut Altı', icon: '☁️' },
   { id: 'pool', name: 'Sıcak Havuz', icon: '♨️' },
+  { id: 'strait', name: 'Buzlu Boğaz', icon: '🌊' },
+  { id: 'steppe', name: 'Bozkır', icon: '🚂' },
 ];
 // SET-PIECE MOUNTAINS (replace the chapter modifier on that mountain, and rotate on the daily one):
 //   treasure = HAZİNE: a crate-heavy mountain (an extra crate line / wall per stage, 5+ golden crates, snow-rich, star 3 = every gold crate)
@@ -99,9 +106,9 @@ export const SPECIALS = {
   blitz: { id: 'blitz', name: 'Şimşek', icon: '⚡', coinK: 1.4, special: true },
   bowling: { id: 'bowling', name: 'Bowling', icon: '🎳', coinK: 1.3, special: true },
 };
-export const SPECIAL_AT = { 17: 'treasure', 24: 'treasure', 33: 'treasure', 38: 'treasure', 19: 'blitz', 23: 'blitz', 29: 'blitz', 37: 'blitz', 18: 'bowling', 27: 'bowling', 32: 'bowling', 36: 'bowling', 43: 'treasure' };
+export const SPECIAL_AT = { 17: 'treasure', 24: 'treasure', 33: 'treasure', 38: 'treasure', 19: 'blitz', 23: 'blitz', 29: 'blitz', 37: 'blitz', 18: 'bowling', 27: 'bowling', 32: 'bowling', 36: 'bowling', 43: 'treasure', 57: 'treasure' };
 const DAILY_SPECIAL = ['treasure', 'blitz', 'bowling', null, null, null];   // daily seed % 6: one day in three is a set piece
-export const BOSS_IDS = { 5: 'yeti', 10: 'robot', 15: 'golem', 20: 'yeti', 25: 'robot', 30: 'golem', 35: 'yeti', 40: 'robot', 45: 'yeti', 50: 'golem' };
+export const BOSS_IDS = { 5: 'yeti', 10: 'robot', 15: 'golem', 20: 'yeti', 25: 'robot', 30: 'golem', 35: 'yeti', 40: 'robot', 45: 'yeti', 50: 'golem', 55: 'robot', 60: 'yeti' };
 
 // one-time intro cards (shown BEFORE the mountain starts, never during play)
 export const INTRO = {
@@ -128,6 +135,9 @@ export const INTRO = {
   36: { icon: '🌙', text: regionOf(36).how, mech: 'lowg' },
   41: { icon: '☁️', text: 'BULUT ALTI: bulut yolun bir yanını örter. İçinde yemek iki kat büyütür!', mech: 'cloud' },
   46: { icon: '♨️', text: 'SICAK HAVUZ: havuzda küçülürsün ama hızlanır, çok puan alırsın.', mech: 'pool' },
+  51: { icon: '🌊', text: 'AKINTI: oklu şeritler seni ve yemeği yana sürükler. İçinde bekle, yemek sana gelsin!', mech: 'current' },
+  56: { icon: '🚂', text: 'BOZKIR EKSPRESİ: treni son vagondan başlayıp lokomotife kadar ye!', mech: 'train' },
+  60: { icon: '🏆', text: 'SON İSTASYON: en uzun tren, en büyük PATRON. Sıradağların finali!', mech: 'train' },
 };
 
 // third-star kind for the hand-made mountains
@@ -224,6 +234,16 @@ export const SIG = {
   48: { crate: ['iceWall', 'crateLine'], poolW: { ramp: 3, golden: 1 }, obs: ['icicle', 'rock'], look: 'ice' },   // Beyaz Şelale
   49: { crate: ['crateWall', 'crateLine'], poolW: { town: 4, army: 1 }, obs: ['lake', 'fence', 'groomer'] },   // Sıcak Göller
   50: { crate: ['crateWall', 'iceWall'], poolW: { army: 4, cannon: 2 }, obs: ['rock', 'wall', 'icicle'], look: 'army' },   // Pamuk Golemi
+  51: { crate: ['crateLine'], poolW: { patch: 2, ramp: 2, mush: 1 }, obs: ['rock', 'fence', 'crev'], look: 'ice' },   // Akıntı Başı
+  52: { crate: ['crateLine', 'crateWall'], poolW: { town: 4, ramp: 1 }, obs: ['fence', 'wall', 'logs'], look: 'city' },   // İskele Yolu
+  53: { crate: ['iceWall', 'crateLine'], poolW: { patch: 3, golden: 1 }, obs: ['lake', 'icicle', 'rock'], look: 'ice' },   // Sis Düdüğü
+  54: { terrain: 'canyon', crate: ['iceWall'], poolW: { bridge: 3, ramp: 2 }, obs: ['crev', 'lake', 'wall'], look: 'ice' },   // Buz Kanalı
+  55: { crate: ['crateWall'], poolW: { army: 3, cannon: 2 }, obs: ['rock', 'icicle', 'logs'], look: 'army' },   // Boğazın Bekçisi
+  56: { crate: ['crateLine'], poolW: { golden: 2, ramp: 2, mush: 1 }, obs: ['rock', 'logs'] },   // Son Vagon
+  57: { crate: ['crateLine', 'crateWall'], poolW: { golden: 4, ramp: 1 }, obs: ['fence', 'rock'], look: 'gold' },   // Telgraf Hattı (HAZİNE)
+  58: { crate: ['crateLine', 'crateWall'], poolW: { army: 2, town: 2 }, obs: ['groomer', 'logs', 'wall'] },   // Kömür Katarı
+  59: { terrain: 'plateau', crate: ['crateWall', 'crateLine'], poolW: { ramp: 3, patch: 1 }, obs: ['crev', 'fence', 'rock'], look: 'rocks' },   // Makas Başı
+  60: { crate: ['crateWall', 'iceWall'], poolW: { army: 4, golden: 2 }, obs: ['rock', 'wall', 'icicle'], look: 'army' },   // SON İSTASYON
 };
 
 const round10 = (v) => Math.round(v / 10) * 10;
@@ -840,6 +860,7 @@ function makeStars(P, n, daily, boss, items) {
   if (P.mod && P.mod.id === 'blitz') kind = 'time';
   else if (P.mod && P.mod.id === 'bowling') kind = 'rolls';
   else if (P.mod && P.mod.id === 'treasure' && P.crates.gold > 0) kind = 'gold';
+  else if (!daily && P.rule === 'train') kind = 'express';   // (BOZKIR: the third star is the engine)
   else if (!daily && STAR3[n]) kind = STAR3[n];
   else if (boss) kind = n % 10 === 5 ? 'nohit' : 'time';
   else {
@@ -872,6 +893,7 @@ function makeStars(P, n, daily, boss, items) {
     case 'rival': s3.text = 'Rakip kartopunu yut'; break;
     case 'throne': s3.text = 'KARDAN ADAM TAHTINI yık'; break;
     case 'secret': s3.text = 'GİZLİ YOLU bul'; break;
+    case 'express': s3.text = 'EKSPRESİ kır: lokomotife kadar ye'; break;
     case 'rolls': s3.count = Math.max(2, Math.floor((n < 24 ? 0.4 : 0.5) * P.rollWhites)); s3.text = `Yuvarlanan ${s3.count} topu yut`; break;   // (0.5 late: the ball rides closer to the plan now and catches fewer rollers)
     case 'statues': s3.count = P.hasStatues; s3.text = `HEYKEL SERİSİ: ${s3.count} heykelin hepsini yık`; break;
     default: s3.text = 'Dağı bitir';
@@ -899,6 +921,7 @@ export function evalStars(P, st) {
       case 'statues': b3 = (st.statues | 0) >= s3.count; break;
       case 'throne': b3 = (st.throne | 0) >= 1; break;
       case 'secret': b3 = (st.secret | 0) >= 1; break;
+      case 'express': b3 = (st.express | 0) >= 1; break;
       case 'rolls': b3 = (st.rolls | 0) >= s3.count; break;
       default: b3 = true;
     }

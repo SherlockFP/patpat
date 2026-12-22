@@ -37,7 +37,7 @@ for (const k of KITS) {
     ok(def.radius > def.height / 2 - 0.01 && def.radius < 45 && def.kind === src.kind && def.theme === src.theme && def.tier >= 0 && def.tier <= 4, `${at}radius ${def.radius} kind ${def.kind} theme ${def.theme} tier ${def.tier}`);
     tris += src.tris;
 
-    const raw = bakeGlb(new URL(`assets-src/${k}/${src.key}.glb`, ROOT).pathname);
+    const raw = bakeGlb(new URL(`assets-src/${k}/${src.src || src.key}.glb`, ROOT).pathname, { dropNodes: src.drop });
     if (def.spin) {
       ok((def.geometry.index.count + def.spin.index.count) / 3 === src.tris && def.geometry.attributes.color && def.spin.attributes.color, at + 'triangles / colours of body + spin');
       ok(def.hub[1] > 0.3 * def.height && def.hub[1] < def.height, `${at}hub ${def.hub}`);

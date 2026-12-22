@@ -116,6 +116,10 @@ const SKIES = [
   { ...D, id: 'saray', name: 'Buz Sarayı', skyTop: 0x123a86, skyMid: 0x4a9ad8, horizon: 0xaee0fa, fog: 0xaee0fa, hemiSky: 0xd8f6ff, hemiGround: 0x5a80c0, hemiIntensity: 1.75, sunColor: 0xe0f4ff, sunDir: [-0.4, 0.6, 0.5], discColor: 0xffffff, discGlow: 0x8ae0ff, glow: 0.4, aurora: true, stars: true, snowfall: 0.3, clouds: 0.25, cloudColor: 0xd0f0ff, rock: 0x4a80c0, snow: 0xdcf4ff, birds: false, pt: [0.9, 1.02, 1.1] },
   { ...D, id: 'yayla', name: 'Bulut Denizi', skyTop: 0x3f86cf, skyMid: 0xa9d6ee, horizon: 0xeaf2f0, fog: 0xeaf2f0, hemiSky: 0xf2fbff, hemiGround: 0x7fa07a, hemiIntensity: 1.75, sunColor: 0xfff0cc, sunDir: [0.7, 0.62, 0.3], discColor: 0xfffbe8, discGlow: 0xffe8b0, glow: 0.35, snowfall: 0.04, clouds: 1, cloudColor: 0xffffff, rock: 0x5f8a5a, snow: 0xe2f4dc, pt: [0.96, 1.06, 0.94] },
   { ...D, id: 'teras', name: 'Pamuk Teraslar', skyTop: 0x2a86c8, skyMid: 0x8ed8e4, horizon: 0xf4f4ec, fog: 0xf4f4ec, hemiSky: 0xffffff, hemiGround: 0x8ec4c8, hemiIntensity: 1.7, sunColor: 0xfff0d2, sunDir: [0.85, 0.55, 0.3], discColor: 0xfff6dc, discGlow: 0xffd8a0, glow: 0.45, snowfall: 0.02, clouds: 0.4, cloudColor: 0xfff6ea, rock: 0xd9cdb8, snow: 0xfff6e6, pt: [1.05, 1.02, 0.96] },
+  { ...D, id: 'bogaz', name: 'Donmuş Boğaz', skyTop: 0x5f8fc0, skyMid: 0xb5cfe2, horizon: 0xf1ece4, fog: 0xd9e4ec, hemiSky: 0xeaf4ff, hemiGround: 0x7f9cb8, hemiIntensity: 1.7, sunColor: 0xffeccf, sunDir: [-0.6, 0.4, 0.5], discColor: 0xfff2dc, discGlow: 0xffd8b0, glow: 0.45, snowfall: 0.18, clouds: 0.6, cloudColor: 0xe6eef6, rock: 0x6d8396, snow: 0xeaf4fc, pt: [0.96, 1, 1.06], far: { key: 'bridge_span', x: -0.02, y: -190, z: -600, w: 520, sy: 0.45, yaw: Math.PI / 2 } },
+  { ...D, id: 'bozkir', name: 'Bozkır Ekspresi', skyTop: 0x3c78b8, skyMid: 0xd8dcd2, horizon: 0xffdca8, fog: 0xeadfcb, hemiSky: 0xfff6e4, hemiGround: 0xb09a78, hemiIntensity: 1.7, sunColor: 0xffd59a, sunDir: [0.8, 0.35, -0.3], discColor: 0xffe2a8, discGlow: 0xffb060, glow: 0.6, snowfall: 0.04, clouds: 0.3, cloudColor: 0xfff0d8, rock: 0x9c8a6e, snow: 0xfff4de, pt: [1.05, 1, 0.92], bare: true, far: { x: 0.14, y: -150, z: -610, w: 210 } },
+  // DAĞ 60: the last station, at sunset under the first stars
+  { ...D, id: 'zirve', name: 'Son İstasyon', skyTop: 0x1c1850, skyMid: 0x9a4a7a, horizon: 0xffb268, fog: 0xe8ac8c, hemiSky: 0xffe8dc, hemiGround: 0x8a6890, hemiIntensity: 1.7, sunColor: 0xffc080, sunDir: [0.3, 0.25, -0.8], discDir: [0.2, 0.08, -1], discSize: 340, discColor: 0xffd090, discGlow: 0xff7a40, glow: 0.85, snowfall: 0.1, stars: true, aurora: true, clouds: 0.3, cloudColor: 0xffb0a0, rock: 0x7a5670, snow: 0xfff0e4, pt: [1.06, 0.98, 0.94], bare: true, far: { x: -0.16, y: -150, z: -610, w: 230 } },
 ];
 const SKY_ID = Object.fromEntries(SKIES.map((t) => [t.id, t]));
 export const BAND_THEMES = REGIONS.filter((r) => r.open !== false).map((r) => SKY_ID[r.sky] || null);
@@ -132,6 +136,7 @@ function dayOfYear(date) {
 }
 
 export function themeForLevel(level, daily, date = new Date()) {
+  if (level === 60 && !daily) return SKY_ID.zirve;
   if (daily) return THEMES[dayOfYear(date) % THEMES.length];
   const n = Math.max(1, level | 0), band = Math.min(BAND_THEMES.length - 1, Math.floor((n - 1) / 5));
   if (BAND_THEMES[band]) return BAND_THEMES[band];
@@ -328,6 +333,7 @@ const RIDGE = {
   nightcity: { h: 0.75, jag: 0.35, open: 1 }, liman: { h: 0.55, jag: 0.1, shelf: 18, open: 1 }, pazar: { h: 0.7, jag: 0.3, open: 1 }, ayna: { h: 0.16, jag: 0.02 }, saray: { h: 1.05, jag: 0.2, shelf: 30 },
   yayla: { h: 0.8, jag: 0.05, forest: 1 }, teras: { h: 0.5, jag: 0.05, strata: 9, open: 1 }, volcano: { h: 1.25, jag: 0.8 }, sakura: { h: 0.5, jag: 0.1, forest: 1 }, neon: { h: 0.95, jag: 0.15, shelf: 34 },
   space: { h: 0.25, jag: 0.6 }, kabus: { h: 1.1, jag: 0.9 },
+  bogaz: { h: 0.6, jag: 0.15, shelf: 18, open: 1 }, bozkir: { h: 0.14, jag: 0.02 }, zirve: { h: 0.3, jag: 0.1 },
 };
 function lowerBound(a, v) {
   let lo = 0, hi = a.length;
@@ -354,7 +360,7 @@ const WALL_KITS = ['cliff_wall_a', 'cliff_wall_b', 'rock_large', 'snow_bank'];
 const SET_PIECES = {
   canyon: ['balloon_coral', 'windmill', 'galata_tower'], nightcity: ['galata_tower', 'observatory', 'balloon_teal'], volcano: ['volcano_crater', 'yeti_statue', 'windmill'],
   sakura: ['balloon_coral', 'galata_tower', 'windmill'], neon: ['observatory', 'ice_palace', 'balloon_teal'], space: ['observatory', 'ice_palace', 'yeti_statue'], liman: ['ferry_ice', 'galata_tower', 'ferry_ice'], pazar: ['balloon_coral', 'galata_tower', 'balloon_teal'], ayna: ['balloon_coral', 'balloon_teal'],
-  saray: ['ice_palace', 'observatory', 'ice_palace'], yayla: ['stone_bridge', 'balloon_teal', 'windmill'], teras: ['balloon_coral', 'ice_palace', 'balloon_teal'], kabus: ['yeti_statue', 'volcano_crater', 'ice_palace'],
+  saray: ['ice_palace', 'observatory', 'ice_palace'], yayla: ['stone_bridge', 'balloon_teal', 'windmill'], bogaz: ['ferry_ice', 'galata_tower', 'iceberg'], bozkir: ['windmill', 'balloon_coral'], zirve: ['windmill', 'balloon_coral', 'balloon_teal'], teras: ['balloon_coral', 'ice_palace', 'balloon_teal'], kabus: ['yeti_statue', 'volcano_crater', 'ice_palace'],
 };
 
 // Small modelling kit: all sizes are given in "unit" space and baked at scale S.
@@ -581,6 +587,7 @@ export class Scenery {
     dome.frustumCulled = false;
     dome.renderOrder = -1000;
     this.sky.add(dome);
+    this.farTodo = !!th.far && !this.buildFar();
     this.buildBackdrop();
 
     // Sun / moon sprite.
@@ -675,6 +682,35 @@ export class Scenery {
       this.sky.add(this.aurora);
       this.updateAurora(0);
     }
+  }
+
+  // one great silhouette in front of the ranges (theme.far: place, width in metres, a kit key or else the lone white cone)
+  buildFar() {
+    const F = this.theme.far;
+    let geo, sc = 1;
+    if (F.key) {
+      const def = kitDef(F.key);
+      if (!def?.geometry) return false;
+      geo = def.geometry.clone();
+      sc = F.w / Math.max(1, def.bbox[3] - def.bbox[0], def.bbox[5] - def.bbox[2]);
+    } else {   // a snow cone with a flat tip and blue flanks
+      geo = new THREE.CylinderGeometry(0.07 * F.w, 0.5 * F.w, 0.42 * F.w, 11, 3).toNonIndexed();
+      const p = geo.attributes.position, col = new Float32Array(p.count * 3), c = new THREE.Color();
+      for (let i = 0; i < p.count; i += 3) {
+        const y = (p.getY(i) + p.getY(i + 1) + p.getY(i + 2)) / (3 * 0.42 * F.w) + 0.5;
+        c.set(y > 0.55 - 0.08 * (i % 9 === 0) ? 0xffffff : y > 0.25 ? 0xdbe4f4 : 0xb4c2e0);
+        for (let k = i; k < i + 3; k++) col.set([c.r, c.g, c.b], k * 3);
+      }
+      geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    }
+    const m = new THREE.Mesh(geo, keep('far', () => new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, fog: false, emissive: 0x303648 })));
+    m.scale.set(sc, sc * (F.sy || 1), sc);
+    m.rotation.y = F.yaw || 0;
+    m.position.set(F.x * -F.z, F.y, F.z);
+    m.frustumCulled = false;
+    m.renderOrder = -700;
+    this.sky.add(m);
+    return true;
   }
 
   // Distant mountains just inside the dome (no fog, no lights: the shading is baked): a low-poly range that steps down toward the viewer in six rings,
@@ -1261,6 +1297,7 @@ export class Scenery {
 
   update(dt, camera, ball) {
     if (this.disposed) return;
+    if (this.farTodo) this.farTodo = !this.buildFar();
     if (this.dressTodo) this.dressTodo = !this.planDress(this.world.lvl);   // (the regions pack may land after the mountain is built)
     if (!(dt > 0)) dt = 0;
     if (dt > 0.1) dt = 0.1;

@@ -776,9 +776,9 @@ function buildKit(name) {
   const dir = path.join(ROOT, 'assets-src', name);
   const manifest = newManifest('PATPAT (own models)'), out = { chunks: [], offset: 0 };
   manifest.glb = {};
-  for (const { key, kind, theme, tris } of JSON.parse(fs.readFileSync(path.join(dir, 'kit.json'), 'utf8'))) {
-    const file = path.join(dir, key + '.glb'), { json } = parseGlb(fs.readFileSync(file), file);
-    const { pos, col } = bakeGlb(file);
+  for (const { key, kind, theme, tris, src = key, drop } of JSON.parse(fs.readFileSync(path.join(dir, 'kit.json'), 'utf8'))) {
+    const file = path.join(dir, src + '.glb'), { json } = parseGlb(fs.readFileSync(file), file);
+    const { pos, col } = bakeGlb(file, { dropNodes: drop });   // (src + drop: a variant of one GLB, e.g. a wagon with one of its loads)
     if (pos.length !== tris * 9) throw new Error(`${file}: ${pos.length / 9} tris, kit.json says ${tris}`);
     const nodes = !!json.skins || json.nodes.some((n) => n.name === 'spin');
     const { posOffset, colOffset, scale, ...size } = appendModel(nodes ? { chunks: [], offset: 0 } : out, { pos, col });

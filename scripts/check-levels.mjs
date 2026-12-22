@@ -69,6 +69,7 @@ function checkPlan(P, tag) {
     case 'statues': assert.ok(it('statues').length > 0 && s3.count === P.hasStatues, `${tag}: statues`); break;
     case 'throne': assert.ok(it('throne').length > 0, `${tag}: throne`); break;
     case 'secret': assert.ok(it('secret').length > 0, `${tag}: secret`); break;
+    case 'express': assert.equal(P.rule, 'train', `${tag}: express star without a train`); break;
     case 'rolls': assert.ok(P.rollWhites >= 2 && s3.count >= 2 && s3.count <= P.rollWhites, `${tag}: rolls star ${s3.count} / white balls ${P.rollWhites}`); break;
     default: break;
   }
@@ -94,7 +95,7 @@ function checkPlan(P, tag) {
   }
   if (P.chase) assert.ok(P.chase.k < 1 && P.chase.gap0 > 20, `${tag}: chase must be outrunnable (k ${P.chase.k}, gap ${P.chase.gap0})`);
   // evalStars agrees: a perfect run earns 3, a bare finish 1, a loss 0
-  const perfect = { finished: true, finalR: P.rEnd * 2, bounces: 0, hits: 0, crates: P.crates.total, gold: P.crates.gold, maxMul: L.chainMax, time: P.par - 1, rivalEaten: 1, statues: P.hasStatues | 0, throne: 1, secret: 1, rolls: 99, townPct: 1 };
+  const perfect = { finished: true, finalR: P.rEnd * 2, bounces: 0, hits: 0, crates: P.crates.total, gold: P.crates.gold, maxMul: L.chainMax, time: P.par - 1, rivalEaten: 1, statues: P.hasStatues | 0, throne: 1, secret: 1, rolls: 99, townPct: 1, express: 1 };
   assert.deepEqual(evalStars(P, perfect), [true, true, true], `${tag}: perfect run does not give 3 stars`);
   assert.deepEqual(evalStars(P, { finished: true, finalR: 0, bounces: 9, hits: 9, time: 9999 }), [true, false, false], `${tag}: bare finish`);
   assert.deepEqual(evalStars(P, { finished: false }), [false, false, false], `${tag}: loss`);
@@ -353,6 +354,24 @@ assert.ok(ROLL_EVERY >= 1, 'a ball every second at most');
   assert.ok(seen[8].items > 0 && seen[47].items > 0, `no tree shade on DAĞ 8 / no warm pool on DAĞ 47: ${JSON.stringify(seen)}`);
   assert.ok(seen[17].bounces >= 3, `the awnings of DAĞ 17 bounced the ball ${seen[17].bounces} times`);
   assert.ok(seen[27].twinAte > 0 && seen[27].rings > 0, `the mirror twin of DAĞ 27: ${JSON.stringify(seen[27])}`);
+  // DONMUŞ BOĞAZ: the perfect bot meets a current band; BOZKIR: a hunter that takes the tail wagon whenever it is big enough eats the whole express
+  seedRng(SEED * 31 + 51);
+  let bands = 0;
+  simMountain(51, { noise: 0, latency: 0.1, onFrame: (g) => { const q = g.rx?.items.find((q) => q.d > g.ball.d - q.rd); if (q && Math.abs(q.d - g.ball.d) < q.rd) { g.G.targetX = g.ball.x = q.x; if (g.rx.inside) bands++; } } });
+  assert.ok(bands > 60, `DAĞ 51: only ${bands} frames in a current band`);
+  for (const n of [56, 60]) {
+    seedRng(SEED * 31 + n);
+    let ate = 0, express = 0;
+    const o = simMountain(n, { noise: 0, latency: 0.1, onFrame: (g) => {
+      const T = g.rx?.train;
+      express = g.stats.express | 0;
+      if (!T?.on) return;
+      const s = T.scaleAt(T.d), rear = T.d + T.k * 4.1 * s;
+      ate = T.k;
+      if (rear - g.ball.d < 80 && g.ball.r >= T.need(T.k, rear)) g.G.targetX = g.ball.x = T.xAt(rear, s);
+    } });
+    assert.ok(o.win && evalStars(dagPlan(n), { finished: true, express })[2], `DAĞ ${n}: the express was not eaten (${ate} wagons, ${o.end})`);
+  }
 }
 
 // ---- ÇIĞ polish: all 40 mountains stay completable (a human-ish bot wins them, the size star is reachable), the opening feeds you from second 1,

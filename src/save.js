@@ -7,7 +7,7 @@ const KEY = 'cig.save.v1';
 export const PERM_COSTS = [120, 350, 800, 1500, 2500];
 const RUNNER_DEF = () => ({ best: 0, bestDist: 0, runs: 0, tut: false, turnHints: 0, lipHints: 0, seen: { boulder: false, slidewall: false, train: false } });
 const CIG_DEF = () => ({ ch: {}, tut: 0, dailyCh: {}, endless: { tons: 0, dist: 0, runs: 0 }, lv: { stars: {}, best: {}, intro: {}, fails: {}, pct: {}, cleared: 0 } });
-export const CIG_LEVELS = 50;
+export const CIG_LEVELS = 60;
 const SCHEMA = 1;   // bump + add a step in migrate() when the saved shape changes
 
 const fresh = () => ({
