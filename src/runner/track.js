@@ -316,7 +316,7 @@ export class Track {
   setLevel(cfg) {
     for (const p of this.pieces) this._drop(p);
     this.pieces.length = 0;
-    this.level = cfg ? { length: Math.max(120, Math.round(cfg.length || 1000)), boss: !!cfg.boss, id: cfg.id ?? cfg.levelId ?? null, rule: cfg.rule || null } : null;
+    this.level = cfg ? { length: Math.max(120, Math.round(cfg.length || 1000)), boss: !!cfg.boss, id: cfg.id ?? cfg.levelId ?? null, rule: cfg.rule || null, plain: !!cfg.plain } : null;
     this.levelFeatures = cfg && cfg.features ? new Set(cfg.features) : null;
     if (cfg && cfg.hardness != null) this.setHardness(cfg.hardness);
     else if (!cfg) this.setHardness(1);
@@ -996,6 +996,8 @@ Object.assign(Track.prototype, {
     } else if (L && s0 >= L.length) {
       this._finished = true;
       p = this._spec('finish', s0, diff, bNow, true);
+    } else if (L && L.plain) {      // ON PATRON: nothing but road under a boss fight (no gaps, holes, splits or lane changes)
+      p = this._spec(s0 && this.rng.chance(0.4) ? 'curve' : 'straight', s0, diff, bNow, false);
     } else if (cq0 && cq0.fork) {      // YOL AYRIMI: the approach, then the road stops (takeFork picks the arm)
       p = this._spec('fork', s0, diff, bNow, true);
     } else if (bNow !== this._lastBiome) {      // (first: a portal sits right on the biome border, a lane change or bonus waits behind it)

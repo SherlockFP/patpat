@@ -350,7 +350,7 @@ export class Runner {
       if (level.id >= 11 && !feats.includes('junction')) feats.push('junction');
       if (level.id >= 3 && !feats.includes('critters')) feats.push('critters');
       // (a boss fight: a long bare road, no set pieces; it ends when the boss does)
-      this.track.setLevel?.(fight ? { id: null, length: 9000, features: [], hardness: level.hardness, seed }
+      this.track.setLevel?.(fight ? { id: null, length: 9000, features: [], hardness: level.hardness, seed, plain: true }
         : { id: level.id, length: level.length, features: feats, hardness: level.hardness, seed, boss: level.boss, course: level.course, rule: level.rule });
       this.obstacles.reset?.();
       this.obstacles.setHardness?.(level.hardness);
@@ -4397,7 +4397,7 @@ export class Runner {
     if (this._scarfEl) this._scarfEl.style.display = 'none';
     if (this.state !== 'play') return;
     this.iglooDue();      // (an igloo crossed this frame banks the herd before the Yeti takes it)
-    this.ride.abort(); this.finger(null);
+    this.ride.abort(); this.finger(null); this.lb?.hide(true);
     this.saveGhost();
     this.endBoss(false);
     const { ui, audio, platform } = this.ctx;

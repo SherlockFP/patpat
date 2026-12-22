@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import * as THREE from 'three';
 import { BossFight, FIGHTS } from '../src/runner/bosses.js';
 import { BOSSES, LEVELS, bossOf } from '../src/campaign.js';
-import { LANES } from '../src/runner/track.js';
+import { LANES, Track } from '../src/runner/track.js';
 
 const ROOT = new URL('../', import.meta.url);
 globalThis.fetch = async (u) => new Response(fs.readFileSync(new URL('public/models/' + u.replace('./models/', ''), ROOT)));
@@ -76,5 +76,13 @@ for (const lv of LEVELS.filter((l) => bossOf(l))) {
   ok(w.free && l.free, `${at}a lane is always free`);
   ok(!l.r.finished && l.hearts <= 0, `${at}a bot that does nothing loses after ${l.t.toFixed(0)} s`);
 }
+// the road under a fight is only road
+const tk = new Track(new THREE.Scene(), { seed: 1 }), kinds = new Set();
+tk.onPiece = (p) => kinds.add(p.kind);
+for (const lv of LEVELS.filter((l) => bossOf(l))) {
+  tk.setLevel({ length: 9000, features: [], seed: lv.seed, plain: true });
+  for (let s = 0; s < 3000; s += 100) { tk.ensure(s + 320); tk.trim?.(s - 100); }
+}
+ok([...kinds].every((k) => k === 'straight' || k === 'curve'), `road kinds under a fight: ${[...kinds]}`);
 console.log(fails ? `check-bosses: ${fails} failed` : 'check-bosses: all ok');
 process.exit(fails ? 1 : 0);

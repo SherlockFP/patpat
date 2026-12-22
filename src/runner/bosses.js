@@ -3,6 +3,7 @@
 // his three hearts (act 1: ram him, act 2: stomp him, act 3: ground pound). Three hits on the ball end the run.
 // The runner stays the owner of the ball: it calls tick() / stats() / dispose(). Positions are relative to the ball (rel = metres ahead).
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { LANES } from './track.js';
 import { kit, kitMaterial, loadKit } from '../assets.js';
 import { t } from '../i18n.js';
@@ -40,9 +41,10 @@ function gear() {
   const flat = (color, opacity) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, fog: false });
   G = {
     mat: kitMaterial({ glow: 0.5, floor: 0.55 }), thing: kitMaterial({ glow: 0.3, floor: 0.45 }),
-    snow: new THREE.MeshLambertMaterial({ color: 0xbfdcff, emissive: 0x16304f, flatShading: true }),
-    ballGeo: new THREE.IcosahedronGeometry(0.98, 1), waveGeo: new THREE.CylinderGeometry(0.5, 0.62, 7.4, 8, 1).rotateZ(Math.PI / 2),
-    markGeo: new THREE.CircleGeometry(0.7, 3).rotateX(-Math.PI / 2).rotateY(-Math.PI / 2), markMat: flat(0xff2f3d, 0.85),
+    snow: new THREE.MeshLambertMaterial({ color: 0xd8ecff, emissive: 0x1d3a63, flatShading: true }),
+    ballGeo: new THREE.IcosahedronGeometry(0.98, 1), // the low "wave" is a row of snowballs shoulder to shoulder: it reads as things to jump, not as a step in the road
+    waveGeo: mergeGeometries([-3, -2, -1, 0, 1, 2, 3].map((i) => new THREE.IcosahedronGeometry(0.56, 0).rotateX(i).translate(i * 1.08, 0, 0))),
+    markGeo: new THREE.CircleGeometry(0.9, 3).rotateX(-Math.PI / 2).rotateY(-Math.PI / 2), markMat: flat(0xff2f3d, 0.85),
     shadowGeo: new THREE.CircleGeometry(2.6, 24).rotateX(-Math.PI / 2), shadowMat: flat(0x1b2a4a, 0.3),
     ringGeo: new THREE.TorusGeometry(2.7, 0.2, 6, 40).rotateX(Math.PI / 2), ringMat: new THREE.MeshBasicMaterial({ color: 0x2bea7a, fog: false }),
     starGeo: new THREE.OctahedronGeometry(0.3, 0), starMat: new THREE.MeshBasicMaterial({ color: 0xffd23a, fog: false }),
@@ -50,11 +52,12 @@ function gear() {
   return G;
 }
 
-const CSS = `.rn-boss{position:fixed;left:0;right:0;top:calc(env(safe-area-inset-top,0px) + 104px);z-index:30;display:flex;flex-direction:column;align-items:center;gap:5px;pointer-events:none;font-weight:900;color:#fff;text-shadow:0 2px 0 #14264d}
+const CSS = `.rn-boss{position:fixed;left:0;right:0;top:calc(env(safe-area-inset-top,0px) + 94px);z-index:4;display:flex;flex-direction:column;align-items:center;gap:5px;pointer-events:none;font-weight:900;color:#fff;text-shadow:0 2px 0 #14264d}
+.rn-boss[hidden]{display:none}
 .rn-boss b{font-size:17px;letter-spacing:.04em}
 .rn-boss .hp{display:flex;gap:4px;width:min(62vw,300px)}.rn-boss .hp i{flex:1;height:11px;border-radius:6px;background:#ff5a4d;box-shadow:0 0 0 2px #14264d}.rn-boss .hp i.off{background:#3b4a72}
 .rn-boss .me{font-size:19px;letter-spacing:3px}
-.rn-boss em{font-style:normal;font-size:23px;color:#ffe45c;min-height:28px;text-align:center;padding:0 10px}`;
+.rn-boss em{position:fixed;left:0;right:0;top:60%;font-style:normal;font-size:23px;color:#ffe45c;min-height:28px;text-align:center;padding:0 10px}`;
 function panel(name, hp) {
   if (typeof document === 'undefined') return null;
   if (!document.getElementById('rn-boss-css')) { const s = document.createElement('style'); s.id = 'rn-boss-css'; s.textContent = CSS; document.head.appendChild(s); }
@@ -77,7 +80,7 @@ export class BossFight {
     this.rel = AHEAD; this.u = 0; this.y = 0; this.lane = 1; this.air = false; this.slam = false; this.flash = 0; this.arm = 0; this.shake = 0;
     this.rng = lv.seed >>> 0; this.minWarn = Infinity; this.misses = 0; this.hits = 0; this.counters = 0;
     this.haz = []; this.pool = {}; this.group = null; this.el = null; this.msg = ''; this.msgT = 0; this.gone = false;
-    this.name = boss.name;
+    this.name = boss.name; this.length = lv.length;
     this.ready = false;
     loadKit('bosses').then(() => { if (!this.gone && kit(this.id)) this.build(); else if (!this.gone) this.fail(); });
   }
@@ -100,7 +103,7 @@ export class BossFight {
       pivot.add(m); body.add(pivot); this.limbs.push(pivot);
     }
     if (L.head) { const h = mesh(L.head); h.position.set(0, L.y, L.z); body.add(h); this.head = h; }
-    this.root = new THREE.Group(); this.root.add(body);
+    this.root = new THREE.Group(); this.root.add(body); this.root.scale.setScalar(1.12);
     this.shadow = new THREE.Mesh(g.shadowGeo, g.shadowMat);
     this.ring = new THREE.Mesh(g.ringGeo, g.ringMat); this.ring.visible = false;
     this.stars = new THREE.InstancedMesh(g.starGeo, g.starMat, 3); this.stars.visible = false; this.stars.frustumCulled = false;
@@ -122,6 +125,8 @@ export class BossFight {
     this.el.children[2].textContent = '❤️'.repeat(this.hearts) + '🤍'.repeat(3 - this.hearts);
   }
 
+  hide(on) { if (this.el) this.el.hidden = on; }
+
   go(state) { this.state = state; this.t = 0; }
 
   dispose() {
@@ -135,7 +140,7 @@ export class BossFight {
   /** the result screen's progress line: hearts taken off the boss */
   stats() {
     const k = (3 - this.hp) / 3;
-    return { progress: k, failText: this.hp > 0 ? t('az kaldı: %' + Math.round(k * 100)) : '' };
+    return { progress: k, distance: Math.round(this.length * k), failText: this.hp > 0 ? t('az kaldı: %' + Math.round(k * 100)) : '' };
   }
 
   // ---------- hazards ----------
@@ -255,6 +260,8 @@ export class BossFight {
   tick(dt) {
     const r = this.r, b = r.b, D = this.def;
     if (!this.ready || this.gone || r.state !== 'play' || r.countT > 0) return;
+    if (this.hearts <= 0) { this.hearts = 1; this.hud(); }
+    if (this.el?.hidden) this.hide(false);      // (a revive)
     this.t += dt; this.time += dt;
     if (this.msgT > 0 && (this.msgT -= dt) <= 0) this.say('');
     if (this.arm > 0) this.arm = Math.max(0, this.arm - dt * 2.2);
@@ -382,7 +389,7 @@ export class BossFight {
     this.ring.scale.setScalar(1 + 0.12 * Math.sin(this.time * 12));
     for (let i = 0; i < 3; i++) {
       const a = this.time * 5 + i * 2.094;
-      tr.toWorld(s + Math.sin(a) * 1.4, this.u + Math.cos(a) * 1.4, 6 + 0.2 * Math.sin(a * 2), _v);
+      tr.toWorld(s + Math.sin(a) * 2, this.u + Math.cos(a) * 2, 5 + 0.3 * Math.sin(a * 2), _v);
       this.stars.setMatrixAt(i, _m.compose(_v, _q.identity(), _s.set(1, 1, 1)));
     }
     this.stars.instanceMatrix.needsUpdate = true;
