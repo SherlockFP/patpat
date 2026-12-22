@@ -2673,6 +2673,70 @@ function skinTacPerde() {
   return glossy(spiked(core, D12.filter((d) => Math.abs(d[1]) > 0.5), 0.14, 0.34, () => 0xffd84a, 0.96), 0xff8a9a, { shininess: 60, specular: 0xffc0a0 });
 }
 
+// ---- reworked old balls: a painted ball plus pieces that slide out of it. k(i, t, rx) = how far piece i stands (1 = full, ~0.7 = tucked inside).
+function sprout({ body, spots, piece, color, k, mat, puff }) {
+  const core = buildSphere(body), up = new THREE.Vector3(0, 1, 0), q = new THREE.Quaternion(), d = new THREE.Vector3(), c = new THREE.Color();
+  const bits = spots.map((v, i) => {
+    let g = piece(i);
+    if (g.index) g = g.toNonIndexed();
+    g.deleteAttribute('uv');
+    g.computeVertexNormals();
+    d.set(...v).normalize();
+    g.applyQuaternion(q.setFromUnitVectors(up, d));
+    g.translate(d.x, d.y, d.z);
+    const n = g.attributes.position.count, col = new Float32Array(n * 3);
+    c.set(color(i));
+    for (let j = 0; j < n; j++) col.set([c.r, c.g, c.b], j * 3);
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    return g;
+  });
+  const geometry = mergeGeometries([core, ...bits]);
+  const pos = geometry.attributes.position.array, rest = pos.slice();
+  const counts = bits.map((g) => g.attributes.position.count * 3), first = core.attributes.position.count * 3;
+  core.dispose();
+  for (const g of bits) g.dispose();
+  const idle = newRx();
+  let acc = STEP;
+  const update = (dt, t, mesh, rx = idle) => {
+    if ((acc += dt) < STEP) return;
+    acc = 0;
+    for (let i = 0, o = first; i < counts.length; o += counts[i], i++) {
+      const s = k(i, t, rx);
+      for (let w = o; w < o + counts[i]; w++) pos[w] = rest[w] * s;
+    }
+    geometry.attributes.position.needsUpdate = true;
+  };
+  update(0, 0);
+  geometry.computeBoundingSphere();
+  geometry.boundingSphere.radius += 0.4;
+  return { geometry, material: phong(mat), puff, update };
+}
+const two = (a, b, edge) => { const A = new THREE.Color(a), B = new THREE.Color(b); return { detail: 5, paint: (x, y, z, c) => { c.copy(edge(x, y, z) ? B : A); } }; };
+const skinAltinKral = () => sprout({ puff: 0xffe27a, mat: { shininess: 90, specular: 0xfff0b0, emissive: 0x2a1a00 },
+  body: two(0xf2b416, 0xc4820a, (x, y) => Math.abs(y - 0.45) < 0.09),
+  spots: fibDirs(11),   // all round: a rolling ball has no top, so there is always a crown of points up
+  piece: (i) => (i % 4 === 3 ? new THREE.OctahedronGeometry(0.19, 0).translate(0, 0.08, 0) : new THREE.ConeGeometry(0.2, 0.52, 4).translate(0, 0.2, 0)), color: (i) => (i % 4 === 3 ? 0xe8203a : 0xffe25a),
+  k: (i, t, rx) => 0.95 + rx.stage * 0.06 + rx.land * 0.1 * Math.abs(Math.sin(t * 14 + i)) });
+const skinKristal = () => sprout({ puff: 0x9fe8ff, mat: { shininess: 140, specular: 0xffffff, emissive: 0x062a3a },
+  body: two(0x0a6a9a, 0x0d86b8, (x, y, z) => Math.sin(x * 7) * Math.sin(y * 7) * Math.sin(z * 7) > 0),
+  spots: fibDirs(18), piece: (i) => new THREE.CylinderGeometry(0, 0.17, 0.55 + (i % 3) * 0.12, 5).translate(0, 0.2 + (i % 3) * 0.04, 0), color: (i) => (i % 3 ? 0x8ff0ff : 0xffffff),
+  k: (i, t, rx) => (i < 6 + rx.combo || rx.stage >= 4 ? 1.08 : 0.9) + 0.015 * Math.sin(t * 5 + i * 2) });
+const skinGunesTaci = () => sprout({ puff: 0xffe07a, mat: { shininess: 40, emissive: 0x4a2000 },
+  body: two(0xffd23a, 0xffb000, (x, y, z) => Math.sin(x * 6 + z * 4) + Math.sin(y * 7) > 0.6),
+  spots: Array.from({ length: 12 }, (_, i) => [Math.cos(i * TAU / 12), i % 2 ? 0.22 : -0.22, Math.sin(i * TAU / 12)]),
+  piece: (i) => new THREE.ConeGeometry(0.2, i % 2 ? 0.55 : 0.4, 3).translate(0, i % 2 ? 0.2 : 0.14, 0), color: (i) => (i % 2 ? 0xff4a10 : 0xff8a1a),
+  k: (i, t, rx) => 1 + Math.min(0.25, rx.air * 0.7) + rx.combo * 0.004 + 0.05 * Math.sin(t * (6 + rx.speed * 8) + i * 2.1) });
+const skinAvci = () => sprout({ puff: 0xcfb4ff, mat: { shininess: 60 },
+  body: { detail: 8, paint: (() => { const A = new THREE.Color(0x2a1a6a), B = new THREE.Color(0xf4eaff), C = new THREE.Color(0xff4a6a); return (x, y, z, c) => { const r = Math.acos(Math.min(1, Math.max(Math.abs(x), Math.abs(y), Math.abs(z)))); c.copy(r < 0.11 || (r > 0.24 && r < 0.36) ? C : r < 0.47 ? B : A); }; })() },
+  spots: fibDirs(5),
+  piece: () => new THREE.OctahedronGeometry(0.24, 0).translate(0, 0.1, 0), color: () => 0xffd23a,
+  k: (i, t, rx) => (rx.combo >= i * 5 || rx.stage > i ? 1.06 + 0.03 * Math.sin(t * 6 + i) : 0.72) });
+const skinRekorAtesi = () => sprout({ puff: 0xffb070, mat: { shininess: 20, emissive: 0x2a0c00 },
+  body: two(0x2a2024, 0xff6a10, (x, y, z) => Math.abs(Math.sin(x * 5 + Math.sin(y * 4)) + Math.sin(z * 6 + y * 3)) < 0.22),
+  spots: fibDirs(7),
+  piece: (i) => new THREE.ConeGeometry(0.24, 0.72, 5).translate(0, 0.29, 0), color: (i) => (i % 2 ? 0xff5a10 : 0xffb81a),
+  k: (i, t, rx) => 1 + 0.09 * Math.sin(t * 11 + i * 2.7) + 0.05 * Math.sin(t * 17 + i) + rx.speed * 0.06 + rx.stage * 0.03 });
+
 const BUILDERS = {
   kr_cicek: skinCicek, kr_kehribar: skinKehribar, kr_kutup: skinKutup, kr_yumak: skinYumak, tac_kabus: skinTacKabus, tac_perde: skinTacPerde,
   lahmacun: () => skinGen('dots', 0xe9b26a, 0xb5501f, 0x6fb23c, 0xf0b070),
@@ -2684,18 +2748,18 @@ const BUILDERS = {
   gokkusagi: () => skinGen('swirl', 0xff4d4d, 0x7a5cff, 0xffd23a, 0xffb0b0),
   nebula: () => skinGen('swirl', 0x2b0a4a, 0xff5ac8, 0x7ae7ff, 0xb070ff),
   karprens: () => skinGen('dots', 0xf4fbff, 0x9fd8ff, 0xffffff, 0xe6f6ff),
-  altinkral: () => skinGen('bands', 0xfff3b0, 0xd8940c, 0x7a4a00, 0xffe27a),
-  kristal: () => skinGen('facets', 0xffffff, 0x00b8e6, 0xe8fcff, 0x9fe8ff),
-  gunestaci: () => skinGen('swirl', 0xffd23a, 0xff3a10, 0xffb000, 0xffe07a),
+  altinkral: skinAltinKral,
+  kristal: skinKristal,
+  gunestaci: skinGunesTaci,
   kombo_top: () => skinGen('swirl', 0xff9a1a, 0xfff3a0, 0x7a2a00, 0xffc070),
   gunluk_kar: () => skinGen('dots', 0xffffff, 0x9fd8ff, 0xc6f0ff, 0xe6f6ff),
   gece_topu: () => skinGen('stripes', 0x0b1640, 0x3a4fa0, 0xc8d8ff, 0x5a6ec0),
   arena_kral: () => skinGen('facets', 0x9fd8ff, 0x2a6fb8, 0xffffff, 0xcfeaff),
   lg_buz: () => skinGen('facets', 0xd6f8ff, 0x33b2e8, 0xffffff, 0xaee8ff),
   lg_cig: () => skinGen('swirl', 0xf2f8ff, 0x8fb4e8, 0x3a5a90, 0xdbe9ff),
-  lg_avci: () => skinGen('stars', 0xb58cff, 0x4a2a9a, 0xf4eaff, 0xcfb4ff),
+  lg_avci: skinAvci,
   lg_efsane: () => skinGen('facets', 0xffe681, 0xc8780c, 0xfff6c8, 0xffefa0),
-  rs_ates: () => skinGen('flame', 0xffd23a, 0xff3a10, 0x7a2a00, 0xffb070),
+  rs_ates: skinRekorAtesi,
   tac_top: () => skinGen('bands', 0xffe681, 0xd8940c, 0x7a4a00, 0xffef9a),
   cam_top: () => skinGen('facets', 0x1f6b3a, 0x0f4a28, 0xe8f6ff, 0xcfe8d6),
   balon_top: () => skinGen('swirl', 0xff5a3a, 0xffd23a, 0x3a8cff, 0xffc08a),
