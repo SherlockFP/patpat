@@ -5,6 +5,9 @@ import { hash, clamp, cone, disc, fib, aim, wheel, part, riser } from './packb.j
 
 export const load = () => loadModels(['caydanlik', 'terlik']);
 
+// the loose end: side to side by distance behind the ball, curling at the tip
+const wave = (k, phase, curl) => Math.sin(k * 2.6 - phase) * 0.34 * Math.min(1, k) + curl * k * k * 0.16 + (k > 2.4 ? Math.sin((k - 2.4) * 5) * 0.3 : 0);
+
 // ---------- Kaçak Yumak: a ball of wool with two needles that knit a scarf from the combo; its loose end snakes along the snow ----------
 function yumak() {
   const strands = fib(9).map((d, i) => P(aim(torus(0.91, 0.085, 4, 20).rotateX(Math.PI / 2), d), i % 3 === 1 ? 0xffb3c4 : i % 3 ? 0xff6b8a : 0xd92a5a));
@@ -30,8 +33,8 @@ function yumak() {
     p.scarf.p.y = p.scarf.rest.y + lift;
     const curl = spring(st, 'q', rx.turn, dt, 30, 6);
     for (let i = 0; i < N; i++) {
-      const u = i * 0.27, x = p[`t${i}`], wave = (k) => Math.sin(k * 2.6 - phase) * 0.34 * Math.min(1, k) + curl * k * k * 0.16 + (k > 2.4 ? Math.sin((k - 2.4) * 5) * 0.3 : 0);
-      x.p.set(wave(u), -0.91 + Math.max(0, 0.35 - u * 0.5), 0.75 + u); x.r.y = Math.atan2(wave(u + 0.15) - wave(u - 0.15), 0.3);
+      const u = i * 0.27, x = p[`t${i}`];
+      x.p.set(wave(u, phase, curl), -0.91 + Math.max(0, 0.35 - u * 0.5), 0.75 + u); x.r.y = Math.atan2(wave(u + 0.15, phase, curl) - wave(u - 0.15, phase, curl), 0.3);
     }
   }, { trail: { color: 0xff8aa4, color2: 0xfff1cf }, snd: { land: ['impact_soft', 1.8, 0.35], stage: ['ui_toggle', 1.3, 0.4] } }, { geometry: ball.geometry, material: toy({ shine: 10 }), face: true });
 }
@@ -131,10 +134,10 @@ function terlik() {
     level = lv; slap = Math.max(0, slap - dt);
     spin += dt * (1.8 + rx.speed * 1.6);
     const x = p.slip, k = slap > 0 ? Math.sin(clamp((0.6 - slap) / 0.6, 0, 1) * Math.PI) : 0, fly = clamp(rx.air * 4, 0, 1);
-    const a = (spin % TAU) * (1 - k) * (1 - fly) + k * Math.atan2(Math.sin(spin), Math.cos(spin)) * 0;
+    const a = (spin % TAU) * (1 - k) * (1 - fly);
     x.p.set(Math.sin(a) * 1.55 * (1 - k), 0.35 + Math.sin(spin * 2) * 0.2 + fly * 0.9 - k * 0.2, Math.cos(a) * 1.5 * (1 - k) + k * 1.45);
     // (stood on its heel, sole facing out; flat and flapping in the air)
-    x.r.set(-1.15 * (1 - fly) + k * -0.4 + fly * Math.sin(t * 24) * 0.5, a * (1 - fly) + Math.PI * 0, fly * Math.sin(t * 24) * 0.25, 'YXZ');
+    x.r.set(-1.15 * (1 - fly) + k * -0.4 + fly * Math.sin(t * 24) * 0.5, a * (1 - fly), fly * Math.sin(t * 24) * 0.25, 'YXZ');
     const sq = spring(st, 'q', k > 0.9 ? 1.35 : 1, dt, 300, 13);
     x.s.set(1.1 * sq, 1.1 * (2 - sq), 1.1 * sq);
     p.star.p.set(0.75, 0.9, 1.5); p.star.s.setScalar(k > 0.75 ? 1.3 : 0); p.star.r.z = t * 3;

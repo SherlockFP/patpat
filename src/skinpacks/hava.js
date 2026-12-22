@@ -1,6 +1,6 @@
 // HAVA DURUMU (act bosses): six kinds of weather and the four seasons. Lazy chunk; rows in catalog.js.
 import * as THREE from 'three';
-import { TAU, P, ico, cyl, box, torus, warp, build, toy, core, ride, spring } from './kit.js';
+import { TAU, P, ico, cyl, box, torus, build, toy, core, ride, spring } from './kit.js';
 import { hash, clamp, cone, fib, aim, riser } from './packb.js';
 
 // ---------- Huysuz Bulut: a sulking cloud that darkens with the combo, spits lightning on a hit and rains on landing ----------

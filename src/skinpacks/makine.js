@@ -1,6 +1,6 @@
 // MAKİNELER (KÂBUS crowns): six contraptions and the dream machine. Lazy chunk; rows in catalog.js.
 import * as THREE from 'three';
-import { TAU, P, ico, cyl, box, torus, lathe, warp, build, toy, core, ride, spring, loadModels } from './kit.js';
+import { TAU, P, ico, cyl, box, torus, lathe, build, toy, core, ride, spring, loadModels } from './kit.js';
 import { hash, clamp, cone, disc, fib, aim, wheel, cog, part, riser } from './packb.js';
 
 export const load = () => loadModels(['lokomotif', 'dolmus', 'gramofon']);
@@ -230,7 +230,7 @@ function lokomotif() {
 function kabusMakinesi() {
   const BRASS = 0xf2b63a;
   const glass = build([['body', P(ico(1, 3), (x, y, z) => [hash(x * 3 | 0, y * 3 | 0, z * 3 | 0) < 0.2 ? 0xb890ff : 0x5a2ad8, 0.46])]]);
-  const moonCog = (r, col, p, tilt) => [P(torus(r, 0.07, 4, 16), col, p, tilt), ...Array.from({ length: 8 }, (_, i) => { const a = i * TAU / 8, g = box(0.13, 0.11, 0.1).translate(Math.cos(a) * (r + 0.09), Math.sin(a) * (r + 0.09), 0).rotateZ(0); return P(g, col, p, tilt); })];
+  const moonCog = (r, col, p, tilt) => [P(torus(r, 0.07, 4, 16), col, p, tilt), ...Array.from({ length: 8 }, (_, i) => { const a = i * TAU / 8, g = box(0.13, 0.11, 0.1).translate(Math.cos(a) * (r + 0.09), Math.sin(a) * (r + 0.09), 0); return P(g, col, p, tilt); })];
   const star = () => { const s = new THREE.Shape(); for (let i = 0; i < 10; i++) { const a = Math.PI / 2 + i * TAU / 10, r = i % 2 ? 0.1 : 0.25; s[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r); } return [P(new THREE.ShapeGeometry(s), [0xffe23a, 0.02])]; };
   const yeti = [P(ico(0.36, 1), 0xf4f0e6, [0, -0.12, 0]), P(ico(0.24, 2), 0x9fc8e8, [0, -0.12, 0.2], null, [1, 0.85, 0.8]), P(box(0.11, 0.025, 0.03), 0x17345c, [-0.1, -0.07, 0.41]), P(box(0.11, 0.025, 0.03), 0x17345c, [0.1, -0.07, 0.41]),
     P(cone(0.24, 0.42, 8), 0x3a62d8, [0.1, 0.32, 0.02], [0, 0, -0.45]), P(ico(0.09, 0), 0xffffff, [0.25, 0.52, 0.02])];
