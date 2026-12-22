@@ -132,15 +132,15 @@ function kutupIsigi() {
   const N = 16, green = [0x12e88a, 0x20d8c0, 0x3a9aff, 0x9a5aff];
   const slat = (i) => {
     const g = new THREE.PlaneGeometry(0.36, 1.25, 1, 4); g.translate(0, 0.625, 0);
-    return P(g, (x, y) => (y < 0.31 ? [green[0], 0.95] : y < 0.62 ? [green[i % 3 ? 1 : 0], 0.75] : y < 0.94 ? [green[2], 0.5] : [green[3], 0.28]));
+    return P(g, (x, y) => (y < 0.31 ? [green[0], 0.95] : y < 0.62 ? [green[i % 3 ? 1 : 0], 0.75] : y < 0.94 ? [green[2], 0.7] : [green[3], 0.45]));
   };
   const b = build(Array.from({ length: N }, (_, i) => [`s${i}`, slat(i)]));
   const material = toy({ alpha: true, shine: 5, emissive: 0x103828 });
   material.side = THREE.DoubleSide;
-  const st = { h: 0.55, c: 0 };
+  const st = { h: 0.85, c: 0 };
   let phase = 0;
   return ride(b, material, (p, dt, t, rx) => {
-    const h = spring(st, 'h', 0.6 + Math.min(1, rx.combo / 16 + rx.stage * 0.14) * 0.75, dt, 50, 9);
+    const h = spring(st, 'h', 0.9 + Math.min(1, rx.combo / 16 + rx.stage * 0.14) * 0.55, dt, 50, 9);
     const crown = clamp(spring(st, 'c', rx.air > 0.02 ? 1 : 0, dt, 90, 11), 0, 1);
     phase += dt * (2 + rx.speed * 5 + rx.grow * 8);
     for (let i = 0; i < N; i++) {

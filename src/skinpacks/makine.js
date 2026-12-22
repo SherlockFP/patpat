@@ -14,7 +14,7 @@ function smoke(p, n, t, x, y, z, k, rise = 1.1, dx = 0, dz = 0) {
   }
 }
 /** a vehicle's heading: three-quarter on to you while it stands, nose first down the road (a touch side-on) when it rolls */
-const heading = (st, rx, dt) => spring(st, 'h', rx.speed > 0.15 ? Math.PI - 0.55 - rx.turn * 0.3 : -0.65, dt, 40, 10);
+const heading = (st, rx, dt) => spring(st, 'h', rx.speed > 0.15 ? Math.PI - 0.8 - rx.turn * 0.3 : -0.65, dt, 40, 10);
 
 // ---------- Kurmalı Saat: an alarm clock on a brass cog; the hands race with the speed, the bells ring on landing, a cuckoo at a big combo ----------
 function saat() {
@@ -197,7 +197,7 @@ function dalgic() {
 
 // ---------- Buharlı Loko: the chubby engine chuffs down the road, its rods turning with the distance; a wagon joins at each size step ----------
 function lokomotif() {
-  const S = 0.78, at = [0, -1, 0], M = (n, stand) => part('lokomotif', n, S, at, stand);
+  const S = 0.9, at = [0, -1, 0], M = (n, stand) => part('lokomotif', n, S, at, stand);
   const body = M('body', () => P(box(1.4, 1.2, 2), 0x22313f, [0, at[1] + 0.8, 0])), rod = M('rod'), wagon = M('wagon', () => P(box(1.2, 0.8, 1.3), 0xd8343a, [0, at[1] + 0.6, -1.6]));
   const wheels = [0, 1, 2, 3].map((i) => M(`wheel${i}`, () => P(cyl(0.3, 0.3, 0.2, 10), 0xd8343a, [i < 2 ? -0.5 : 0.5, at[1] + 0.3, i & 1 ? 0.3 : -0.4], [0, 0, Math.PI / 2])));
   const wagon2 = wagon.geo.clone().translate(0, 0, -1.5 * S);
@@ -219,7 +219,7 @@ function lokomotif() {
     for (let i = 0; i < 4; i++) p[`w${i}`].r.x = roll;
     p.rod.p.y = p.rod.rest.y - p.loco.rest.y + Math.sin(roll) * 0.1; p.rod.p.z = p.rod.rest.z - p.loco.rest.z + Math.cos(roll) * 0.1;
     // (wagons snake behind the engine)
-    for (let i = 0; i < 2; i++) { const c = p[`c${i}`], on = rx.stage >= 1 + i * 3 || rx.combo >= 8 + i * 22; c.s.setScalar(on ? 1 : 0); c.r.y = -rx.turn * 0.2 * (i + 1); c.p.x = Math.sin(t * 7 - i * 2) * 0.04 * rx.speed + rx.turn * 0.25 * (i + 1); }
+    for (let i = 0; i < 2; i++) { const c = p[`c${i}`], on = rx.stage >= 2 + i * 2 || rx.combo >= 12 + i * 18; c.s.setScalar(on ? 1 : 0); c.r.y = -rx.turn * 0.2 * (i + 1); c.p.x = Math.sin(t * 7 - i * 2) * 0.04 * rx.speed + rx.turn * 0.25 * (i + 1); }
     p.lamp.s.setScalar(rx.combo >= 5 ? 1.25 : 0.7);
     const fz = Math.cos(a) * 0.6 * S, fx = Math.sin(a) * 0.6 * S;   // the chimney
     smoke(p, 6, t + rx.dist * 0.2, fx, p.loco.p.y + 1.95, fz, 0.6 + rx.speed * 0.4 + (rx.air > 0.02 ? 0.5 : 0), 1.0, 0, rx.speed * 1.1);

@@ -78,9 +78,9 @@ function caydanlik() {
 
 // ---------- Çamaşır Günü: a washing machine on a roller, clothes tumbling behind the porthole; folded laundry piles up on top ----------
 function camasir() {
-  const WHITE = 0xf3f6fb, DARK = 0x24406e, COLS = [0xff5a5a, 0xffc400, 0x2fb8f0, 0x4fd06a, 0x9a5ae0];
+  const WHITE = 0xffffff, DARK = 0x24406e, COLS = [0xff5a5a, 0xffc400, 0x2fb8f0, 0x4fd06a, 0x9a5ae0];
   const body = new THREE.BoxGeometry(1.8, 1.62, 1.3).toNonIndexed();
-  const shell = [P(body, (x, y, z) => (y > 0.7 ? 0xc4d4ea : WHITE), [0, 0.2, 0]), P(box(1.86, 0.36, 1.36), 0x3f8ae0, [0, 0.86, 0]),
+  const shell = [P(body, (x, y, z) => (y > 0.7 ? 0x8fe0d8 : Math.abs(z) > 0.6 ? 0x4cc8c0 : 0x2f9aa0), [0, 0.2, 0]), P(box(1.86, 0.36, 1.36), 0x2a62c8, [0, 0.86, 0]),
     P(disc(0.14, 12), 0xffc400, [-0.55, 0.86, 0.695]), P(disc(0.09, 10), 0xff5a5a, [0.35, 0.86, 0.695]), P(disc(0.09, 10), 0x4fd06a, [0.62, 0.86, 0.695]),
     P(disc(0.6, 24), DARK, [0, 0.08, 0.66]), P(torus(0.6, 0.11, 6, 24), 0x8fa3b8, [0, 0.08, 0.68])];
   const cloth = (i) => [P(ico(0.17, 1), COLS[i], null, null, [1.25, 0.85, 0.5]), P(box(0.12, 0.26, 0.08), COLS[i], [0.12, -0.08, 0], [0, 0, 0.5])];
