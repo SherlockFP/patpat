@@ -275,7 +275,6 @@ export class CigRules {
     g._h('sfx', 'rumble');
     if (b.r >= 1.1 * planAt(g.L, F.d)) {
       F.state = 2; F.t = 7;
-      g.stats.ferry = 1;
       this._bonus(0.05, 'BUZ KIRILDI! VAPUR YÜZÜYOR', x, this._ground(x, F.d) + 1, F.d);
       g._h('flash', 'gold');
     } else {
@@ -390,6 +389,7 @@ export class CigRules {
   // ---------------------------------------------------------------- drawing (into CigPlus' meshes: S solid, Gl translucent)
   draw(S, Gl, TP) {
     const g = this.g, b = g.ball, w = g.world, t = this.t, L = g.L;
+    if (this.train?.group) this.train.group.visible = g.G.state === 'play';
     if (g.G.state !== 'play') { if (this.twin) this.twin.visible = false; return; }
     const lo = b.d - 30, hi = b.d + 230, tilt = (x, d) => g.plus._tilt(x, d);
     const flat = (M, x, d, up, sx, sz, r, gr, bl, a) => M.emit(TP.disc, x, this._ground(x, d) + up, -d, 0, sx, 1, sz, tilt(x, d), 0, r, gr, bl, a);

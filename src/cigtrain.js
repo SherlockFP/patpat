@@ -52,7 +52,7 @@ export class CigTrain {
     const g = this.g, b = g.ball, G = g.G;
     this.bumpT -= dt;
     if (this.fold > 0) this.fold = Math.max(0, this.fold - dt * 3);
-    if (off || this.done) { this.on = false; return; }
+    if (off || this.done) { this.on = false; return; }   // shortcut: past the last gate the train is just gone, give it a siding if players miss it
     if (!this.on) {
       if (b.d < this.from) return;
       this.on = true;
