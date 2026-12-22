@@ -251,8 +251,8 @@ function tirtil() {
 
 // ---------- Dost Konvoyu (showpiece): the six friends walk a ring on top of a flowering meadow ball; one more joins per size step ----------
 function dostKonvoyu() {
-  const flowers = Array.from({ length: 20 }, (_, i) => {
-    const y = 1 - (i + 0.5) / 10, rr = Math.sqrt(1 - y * y), a = i * 2.39996, d = new THREE.Vector3(Math.cos(a) * rr, y, Math.sin(a) * rr);
+  const flowers = Array.from({ length: 18 }, (_, i) => {
+    const y = 1 - (i + 0.5) / 9, rr = Math.sqrt(1 - y * y), a = i * 2.39996, d = new THREE.Vector3(Math.cos(a) * rr, y, Math.sin(a) * rr);
     const e = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d));
     const col = [0xffffff, 0xffd23a, 0xff5ca8, 0x9a7aff, 0xff7a3a][i % 5];
     return [bit(new THREE.ConeGeometry(0.14, 0.05, 6, 1, true), col, [d.x * 0.93, d.y * 0.93, d.z * 0.93], [e.x, e.y, e.z]), bit(new THREE.OctahedronGeometry(0.06, 0), i % 5 === 1 ? 0xc9641a : 0xffd23a, [d.x * 0.97, d.y * 0.97, d.z * 0.97])];

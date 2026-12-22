@@ -9,25 +9,25 @@ const clamp01 = (v) => Math.max(0, Math.min(1, v));
 const INK = 0x1a1410, WHITE = 0xffffff, WOOD = 0x6b3f22;
 const eye = (x, y, z, r, d = 1) => [bit(ico(r, d), WHITE, [x, y, z], null, [1, 1.15, 0.6]), bit(ico(r * 0.6, 0), INK, [x, y, z + r * 0.5], null, [1, 1.15, 0.6]), ...(d ? [bit(ico(r * 0.22, 0), WHITE, [x + r * 0.25, y + r * 0.35, z + r * 0.9])] : [])];
 /** a rolling ball of radius r for the upright skins to stand on */
-const wheel = (r, a, b, k = 4) => build([['body', bit(ico(r, 2), (x, y, z) => (Math.sin(Math.atan2(y, z) * k) > 0 ? a : b))]]);
+const wheel = (r, a, b, k = 4, d = 2) => build([['body', bit(ico(r, d), (x, y, z) => (Math.sin(Math.atan2(y, z) * k) > 0 ? a : b))]]);
 
 // ---------- Doğuran Kazan: a copper cauldron with a rattling lid; at every size step it gives birth to a little pot that hops after it ----------
 function doganKazan() {
   const copper = (x, y, z) => (y < -0.42 ? 0x3a2a24 : [0xc86a2a, 0xd97e36, 0xb85a20, 0xe8904a][cell(4.5, x, y, z) * 4 | 0]);
   const pot = (seg = 14) => lathe([[0.01, -0.62], [0.5, -0.56], [0.84, -0.28], [0.92, 0.12], [0.76, 0.5], [0.82, 0.62], [0.95, 0.68], [0.8, 0.74], [0.01, 0.6]], seg);
-  const ear = (s) => bit(torus(0.24, 0.065, 5, 10), 0x6a3a1a, [s * 1.0, 0.28, 0], [0, 0, 0]);
+  const ear = (s) => bit(torus(0.24, 0.065, 4, 8), 0x6a3a1a, [s * 1.0, 0.28, 0], [0, 0, 0]);
   const small = (i) => {
     const g = pot(8); g.scale(0.44, 0.44, 0.44);
     return [P(g, copper), bit(cyl(0.34, 0.36, 0.07, 8), 0xe8904a, [0, 0.33, 0]), bit(ico(0.08, 0), WOOD, [0, 0.42, 0]), ...eye(-0.13, 0.03, 0.38, 0.11, 0), ...eye(0.13, 0.03, 0.38, 0.11, 0), bit(box(0.16, 0.035, 0.02), INK, [0, -0.11, 0.41])];
   };
   const b = build([
     ['pot', null, [0, -0.3, 0]],
-    ['body', [P(pot(), copper), ear(-1), ear(1), ...eye(-0.3, 0.14, 0.84, 0.21), ...eye(0.3, 0.14, 0.84, 0.21), bit(torus(0.14, 0.04, 5, 10, Math.PI), INK, [0, -0.14, 0.92], [0, 0, Math.PI]),
-      ...Array.from({ length: 12 }, (_, i) => bit(ico(0.05, 0), 0xffd98a, [Math.sin((i / 12) * TAU) * 0.79, 0.49, Math.cos((i / 12) * TAU) * 0.79]))], [0, -0.3, 0], 'pot'],
+    ['body', [P(pot(), copper), ear(-1), ear(1), ...eye(-0.3, 0.14, 0.84, 0.21), ...eye(0.3, 0.14, 0.84, 0.21), bit(torus(0.14, 0.04, 4, 8, Math.PI), INK, [0, -0.14, 0.92], [0, 0, Math.PI]),
+      ...Array.from({ length: 12 }, (_, i) => bit(new THREE.OctahedronGeometry(0.055, 0), 0xffd98a, [Math.sin((i / 12) * TAU) * 0.79, 0.49, Math.cos((i / 12) * TAU) * 0.79]))], [0, -0.3, 0], 'pot'],
     ['lid', [bit(cyl(0.62, 0.8, 0.18, 16), 0xe8904a, [0, 0.82, 0]), bit(cyl(0.3, 0.62, 0.14, 16), 0xc86a2a, [0, 0.97, 0]), bit(ico(0.17, 1), WOOD, [0, 1.14, 0])], [0, 0.74, -0.4], 'pot'],
     ...Array.from({ length: 4 }, (_, i) => [`p${i}`, small(i)]),
   ]);
-  const ball = wheel(0.5, 0x8a4a1a, 0xc86a2a);
+  const ball = wheel(0.5, 0x8a4a1a, 0xc86a2a, 4, 1);
   const HOME = [[-1.2, 0.75], [1.2, 0.75], [-0.62, 1.45], [0.62, 1.45]], N = ['p0', 'p1', 'p2', 'p3'], pop = N.map(() => ({ s: 0 }));
   const st = { l: 0, q: 1, hide: 0 };
   let was = 0, stage = 0, shake = 0;

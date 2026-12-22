@@ -92,7 +92,7 @@ function kesifAraci() {
 function kuyrukluYildiz() {
   const lump = warp(ico(0.92, 4), (x, y, z) => 1 + (cell(2.6, x, y, z) - 0.45) * 0.2);
   const crack = (x, y, z) => Math.abs(Math.sin(x * 5 + Math.sin(y * 4) * 2) + Math.sin(z * 4 + y * 3)) < 0.28;
-  const ball = build([['body', P(lump, (x, y, z) => (crack(x, y, z) ? [0xbff4ff, 0] : [0x8fd0ff, 0x6fa8e8, 0x33475f, 0xc8ecff][cell(3.2, x, y, z) * 4 | 0]))]]);
+  const ball = build([['body', P(lump, (x, y, z) => (crack(x, y, z) ? [0xbff4ff, 0.6] : [0x8fd0ff, 0x6fa8e8, 0x33475f, 0xc8ecff][cell(3.2, x, y, z) * 4 | 0]))]]);
   // a cone from the ball to the tail's tip, apex along +y; the part turns +y into the tail direction
   const cone = (r, h, col, a, dx = 0) => bit(new THREE.ConeGeometry(r, h, 9, 1, true), [col, a], [dx, h / 2 + 0.25, 0]);
   const b = build([
@@ -118,7 +118,7 @@ function kuyrukluYildiz() {
     trail: { color: 0x8fd0ff, color2: 0xffffff, glow: true },
     rig: [{ m: 'out', s: 'spark', n: 10, rate: 7, cols: [0xbff4ff, 0xffffff, 0xffe0a0], size: 0.3, up: 0.3, sp: 1.6, life: 0.6, R: 0.9, add: 0 }],
     snd: { hit: ['crash_glass', 2.2, 0.25] },
-  }, { geometry: ball.geometry, material: toy({ glow: 0.9, shine: 90, spec: 0xaaddff }), face: true });
+  }, { geometry: ball.geometry, material: toy({ glow: 1.8, shine: 90, spec: 0xaaddff }), face: true });   // (0.6: see-through once flattened for the arena, never a hole)
 }
 
 // ---------- Tutulma: a black moon inside a gold corona; the combo grows a diamond on its rim, at 12 the corona flares ----------
@@ -175,7 +175,7 @@ function goktasi() {
     const wide = Math.max(0, spring(st, 'w', 0, dt, 30, 4)), n = Math.min(8, 3 + Math.floor(rx.combo / 3) + rx.stage);
     spin += dt * (1.3 + rx.speed * 2.5);
     for (let i = 0; i < 8; i++) {
-      const x = p[R[i]], ring = i % 3, a = spin * (1 + ring * 0.12) + i * 2.4, r = 1.4 + ring * 0.08 + wide * 0.6, tilt = [0.12, 0.5, -0.45][ring];
+      const x = p[R[i]], ring = i % 3, a = spin * (1 + ring * 0.12) + i * 2.4, r = 1.4 + ring * 0.08 + wide * 0.6, tilt = ring === 0 ? 0.12 : ring === 1 ? 0.5 : -0.45;
       const c = Math.cos(a) * r, s = Math.sin(a) * r;
       x.p.set(c, c * Math.sin(tilt) + s * 0.12 + Math.min(0.3, rx.air * 0.6) - rx.land * 0.2, s); x.r.set(a * 1.7, a, i);
       x.s.setScalar(Math.max(0, spring(pop[i], 's', i < n ? 1 : 0, dt, 220, 12)));

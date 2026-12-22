@@ -31,7 +31,7 @@ export const earnText = (e, need) => ({
   zones: () => `Rush'ta ${e.n} gizli geçit bul`, eggs: () => `${e.n} sır keşfet`, set: () => `Setin diğer ${need} parçasını topla`,
   lantern: () => `${e.n} fener yak`,
 }[e.t])();
-const GO = { card: 'rush', level: 'rush', village: 'village', cig: 'cig', arena: 'arena', act: 'camp', kabus: 'camp', zones: 'rush' };
+const GO = { card: 'rush', level: 'rush', village: 'village', cig: 'cig', arena: 'arena', act: 'camp', kabus: 'camp', zones: 'rush', lantern: 'village' };
 
 // ---- YETI PAZARI: 3 weekly offers seeded by the ISO week (same for everyone, refreshes Monday 00:00 local) ----
 function isoWeekInfo(d = new Date()) {
