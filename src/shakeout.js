@@ -32,7 +32,7 @@ export function pickHeap(eaten, has) {
   return list;
 }
 
-/** 'TOPTAN ÇIKANLAR: 41 penguen · 3 polis arabası · 1 otel' (most numerous first; the 4 biggest counts, then the rarest if it missed them). */
+/** 'TOPTAN DÖKÜLENLER: 41 penguen · 3 polis arabası · 1 otel' (most numerous first; the 4 biggest counts, then the rarest if it missed them). */
 export function heapLine(list) {
   const en = getLang() === 'en';
   const byName = new Map();   // (several house models are all 'EV': one entry)
@@ -45,7 +45,7 @@ export function heapLine(list) {
   const best = named.find((e) => e.rare);
   if (best && !top.includes(best)) top[top.length - 1] = best;
   const name = (e) => tr(e.label).toLocaleLowerCase(en ? 'en-US' : 'tr-TR');
-  return top.length ? tr('TOPTAN ÇIKANLAR') + ': ' + top.map((e) => e.n + (en ? '× ' : ' ') + name(e)).join(' · ') : '';
+  return top.length ? tr('TOPTAN DÖKÜLENLER') + ': ' + top.map((e) => e.n + (en ? '× ' : ' ') + name(e)).join(' · ') : '';
 }
 
 let kitMat = null;
@@ -220,6 +220,7 @@ export class Shakeout {
     if (!card) return;
     this.card = card;
     card.style.background = 'linear-gradient(rgba(10,28,60,.72), rgba(10,28,60,.42) 40%, rgba(10,28,60,.6))';
+    if (card.classList.contains('simple')) return;      // (the first wins: no loot strip)
     const add = (tag, css, text) => { const el = document.createElement(tag); el.style.cssText = css; el.textContent = text; return el; };
     const row = add('div', 'display:flex;gap:10px;align-items:center;justify-content:center;width:min(calc(100% - 24px),380px);margin:2px auto;flex:none;z-index:1', '');
     row.className = 'shake-row';

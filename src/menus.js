@@ -2148,7 +2148,7 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
     const stars = Math.max(0, Math.min(3, d.stars !== undefined ? d.stars : met.filter(Boolean).length));
     const rw = d.rewards || {};
     const boss = !!(lv && lv.boss);
-    const ov = el('div', 'fm-resov');
+    const ov = el('div', 'fm-resov' + (d.simple ? ' simple' : ''));      // simple (the first mountain wins): stars, lantern, next reward, NEXT
     ov.setAttribute('role', 'dialog');
     ov.setAttribute('aria-modal', 'true');
     ov.setAttribute('aria-label', 'Bölüm tamam');
@@ -2160,7 +2160,7 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
     const starEls = [0, 1, 2].map(() => el('span', 'fm-bigstar', '★'));
     for (const s of starEls) bs.appendChild(s);
     ov.appendChild(bs);
-    if (lv && stars < 3) {      // the missing star as a subline of the star row (not a purple button-like card that pushes RETRY off screen)
+    if (lv && stars < 3 && !d.simple) {      // the missing star as a subline of the star row (not a purple button-like card that pushes RETRY off screen)
       const mi = lv.goals.findIndex((g, i) => !met[i]);
       if (mi >= 0 && lv.goals[mi].text) ov.appendChild(el('div', 'fm-rhint', `⭐ ${mi + 1}. yıldız: ${lv.goals[mi].text}`));
     }
@@ -2175,7 +2175,7 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
     }
     if (stars === 0) confetti(20);
 
-    if (lv) {
+    if (lv && !d.simple) {
       const gl = el('div', 'fm-rgoals');
       lv.goals.forEach((g, i) => {
         const row = el('div', `fm-rgoal ${met[i] ? 'got' : 'miss'}`);
@@ -2187,7 +2187,7 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
     }
 
     const chips = [...new Set((Array.isArray(d.chips) ? d.chips.slice() : []).concat(rewardChips(rw)))].filter((c) => keyOpen('season') || !c.startsWith('🧣'));   // (one flake tile, even when the caller also passes one)
-    if (chips.length) {
+    if (chips.length && !d.simple) {
       const rc = el('div', 'fm-rchips');
       const nh = chips.length - (/^(⚪|🏘️)/.test(chips[0]) ? 1 : 0), cols = nh <= 3 ? Math.max(1, nh) : (nh % 2 === 0 && nh !== 6 ? 2 : 3);
       rc.style.cssText = `display:grid;grid-template-columns:repeat(${cols},minmax(0,1fr));gap:6px;justify-items:stretch;width:min(calc(100% - 24px),380px);margin-left:auto;margin-right:auto`;
@@ -2211,12 +2211,12 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
     const done = (fn) => () => { sfx('confirm'); closeResult(); if (fn) { try { fn(); } catch { /* ignore */ } } };
     const btns = el('div', 'fm-rbtns');
     // score chase: under 3 stars the fastest path is RETRY (big); a perfect clear leads on
-    const retryFirst = !!lv && stars < 3 && !!d.hasNext;
+    const retryFirst = !!lv && stars < 3 && !!d.hasNext && !d.simple;
     if (d.hasNext && !retryFirst) btns.appendChild(button('fm-btn big green', LB.next || 'SONRAKİ BÖLÜM ▶', done(h.onNext)));
     if (retryFirst) btns.appendChild(button('fm-btn big green', LB.retry || '↻ TEKRAR', done(h.onRetry)));
     const second = retryFirst ? button('fm-btn blue', LB.next || 'SONRAKİ ▶', done(h.onNext)) : button('fm-btn blue', LB.retry || '↻ TEKRAR', done(h.onRetry));
     if (retryFirst) second.style.flex = '1.2 1 0';   // the main path (next mountain) keeps most of the row next to RETRY
-    btns.appendChild(add(el('div', 'row'), second, button('fm-btn', LB.map ? '⛰️ ' + LB.map : '🗺️ HARİTA', done(h.onMap))));
+    if (!d.simple || !d.hasNext) btns.appendChild(add(el('div', 'row'), second, button('fm-btn', LB.map ? '⛰️ ' + LB.map : '🗺️ HARİTA', done(h.onMap))));
     ov.appendChild(btns);
     ov.addEventListener('touchmove', (e) => e.stopPropagation(), { passive: true });
     host.appendChild(ov);
