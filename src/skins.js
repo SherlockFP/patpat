@@ -2771,7 +2771,7 @@ export function setGoldBall(on) {
 // ---------- the lazy set packs (one chunk per set; BUILDERS grows as they arrive) ----------
 const PACK_OF = Object.fromEntries(SET_ROWS.map((r) => [r.id, r.set]));
 const PACKS = {
-  sokak: () => import('./skinpacks/sokak.js'), oyuncak: () => import('./skinpacks/oyuncak.js'), hava: () => import('./skinpacks/hava.js'), ev: () => import('./skinpacks/ev.js'),
+  sokak: () => import('./skinpacks/sokak.js'), oyuncak: () => import('./skinpacks/oyuncak.js'), hava: () => import('./skinpacks/hava.js'), ev: () => import('./skinpacks/ev.js'), makine: () => import('./skinpacks/makine.js'),
 };
 const loading = {};
 /** resolves when makeSkin(id) can build the real thing (at once for every skin outside the set packs) */

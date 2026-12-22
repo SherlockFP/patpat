@@ -9,7 +9,7 @@ export const SKIN_SETS = [
   { id: 'hayvan', name: 'YOL ARKADAŞLARI', mode: 'ARENA', built: false },
   { id: 'hava', name: 'HAVA DURUMU', mode: 'MACERA', built: true },
   { id: 'masal', name: 'MASAL', mode: 'KÖYÜ IŞIT', built: false },
-  { id: 'makine', name: 'MAKİNELER', mode: 'KÂBUS', built: false },
+  { id: 'makine', name: 'MAKİNELER', mode: 'KÂBUS', built: true },
 ];
 
 const card = (k) => ({ t: 'card', k }), level = (n) => ({ t: 'level', n }), house = (k) => ({ t: 'village', k, n: 3 });
