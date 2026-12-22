@@ -20,7 +20,7 @@ ok('perfect pays most', r1.pts > r2.pts && r2.pts > r0.pts);
 ok('perfect flows most', r1.flow > r2.flow && r2.flow >= r0.flow);
 eq('early keeps the old payout', r0.pts, 100);
 eq('early keeps the old flow', r0.flow, 4);
-ok('only perfect pauses', r1.stop > 0 && r0.stop === 0 && r2.stop === 0);
+ok('no turn freezes the world (only a crash does)', !r0.stop && !r1.stop && !r2.stop);
 ok('streak raises perfect', turnReward(1, 3).pts > turnReward(1, 0).pts);
 eq('streak is capped', turnReward(1, 99).pts, turnReward(1, 4).pts);
 eq('negative streak is safe', turnReward(1, -5).pts, turnReward(1, 0).pts);

@@ -60,9 +60,9 @@ export const turnGrade = (f) => (f >= TURN_LATE_F0 ? 2 : f >= TURN_PERFECT_F0 ? 
 
 /** Score points (x mult), flow and hit-pause seconds of a turn; `streak` = perfect turns in a row before this one. */
 export function turnReward(g, streak = 0) {
-  if (g === 1) return { pts: 250 + 50 * Math.min(4, Math.max(0, streak)), flow: 8, stop: 0.05 };
-  if (g === 2) return { pts: 150, flow: 5, stop: 0 };
-  return { pts: 100, flow: 4, stop: 0 };
+  if (g === 1) return { pts: 250 + 50 * Math.min(4, Math.max(0, streak)), flow: 8 };
+  if (g === 2) return { pts: 150, flow: 5 };
+  return { pts: 100, flow: 4 };
 }
 
 /** Tier of the HUD combo chip (5 / 10 / 20 / 50): the 3D feedback grows in the same steps as the number on screen. */

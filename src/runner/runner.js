@@ -184,6 +184,11 @@ const snowy = (o) => {
 };
 const groundPal = (base, d) => { let m = _gp.get(d); if (!m) _gp.set(d, m = new Map()); let o = m.get(base); if (!o) { m.set(base, o = Object.assign({}, base, d.ground, d.ground && { checker: false })); snowy(o); } return o; };
 const NO_DEF = {};
+const KEYS = typeof matchMedia === 'function' && matchMedia('(pointer: fine)').matches;
+const LOOP_IN = 1.2, LOOP_OUT = 0.9, LOOP_TURN = 3 * 60 * Math.PI / 180;      // seconds into and out of the ring view; rad/s the view may turn while it blends
+const softLimit = (v, knee, max) => Math.abs(v) <= knee ? v : Math.sign(v) * (knee + (max - knee) * Math.tanh((Math.abs(v) - knee) / (max - knee)));
+const lerp = (a, b, k) => a + (b - a) * k;
+const smooth01 = (v) => { const k = clamp(v, 0, 1); return k * k * (3 - 2 * k); };
 const BALL_Y = 0.36;      // the ball's place in Rush: this share of the half screen below the middle (68 % down)
 const CH_SKY = { orman: 'dawn', ray: 'canyon', rampa: 'canyon', duello: 'night', kaydirak: 'night' };      // chapter -> sky backdrop (biomes.js setBackdrop); the rest keep the procedural sky
 const SP_RMAX = 0.05;      // set-piece camera: the ball's largest on-screen radius, as a share of the screen height
@@ -392,7 +397,7 @@ export class Runner {
     this.lastSafe = { s: RUN_START, u: 0 };
     this.safeT = 0;
     this.timeScale = 1;
-    this.slowUntil = -1; this._lmP = null; this.lmK = 0;
+    this.slowUntil = -1;
     this.slowScale = 1;
     this.warpT = 0;
     // ---- Sonic layer (Rush only): bunny-hop chain, momentum -> BLAST, dive bounce, hold jump, Yeti lunge, opening shot ----
@@ -506,7 +511,6 @@ export class Runner {
     this._multTop = -1;                 // highest multiplier step announced
     this._dieAt = 0;
     this._progT = 0;
-    this.lastSmashStop = -9;
     this.smashTimes = [];
     this.rampT = 0;
     this.cannonN = 0; this.cannonCd = 0; this.cannonT = 0; this.slideT = 0; this.slideMsgT = 0; this.tunnelMsgT = 0;
@@ -579,7 +583,7 @@ export class Runner {
     this.camU = 0;
     this.camLookU = 0;
     this.camRoundK = 0; this.camAirK = 0;
-    this.camLoopK = 0; this.camLoop = null; this.camLC = new THREE.Vector3(); this.camLS = new THREE.Vector3(); this.camLT = new THREE.Vector3(); this.camCorkK = 0; this.camHi = 0; this.camHiS = 0; this.setPiece = false; this.spLow = 0;     // ring camera: the ring being framed, its smoothed centre, the side the camera sits on
+    this.camLoopK = 0; this.camLoop = null; this.camLC = new THREE.Vector3(); this.camLS = new THREE.Vector3(); this.camLT = new THREE.Vector3(); this.camCorkK = 0; this.camSw = 1; this.camAim = new THREE.Vector3(); this.camSide = new THREE.Vector3(); this.camWait = new THREE.Vector3(); this.camFrom = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()]; this.setPiece = false; this.spLow = 0;     // ring camera: the ring being framed, its smoothed centre, the side the camera sits on
     this.tilt = 0;
     this.leanT = 0;
     this.hitStop = 0;
@@ -890,7 +894,7 @@ export class Runner {
     this._secPc = pc;
     if (pc.secName && !this.level && !this.daily) this.markSection(pc.secK);
     const nm = pc.secName || SECTION_NAME[pc.kind];      // (track.js SECS: a set-piece section names its first piece)
-    if (!nm || this.level || this.state !== 'play' || this.tut) return;
+    if (!nm || pc.loop || this.level || this.state !== 'play' || this.tut) return;      // (a ring: its DÖNGÜ! call-out says it, a strip would sit on the ball at the top)
     if ((this.lmEnd || 0) > this.time) { this.after(this.lmEnd - this.time + 0.2, () => { if (this._secPc === pc && this.b.s < pc.s1) this.sectionStrip(pc); }); return; }      // (the landmark card sits in the same place)
     if (this.chap && this.b.s < this.chap.s0 + 30) return;      // the chapter pill + first-entry sentence own the first 30 m (one message at a time)
     if (ROUND_KINDS.has(pc.kind) || this.peak()) this.slot(7.5, true);      // the set piece's name always shows (a small pill) and holds the centre slot: flavour and skill tags wait (its own DÖNGÜ! call-out, 11, still lands)
@@ -1300,10 +1304,10 @@ export class Runner {
     if (open) {
       if (!this.jnOpen) {
         this.jnCueT = -1;
-        this.tip('turn', 'VİRAJ: köşede dönüş yönüne kaydır!', false);
+        this.tip('turn', KEYS ? 'VİRAJ: köşede ← → ya da A D ile dön!' : 'VİRAJ: köşede dönüş yönüne kaydır!', false);
         if (this.jnTut) {
           this.juncSlow = true;
-          ui.hint?.(true, J.dir > 0 ? 'SAĞA KAYDIR ➜' : '⬅ SOLA KAYDIR');
+          ui.hint?.(true, KEYS ? (J.dir > 0 ? '→ ya da D: SAĞA DÖN' : '← ya da A: SOLA DÖN') : J.dir > 0 ? 'SAĞA KAYDIR ➜' : '⬅ SOLA KAYDIR');
         }
       }
       if (this.time - this.jnCueT >= 0.08) {
@@ -1345,7 +1349,7 @@ export class Runner {
       this._fkOpen = true;
       this.ctx.ui._annReset?.(); this._fkCards(this._fkTxt);
       this.ctx.audio.chime?.(); this.ctx.platform.haptic('light');
-      this.tip('fork', 'YOL AYRIMI: sola ya da sağa kaydır, yolunu seç!', true);
+      this.tip('fork', KEYS ? 'YOL AYRIMI: ← → ya da A D ile yolunu seç!' : 'YOL AYRIMI: sola ya da sağa kaydır, yolunu seç!', true);
     }
     if (left < Math.max(4.5, vs * 0.13)) this.chooseRoad(p.fork.fork.calm, true);      // nobody swiped: the calm road
   }
@@ -1362,7 +1366,7 @@ export class Runner {
     this.ctx.meta?.track?.('fork', { id: o.id, wild: side !== F.calm, auto: !!auto });
     if (auto) { audio.whoosh?.(); return; }
     this.score += 100 * this.mult; this.addFlow(3);
-    this.fovPunch(4); this.kick += 2; this.hitStop = Math.max(this.hitStop, 0.04);
+    this.fovPunch(4); this.kick += 2;
     if (audio.turnOk) audio.turnOk(true);
     platform.haptic('success'); this.laneSpray(side ? 1 : -1); this.mistBurst(8, 0xffffff, 3.5, 0.9);
   }
@@ -1417,8 +1421,7 @@ export class Runner {
     this.camLookBiasT = 0.7;
     this.mistBurst(6, 0xffffff, 3, 0.9);
     if (g === 1) {
-      // PERFECT: a short hit-pause, an FOV punch, a gold flash, a bell in the song's key and a stretch pop
-      this.hitStop = Math.max(this.hitStop, rw.stop);
+      // PERFECT: an FOV punch, a gold flash, a bell in the song's key and a stretch pop
       this.fovPunch(5);
       this.trauma = Math.min(1, this.trauma + 0.1);
       this.squash = -0.3; this.sqV = 0;
@@ -3338,9 +3341,9 @@ export class Runner {
       }
     }
     this.syncRadius();
-    if (up && !this.level) {       // growth payoff: the ball swells past its new size and eases back, a ring, a held breath
+    if (up && !this.level) {       // growth payoff: the ball swells past its new size and eases back, a ring
       this.rShown = this.b.r * 1.25;
-      this.mistBurst(16, 0xffffff, 6, 1.5); this.warpT = Math.max(this.warpT, 0.18); this.hitStop = Math.max(this.hitStop, 0.04);
+      this.mistBurst(16, 0xffffff, 6, 1.5);
       this.fovPunch(5); this.addMom(0.05);
       this.skillTag('BÜYÜDÜN!', 'BOY ' + (this.tier + 1), 3, 8);
     }
@@ -3379,8 +3382,7 @@ export class Runner {
       this.trauma = Math.min(1, this.trauma + 0.12 + 0.06 * tough);
       this.kick += 1.5 + 0.5 * tough;
       this.squash = Math.max(this.squash, 0.35);
-      if (this.rocketT <= 0 && tough >= 2 && this.time - this.lastSmashStop > 0.3) { this.hitStop = Math.max(this.hitStop, 0.05 + 0.008 * tough); this.lastSmashStop = this.time; audio.bump(0.3 + 0.14 * tough); }
-      b.vs *= this.rocketT > 0 || this.blastT > 0 ? 1 : 0.94;      // (BLAST ploughs through at full speed)
+      if (this.rocketT <= 0 && tough >= 2) audio.bump(0.3 + 0.14 * tough);
       this.shards(e);
       // Smashing makes you STRONGER: a little snow per toughness point (double in YIKIM MODU), a smash streak, a short 'GÜÇ!' flash.
       this.addSnow((0.04 + 0.03 * tough) * (this.rampT > 0 ? 2 : 1));
@@ -3847,14 +3849,13 @@ export class Runner {
       case 'slowmo':
         if (this.slowUntil < e.s1) {
           this.slowUntil = e.s1;
-          this.slowScale = e.scale || 0.4;
+          this.slowScale = 1;      // (the flight keeps the run's pace)
           const c = e.lm && this.chap;
-          this._lmP = e.lm ? this.track.pieceAt(e.s0) : null;
           if (c && !c.bonus) {      // CHAPTER-END LANDMARK (first runs too: a name, no jargon): the postcard card names the hero ahead (the card sits in the sky band, clear of the ball and the road)
             const d = c.def;
             this.lmEnd = this.time + 2.7;
             this.ctx.ui.runnerCard?.(chapterLine(c.n, d.parts ? d.parts.map(t).join(' × ') : d.name, d.parts ? (x) => x : t, getLang() === 'en'), t(Biomes.heroName(e.lm)), 'lm', 2600, t('BÖLÜM SONU'));      // (the plain navy card: the gold ceremony one is too big for a view moment)
-          } else this.float('ZAMAN RAMPASI!', 'big');
+          }
         }
         break;
       case 'zip':
@@ -3959,8 +3960,7 @@ export class Runner {
       this.track.frame(this.b.s, f);
       for (let i = 0; i < k; i++) this.ctx.fx.puff(p.x + f.right.x * side * r * 1.15 + f.tan.x * (0.9 - 0.55 * i), p.y + r * (0.5 - 0.12 * i), p.z + f.right.z * side * r * 1.15 + f.tan.z * (0.9 - 0.55 * i), f.tan.x * v + f.right.x * side * 1.5, 0.6, f.tan.z * v + f.right.z * side * 1.5, 0.2 + 0.03 * n, 0.26, n >= 3 ? 0xffe27a : 0xffffff, 0.95, 1);
     }
-    if (n >= 3 && !step) this.warpT = Math.max(this.warpT, 0.06);
-    if (step) { this.ctx.audio.chime?.(); this.warpT = Math.max(this.warpT, 0.2); }      // chain step 3 / 5 / 8: a 0.2 s half-speed beat so the squeeze is felt
+    if (step) this.ctx.audio.chime?.();      // chain step 3 / 5 / 8
   }
 
   // Warm ground (volcano / desert): extra melt on top of hunger.
@@ -4275,13 +4275,12 @@ export class Runner {
       this.squash = -0.2; this.sqV = 0;
       this.trauma = Math.min(1, this.trauma + 0.1);
       if (audio.stomp) audio.stomp(Math.min(6, n - 1 + (dive ? this.diveN : 0))); else audio.pop(0.6, Math.min(8, n + 2));
-      if (dive) { this.mistBurst(10, 0xffffff, 5, 1.2); this.hitStop = Math.max(this.hitStop, 0.03); this.fovPunch(2 + Math.min(4, this.diveN)); if (this.diveN >= 2) this.skillTag('ÇAK x' + this.diveN, '', Math.min(3, this.diveN - 1), 5); else this.firstTag(4, 'ÇAK!', 2); }
+      if (dive) { this.mistBurst(10, 0xffffff, 5, 1.2); this.fovPunch(2 + Math.min(4, this.diveN)); if (this.diveN >= 2) this.skillTag('ÇAK x' + this.diveN, '', Math.min(3, this.diveN - 1), 5); else this.firstTag(4, 'ÇAK!', 2); }
       platform.haptic('light');
       ui.stompCombo?.(n);              // (the HUD counts the 'stomp' mission event itself; endless_end carries the run total)
       this.stompFx(n);
       this.mistBurst(5, 0xffffff, 2.5, 0.8);
-      this.fovPunch(2 + Math.min(4, n));        // a longer stomp chain hits harder (and from the 2nd on gets a tiny hit-pause)
-      if (n >= 2 && this.time - this.lastSmashStop > 0.3) { this.hitStop = Math.max(this.hitStop, 0.02); this.lastSmashStop = this.time; }
+      this.fovPunch(2 + Math.min(4, n));        // a longer stomp chain hits harder
       if (n >= 3 && n % 2 === 1) this.float(`EZDİN x${n}!`, 'big');
       return;
     }
@@ -5209,8 +5208,7 @@ export class Runner {
   blastStart() {
     const { audio, platform } = this.ctx;
     this.surgeT = 0; this.blastT = 6; this.mom = 1;
-    this.hitStop = Math.max(this.hitStop, 0.05); this.warpT = Math.max(this.warpT, 0.12);
-    this.kick += 4; this.fovPunch(5); this.trauma = Math.min(1, this.trauma + 0.2);
+        this.kick += 4; this.fovPunch(5); this.trauma = Math.min(1, this.trauma + 0.2);
     this.mistBurst(24, 0xffd060, 6, 1.3);
     audio.milestone?.(5); audio.whoosh?.(); platform.haptic('success');
     this.queueBanner('PATLAMA!', 5, 1.2, true);
@@ -5542,6 +5540,8 @@ export class Runner {
    *  the one AWAY from the drift (the exit pass lies farther from the lens). On the drift side the near road wall of the shifted pass hides the ball at 3 and 9 o'clock. */
   loopRig(L) {
     const tr = this.track, R = L.R;
+    this.camSw = this.camLoopK > 0 && this.camLoop ? 0 : 1;      // (still up on the ring before: glide over from it)
+    if (this.camSw < 1) { this.camFrom[0].copy(this.camAim); this.camFrom[1].copy(this.camSide); this.camFrom[2].copy(this.camWait); }
     this.camLoop = L;
     tr.frame(L.s0, _f2); _lc.copy(_f2.pos); _v2.copy(_f2.pos); _lc.addScaledVector(_f2.up, R);
     tr.frame(L.s1, _f2); _lc.add(_f2.pos).addScaledVector(_f2.up, R).multiplyScalar(0.5);
@@ -5549,7 +5549,23 @@ export class Runner {
     tr.frame((L.s0 + L.s1) * 0.5, _f2); _ls.copy(_f2.right); _ls.y = 0; _ls.normalize(); this.camLT.copy(_f2.tan); this.camLT.y = 0; this.camLT.normalize();
     if (_v2.dot(_ls) > 0) _ls.negate();
     this.camLS.copy(_ls);
-    if (this.camLoopK < 0.9) this.camLC.copy(_lc);
+    this.camLC.copy(_lc);
+  }
+
+  /** The last word on the framing, in the camera's own space (so it holds for any roll): the ball is never near the top or under the bottom edge; inside a ring blend it
+   *  also stays mid-width, and in a corkscrew it sits still while the world turns round it. Soft limits: nothing to see until the ball nears one. */
+  keepBall(lk) {
+    const cam = this.ctx.camera, th = Math.tan(cam.fov * 0.00872665), tw = th * cam.aspect, e = lk * lk * (3 - 2 * lk), k = this.camCorkK;
+    cam.updateMatrixWorld();
+    cam.worldToLocal(_v2.copy(this.ctx.ball.group.position));
+    const d = -_v2.z;
+    if (d < 0.1) return;
+    const x = _v2.x / (d * tw), y = _v2.y / (d * th);
+    const xMax = lerp(lerp(0.7, 0.4, Math.min(1, 4 * lk)), 0.85, smooth01((lk - 0.6) / 0.4));
+    const wx = lerp(softLimit(x, xMax * 0.65, xMax), x * 0.3, k);
+    const wy = lerp(y < 0 ? -softLimit(-y, 0.48 + 0.25 * e, 0.6 + 0.25 * e) : softLimit(y, 0.05 + 0.5 * e, 0.35 + 0.5 * e), -BALL_Y, k);
+    if (wx !== x) cam.rotateY(Math.atan(wx * tw) - Math.atan(x * tw));
+    if (wy !== y) cam.rotateX(Math.atan(y * th) - Math.atan(wy * th));
   }
 
   // The chase camera rides the path (exactly `camBackS` behind the ball along the track — no world-space lag, so it never
@@ -5600,10 +5616,14 @@ export class Runner {
     if (kind === 'tube') { upT = Math.min(upT, 4.6); backT = Math.min(backT, 7); }   // stay inside the 5.6 m tube (axis 4 m up)
     ncOn.value = kind === 'tube' ? 0 : 1;      // (nearfade.js nearCut: the tube's walls ARE the view)
     // Sonic ring (11-16 m): from ~1 s before it until ~0.8 s after it the camera leaves the chase rig and watches from the SIDE (see below); the chase framing itself is untouched.
-    const lv = Math.max(1, b.vs / 32), pa = tr.pieceAt(b.s + 26 * lv), lpC = pc && pc.loop && b.s < pc.loop.s1 + 12 * lv ? pc : null, lp = !dying ? (lpC || (pa && pa.loop ? pa : null)) : null;
-    const loopT = lp && b.s > lp.loop.s0 - (lp.loop === this.camLoop || !this.camLoop || lp.loop.s0 - this.camLoop.s1 > 45 ? 26 : 13) * lv && b.s < lp.loop.s1 + 12 * lv ? 1 : 0;      // a ring right behind another one (double loop): the chase rig has the gap, the side view comes back 13 m before the second ring
-    this.camLoopK += (loopT - this.camLoopK) * kfil(snap, cdt, 3.6);
-    if (loopT && this.camLoop !== lp.loop) { if (this.camLoop) this.camHiS = this.camLoop.s1 + this.camLoop.R * 0.5; this.loopRig(lp.loop); }
+    const lv = Math.max(1, b.vs / 32), pa = tr.pieceAt(b.s + 32 * lv), lpC = pc && pc.loop && b.s < pc.loop.s1 + 12 * lv ? pc : null, at = !dying ? (lpC || (pa && pa.loop ? pa : null)) : null;
+    let ring = at && b.s > at.loop.s0 - 32 * lv && b.s < at.loop.s1 - 6 * lv ? at.loop : null;
+    const two = this.camLoop && !dying ? tr.pieceAt(this.camLoop.s1 + 30)?.loop : null;      // DOUBLE LOOP: the side view stays up and glides on to the second ring
+    if (two && two !== this.camLoop && this.camLoopK > 0 && b.s > this.camLoop.s1 - 12 * lv && b.s < two.s1 - 12 * lv) ring = two;
+    if (!ring && !dying && this.camLoopK > 0 && this.camLoop && b.s < this.camLoop.s0 && b.s > this.camLoop.s0 - 60) ring = this.camLoop;      // (already gliding over to it)
+    const loopT = ring ? 1 : 0;
+    this.camLoopK = snap ? loopT : clamp(this.camLoopK + (loopT ? cdt / LOOP_IN : -cdt / LOOP_OUT), 0, 1);      // (a fixed glide: an exponential one started as a whip)
+    if (ring && this.camLoop !== ring) this.loopRig(ring);
     const lk = this.camLoopK;
     backT *= this.ride.camK; upT *= this.ride.camK;      // (on the Yeti: 25 % farther out)
     this.camBackS += (backT - this.camBackS) * kfil(snap, cdt, 5);
@@ -5637,16 +5657,15 @@ export class Runner {
     if (lk > 0.001 && this.camLoop) {
       // Side view of the ring: the whole circle in frame, the ball going round it. Distance from the lens (the ring plus a margin must fit the narrower screen side), at the ring's height.
       const e = lk * lk * (3 - 2 * lk), R = this.camLoop.R, th = Math.tan(cam.fov * 0.00872665) * Math.min(1, cam.aspect);
-      this.camLC.lerp(_lc, lk < 0.05 || snap ? 1 : 1 - Math.exp(-cdt * 5));
       const D = clamp((R * 1.15 + 1.0) / th, 24, 90);      // (the ring fills the narrow side: the ball, ~R/13, is as big as a whole ring in frame allows)
-      // from the last quarter of a ring until a ring radius past its exit the lens rises high and close (nearly overhead): seen flat from the side, the ring's near pass hides the ball just after the exit
-      const cl = this.camLoop, hiT = b.s > cl.s0 + 0.7 * (cl.s1 - cl.s0) && b.s < cl.s1 + cl.R + 8 || b.s < this.camHiS ? 1 : 0;
-      this.camHi += (hiT - this.camHi) * kfil(snap, cdt, hiT ? 6 : 12);
-      _tp.copy(this.camLC).addScaledVector(this.camLS, D * (1 - 0.55 * this.camHi)); _tp.y += (0.35 + 2.9 * this.camHi) * R + 0.12 * D * (1 - this.camHi);   // + a lens lift that grows with the distance: a hill brow between a far lens and the far ball (r 7-9 px) hid it in ~1 of 4 Rush runs
-      _tp.addScaledVector(this.camLT, -1.2 * R * clamp((cl.s0 + 2 - b.s) / 18, 0, 1));      // before a ring the lens waits behind the ball's end of the road: the ring's near wall never stands between lens and ball (double loop)
-      // Move the raised exit camera toward the OUTSIDE of the loop, so
-      // the near wall cannot line up with the rider on the far lane.
-      _tp.addScaledVector(this.camLS, -R * 0.55 * this.camHi);
+      const cl = this.camLoop;
+      this.camSw = snap ? 1 : Math.min(1, this.camSw + cdt / 1.5);
+      const sw = this.camSw * this.camSw * (3 - 2 * this.camSw), F = this.camFrom;
+      this.camAim.copy(this.camLC); this.camSide.copy(this.camLS);
+      _ax.copy(this.camLT).multiplyScalar(-1.2 * R * clamp((cl.s0 + 2 - b.s) / 18, 0, 1));      // before a ring the lens waits behind the ball's end of the road: the ring's near wall never stands between lens and ball (double loop)
+      this.camWait.copy(_ax);
+      if (sw < 1) { this.camAim.lerpVectors(F[0], this.camLC, sw); this.camSide.lerpVectors(F[1], this.camLS, sw).normalize(); this.camWait.lerpVectors(F[2], _ax, sw); }
+      _tp.copy(this.camAim).addScaledVector(this.camSide, D).add(this.camWait); _tp.y += 0.35 * R + 0.12 * D;   // + a lens lift that grows with the distance: a hill brow between a far lens and the far ball (r 7-9 px) hid it in ~1 of 4 Rush runs
       _v.lerp(_tp, e);
       // the blend in and out never swings the lens away from the ball faster than the view closes in (a speck 60 m away is lost): the distance grows with e^3 up to the full side view
       _ax.subVectors(_v, this.ctx.ball.group.position); _tp.x = 12 + (D + 2 * R - 12) * e * e * e;
@@ -5697,26 +5716,18 @@ export class Runner {
     // Keep the ball horizontally centred: on a curve the track point ahead drifts sideways of the camera->ball line, so the
     // horizontal look direction is blended (85%) toward the camera->ball line, extended past the ball by camLa.
     if (!dying && lk < 0.5 && this.chaseK < 0.5) {
-      tr.toWorld(b.s, b.u, 0, _tp);
+      tr.toWorld(b.s, cam.aspect > 1 ? this.camU : b.u, 0, _tp);      // (wide screen: aim short of the ball, so a lane change moves it)
       const dx = _tp.x - _v.x, dz = _tp.z - _v.z, dl = Math.hypot(dx, dz);
       if (dl > 0.5) { const e = (dl + this.camLa) / dl, bx = _v.x + dx * e, bz = _v.z + dz * e, w = 0.85 * (1 - 2 * lk); _look.x += (bx - _look.x) * w; _look.z += (bz - _look.z) * w; }
     }
-    if (lk > 0.001) { const e = lk * lk * (3 - 2 * lk); _tp.copy(this.ctx.ball.group.position).lerp(this.camLC, e); _look.lerp(_tp, Math.min(1, lk * 3)); }      // (on the way to the side view the lens first locks on the ball, then opens to the whole ring)
+    if (lk > 0.001) { const e = lk * lk * (3 - 2 * lk); _tp.copy(this.ctx.ball.group.position).lerp(this.camAim, e); _look.lerp(_tp, Math.min(1, lk * 3)); }      // (on the way to the side view the lens first locks on the ball, then opens to the whole ring)
     if (ck > 0.001) { _tp.copy(this.ctx.ball.group.position).addScaledVector(_upC, 1.5); tr.toWorld(b.s - 3, b.u, 0, _ax); _ax.addScaledVector(_upC, 2.2 + Math.max(b.h * 0.7, 0)); _look.lerp(_ax, ck * ck * (3 - 2 * ck)); }
     if (dying) {
       _look.copy(this.ctx.ball.group.position);
       if (this.cause === 'yeti' && this.yeti?.group?.visible) _look.lerp(_yp, 0.3 * clamp(this.deadT / 0.6, 0, 1));
     }
-    // CHAPTER-END LANDMARK: during its slow-mo flight the view turns half way to the hero (biomes.js _heroTick sets p._heroAt), so the ball and the postcard share the frame
-    const lmP = this._lmP, lmOn = !!(lmP && lmP._heroAt && playing && b.s < lmP.gapS1 + 20);
-    this.lmK = (this.lmK || 0) + ((lmOn ? 1 : 0) - (this.lmK || 0)) * Math.min(1, cdt * (lmOn ? 2.2 : 1.4));
-    if (this.lmK > 0.001 && lmP && lmP._heroAt && !dying) {
-      _ax.copy(_look).sub(_v); const ll = _ax.length();
-      _tp.copy(lmP._heroAt).sub(_v).normalize();
-      if (ll > 1e-3) { _ax.multiplyScalar(1 / ll).addScaledVector(_tp, this.lmK).normalize(); _look.copy(_v).addScaledVector(_ax, ll); }
-    } else if (!lmOn) this._lmP = null;
     // PITCH: the ball rests at the same height of the screen (BALL_Y) whatever the road, the speed or the lens do; a jump lifts it a little (the lens follows half the height).
-    const steady = !dying && this.introK <= 0.001 ? (1 - Math.min(1, lk * 2)) * (1 - Math.min(1, ck * 2)) * (1 - this.lmK) : 0;
+    const steady = !dying && this.introK <= 0.001 ? (1 - Math.min(1, lk * 2)) * (1 - Math.min(1, ck * 2)) : 0;
     if (steady > 0) {
       tr.toWorld(b.s, b.u, r + 0.55 * Math.max(0, b.h), _tp);
       const hd = Math.hypot(_tp.x - _v.x, _tp.z - _v.z), dir = Math.hypot(_look.x - _v.x, _look.z - _v.z), th = Math.tan(cam.fov * 0.00872665);
@@ -5728,7 +5739,12 @@ export class Runner {
     this.camPos.copy(_v);
     // (the DIRECTION is smoothed, not a point in the world: a point lags behind by metres at speed and swung with every bend)
     _ax.copy(_look).sub(_v).normalize();
-    if (snap || !this.camDir) (this.camDir ||= new THREE.Vector3()).copy(_ax); else this.camDir.lerp(_ax, 1 - Math.exp(-cdt * (9 - 3 * this.cornerK + 40 * lk))).normalize();
+    if (snap || !this.camDir) (this.camDir ||= new THREE.Vector3()).copy(_ax); else {
+      _tp.copy(this.camDir);
+      this.camDir.lerp(_ax, 1 - Math.exp(-cdt * (9 - 3 * this.cornerK + 40 * lk))).normalize();
+      const turn = lk > 0.001 && !dying ? _tp.angleTo(this.camDir) : 0, most = LOOP_TURN * cdt;
+      if (turn > most) this.camDir.copy(_tp.lerp(this.camDir, most / turn)).normalize();      // (the ring view swings in, it never whips)
+    }
     this.camLook.copy(_v).addScaledVector(this.camDir, 20);
     this.camUp.lerp(_x, snap ? 1 : 1 - Math.exp(-cdt * (7 + 9 * lk)));
     if (this.camUp.lengthSq() < 1e-4) this.camUp.copy(_x);       // (a half-turn between two opposite "ups" would cancel to nothing)
@@ -5736,14 +5752,6 @@ export class Runner {
     cam.position.copy(this.camPos);
     cam.up.copy(this.camUp);
     cam.lookAt(this.camLook);
-    if (lk > 0.001 && !dying) {      // ring camera: the ball never leaves the frame (small steps: a big one showed as a jump)
-      for (let i = 0; i < 24; i++) {
-        cam.updateMatrixWorld(); _v2.copy(this.ctx.ball.group.position).project(cam);
-        if (Math.abs(_v2.x) < 0.82 && Math.abs(_v2.y) < 0.82 && _v2.z < 1) break;
-        this.camLook.lerp(this.ctx.ball.group.position, 0.12); cam.lookAt(this.camLook);
-      }
-      this.camDir.subVectors(this.camLook, cam.position).normalize();
-    }
     // Lean into lane changes a touch (≤ 3°) and into a committed turn.
     if (this.jnLeanT > 0) this.jnLeanT -= dt;
     const lean = this.jnLeanT > 0 ? this.jnLean * (this.jnLeanT / 0.45) : 0;
@@ -5761,6 +5769,7 @@ export class Runner {
       _ax.subVectors(this.camLook, cam.position).normalize();
       cam.position.addScaledVector(_ax, -sg).addScaledVector(_upC, -0.5 * this.dip * (calm ? 0 : 1));
     }
+    if (playing && this.introK <= 0.001 && ck <= 0.001) this.keepBall(lk);
     if (playing || dying) { cam.updateMatrixWorld(); cam.matrixWorldInverse.copy(cam.matrixWorld).invert(); _v2.copy(this.ctx.ball.group.position).applyMatrix4(cam.matrixWorldInverse); const dp = -_v2.z; _v2.applyMatrix4(cam.projectionMatrix); const th = Math.tan(cam.fov * 0.00872665); if (playing) nfBall.value.set(_v2.x, _v2.y, dp, r / (dp * th)); ppView.on = dp > 0.5 && this.ctx.ball.group.visible; ppView.st = this.state + (dying ? ':' + this.cause : '') + (this.camLoopK > 0.3 ? ':ring' : ''); ppView.r = r; ppView.x = _v2.x; ppView.y = _v2.y; ppView.d = dp; ppView.th = th; ppView.ry = r / (dp * th); ppView.asp = cam.aspect; ppView.hy = Math.tan(Math.asin(cam.matrixWorld.elements[9])) / th; tr.toWorld(b.s + 150, 0, 0, _v2); _v2.project(cam); ppView.vy = _v2.y; ppView.vs = b.vs; } else ppView.on = false;
     // A pickup can happen at the apex of a jump. Let the falling ball push
     // the label down without snapping the text back up on the next jump.

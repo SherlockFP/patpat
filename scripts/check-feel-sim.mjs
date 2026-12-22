@@ -243,7 +243,7 @@ function junction(f, { secBefore = 0 } = {}) {
   h.tags.length = 0; r.grounded = false; r.holeAir = false; r.b.vh = -6; step(h, 30);
   ok('a plain landing is not', !h.tags.some((t) => /BOŞLUĞU/.test(t.main)));
   r.handle({ type: 'critter', stomp: true, id: 1, kind: 'x' }); r.handle({ type: 'critter', stomp: true, id: 2, kind: 'x' });
-  ok('a stomp chain punches the view and pauses the world', r.fovP >= 3 && r.hitStop > 0);
+  ok('a stomp chain punches the view and never pauses the world', r.fovP >= 3 && !(r.hitStop > 0));
   r.tier = 4; r.syncRadius(); step(h, 20);
   r.handle({ type: 'hit', toughness: 2, kind: 'crate', id: -5, headOn: true, s: r.b.s, u: r.b.u, color: 0x886644 });
   ok('smashing shows what it paid', h.tags.some((t) => /^PARÇALADIN/.test(t.main) && /^\+\d+$/.test(t.sub)));
@@ -912,7 +912,7 @@ function junction(f, { secBefore = 0 } = {}) {
   // growth payoff, gear shift
   const g = make({ seed: 46 }), t = g.runner; goLive(g);
   t.tier = 1; t.grow = 0.99; t.addSnow(0.05);
-  ok('tier-up: the ball swells 25% past its new size, held breath, tag', t.tier === 2 && t.rShown >= t.b.r * 1.2 && t.warpT > 0 && g.tags.some((x) => x.main === 'BÜYÜDÜN!' && x.sub === 'BOY 3'));
+  ok('tier-up: the ball swells 25% past its new size, tag, and nothing slows or freezes', t.tier === 2 && t.rShown >= t.b.r * 1.2 && !(t.warpT > 0) && !(t.hitStop > 0) && g.tags.some((x) => x.main === 'BÜYÜDÜN!' && x.sub === 'BOY 3'));
   step(g, 30); ok('and eases back within half a second', Math.abs(t.rShown - t.b.r) < 0.02);
   t.b.s = 700; const kick0 = t.kick; t.progression(DT);
   ok('a speed step is heard (gear rush), never a jerk: no kick, no held beat', t.speedTier === 1 && t.gearT > 0 && t.kick <= kick0);
