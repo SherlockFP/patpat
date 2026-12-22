@@ -21,7 +21,7 @@ import { cloneYeti, GLB } from '../glb.js';
 import { isScoreRecord, gustAt, scoreMult, nextGoal, chainBonus, dangerBonus, checkpointReward, goalFor, meltRate, TURN_BUF, turnBuffered, turnGrade, turnReward, comboLevel, flowStateSecs, multStep, yetiFit, yetiSide, recordEqDist, pickMission, missionFrac, missionsLeft, nextMult, missionResultText, postcardLine, deathGoalKind, pickMiss, ChapterPlan, chapterStartS, startChapterPrice, startChapterLabel, chapterBiome, chapterReward, chapterLine, SPRINT_K, FORK_SECS, capUpgradeMult, charStep } from './goals.js';
 import { starProgress } from '../campaign.js';
 import { tierOf, tierInfo, TIER_AT, MAX_TIER, REC_POP, pbBeats, PB_NAME, PB_ICON, recPops, recMetres, beatHz, RECORD_NEAR } from './ladder.js';
-import { rivalScores, rivalName, nextAbove, weekDay, weekKey, weekInfo } from './rivals.js';
+import { rivalScores, rivalName, nextAbove, weekDay, weekKey, weekInfo, RIVAL_ICON } from './rivals.js';
 import { rollWeek, settleRun } from './progress.js';
 import { makeFork, placeIcon, PAYS, paintSigns, signMesh } from './forks.js';
 import { YetiRide } from './yetiride.js';
@@ -476,7 +476,7 @@ export class Runner {
       const wk = weekKey();
       try {
         this.rvSettle = rollWeek(save, this.ctx.meta, wk, this.bestScore);
-        rivalScores(wk, save.runnerRv().A, weekDay(), this._rvSc); this._rvWk = wk; this._rvI = nextAbove(this._rvSc, 0); this.rvOn = true;
+        rivalScores(wk, save.runnerRv().A, weekDay(), this._rvSc); this._rvWk = wk; this._rvI = nextAbove(this._rvSc, 0); this.rvOn = nRuns >= 1 && !this.tut;      // (computer rivals: not on the first run, not while learning)
       } catch (e) { this.rvOn = false; }      // (a save without the Rush league fields just plays without rivals)
     }
     let nRuns = 0; try { nRuns = this.ctx.meta?.stats?.().runs || 0; } catch (e) { nRuns = 0; }
@@ -662,7 +662,7 @@ export class Runner {
     this.chapterInit();
     this.starPips = this.starPips || [1, 1, 1];
     if (!level && !this.hintOn) this.goalIntro();
-    else if (!level) this._mrow = this._missionNow();      // (first runs show a hint instead of the intro line: the mission pill is still there from frame one)
+    else if (!level && !this.tut) this._mrow = this._missionNow();      // (first runs show a hint instead of the intro line: the mission pill is still there from frame one)
     if (!level) this._loopTick(true);      // (after the mission row exists: an open mission keeps the strip)
     this.updateHud();
     this.placeBall(true);
@@ -747,7 +747,7 @@ export class Runner {
     if (this.time < l.until) return 1;
     if (l.step === 3) {
       this.lesson = null; this.hintOn = false;
-      ui.runnerCoach?.(null);
+      ui.runnerCoach?.(null); this.finger(null);
       return 1;
     }
     const side = this.obstacles.lessonSide;
@@ -763,15 +763,35 @@ export class Runner {
         audio.star?.(l.step); platform.haptic('success');
         this.burst(12, 0xffd84c, 4);
       }
-      ui.runnerCoach?.(clean ? 'clear' : 'miss', l.step, l.passed);
+      ui.runnerCoach?.(clean ? 'clear' : 'miss', l.step, l.passed); this.finger(null);
       l.step++; l.crashes = this.crashes; l.acted = false; l.until = this.time + 0.95;
       return 1;
     }
     const intro = this.introK > 0.15;
     const ready = l.step === 0 || ahead < (l.step === 1 ? 10 : 11);
     ui.runnerCoach?.(intro ? 'yeti' : ready ? action : l.step === 1 ? 'grow' : 'bar', l.step, l.passed);
+    this.finger(!intro && ready && !correct && ahead > 0 ? (action === 'jump' ? 'up' : action === 'duck' ? 'down' : action) : null);
     if (intro || correct || ahead <= 0) return 1;
     return ready ? (l.step === 0 ? 0.62 : 0.32) : ahead < 18 ? 0.65 : 1;
+  }
+
+  /** the tutorial's finger: swipes the way the player should, again and again, until they do (dir null: gone) */
+  finger(dir) {
+    if (typeof document === 'undefined' || dir === this._fgDir) return;
+    this._fgDir = dir;
+    let e = this._fgEl;
+    if (!dir) { e?.remove(); this._fgEl = null; return; }
+    if (!e) { e = this._fgEl = document.createElement('div'); e.innerHTML = '<i></i>'; document.body.appendChild(e); }
+    e.className = 'rn-finger ' + dir;
+  }
+
+  /** SHELL's 3-2-1 after a resume: the world waits sec seconds (silently: the caller draws the numbers), nothing swiped meanwhile counts */
+  holdFor(sec) {
+    if (this.state !== 'play') return;
+    this.countT = Math.max(this.countT, sec); this.countQuiet = true;
+    this.jumpBufT = 0; this.turnBufT = 0; this.laneBuf = 0; this.laneBufT = 0;
+    const i = this.ctx.input;
+    if (i.clear) i.clear(); else { i.consumeDx?.(); i.consumeLane?.(); i.consumeJump?.(); i.consumeDive?.(); i.consumeDoubleTap?.(); }
   }
 
   update(rdt) {
@@ -2373,9 +2393,9 @@ export class Runner {
     const p = this._rvPend;
     if (p && this.time - this._rvAt > 0.35 && !ui.annBusy?.()) {      // lowest in the top-third slot: waits out a chapter / goal card
       this._rvPend = null;
-      const txt = p.a === p.b ? `#${p.a} ${rivalName(this._rvWk, p.a)} geçildi` : `#${p.a}-#${p.b} geçildi`;
+      const txt = `#${p.b} ${rivalName(this._rvWk, p.b)} geçildi`;      // (several passed at once: only the best of them is named)
       const pod = p.b <= 3;
-      ui.runnerTicker?.((this._rvTop ? t('İLK 10!') + ' ' : '') + (pod ? '🏆 ' : '') + t(txt), pod); this._rvTop = false;     // (translated before the prefixes: en_goals' anchored patterns miss '🏆 #3 …')
+      ui.runnerTicker?.((this._rvTop ? t('İLK 10!') + ' ' : '') + (pod ? '🏆 ' : RIVAL_ICON + ' ') + t(txt), pod); this._rvTop = false;     // (translated before the prefixes: en_goals' anchored patterns miss '🏆 #3 …')
       this._rvK = this.time - (this._rvKT || -9) < 3 ? this._rvK + 1 : 1;      // chain overtakes: the pitch climbs
       this.ctx.audio.milestone?.(Math.min(5, this._rvK));
       this._rvKT = this.time; this.ctx.platform.haptic('light');
@@ -2647,7 +2667,7 @@ export class Runner {
     const bi = biomeAt(this.b.s, _bi);
     if (!this.level) {
       if (bi.biome.id !== this._pcId) { this._pcId = bi.biome.id; this.postcard(bi.biome); }
-      if (this.time >= this._msT) { this._msT = this.time + 0.5; this._mrow = this._missionNow(); this.obstacles.critMul = this._mrow && this._mrow.id === 'stomp' ? 0.5 : 1; this._loopTick(); }   // (a fresh row list twice a second)
+      if (this.time >= this._msT) { this._msT = this.time + 0.5; this._mrow = this.tut ? null : this._missionNow(); this.obstacles.critMul = this._mrow && this._mrow.id === 'stomp' ? 0.5 : 1; this._loopTick(); }   // (a fresh row list twice a second)
     } else if (this.time >= (this._msT || 0)) this.updateStars();
     const prog = this.level ? clamp(this.b.s / this.level.length, 0, 1) : bi.t;
     const key = this.level ? this.level : bi.biome;
@@ -2675,6 +2695,7 @@ export class Runner {
   // Goal strip: the next checkpoint (every layer), "REKORA n m" when your record is near.
   updateGoal() {
     if (this.lesson) return;
+    if (this.tut) { this.ctx.ui.runnerGoal?.(null); return; }      // (learning: no mission line)
     if (this.level) { if (this.bossIntro === 1) this.ctx.ui.runnerGoal?.('boss', 0, clamp((this.level.length - this.b.s) / 150, 0, 1)); return; }
     if (this.furyT > 0 || this.fury > 0) return;
     const ui = this.ctx.ui, s = this.b.s;
@@ -2920,17 +2941,22 @@ export class Runner {
     const meta = this.ctx.meta, ui = this.ctx.ui;
     for (const u of this._unsubs || []) u();
     this._unsubs = [];
-    this.mystery = []; this._g1 = null; this._g1K = ''; this._idMult = -1; this._huntJust = false;
+    this.mystery = []; this._g1 = null; this._g1K = ''; this._idMult = -1; this._huntJust = false; this._chipT = 0;
     if (this.level || this.quietRun || !meta || !meta.letterHunt) { ui.runnerHunt?.(null); ui.runnerIdent?.(null); this.obstacles.setHunt?.(-1, ''); return; }
     this._huntSync(-1);
     if (meta.on) this._unsubs.push(meta.on('missionset', (d) => this._setCeremony(d)), meta.on('hunt', (d) => this._huntDone(d)));
-    ui.runnerIdentBig?.(true); this.after(2.6, () => ui.runnerIdentBig?.(false));
   }
   // the daily word on the HUD and the track (i = the letter that was just found, -1: none)
   _huntSync(i) {
     const H = this._hunt = this.ctx.meta.letterHunt(), en = getLang() === 'en', ui = this.ctx.ui;
     this.obstacles.setHunt(H.complete ? -1 : H.nextLetter, H.complete ? '' : en ? H.letterEn : H.letter);
-    ui.runnerHunt?.(H.complete && !this._huntJust ? null : { word: en ? H.wordEn : H.word, found: H.found, next: H.nextLetter }, i);
+    if (i >= 0) this._chipT = this.time + 2.2;      // the word and SET chips: only when a letter is taken, and they fade (runner.css)
+    this.chips(H, i);
+  }
+  chips(H, i) {
+    const on = this.time < this._chipT, ui = this.ctx.ui, en = getLang() === 'en';
+    if (on) ui.runnerHunt?.(H.complete && !this._huntJust ? null : { word: en ? H.wordEn : H.word, found: H.found, next: H.nextLetter }, i);
+    else { ui.runnerHunt?.(null); ui.runnerIdent?.(null); }
   }
   _huntDone(res) {
     const ui = this.ctx.ui, r = res.reward || {};
@@ -2955,7 +2981,8 @@ export class Runner {
     if (this.level || this.quietRun || !meta) return;
     let done = 0; const rows = this._mRows; if (rows) for (let i = 0; i < rows.length; i++) if (rows[i].done) done++;
     const m = meta.multiplier?.() ?? 1;
-    ui.runnerIdent?.(m, done, 3, !first && m > this._idMult && this._idMult > 0); this._idMult = m;
+    if (this.time < this._chipT) ui.runnerIdent?.(m, done, 3, !first && m > this._idMult && this._idMult > 0); else if (this._hunt) this.chips(this._hunt, -1);
+    this._idMult = m;
     const g = this._g1, want = this._g1Pick();
     const same = !!g && !!want && g.kind === want.kind && (g.kind === 'letter' ? g.i === want.i : g.kind === 'rival' ? g.place === want.place : g.tier === want.tier);
     if (!same) {
@@ -4328,7 +4355,7 @@ export class Runner {
     if (this._scarfEl) this._scarfEl.style.display = 'none';
     if (this.state !== 'play') return;
     this.iglooDue();      // (an igloo crossed this frame banks the herd before the Yeti takes it)
-    this.ride.abort();
+    this.ride.abort(); this.finger(null);
     this.saveGhost();
     this.endBoss(false);
     const { ui, audio, platform } = this.ctx;
@@ -5799,6 +5826,7 @@ export class Runner {
     this.ride?.abort();
     this.endChase(false);
     if (_penMesh) { _penMesh.count = 0; this.ctx.scene.remove(_penMesh); }
+    this.finger(null);
     this._ybEl?.remove(); this._ybEl = null; this._ybOn = false;
     this._plusA?.cancel(); this._plusEl?.remove(); this._plusEl = this._plusA = null;
     this._fkCards(null); { const m = signMesh(); if (m) { m.visible = false; m.parent?.remove(m); } }

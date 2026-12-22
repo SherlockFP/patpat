@@ -2,6 +2,9 @@
 import { makeRng } from '../rng.js';
 
 export const RIVAL_N = 30;
+/** Kardan rakipler: the league is made of the computer's snowmen. META prints RIVAL_NOTE under the list. */
+export const RIVAL_ICON = '⛄';
+export const RIVAL_NOTE = 'Bilgisayar rakipleri';
 export const RIVAL_NAMES = ['Ayşe', 'Mert', 'Deniz', 'Kerem', 'Zeynep', 'Efe', 'Elif', 'Can', 'Selin', 'Burak', 'Defne', 'Emre', 'Ece', 'Yiğit', 'Naz', 'Kaan', 'Irmak', 'Arda', 'Duru', 'Onur',
   'Yeti_Avcısı', 'Kar_Kral', 'Buz_Pati', 'Çığ_1907', 'Pofuduk', 'Kartopu_34', 'Zirve_06', 'Bora', 'Ilgaz', 'Tuna'];
 const hash = (i, wk, salt) => { let h = salt * 2654435761; for (let k = 0; k < wk.length; k++) h = Math.imul(h ^ wk.charCodeAt(k), 16777619); return makeRng((h ^ (i * 40503)) >>> 0).next(); };

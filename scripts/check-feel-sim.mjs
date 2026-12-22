@@ -743,7 +743,7 @@ function junction(f, { secBefore = 0 } = {}) {
     for (let i = 0; i < 2; i++) r.handle({ type: 'near', toughness: 3, side: 1, s: r.b.s, u: 0, boulder: true });
     ok('two boulder near-misses: counted, not yet stunned', r.duelNear === 2 && r.boss && !r.boss.stun);
     r.handle({ type: 'near', toughness: 3, side: 1, s: r.b.s, u: 0, boulder: true });
-    ok('the third stuns the Yeti: reward + it falls back', r.boss.stun === true && r.boss.ph === 'out' && r.coins - c0 >= 80 && r.score > s0);
+    ok('the third stuns the Yeti: the duel is won on the spot (same prize) and he drops ahead to be ridden', r.boss === null && r.coins - c0 === 200 && r.score > s0 && r.ride.busy);      // (YETI'YE BIN replaced the 2.4 s fall-back; check-yetiride covers the ride)
     r.handle({ type: 'near', toughness: 3, side: 1, s: r.b.s, u: 0 });
     ok('an ordinary near-miss is not a duel point', r.duelNear === 3);
     k = 0; while (r.boss && k++ < 600) step(h);
@@ -1108,6 +1108,9 @@ function junction(f, { secBefore = 0 } = {}) {
   ok('pens: a skilled bot gets TAM SÜRÜ sometimes, a passive one rarely (' + sk.full + ' vs ' + pa.full + ')', sk.full >= 1 && pa.full <= 1 && pa.full < sk.full && sk.run > pa.run);
 }
 function clamp0(x) { return Math.max(0, Math.min(1, x)); }
+
+// resume safety (SHELL's 3-2-1)
+{ const h = make({ seed: 5 }), r = h.runner; goLive(h); const s0 = r.b.s, l0 = r.lane; r.holdFor(1); swipe(h, 40); step(h, 30); ok('holdFor: the world waits and a swipe made meanwhile is dropped', r.b.s === s0 && r.lane === l0); step(h, 40); ok('holdFor: then it rolls on, still in its lane', r.b.s > s0 && r.lane === l0); }
 
 console.log(`${n} checks: ${fails ? fails + ' failed' : 'ok'}`);
 process.exit(fails ? 1 : 0);

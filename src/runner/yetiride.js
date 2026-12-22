@@ -39,7 +39,8 @@ export class YetiRide {
     this.off = RIDE.ahead;
     r.track.bossHold = true;
     r.obstacles.clearRange?.(b.s, b.s + Math.max(b.vs, 20) * (RIDE.offer + 0.4));
-    r.queueBanner('ÜSTÜNE ATLA!', 5, 1.6, true);
+    r.bannerQ.length = 0; r.bannerT = 0;      // (one message: what to do now)
+    r.queueBanner('ÜSTÜNE ATLA!', 5, 1.8, true);
     r.ctx.audio.milestone?.(4); r.ctx.platform.haptic('success');
     return true;
   }
