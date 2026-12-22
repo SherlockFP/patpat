@@ -97,6 +97,7 @@ export function simMountain(n, opts = {}) {
       near2 = Math.max(near2, c); near6 = Math.min(near6, c);
     }
   }
+  for (let k = 0; k < 60 * (opts.tail || 0); k++) { game.updateEnd(dt); plus.update(dt, ball, G); world.update(dt, ball.d, 320, CFG.viewBehind + 15, ball); opts.onFrame?.(game, k); }   // (the end animation: a finale runs on into it)
   const end = G.state === 'play' ? 'timeout' : G.cause;
   const out = { n: plan.n, end, win: G.cause === 'win' || !!G.win, t: +game.stats.time.toFixed(1), par: plan.par, d: Math.round(ball.d), length: plan.length, hits: game.stats.hits, bounces: game.stats.bounces, gates: game.stats.gatesBroken, firstHud, rolled, eaten: game.stats.rolls, need: plan.stars[2].kind === 'rolls' ? plan.stars[2].count : 0, minGap: +minGap.toFixed(0), r: +ball.r.toFixed(2), near2, near6, maxVis: +maxVis.toFixed(2), townPct: game.stats.townPct || 0, finalR: G.finalR || ball.r, obs: plus.obs.list.length, obsHits: game.stats.obsHits, hk: game.stats.hk, near: game.stats.nearN, revived: !!G.revived, hitLog, src, gateLog, gapFinal, rCapAt: rCapD ? +(rCapD / plan.length).toFixed(2) : 0, rEnd: plan.rEnd, rCap: plan.rCap, finalBroken: !!G.finalBroken };
   game.dispose?.(); plus.dispose(); world.dispose();

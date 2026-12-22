@@ -1695,6 +1695,7 @@ export class CigGame {
     if (this.L && G.stripNew) { G.stripNew = false; b.speed = Math.max(b.speed, target * 0.95); }
     if (G.knockT > 0) b.speed = 0;   // thrown back by a barrier: the ball moves by knockV (see _step), then accelerates again
     else b.speed += clamp(target - b.speed, -CFG.decel * dt, acc * dt);
+    if (this.bx?.active && b.speed > target) b.speed += (target - b.speed) * Math.min(1, 3 * dt);   // (a fight brakes a runaway giant: at 250 m/s it was over in a second)
 
     const steps = Math.max(1, Math.ceil((b.speed * dt) / Math.max(0.3, b.r * 0.45)));
     this.pullBudget = CFG.pullsPerStep * steps;
@@ -2516,7 +2517,7 @@ export class CigGame {
     if (L) frac *= Math.min(1, 0.5 + 0.17 * L.n);   // (mountains 1-3 teach: softer)
     const soft = what === 'prop' || what === 'boss';   // (a prop is the world's, not a trap: it takes snow but never breaks the ball by itself: some are as wide as the track; nor does the PATRON's attack)
     const small = b.r <= this.dieR() * 1.3, crack = !soft && G.hurt >= 1.5;   // (hits pile up: a third one inside ~20 s breaks the ball like a second one at the smallest size)
-    G.hurt += soft ? 0.34 : 1;
+    G.hurt += what === 'boss' ? 0 : soft ? 0.34 : 1;
     G.shake += 1.3; G.hitPending = true; G.combo = 0; this._comboUi(0); this._chainBreak();
     b.speed *= 0.55; G.gateSlow = 0.45; b.squash(0.22);
     b.emote('hurt', 1.1, 5);
@@ -3091,20 +3092,8 @@ export class CigGame {
       const left = ng.d - b.d;
       if (left > 0 && left < 0.15 * Math.max(200, ng.d - pd) && b.r >= 0.7 * ng.minR) rate *= 0.5;
     }
-    // boss fight: much gentler melt + periodic snow drops so a player who keeps moving sustains; warn when shrunk below 70 %
-    const bf = this.L && this._inArena() && this.plus.bossFx && !this.plus.bossFx.dead;
-    if (bf) {
-      rate *= 0.35;
-      if (!this._bossR0) { this._bossR0 = b.r; this._bossDrop = 2; this._bossWarnT = 0; }
-      this._bossDrop -= dt;
-      if (this._bossDrop <= 0) {
-        this._bossDrop = 1.8;
-        const hwB = w.halfWidth(b.d), cr = clamp(b.r * 0.32, 0.5, 3.4);
-        for (let k = 0; k < 3; k++) w.spawnChunk(clamp(b.x + (k - 1) * (2 + b.r), -hwB + 1, hwB - 1), Math.min(b.d + b.r * 1.6 + 5 + k * 2.5, (this._next && this._next.locked ? this._next.d - 3 : 1e9)), cr);
-      }
-      this._bossWarnT -= dt;
-      if (b.r < 0.7 * this._bossR0 && this._bossWarnT <= 0) { this._bossWarnT = 4; this._msg(3, 'ERİYORSUN — KAR TOPLA!'); this._h('haptic', 'warning'); }
-    } else if (this._bossR0 && !this._inArena()) this._bossR0 = 0;
+    // boss fight: much gentler melt (the fight is slow on purpose; its attacks carry their own snow)
+    if (this.bx?.active) rate *= 0.35;
     if (b.airborne || M.noMelt || G.finalBroken) rate = 0;   // (past the final gate: the town run, nothing melts)
     let onPatch = false;
     if (!b.airborne && !M.noMelt && w.inPatch(b.x, b.d)) { rate += CFG.patchMelt; onPatch = true; }

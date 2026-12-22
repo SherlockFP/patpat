@@ -40,6 +40,7 @@ export class Fight {
     this.fx = { marks: [], rings: [], laser: null, lane: null, traps: [], shield: 0, pos: { x: 0, d: 0, r: p.r, h: p.h }, dead: false };
     game.plus.bossFx = this.fx;
     this.pop = null;
+    for (const e of game.world.enemies) if (e !== p && e.alive && e.enemy.rival && e.d > b.d) game.world.kill(e);   // the stage is cleared: you fight one thing at a time
     game._msg(3, '👹 PATRON KAVGASI!');
     game._h('sfx', 'rumble'); game._h('haptic', 'warning');
   }
@@ -101,9 +102,9 @@ export class Fight {
     } else if (kind === 'laser') {   // three lines, one after the other, each with a moving gap
       if (!F.laser && this.n < 3) {
         const L = this.laser, hw = w.halfWidth(b.d);
-        L.d = b.d + v * warn * 1.25; L.gw = Math.max(4.4 * b.r, 0.55 * hw);
-        L.gc = clamp(b.x + (this.n % 2 ? -1 : 1) * side * L.gw * 0.8, -hw + L.gw / 2, hw - L.gw / 2);
-        L.vx = (this.n % 2 ? 1 : -1) * hw * 0.18; L.on = false;
+        L.d = b.d + v * warn * 1.25; L.gw = Math.max(4 * b.r, 0.4 * hw);
+        L.gc = clamp(b.x + side * (L.gw / 2 + 1.2 * b.r), -hw + L.gw / 2, hw - L.gw / 2);   // (never where you already are)
+        L.vx = (this.n % 2 ? 1 : -1) * hw * 0.12; L.on = false;
         F.laser = L; this.n++;
         this.minWarn = Math.min(this.minWarn, warn * 1.25);
         g._h('sfx', 'whoosh');

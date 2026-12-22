@@ -6,7 +6,7 @@ import { CFG } from './config.js';
 import { kit, kitMaterial } from './assets.js';
 import { calmMotion } from './speedcues.js';
 
-export const MAX_LINK = 4, MAX_T = 8, FIN_SHARE = 0.15;
+export const MAX_LINK = 4, MAX_T = 5, FIN_SHARE = 0.15;
 const QN = 40;
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -140,7 +140,7 @@ export class Town {
   }
 
   _toy(p, link) {
-    const kind = this.toyN++ % 2 ? 'magnet' : 'giant', plus = this.game.plus;
+    const kind = this.toyN++ % 2 ? 'giant' : 'magnet', plus = this.game.plus;   // (magnet first: the mushroom alone lifts a town's share by 15 points)
     plus._activate(kind, this.game.ball, null);
     plus.T[kind] = 5;
   }
