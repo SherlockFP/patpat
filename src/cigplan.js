@@ -52,9 +52,9 @@ export const TOWN_THEMES = [
   { id: 'downtown', houses: ['apartment', 'shop', 'house_tall', 'k_house_c', 'k_house_e', 'k_house_i', 'k_house_l'], otel: 'skyscraper', kule: 'radio_tower', kale: 'stadium', dress: ['k_lantern', 'traffic_cone', 'k_planter', 'bench'], cars: CARS, ground: 0xd8e2f4, road: 0x8fa2c8 },
   { id: 'colony', houses: ['apartment', 'skyscraper', 'water_tower', 'house_tall', 'kiosk'], otel: 'apartment', kule: 'radio_tower', kale: 'rocket_pad', dress: ['k_lantern', 'k_hex_block', 'traffic_cone'], cars: ['car_blue', 'bus', 'k_ambulance', 'k_van'], ground: 0xdcdcf6, road: 0x9a98d0 },
   { id: 'kristal', houses: ['house_tall', 'apartment', 'house', 'cabin'], otel: 'apartment', kule: 'radio_tower', kale: 'castle', dress: ['k_lantern', 'k_hex_block'], cars: ['bus', 'k_van', 'car_blue'], ground: 0xd2e6fa, road: 0x86aede },
-  { id: 'pazar', houses: ['shop', 'house_tall', 'kiosk', 'k_house_b', 'k_house_e', 'house'], otel: 'hotel', kule: 'clocktower', kale: 'castle', dress: ['k_lantern', 'k_crate'], cars: ['k_van', 'k_delivery', 'k_taxi'], ground: 0xc6bce4, road: 0x8a6c80 },
+  { id: 'pazar', houses: ['shop', 'house_tall', 'kiosk', 'k_house_b', 'k_house_e', 'house'], otel: 'hotel', kule: 'clocktower', kale: 'castle', dress: ['k_lantern', 'k_crate'], cars: ['k_van', 'k_delivery', 'k_taxi', 'car'], ground: 0xc6bce4, road: 0x8a6c80 },
   { id: 'tuz', houses: ['cabin', 'barn', 'kiosk', 'k_house_c', 'house'], otel: 'hotel', kule: 'water_tower', kale: 'ship', dress: ['k_crate', 'k_fence'], cars: ['truck', 'k_pickup', 'k_van'], ground: 0xf6dce4, road: 0xc496b0 },
-  { id: 'yayla', houses: ['cabin', 'barn', 'house', 'k_house_a', 'k_house_c'], otel: 'hotel', kule: 'clocktower', kale: 'castle', dress: ['k_fence', 'k_planter'], cars: ['k_tractor', 'k_pickup', 'k_van'], ground: 0xcfe6cc, road: 0xa8987c },
+  { id: 'yayla', houses: ['cabin', 'barn', 'house', 'k_house_a', 'k_house_c'], otel: 'hotel', kule: 'clocktower', kale: 'castle', dress: ['k_fence', 'k_planter'], cars: ['k_tractor', 'k_pickup', 'k_van', 'truck'], ground: 0xcfe6cc, road: 0xa8987c },
   { id: 'kaplica', houses: ['house_tall', 'shop', 'house', 'cabin', 'kiosk'], otel: 'hotel', kule: 'radio_tower', kale: 'stadium', dress: ['k_planter', 'k_lantern'], cars: ['bus', 'k_taxi', 'car'], ground: 0xf0ece0, road: 0x8fbab8 },
 ];
 export const townTheme = (n) => TOWN_THEMES.find((t) => t.id === regionOf(n).town) || TOWN_THEMES[0];
@@ -287,7 +287,7 @@ export function dagPlan(n, opts = {}) {
   let P = cache.get(key);
   if (!P) {
     P = build(n, daily, assist, opts);
-    if (cache.size > 80) cache.clear();
+    if (cache.size > 160) cache.clear();   // (every mountain, plain and assisted, fits)
     cache.set(key, P);
   }
   return P;
@@ -335,7 +335,7 @@ function build(n, daily, assist, opts) {
   const length = base + townLen;
   const dF = base - L.finalPad;
   // (DAĞ 36+: +0.02 a mountain past the 1.2 cap, the bot cleared DAĞ 38 / 40 gates at 1.44-1.51x; KABUS already has its +0.05)
-  const gateK = (n === 1 ? 0.72 : n < 6 ? 0.78 + 0.0028 * (n - 2) : Math.min(1.2, 1.0 + 0.006 * (e - 6)) + (kabus ? 0 : 0.02 * Math.max(0, e - 35))) - (assist ? 0.04 : 0) + (kabus ? 0.05 : 0) + (!daily && regionOf(n).rule === 'twin' ? 0.08 : 0);   // (the twin eats for you: its gates ask for more)
+  const gateK = (n === 1 ? 0.72 : n < 6 ? 0.78 + 0.0028 * (n - 2) : Math.min(1.2, 1.0 + 0.006 * (e - 6)) + (kabus ? 0 : 0.02 * Math.max(0, e - 35))) - (assist ? 0.04 : 0) + (kabus ? 0.05 : 0) + (!daily && !kabus && regionOf(n).rule === 'twin' ? 0.08 : 0);   // (the twin eats for you: its gates ask for more)
   const star2K = 1 + 0.005 * (e - 1);
   const hw0 = hwFor(r0);
 

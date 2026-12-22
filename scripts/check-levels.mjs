@@ -10,7 +10,7 @@ globalThis.localStorage = { getItem: (k) => (k === 'patpat_lang' ? 'en' : null),
 const SEED = +(process.env.SIM_SEED || 1) >>> 0;
 const seedRng = (s) => { let a = s >>> 0; Math.random = () => { a = (a + 0x6D2B79F5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
 seedRng(SEED);   // the game's FX dice feed the bot runs: seeded, so this check is repeatable
-const { dagPlan, DAG_COUNT, validatePlan, evalStars, planBrief, NAMES, BOSS_IDS, MODS, SPECIALS, INTRO, blitzPar, ROLL_EVERY, TOWN_LAD } = await import('../src/cigplan.js');
+const { dagPlan, DAG_COUNT, validatePlan, evalStars, planBrief, NAMES, effN, BOSS_IDS, MODS, SPECIALS, INTRO, blitzPar, ROLL_EVERY, TOWN_LAD } = await import('../src/cigplan.js');
 const { CFG, camGrowZ, camGrowFov } = await import('../src/config.js');
 const { LEVELS, BONUS, evalGoals, starProgress, CAMPAIGN_SIZE } = await import('../src/campaign.js');
 const { t } = await import('../src/i18n.js');
@@ -306,10 +306,10 @@ assert.ok(ROLL_EVERY >= 1, 'a ball every second at most');
   for (let n = 1; n <= DAG_COUNT; n++) {
     const P = dagPlan(n), its = P.items.filter((i) => i.kind === 'obst');
     cnt[n] = its.length;
-    assert.ok(its.length <= obsCount(n), `dag${n}: ${its.length} hazards, the plan wants at most ${obsCount(n)}`);
+    assert.ok(its.length <= obsCount(effN(n)), `dag${n}: ${its.length} hazards, the plan wants at most ${obsCount(effN(n))}`);   // (after DAĞ 40 the curve is gentler: effN)
     for (const it of its) {
       assert.ok(OBS_AT[it.k] !== undefined && OBS_AT[it.k] <= n, `dag${n}: a ${it.k} before DAĞ ${OBS_AT[it.k]}`);
-      assert.ok(it.start >= 150 && it.len === obsLen(it.k, n) && it.at > it.start, `dag${n}: ${it.k} slot`);
+      assert.ok(it.start >= 150 && it.len === obsLen(it.k, effN(n)) && it.at > it.start, `dag${n}: ${it.k} slot`);
       assert.ok(en(OBS_WORD[it.k] + '!'), `no English for the label of "${it.k}"`);
       kindsSeen.add(it.k);
     }
