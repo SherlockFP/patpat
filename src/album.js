@@ -2,6 +2,7 @@
 // Data: meta.album() + the Rush postcards (meta.cardSeen) + the secret zones' localStorage key. Page rewards: meta.claimAlbum.
 import * as THREE from 'three';
 import { EAT_TYPES, WORLD_TOWN } from './meta.js';
+import { history, weekKey, MEDALS } from './weekly.js';
 
 const SLOPE = 'ÇIĞ yamaçlarında', TOWN = 'Kasaba sokaklarında', BIG = 'ÇIĞ topu kocaman olunca', HUGE = 'ÇIĞ’ın en büyük kademesinde';
 // [name, one funny line, where] in EAT_TYPES order
@@ -208,6 +209,30 @@ export function openAlbum({ root, meta, lib, onClose, onGo } = {}) {
     b.addEventListener('click', () => show(p));
     tabs.appendChild(b);
   }
+  // HAFTALAR: the weekly towns this device played (weekly.js); no page rewards, the medals pay on the spot
+  const wb = h('button', '', 'HAFTALAR');
+  wb.setAttribute('type', 'button'); wb.dataset.page = 'w';
+  wb.addEventListener('click', () => {
+    for (const b of tabs.children) b.classList.toggle('on', b === wb);
+    const rows = history(), now = weekKey();
+    prog.textContent = '';
+    prog.appendChild(h('div', '', rows.length ? `${rows.length} hafta · ${rows.reduce((n, w) => n + w.medal, 0)} madalya · sıralama yalnız senin` : 'Haftanın Kasabası ÇIĞ haritasında: DAĞ 3’ten sonra'));
+    const grid = h('div', 'al-grid');
+    for (const w of rows) {
+      const c = h('div', 'al-card' + (w.medal ? '' : ' no'));
+      const pic = h('div', 'al-pic', w.rule.icon);
+      c.appendChild(pic);
+      c.appendChild(h('div', 'al-name', w.title));
+      c.appendChild(h('div', 'al-n', (w.key === now ? 'Bu hafta' : 'Hafta ' + w.week) + ' · %' + w.best));
+      c.appendChild(h('div', 'al-line', w.rule.name));
+      c.appendChild(h('div', 'al-line', w.medal ? MEDALS.slice(0, w.medal).map((m) => m.icon).join(' ') : 'Madalya yok'));
+      grid.appendChild(c);
+    }
+    scroll.textContent = '';
+    scroll.appendChild(grid);
+    scroll.scrollTop = 0;
+  });
+  tabs.appendChild(wb);
   root.appendChild(el);
   show(pages[0]);
   return { close: () => el.remove() };

@@ -22,7 +22,7 @@ import { PostFX, VISUAL_MODES, SU, patchMaterial, makeGovernor } from './shaders
 import { makeSkin, disposeSkin, trailStyle, setGoldBall } from './skins.js';
 import { BallRig } from './ballrig.js';
 import { createReact } from './ballreact.js';
-import { Scenery, themeForLevel, skyOfTheme, SKY_CYCLE } from './scenery.js';
+import { Scenery, themeForLevel, themeById, skyOfTheme, SKY_CYCLE } from './scenery.js';
 import { loadModels, loadKitsFor } from './assets.js';
 import { applyKits } from './kitlib.js';
 import { cigFraming } from './cigcam.js';
@@ -387,6 +387,7 @@ const menus = createMenus({
     onSneeze: () => { fx?.burst(ball.x, ball.y + ball.r, ball.d, 30, 0xffffff, 6, 0.15, 6); audio.pop(0.2, 4); },
     onLevels: () => afterModels(() => playCigLevel(save.cigNext())),
     onDaily: () => afterModels(() => startCigLevel({ daily: true })),
+    onWeekly: (plan) => afterModels(() => startCigLevel(plan)),
     onShop: () => openWardrobe(),
     onVisualCycle: () => cycleVisual(),
     onSound: (on) => { audio.init(); audio.setMuted(!on); ui.setToggle('sound', on); syncMusicMute(); },
@@ -443,7 +444,7 @@ function buildWorld(seed, themeIdx, daily, plan = null) {
   if (world) world.dispose();
   world = new World(scene, lib, { seed, level: plan });
   scenery?.dispose();
-  scenery = new Scenery(scene, { world, lib, theme: themeForLevel(themeIdx, daily), kabus: !!plan?.kabus, onEgg: (id) => meta.egg(id) });
+  scenery = new Scenery(scene, { world, lib, theme: (plan?.week && themeById(plan.week.sky)) || themeForLevel(themeIdx, daily), kabus: !!plan?.kabus, onEgg: (id) => meta.egg(id) });
   const pt = scenery.theme.pt;
   world.pt0 = pt ? pt[0] : 1; world.pt1 = pt ? pt[1] : 1; world.pt2 = pt ? pt[2] : 1;
   plus = CigPlus && new CigPlus(scene, world, { seed, lib, ui, hud: typeof ui.buffAdd !== 'function', level: plan });
@@ -454,7 +455,7 @@ function buildWorld(seed, themeIdx, daily, plan = null) {
   game = CigGame && new CigGame({ world, ball, plus, G, host: cigHost, level: plan, ctx: { meta, input } });
   if (game) {
     game.auto = AUTO;
-    game.bestTons = plan ? (save.cigLvBest(plan.n)?.tons || 0) : (save.cigEndlessBest?.().tons || 0);
+    game.bestTons = plan ? (plan.week ? 0 : save.cigLvBest(plan.n)?.tons || 0) : (save.cigEndlessBest?.().tons || 0);
   }
   G.eaten = {}; G.gatesBroken = G.gateHeard = 0;
 }
@@ -1145,10 +1146,11 @@ function startCigLevel(arg, opts = {}) {
   menus.closeAll();
   const daily = !!(arg && typeof arg === 'object' && arg.daily);
   const force = !!opts.force || DEBUG;
+  const week = arg?.week ? arg : null;   // HAFTANIN KASABASI: a ready plan (weekly.js)
   const kabus = !daily && !!opts.kabus && (force || save.cigCleared() >= KABUS_COUNT);
   if (daily && !force && !save.cigDailyOpen()) { ui.toast?.("Günün Dağı için DAĞ 3'ü bitir"); return; }
-  let n = daily ? DAILY_N[new Date().getDay()] : Math.max(1, Math.min(MAX_DAG, Math.round(Number(arg)) || 1));
-  if (!daily && !force && n > save.cigUnlocked()) n = save.cigUnlocked();
+  let n = week ? week.n : daily ? DAILY_N[new Date().getDay()] : Math.max(1, Math.min(MAX_DAG, Math.round(Number(arg)) || 1));
+  if (!daily && !week && !force && n > save.cigUnlocked()) n = save.cigUnlocked();
   if (!CigPlus) return afterRules(() => startCigLevel(arg, opts));
   loadShake();
   newStart();
@@ -1163,10 +1165,10 @@ function startCigLevel(arg, opts = {}) {
   if (!opts.retry) audio.ui();
   G.dailySeed = dailySeed();
   G.dailyNo = dailyNumber();
-  const assist = !daily && !kabus && save.cigLvFails(n) >= 3 ? 1 : 0;   // three losses in a row on the same mountain: a quiet helping hand
-  const basePlan = kabus ? kabusPlan(n) : dagPlan(n, daily ? { daily: true, seed: G.dailySeed * 7919 + 13, dailyNo: G.dailyNo } : { assist });
+  const assist = !daily && !week && !kabus && save.cigLvFails(n) >= 3 ? 1 : 0;   // three losses in a row on the same mountain: a quiet helping hand
+  const basePlan = week || (kabus ? kabusPlan(n) : dagPlan(n, daily ? { daily: true, seed: G.dailySeed * 7919 + 13, dailyNo: G.dailyNo } : { assist }));
   meta.track('run_start', { mode: 'cigLevel', level: n, daily });
-  const streak = daily || kabus ? 0 : streakGet();
+  const streak = daily || week || kabus ? 0 : streakGet();
   // dagPlan caches a frozen plan: apply the streak start bonus to a shallow copy
   const plan = streak > 0 ? { ...basePlan, r0: basePlan.r0 * (1 + 0.05 * streak) } : basePlan;
   G.mode = 'cig';
@@ -1189,6 +1191,7 @@ function startCigLevel(arg, opts = {}) {
   if (streak > 0) { try { game._msg(2, '🔥 SERİ x' + streak + ' · +' + 5 * streak + '% BAŞLANGIÇ'); } catch { /* optional */ } }
   ensureLevelHud(plan);
   showIntroChip(plan);
+  if (week) { const t = week.week.begin(); game._msg(2, t.counted ? '🏘️ DENEME ' + t.no + '/3' : '🏘️ ANTRENMAN (hak bitti)'); }
   const showHint = plan.n <= 2 && (plan.n === 1 || (!G.hinted && (save.cigTut?.() ?? 0) < 3));
   ui.hint(showHint, 'sürükle · küçükleri ye, kapıyı kır');
   if (showHint && plan.n !== 1) save.bumpCigTut?.();
@@ -1216,6 +1219,7 @@ function finishCigLevel() {
   hideLevelHud();
   if (!sim) { ui.buffClear?.(); ui.hungerHide?.(); ui.cigReset?.(); ui.speedLines?.(0); ui.el.hud.classList.add('hidden'); }   // (the menu card replaces the HUD)
   G.state = 'result';
+  if (plan.week) { if (!sim) finishWeekRun(plan, win, r, st, peakD); return; }
   if (win) {
     const goalsMet = evalStars(plan, { finished: true, finalR: G.finalR, bounces: st.bounces, hits: st.hits, crates: st.crates, gold: st.gold, maxMul: st.maxMul, time: st.time, rivalEaten: st.rivalEaten, statues: st.statues, secret: st.secret, throne: st.throne, rolls: st.rolls, townPct: st.townPct, express: st.express });
     const townPct = plan.town ? Math.round(100 * (st.townPct || 0)) : -1;
@@ -1315,6 +1319,37 @@ function finishCigLevel() {
   }
 }
 
+// HAFTANIN KASABASI: medals instead of stars, this device's own best (weekly.js); no DAĞ record, no streak
+function finishWeekRun(plan, win, r, st, peakD) {
+  const wk = plan.week, W = wk.finish({ pct: 100 * (st.townPct || 0) }, save);
+  G.lastEval = { win, stars: W.medal, goalsMet: [W.medal > 0, W.medal > 1, W.medal > 2] };
+  G.lastRun = { mode: 'cig', town70: W.pct >= 70, record: W.newBest, lost: !win };
+  const comboC = G.comboCoins | 0; G.comboCoins = 0;
+  if (comboC) save.addCoins(comboC);
+  save.recordRun(r.tons); notifSync(true);
+  if (G.destroyed) meta.track('destroy', { n: G.destroyed });
+  meta.track('cig_progress', { tons: r.tons, dist: peakD });
+  const tries = W.left ? W.left + ' hak daha var' : 'Haklar bitti: sırada antrenman';
+  const handlers = {
+    onNext: () => { toMenu(); menus.openCigLevels?.(); },
+    onRetry: () => startCigLevel(wk.again(), { retry: true }),
+    onMap: () => { toMenu(); menus.openCigLevels?.(); },
+  };
+  const labels = { banner: 'KASABA %' + W.pct + ' YIKILDI', retry: W.left ? '↻ TEKRAR (' + W.left + ')' : '↻ ANTRENMAN', map: 'KASABALAR', next: 'KASABALAR' };
+  if (win) {
+    menus.showLevelComplete({
+      level: { id: wk.weekNo, name: plan.name, act: 1, goals: [{ text: '%60 · BRONZ · 100 ❄️' }, { text: '%80 · GÜMÜŞ · 200 ❄️ 💎2' }, { text: '%95 · ALTIN · 300 ❄️ 💎5' }] },
+      stars: W.medal, goalsMet: G.lastEval.goalsMet, rewards: { coins: W.coins + comboC, crystals: W.crystals }, hasNext: false, labels,
+      chips: ['🏘️ %' + W.pct + ' · rekor %' + W.best].concat(W.got.length ? [W.got.map((m) => m.icon).join('') + ' MADALYA!'] : [], [W.counted ? tries : 'Antrenman: rekora sayılmaz']),
+    }, handlers);
+  } else {
+    menus.showLevelFailed({
+      level: { id: wk.weekNo, name: plan.name, act: 1, goals: [] }, cause: G.cause, title: G.cause === 'wave' ? 'ÇIĞ SENİ YAKALADI!' : G.cause === 'crash' ? 'ÇARPTIN!' : 'ERİDİN!', icon: wk.icon, tip: tries,
+      distance: peakD, stats: { distance: peakD }, labels: { retry: labels.retry, map: 'KASABALAR' },
+    }, handlers);
+  }
+}
+
 // Rewards go quietly into the counters; one clean result screen.
 function finishCig() {
   if (G.state !== 'end') return;
@@ -1355,7 +1390,7 @@ function shakeFrame(dt) {
   if (shake) return !shake.done;
   G.endReal = (G.endReal || 0) + dt;
   const win = G.cause === 'win';
-  if (window.__cigCalib || !shakeMod || (G.lv && !win) || G.endReal < (win ? 0.2 : 1.25)) return false;
+  if (window.__cigCalib || !shakeMod || (G.lv && !win) || G.endReal < (win ? 0.2 : 1.25) || game?.tx?.busyT > 0) return false;   // (a town finale plays out first)
   const eaten = game.stats.eaten || G.eaten;
   if (!win) { ball.setRadius(Math.max(ball.r, Math.min(G.peakR || ball.r, 40))); clearWaveVis(); }   // an endless run ends melted / buried: the ball comes back for its heap
   try { shake = shakeMod.Shakeout.make({ scene, ball, world, lib, material: propMat, eaten, camera, reduced: calmMotion(), scenery, sfx: (k) => cigHost.sfx(k, 0.7, 3) }); }
@@ -1437,7 +1472,7 @@ function restartSame() {
   ui.showPause(false);
   music.duck(false);
   if (G.mode === 'runner') { startEndless(runner?.level || null, { retry: true }); }
-  else if (G.lv) startCigLevel(G.daily ? { daily: true } : G.lv.n, { retry: true });
+  else if (G.lv) startCigLevel(G.lv.week ? G.lv.week.again() : G.daily ? { daily: true } : G.lv.n, { retry: true });
   else startCigEndless({ daily: G.daily, retry: true });
 }
 
@@ -1462,7 +1497,7 @@ bind('btn-shop', () => openWardrobe());
 bind('btn-retry', () => {
   audio.ui();
   if (G.mode === 'runner') startEndless(runner?.level || null, { retry: true });
-  else if (G.lv) startCigLevel(G.daily ? { daily: true } : G.lv.n, { retry: true });
+  else if (G.lv) startCigLevel(G.lv.week ? G.lv.week.again() : G.daily ? { daily: true } : G.lv.n, { retry: true });
   else startCigEndless({ daily: G.daily, retry: true });
 });
 bind('btn-next', () => {
@@ -1554,7 +1589,7 @@ function cigFrame(dt) {
       if (shake) { if (shake.done) { finishCig(); dressCard(); } }
       else {
         game.updateEnd(gdt);
-        if (!shakeFrame(dt) && !shake && G.endT > (G.cause === 'win' ? (G.crushDone ? 2.6 : 2.0) : 1.25)) finishCig();
+        if (!shakeFrame(dt) && !shake && !(game?.tx?.busyT > 0) && G.endT > (G.cause === 'win' ? (G.crushDone ? 2.6 : 2.0) : 1.25)) finishCig();
       }
     } else if (G.state === 'result' && !shake) game.updateEnd(gdt * 0.5);
     if (plus) {
@@ -1761,7 +1796,7 @@ function updateCamera(dt, snap = false) {
   }
   ball.rim.visible = menu && !skin?.ride;   // (an upright toy is not a sphere: no rim shell)
   if (skin?.ride) { const k = menu && scenery ? Math.min(2.2, Math.max(1, 4.4 / (scenery.hemi.intensity + scenery.sun.intensity))) : 1; skin.ride.mesh.material.color.setRGB(k * (1 + 0.3 * (k - 1)), k, k * (1 - 0.18 * (k - 1))); }   // (the toy on show is lit like a shop window: the evening village alone leaves it dark and blue)
-  const ending = G.state === 'end' || G.state === 'result';
+  const ending = (G.state === 'end' && !(game?.tx?.busyT > 0)) || G.state === 'result';   // (a town finale keeps the chase view)
   if (ending) {
     const et = Math.min(G.endT, 6);
     const a = et * 0.25;
@@ -2122,10 +2157,13 @@ if (DEBUG) {
       post.render(scene, camera);
       return cigSummary();
     },
+    step(n = 1) { for (let i = 0; i < n; i++) cigFrame(1 / 60); post.render(scene, camera); },   // (screenshots: exact frames)
     get shake() { return shake; },
     get music() { return music; },
     start: (a = false) => startCigEndless(typeof a === 'number' ? { seed: a } : { daily: !!a }),
     // ---- ÇIĞ DAĞLAR
+    album: () => openAlbumPanel(),
+    week: async (key) => { const w = await import('./weekly.js'); startCigLevel(w.weekPlan(key), { force: true }); },
     cigLevel: (n, opts = {}) => { startCigLevel(opts.daily ? { daily: true } : n, { ...opts, force: true }); return cigSummary(); },
     plan: (n) => { const P = dagPlan(n); return { ...JSON.parse(JSON.stringify(P)), problems: validatePlan(P) }; },
     warp(d) {

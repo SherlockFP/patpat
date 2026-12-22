@@ -2380,6 +2380,11 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
     add(q, el('b', '', kabusMode ? 'KABUS ▶' : cleared >= DAG_COUNT ? 'SON KASABA ▶' : 'SONRAKİ KASABA ▶'), el('small', '', (kabusMode ? 'KABUS ' : 'DAĞ ') + next + ' · ' + np.name));
     const top = el('div', 'fm-cghead');   // stays put while the map scrolls under it
     top.appendChild(q);
+    if (!kabusMode) {   // HAFTANIN KASABASI (lazy)
+      const slot = el('div');
+      top.appendChild(slot);
+      import('./weekly.js').then((w) => slot.appendChild(w.card(save.cigDailyOpen(), (plan) => { sfx('confirm'); closePanel(true); cb.onWeekly?.(plan); }))).catch(() => {});
+    }
     p.el.insertBefore(top, p.body);
     if (kabusOpen()) {
       const kr = button('fm-cgrow kabus' + (kabusMode ? ' on' : ''), '', () => { kabusMode = !kabusMode; openCigLevels(); });

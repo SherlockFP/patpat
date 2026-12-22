@@ -1252,6 +1252,7 @@ export class CigPlus {
     this.obs.draw(S, Gl, TP, t, b);
     this.game?.rx?.draw(S, Gl, TP);
     this.game?.tx?.draw(S, Gl, TP, t, dt);
+    this.game?.L?.week?.draw?.(this.game, S, Gl, TP, t);
     this.game?.bx?.draw(S, TP, t);
     S.end(); Gl.end();
   }
@@ -1717,6 +1718,7 @@ export class CigGame {
 
     this._melt(dt);
     this.tx?.tick(dt);
+    this.L?.week?.tick?.(this, dt);   // HAFTANIN KASABASI's rule
     this.bx?.tick(dt);
     if (this.camStepR && b.r < this.camStepR * 0.9) { this.camStepR = b.r; this._stepR = b.r * 1.22; }   // shrank (melt / hit): the camera step follows down
     this._wave(dt, target);
@@ -3507,7 +3509,7 @@ export class CigGame {
       b.speed = Math.max(0, b.speed - 25 * dt);
       this.wave.d += Math.max(this.wave.v, 8) * dt;
     } else if (G.cause === 'win') {
-      b.speed = Math.max(0, b.speed - 22 * dt);
+      b.speed = Math.max(0, b.speed - (this.tx?.busyT > 0 ? 160 : 22) * dt);   // (a finale: stop at the KALE, the monument stands right behind it)
     } else if (G.cause === 'boss' || G.cause === 'crash') {
       // shattered on the PATRON: the ball bursts into snow and is gone
       b.speed = 0;

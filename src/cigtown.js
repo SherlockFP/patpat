@@ -15,10 +15,54 @@ const TIP = {
   power: 'Trafoyu yık: elektrik evden eve atlar!', mill: 'Değirmeni yık: kanatlar bir sırayı biçer!',
 };
 const COLS = [0xffd45a, 0xff5a4a, 0x5ad2ff, 0x7dff8a, 0xff7ad9];
-const FINALE = { downtown: ['wheel', '🎡 DEV DOLAP KAÇTI! Yakala!'], harbour: ['galleon', '⛵ KALYON KAYIYOR!'], colony: ['rocket', '🚀 ROKETLE HAVAYA!'] };
+const FINALE = { downtown: ['wheel', '🎡 DEV DOLAP KAÇTI! Yakala!'], harbour: ['galleon', '⛵ KALYON KAYIYOR!'], colony: ['rocket', '🚀 ROKETLE HAVAYA!'],
+  alpine: ['bell', '🔔 DEV ÇAN KOPTU! Yakala!'], ski: ['gondola', '🚡 TELEFERİK KOPTU!'], castle: ['turrets', '🏰 BURÇLAR DEVRİLİYOR!'], metro: ['dominoes', '🏙️ GÖKDELEN DOMİNOSU!'] };
+const LAP = 2.4, VILLAGERS = ['villager_child', 'villager_grandma'], _o = new THREE.Object3D();
 
 let KIT_MAT = null, LOW_MAT = null;   // module singletons: no program relink on retry
 const matFor = (kitModel) => (kitModel ? (KIT_MAT ||= kitMaterial()) : (LOW_MAT ||= new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true })));
+
+// vertex-coloured parts -> one geometry
+function merge(parts) {
+  const pos = [], col = [], c = new THREE.Color();
+  for (const [geo, hex] of parts) {
+    const n = geo.index ? geo.toNonIndexed() : geo, p = n.attributes.position;
+    c.setHex(hex);
+    for (let i = 0; i < p.count; i++) { pos.push(p.getX(i), p.getY(i), p.getZ(i)); col.push(c.r, c.g, c.b); }
+    if (n !== geo) n.dispose();
+    geo.dispose();
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.computeVertexNormals();
+  return g;
+}
+const GEO = {};
+// the church bell: radius 1, its middle at the origin
+const bellGeo = () => (GEO.bell ||= merge([
+  [new THREE.LatheGeometry([[1, -0.8], [0.96, -0.66], [0.72, -0.5], [0.6, -0.1], [0.55, 0.35], [0.4, 0.62], [0, 0.72]].map(([x, y]) => new THREE.Vector2(x, y)), 14), 0xffc21f],
+  [new THREE.TorusGeometry(0.97, 0.09, 5, 16).rotateX(Math.PI / 2).translate(0, -0.78, 0), 0xb87808],
+  [new THREE.TorusGeometry(0.6, 0.06, 5, 16).rotateX(Math.PI / 2).translate(0, 0.02, 0), 0xb87808],
+  [new THREE.TorusGeometry(0.24, 0.09, 6, 10).translate(0, 0.9, 0), 0x7a4a1a],
+  [new THREE.SphereGeometry(0.22, 8, 6).translate(0, -0.92, 0), 0x5a3a1a],
+]));
+// a castle turret: height 1, standing on the origin
+const turretGeo = () => (GEO.turret ||= merge([
+  [new THREE.CylinderGeometry(0.15, 0.19, 0.66, 10).translate(0, 0.33, 0), 0xa9a4bd],
+  [new THREE.CylinderGeometry(0.2, 0.2, 0.09, 10).translate(0, 0.69, 0), 0x6f6888],
+  ...[0, 1, 2, 3, 4, 5].map((k) => [new THREE.BoxGeometry(0.08, 0.07, 0.08).translate(0.17 * Math.cos(k * TAU / 6), 0.76, 0.17 * Math.sin(k * TAU / 6)), 0x8d87a3]),
+  [new THREE.ConeGeometry(0.19, 0.26, 10).translate(0, 0.87, 0), 0xd8433a],
+  [new THREE.BoxGeometry(0.07, 0.11, 0.04).translate(0, 0.48, 0.17), 0x2c2440],
+  [new THREE.BoxGeometry(0.07, 0.11, 0.04).translate(0, 0.22, 0.18), 0x2c2440],
+]));
+// a domino tower: height 1, standing on the origin; white with red pips, nothing else in a town looks like it
+const towerGeo = () => (GEO.tower ||= merge([
+  [new THREE.BoxGeometry(0.34, 0.96, 0.15).translate(0, 0.48, 0), 0xfff6e4],
+  [new THREE.BoxGeometry(0.38, 0.05, 0.19).translate(0, 0.975, 0), 0xe23b4e],
+  [new THREE.BoxGeometry(0.36, 0.03, 0.17).translate(0, 0.5, 0), 0x2c2440],
+  ...[[-0.08, 0.84], [0.08, 0.66], [0, 0.75], [-0.08, 0.34], [0.08, 0.34], [-0.08, 0.16], [0.08, 0.16]].map(([x, y]) => [new THREE.SphereGeometry(0.043, 8, 6).translate(x, y, 0.085), 0xe23b4e]),
+]));
 
 export class Town {
   constructor(game) {
@@ -27,6 +71,7 @@ export class Town {
     this.cur = 0;                     // the link of the effect whose demolition is running right now
     this.maxLink = 0; this.maxTargets = 0; this.finales = 0; this.finGain = 0;
     this.seen = {}; this.tip = null;
+    this.busyT = 0;                   // the finale still on screen: main.js holds the shake-out and the result card
     this.boost = 0; this.slow = 0; this.toyN = 0;
     this.wave = { t: 0, x: 0, d: 0, link: 0, n: 0 };
     this.arc = { t: 0, n: 0, x: new Float32Array(5), y: new Float32Array(5), d: new Float32Array(5) };
@@ -34,6 +79,8 @@ export class Town {
     this.wheel = { t: 0, x: 0, d: 0, vx: 0, r: 0, mesh: null };
     this.ship = { t: 0, x: 0, d: 0, vx: 0, r: 0, mesh: null };
     this.rock = { t: 0 };
+    this.show = null;                 // gondolas / turrets / dominoes: { kind, t, mesh, p: [] }
+    this.lap = null; this.lapped = false; this.lastB = null; this.called = false; this.dig = null;
     this._near = [];
     this.ringT = 0; this.ringX = 0; this.ringD = 0;
     this.hasKale = game.world.statics.some((p) => p.kale);
@@ -42,8 +89,30 @@ export class Town {
   dispose() {
     for (const o of [this.wheel, this.ship]) if (o.mesh) { this.game.plus.group.remove(o.mesh); o.mesh = null; }
     for (const s of this.q) { s.on = false; s.q = null; }
-    this.wave.t = this.arc.t = this.mill.t = this.wheel.t = this.ship.t = this.rock.t = this.slow = this.boost = 0;
+    this._drop('show'); this._drop('dig');
+    this.lap = null; this.lastB = null;
+    this.wave.t = this.arc.t = this.mill.t = this.wheel.t = this.ship.t = this.rock.t = this.slow = this.boost = this.busyT = 0;
     this.cur = 0;
+  }
+
+  _drop(key) {
+    const o = this[key];
+    if (!o) return;
+    for (const m of o.meshes) { this.game.plus.group.remove(m); m.dispose(); }   // (the geometry is shared: kits, the library, GEO)
+    this[key] = null;
+  }
+
+  _inst(geo, isKit, n) {
+    const m = new THREE.InstancedMesh(geo, matFor(isKit), n);
+    m.frustumCulled = false;
+    for (let i = 0; i < n; i++) { _o.scale.setScalar(0); _o.updateMatrix(); m.setMatrixAt(i, _o.matrix); }
+    this.game.plus.group.add(m);
+    return m;
+  }
+
+  _put(m, i, x, y, d, s, rx = 0, ry = 0, rz = 0, sy = s) {
+    _o.position.set(x, y, -d); _o.rotation.set(rx, ry, rz); _o.scale.set(s, sy, s); _o.updateMatrix();
+    m.setMatrixAt(i, _o.matrix); m.instanceMatrix.needsUpdate = true;
   }
 
   get U() { return this.game.world.townInfo?.U || this.game.ball.r; }
@@ -53,6 +122,7 @@ export class Town {
     const g = this.game;
     const theme = g.world.townInfo?.theme;
     if (!this.finales && (p.kale || (p.kule && (theme === 'downtown' || !this.hasKale)))) this._finale(p, theme);
+    this._flat(p);
     if (!p.hot) return;
     const kind = p.hot, link = this.cur + 1;
     p.hot = null;
@@ -177,11 +247,12 @@ export class Town {
     this.finales++;
     g.stats.finale = F ? F[0] : '';
     this.slow = 1.2;
+    this.busyT = F ? 2 : 0;
     if (G.townEnd > 0) G.townEnd = Math.max(G.townEnd, 2.6);
     g._h('photoFlash'); g._h('dust', p.x, p.y, p.d, p.r * 2.2); g._h('shake', 0.7); g._h('hitStop', 0.09);
     g._h('sfx', 'crash', 1); g._h('sfx', 'milestone', 3); g._h('haptic', 'heavy');
     for (let k = 0; k < 8; k++) g._h('burst', p.x + Math.cos(k * TAU / 8) * p.r, p.y + p.h * 0.6, p.d + Math.sin(k * TAU / 8) * p.r, 8, COLS[k % COLS.length], 10 + p.r, 0.25 + p.r * 0.06, 9);
-    g._msg(3, F ? F[1] : '💥 KASABA ÇÖKÜYOR!');
+    g._msg(4, F ? F[1] : '💥 KASABA ÇÖKÜYOR!');   // (4: read now; the run ends before a queued line would show)
     g._h('track', 'town_finale', { theme, id: F ? F[0] : 'collapse' });
     if (!F) return;
     if (F[0] === 'wheel') {
@@ -199,9 +270,133 @@ export class Town {
         const q = st[i];
         if (q.d >= p.d - 4 * U && q.d <= p.d + 3 * U && this._ok(q)) this._queue(q, 0.25 + clamp((q.x + 4 * U) / (8 * U), 0, 1) * 1.4, 0, q.x - 3 * U, q.y, q.d, false, true);
       }
-    } else {
+    } else if (F[0] === 'bell') {
+      const W = this.wheel, R = Math.min(b.r * 1.3, 2 * U), side = b.x > 0 ? -1 : 1;
+      W.mesh = this._mesh(bellGeo(), false, R, false); W.mesh.scale.setScalar(R);
+      W.bell = true; W.ph = 0; W.r = R; W.t = 5; W.x = side * 2 * b.r; W.d = b.d + 3 * b.r + R; W.vx = -side * 2.2 * b.r;
+    } else if (F[0] === 'rocket') {
       this.rock.t = 1.2;
       g._h('sfx', 'whoosh');
+    } else this._stage(F[0], p);
+  }
+
+  // gondolas / turrets / dominoes, set up round where the ball will come to rest (the KALE ends the course)
+  _stage(kind, p) {
+    const g = this.game, b = g.ball, r = b.r, S = { kind, t: 0, meshes: [], p: [] };
+    if (kind === 'gondola') {
+      const D = kit('gondola_cabin'), def = D || p.def;
+      if (!def.geometry.boundingBox) def.geometry.computeBoundingBox();
+      const bb = def.geometry.boundingBox, s = (2.4 * r) / (bb.max.y - bb.min.y);
+      S.meshes.push(this._inst(def.geometry, !!(D || def.kit || def.town), 5));
+      for (let i = 0; i < 5; i++) S.p.push({ x: (i % 2 ? 1 : -1) * (i % 4 < 2 ? 2.3 : 0.9) * r, d: b.d + (2.5 + 1.3 * i) * r, h: 5 * r, at: 0.1 + 0.14 * i, s, lift: -bb.min.y * s, got: false, down: false });
+    } else if (kind === 'turrets') {
+      S.meshes.push(this._inst(turretGeo(), false, 4));
+      for (let i = 0; i < 4; i++) { const side = i % 2 ? 1 : -1; S.p.push({ side, x: side * 2.4 * r, off: (i < 2 ? 2.2 : 4.8) * r, d: 0, H: 4.8 * r, at: 0.2 + 0.14 * (3 - i), down: false }); }
+    } else {
+      const side = b.x > 0 ? -1 : 1, H = 3.4 * r;
+      S.meshes.push(this._inst(towerGeo(), false, 6));
+      for (let i = 0; i < 6; i++) S.p.push({ x: b.x + side * (2.5 - 0.95 * i) * r, off: (7.6 - 1.25 * i) * r, d: 0, H, s: H, at: 0.2 + 0.13 * i, down: false });
+    }
+    this.show = S;
+  }
+
+  _boom(x, d, size) {
+    const g = this.game, w = g.world;
+    g._h('dust', x, w.groundY(x, d), d, size); g._h('shake', 0.45); g._h('hitStop', 0.04); g._h('sfx', 'crash', 0.9); g._h('haptic', 'heavy');
+    g._h('burst', x, w.groundY(x, d) + 0.3 * size, d, 16, 0xffffff, 8 + size, 0.2 * size, 7);
+  }
+
+  _showTick(dt) {
+    const S = this.show, g = this.game, b = g.ball, w = g.world, r = b.r, m = S.meshes[0];
+    S.t += dt;
+    for (let i = 0; i < S.p.length; i++) {
+      const o = S.p[i], u = S.t - o.at;
+      if (S.kind === 'gondola') {
+        if (o.got) continue;
+        const y = w.groundY(o.x, o.d), h = u < 0 ? o.h : Math.max(0, o.h - 18 * r * u * u);
+        if (!o.down && h <= 0) { o.down = true; this._boom(o.x, o.d, r); }
+        if (o.down) { o.d += (0.6 * b.speed + 0.7 * r) * dt; this._sweep(o.x, o.d, r, r, true); }
+        this._put(m, i, o.x, y + h + o.lift, o.d, o.s, 0, 0.5 * Math.sin(i * 2.4), o.down ? 0.18 * Math.sin(S.t * 8 + i) : 0.35 * Math.sin(i + S.t * 3));
+        if (o.down && Math.hypot(o.x - b.x, o.d - b.d) < 1.7 * r) {
+          o.got = true; this._put(m, i, 0, 0, 0, 0);
+          b.setRadius(Math.min(Math.cbrt(1.02) * r, g.L.rCap), true); b.punch(0.15);
+          g.G.bonusTons += 0.02 * g.totalTons();
+          g._msg(3, '🚡 KABİN YUTTUN!'); g._h('sfx', 'pop', 1, 14); g._h('haptic', 'success');
+          g._h('burst', o.x, y + r, o.d, 14, COLS[i], 8 + r, 0.25 * r, 8);
+        }
+      } else {
+        if (!o.down) o.d = b.d + o.off;   // they stay framed ahead of the ball until they hit the ground
+        const k = clamp(u / (S.kind === 'turrets' ? 0.55 : 0.4), 0, 1), a = k * k * (Math.PI / 2 - 0.05), y = w.groundY(o.x, o.d);
+        const grow = clamp(S.t / 0.18, 0.01, 1);
+        if (S.kind === 'turrets') this._put(m, i, o.x, y, o.d, o.H, 0, 0, -o.side * a, o.H * grow);
+        else this._put(m, i, o.x, y, o.d, o.s, a, 0, 0, o.s * grow);
+        if (k >= 1 && !o.down) {
+          o.down = true;
+          const hx = S.kind === 'turrets' ? o.x + o.side * 0.55 * o.H : o.x, hd = S.kind === 'turrets' ? o.d : o.d - 0.55 * o.H;
+          this._boom(hx, hd, 0.3 * o.H);
+          this._sweep(hx, hd, 0.5 * o.H, 0.3 * o.H, true);
+        }
+      }
+    }
+  }
+
+  // ---- 100 %: the last building is called out, then a victory weave through the ruins
+  _flat(p) {
+    const g = this.game, G = g.G;
+    if (this.lapped) return;
+    if (G.townPct >= 99.5) {
+      this.lapped = true; this.lastB = null;
+      if (G.state !== 'play') return;
+      const b = g.ball;
+      this.lap = { t: 0, x: b.x, d: Math.min(b.d, g.L.length - 3), R: Math.min(3.2 * b.r, 0.6 * g.world.halfWidth(b.d)) };
+      G.townT = 0; G.townEnd = LAP + 0.25; g.wave.on = false;
+      G.comboCoins = (G.comboCoins | 0) + 25;
+      g._msg(4, '🏆 KASABA DÜMDÜZ! +25 ❄️');
+      g._h('sfx', 'milestone', 3); g._h('flash', 'gold'); g._h('haptic', 'success'); g._h('photoFlash');
+      return;
+    }
+    if (this.called || G.townPct < 70) return;
+    let n = 0, last = null;
+    for (const q of g.world.statics) if (q !== p && q.twn && q.alive) { last = q; if (++n > 1) return; }
+    if (n !== 1 || last.d < g.ball.d + g.ball.r || g.world.townVol - G.townGot > 1.001 * last.tw) return;   // (one left behind you: no 100 % this time, no call)
+    this.called = true; this.lastB = last;
+    g._msg(4, '🎯 SON BİNA!'); g._h('sfx', 'milestone', 2); g._h('haptic', 'warning');
+  }
+
+  _lapTick(dt) {
+    const L = this.lap, g = this.game, b = g.ball, w = g.world;
+    L.t += dt;
+    const u = clamp(L.t / LAP, 0, 1), a = u * TAU, pd = b.d, px = b.x;
+    b.x = L.x * (1 - u) + L.R * Math.sin(a);
+    b.d = L.d - 0.25 * L.R * (1 - Math.cos(a));
+    b.vx = 0; b.airborne = false;
+    b.y = w.groundY(b.x, b.d) + b.r * 0.92;
+    b.roll(b.x - px, b.d - pd);
+    if (Math.random() < dt * 18) g._h('burst', b.x, b.y + 2 * b.r, b.d, 8, COLS[(L.t * 9 | 0) % COLS.length], 8 + b.r, 0.2 * b.r, 8);
+    if (u >= 1) this.lap = null;
+  }
+
+  // ---- afterwards the villagers dig their houses out again (nobody is hurt): up out of the snow round where the ball rests
+  _digTick(dt) {
+    const g = this.game, b = g.ball, w = g.world, r = b.r;
+    if (!this.dig) {
+      const defs = VILLAGERS.map((k) => kit(k)).filter(Boolean);
+      if (!defs.length) return;
+      const stop = b.d + Math.min(60, (b.speed * b.speed) / 44), D = { t: 0, meshes: defs.map((d) => this._inst(d.geometry, true, 4)), p: [] };
+      for (let i = 0; i < 4 * defs.length; i++) {
+        const side = i % 2 ? 1 : -1, def = defs[i % defs.length], x = side * (1.5 + 0.8 * ((i >> 1) % 2)) * r, d = stop + (-0.2 + 1.1 * (i >> 1)) * r;
+        D.p.push({ m: i % defs.length, k: (i / defs.length) | 0, x: clamp(x, -w.halfWidth(d) + 1, w.halfWidth(d) - 1), d, s: (1.7 * r) / def.height, h: 1.7 * r, at: 0.05 + 0.07 * i, out: false });
+      }
+      this.dig = D;
+      this.busyT = Math.max(this.busyT, 1.6);   // (the shake-out waits: you see them come out)
+    }
+    const D = this.dig;
+    D.t += dt;
+    for (let i = 0; i < D.p.length; i++) {
+      const o = D.p[i], u = clamp((D.t - o.at) / 0.45, 0, 1), y = w.groundY(o.x, o.d);
+      if (u > 0 && !o.out) { o.out = true; g._h('puff', o.x, y + 0.3 * o.h, -o.d, 0, 2, 0, 0.45 * o.h, 0.7, 0xffffff, 0.9); if (i % 3 === 0) g._h('sfx', 'pop', 0.6, 6 + i); }
+      const hop = u >= 1 ? 0.18 * o.h * Math.abs(Math.sin(5 * D.t + i)) : 0;
+      this._put(D.meshes[o.m], o.k, o.x, y - o.h * (1 - u) + hop, o.d, u > 0 ? o.s : 0, 0, 0.25 * Math.sin(3 * D.t + i * 2), 0);
     }
   }
 
@@ -230,6 +425,7 @@ export class Town {
     const g = this.game, G = g.G, b = g.ball, w = g.world, U = this.U;
     if (this.tip && !(G.crushT > 0)) { g._msg(3, this.tip); this.tip = null; }
     if (this.boost > 0) this.boost -= dt;
+    if (this.busyT > 0) this.busyT -= dt;
     if (this.slow > 0) { this.slow -= dt / Math.max(0.3, G.timeScale); G.timeScale = Math.min(G.timeScale, 0.35); }
     for (let i = 0; i < this.q.length; i++) {
       const s = this.q[i];
@@ -257,6 +453,9 @@ export class Town {
     }
     if (this.arc.t > 0) this.arc.t -= dt;
     if (this.mill.t > 0) { this.mill.t -= dt; this.mill.d += Math.max(8, b.speed) * 1.3 * dt; }
+    if (this.show) this._showTick(dt);
+    if (this.lap) this._lapTick(dt);
+    else if (G.state === 'end' && G.cause === 'win' && G.townPct >= 70) this._digTick(dt);
     const F = this.wheel;
     if (F.t > 0) {
       F.t -= dt;
@@ -269,9 +468,15 @@ export class Town {
       F.mesh.position.set(F.x, gy + F.r * 0.95, -F.d);
       F.mesh.rotation.set(0, -0.35 * Math.sign(F.vx), F.mesh.rotation.z - (0.7 * b.speed * dt) / F.r);
       F.mesh.position.y -= F.mesh.userData.lift;
+      if (F.bell) {   // the bell does not roll: it swings, hops and rings on every landing
+        const hop = Math.floor((F.ph += 7 * dt) / Math.PI);
+        F.mesh.position.y = gy + F.r * (1 + 0.8 * Math.abs(Math.sin(F.ph)));
+        F.mesh.rotation.set(0, 0, 0.45 * Math.sin(F.ph));
+        if (hop !== F.hop) { F.hop = hop; this.ringT = 0.4; this.ringX = F.x; this.ringD = F.d; g._h('sfx', 'milestone', 2); g._h('shake', 0.2); }
+      }
       if (Math.hypot(F.x - b.x, F.d - b.d) < b.r + F.r * 0.7) {
         b.setRadius(Math.min(Math.cbrt(1.08) * b.r, g.L.rCap), true); b.punch(0.2);
-        g._msg(3, '🎡 DOLABI YUTTUN! +%8');
+        g._msg(3, F.bell ? '🔔 ÇANI YUTTUN! +%8' : '🎡 DOLABI YUTTUN! +%8');
         g._h('sfx', 'milestone', 3); g._h('haptic', 'success'); g._h('flash', 'gold');
         for (let k = 0; k < 6; k++) g._h('burst', F.x, gy + F.r, F.d, 10, COLS[k % COLS.length], 9 + F.r, 0.2 + F.r * 0.08, 8);
         F.t = 0;
@@ -323,8 +528,8 @@ export class Town {
         const v = u - k * 0.07;
         if (v < 0) break;
         const x = s.sx + (s.x - s.sx) * v, d = s.sd + (s.d - s.sd) * v, y = s.sy + (s.y - s.sy) * v + Math.sin(Math.PI * v) * 3 * U, a = (1 - k * 0.18);
-        const rr = U * (0.32 - k * 0.045);
-        if (!k) S.emit(TP.shot, x, y, -d, t * 9, rr, rr, rr, 0, 0, 1, 0.35, 0.25, 1);
+        const rr = U * (0.16 - k * 0.022);
+        if (!k) Gl.emit(TP.sphere, x, y, -d, 0, rr, rr, rr, 0, 0, 1, 0.95, 0.7, 1);   // (not the boulder shot: a brown rock over your head)
         Gl.emit(TP.sphere, x, y, -d, 0, rr * 1.7, rr * 1.7, rr * 1.7, 0, 0, 1, 0.75 - k * 0.1, 0.2, a);
       }
     }
@@ -361,6 +566,22 @@ export class Town {
         S.emit(TP.ice, M.x + Math.cos(a) * R * 0.55, y + Math.sin(a) * R * 0.55, -M.d, 0, 0.3 * U, 0.55 * R, 0.08 * U, 0, a - Math.PI / 2, 0.62, 0.36, 0.2, 1);
         Gl.emit(TP.ring, M.x, y, -M.d, 0, R, R, R, 0, a, 1, 1, 1, 0.3);
       }
+    }
+    const Sh = this.show;
+    if (Sh && Sh.kind === 'gondola') {   // the snapped cable, from cabin to cabin
+      const top = 2.45 * g.ball.r;
+      for (let i = 1; i < Sh.p.length; i++) {
+        const a = Sh.p[i - 1], c = Sh.p[i];
+        if (a.got || c.got) continue;
+        const ay = gy(a.x, a.d) + top, cy = gy(c.x, c.d) + top, dx = c.x - a.x, dz = -(c.d - a.d), len = Math.hypot(dx, dz) || 0.01;
+        S.emit(TP.lane, (a.x + c.x) / 2, (ay + cy) / 2, -(a.d + c.d) / 2, Math.atan2(dx, dz), 0.12 * g.ball.r, 1, Math.hypot(len, cy - ay), -Math.atan2(cy - ay, len), 0, 0.12, 0.12, 0.18, 1);
+      }
+    }
+    const L = this.lastB;
+    if (L && L.alive) {   // a gold arrow bobbing over the last building
+      const R = Math.max(0.8 * U, 0.35 * L.r), y = L.y + L.h + 2 * R + 0.5 * R * Math.sin(t * 7);
+      for (let k = 0; k < 4; k++) Gl.emit(TP.sphere, L.x, y + k * R * 0.55, -L.d, 0, R * (0.25 + 0.22 * k), R * 0.34, R * (0.25 + 0.22 * k), 0, 0, 1, 0.78, 0.05, 1);
+      Gl.emit(TP.ring, L.x, gy(L.x, L.d) + 0.3, -L.d, 0, 1.4 * L.r, 1.4 * L.r, 1.4 * L.r, Math.PI / 2, 0, 1, 0.8, 0.1, 0.9);
     }
     if (this.ringT > 0) {
       this.ringT -= dt;

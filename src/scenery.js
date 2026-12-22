@@ -135,6 +135,7 @@ function dayOfYear(date) {
   return Math.floor((date - start) / 86400000);
 }
 
+export const themeById = (id) => THEME_BY_ID[id] || null;
 export function themeForLevel(level, daily, date = new Date()) {
   if (level === 60 && !daily) return SKY_ID.zirve;
   if (daily) return THEMES[dayOfYear(date) % THEMES.length];
