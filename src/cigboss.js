@@ -133,7 +133,7 @@ export class Fight {
         F.shield -= dt;
         if (g.pulseT > 0) {
           F.shield = 0; F.marks.length = 0; this.t = DUR.shield;
-          this._grow(0.06);
+          this._grow(0.08);
           g.G.bonusTons += 0.15 * g.snowTons();
           g._msg(3, '💥 GOLEMİN KALKANI ÇATLADI!');
           g._h('sfx', 'crash', 1); g._h('hitStop', 0.1); g._h('shake', 0.8); g._h('flash', 'milestone');
@@ -154,7 +154,7 @@ export class Fight {
       g._h('burst', m.x, gy + m.s, m.d, 10, m.boulder ? 0x8fd8ff : m.food ? 0xffffff : 0xff6b4a, 8 + b.r, 0.2 + b.r * 0.08, 6);
       g._h('puff', m.x, gy + 0.3 * m.r, -m.d, 0, 2, 0, m.r * 1.2, 0.7, 0xf4f8ff, 0.6);
       if (m.food) {
-        if (on) { this._grow(0.03); g.stats.eats++; }
+        if (on) { this._grow(0.07); g.stats.eats++; }
       } else if (on) this._hit();
       else {
         g._h('sfx', 'bump', 0.3); g._h('shake', 0.2);
@@ -168,7 +168,7 @@ export class Fight {
       const way = Math.max(1, r.cd - b.d);
       r.R = way * r.t / warn;   // its front reaches the ball after exactly `warn`, whether the boss still runs or stands
       r.gapA = Math.atan2(r.gx - r.cx, way); r.gapH = Math.atan2(r.gw / 2, way);
-      if (!r.hit && r.t >= warn) { r.hit = true; if (Math.abs(b.x - r.gx) > r.gw / 2 - 0.3 * b.r) this._hit(); else this._grow(0.03); }
+      if (!r.hit && r.t >= warn) { r.hit = true; if (Math.abs(b.x - r.gx) > r.gw / 2 - 0.3 * b.r) this._hit(); else this._grow(0.08); }
       if (r.t > warn + 0.25) F.rings.splice(i, 1);
     }
     const L = F.laser;
@@ -179,7 +179,7 @@ export class Fight {
       L.g0 = L.gc - L.gw / 2; L.g1 = L.gc + L.gw / 2;
       L.on = L.d - b.d < b.speed * 0.3;
       if (b.d >= L.d) {
-        if (b.x - 0.5 * b.r < L.g0 || b.x + 0.5 * b.r > L.g1) this._hit(); else this._grow(0.02);
+        if (b.x - 0.5 * b.r < L.g0 || b.x + 0.5 * b.r > L.g1) this._hit(); else this._grow(0.06);
         F.laser = null;
       }
     }
