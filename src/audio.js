@@ -1038,7 +1038,7 @@ function crashSamples(k, t) {
 let arenaChain = 0, arenaChainT = 0;
 /**
  * Arena one-shots with a volume (0..1, already distance-attenuated by the caller). kind: 'pellet' | 'gulp' | 'merge' | 'ice' | 'golden' |
- * 'slide' | 'deep' | 'storm' | 'tick'. Each kind is rate-limited; everything is soft and respects mute.
+ * 'slide' | 'deep' | 'storm' | 'tick' | 'horn'. Each kind is rate-limited; everything is soft and respects mute.
  */
 function arena(kind, vol, arg) {
   if (!ready()) return;
@@ -1087,6 +1087,11 @@ function arena(kind, vol, arg) {
     if (!throttle('aslide', 0.35)) return;
     const v = begin(P_FX, 0.45, 0.5 * k);
     if (v) swell(v, W(), t, 'bandpass', 2200, 3600, 2400, 0.6, 0.1, 0.12, 0.4);
+  } else if (kind === 'horn') { // the BOĞAZ ferry: two long blasts
+    if (!throttle('ahorn', 3)) return;
+    const v = begin(P_BIG, 1.7, 0.9 * k);
+    if (!v) return;
+    for (const at of [t, t + 0.8]) { tone(v, 'sawtooth', at, 147, 145, 0.55, 0.07, 0.06, 0.62); tone(v, 'triangle', at, 220, 218, 0.55, 0.1, 0.06, 0.62); }
   } else if (kind === 'deep') {
     if (!throttle('adeep', 0.5)) return;
     const v = begin(P_FX, 0.6, 0.8 * k);

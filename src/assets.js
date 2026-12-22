@@ -131,7 +131,7 @@ export const MODE_KITS = {
   menu: ['nature', 'cast', 'town', 'landmarks'],
   cig: ['town', 'nature', 'cast', 'landmarks', 'regions'],
   rush: ['cast', 'nature', 'landmarks', 'town', 'rushkit'],
-  arena: ['nature', 'town'],
+  arena: ['nature', 'town', 'arenamaps'],
 };
 const KIT = {}, kitP = {};
 

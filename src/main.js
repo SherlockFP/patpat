@@ -776,7 +776,7 @@ async function startAgar() {
   audio.setRoll(0, 0);
   setCigVisible(false);
   agar = new mod.AgarMode({
-    renderer, post, ui, audio, save, platform, lib, music, qLevel: gov.lite ? 2 : MID_GPU ? 1 : 0,
+    renderer, post, ui, audio, save, platform, lib, music, level: meta.level, qLevel: gov.lite ? 2 : MID_GPU ? 1 : 0,
     onExit: () => { pinPrograms(); if (agar) { agar.dispose(); agar = null; } toMenu(); },
     track: (ev, d) => {
       meta.track(ev, d);

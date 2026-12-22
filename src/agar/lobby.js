@@ -64,7 +64,7 @@ export class Presence {
       let own = 0; for (const x of this.rooms.values()) if (x.peer === peer) own++;
       if (own >= MAX_PER_PEER) return;
     }
-    this.rooms.set(r.code, { code: r.code, name: r.name, host: r.host, n: r.n, max: r.max, map: 0, v: r.v, ts: Date.now(), peer });
+    this.rooms.set(r.code, { code: r.code, name: r.name, host: r.host, n: r.n, max: r.max, map: r.map, v: r.v, ts: Date.now(), peer });
     this.onChange();
   }
 

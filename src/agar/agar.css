@@ -84,3 +84,23 @@
 #ag-root .ag-feed .f { background: rgba(23, 52, 92, .78); color: #fff; border-radius: 9px; padding: 1px 9px; }
 /* open statistics take the podium's room on short screens */
 @media (max-height: 700px) { #ag-root .ag-result.open .ag-pod, #ag-root .ag-result.open .ag-near { display: none; } }
+
+/* KAR KÜRESİ: the arrow that says which way the ground leans, and the shaken-globe whiteout */
+#ag-root .ag-tilt { position: absolute; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; z-index: 3; }
+#ag-root .ag-tilt i { position: absolute; left: -28px; top: calc(-1 * min(36vw, 170px) - 28px); width: 56px; font: 900 52px/56px system-ui; text-align: center; font-style: normal; color: #ffc84a; text-shadow: 0 0 6px var(--ink), 0 3px 0 var(--ink); opacity: .55; }
+#ag-root .ag-tilt.on i { opacity: 1; }
+#ag-root .ag-white { position: absolute; inset: 0; background: #eef5ff; pointer-events: none; z-index: 0; }
+
+/* the four maps on the title and room cards */
+#ag-root .ag-maps { display: flex; gap: 8px; justify-content: center; flex: none; }
+#ag-root .ag-map { position: relative; flex: 1 1 0; max-width: 64px; height: 52px; padding: 0; overflow: hidden; border: 3px solid var(--ink); border-radius: 14px; box-shadow: 0 4px 0 var(--ink); cursor: pointer; pointer-events: auto; }
+#ag-root .ag-map i { position: absolute; inset: 0; }
+#ag-root .ag-map.m-classic i { background: radial-gradient(circle at 30% 35%, #ff9cc0 0 9px, transparent 10px), radial-gradient(circle at 72% 45%, #8ccfff 0 9px, transparent 10px), radial-gradient(circle at 48% 78%, #96e6a8 0 9px, transparent 10px), #eef7ff; }
+#ag-root .ag-map.m-carsi i { background: radial-gradient(circle at 25% 30%, #ffd35a 0 4px, transparent 5px), radial-gradient(circle at 75% 30%, #ff8a4a 0 4px, transparent 5px), linear-gradient(transparent 55%, #d8603f 55% 72%, #9a7b86 72%), #232b60; }
+#ag-root .ag-map.m-bogaz i { background: linear-gradient(transparent 38%, #e8bd90 38% 60%, transparent 60%), linear-gradient(105deg, #eef7ff 0 26%, #3fa6d4 26% 74%, #eef7ff 74%); }
+#ag-root .ag-map.m-kure i { background: radial-gradient(circle at 36% 30%, rgba(255,255,255,.95) 0 5px, transparent 7px), radial-gradient(circle at 50% 46%, #cbb8ff 0 17px, #ffd878 18px 20px, transparent 21px), linear-gradient(transparent 76%, #8a5a34 76%), #3a2440; }
+#ag-root .ag-map.on { border-color: #ffe066; box-shadow: 0 4px 0 var(--ink), 0 0 0 3px #ffe066; transform: translateY(-2px); }
+#ag-root .ag-map.locked i { filter: grayscale(.85) brightness(.55); }
+#ag-root .ag-map small { position: relative; display: block; font-weight: 900; font-size: 12px; color: #fff; text-shadow: 0 2px 0 var(--ink); }
+#ag-root .ag-mapname { margin-top: -2px; font-size: 16px; font-weight: 900; }
+#ag-root .ag-mapname em { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 8px; background: #ff7a2f; font-style: normal; font-size: 11px; vertical-align: 2px; }

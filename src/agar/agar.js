@@ -9,7 +9,9 @@ import { Terrain, NICE, NDEEP, NRAMP, NPAD, PAD_R, PAD_T, PAD_CD } from './terra
 import { generateNames, BOT_CHAT, RIVALS } from './names.js';
 import { Town } from './town.js';
 import { Trails, Snowfall } from './snowfx.js';
-import { paintSnow, paintZones, paintIce, paintDrift, buildWall } from './ground.js';
+import { paintSnow, paintIce, paintDrift } from './ground.js';
+import { MapScene, LOOKS, FERRY_EVERY, FERRY_FIRST, FERRY_WARN, FERRY_SPEED, FERRY_HALF, FERRY_W } from './mapscene.js';
+import { MAPS, mapById, unlockedMaps, mapOfDay, ICE as Z_ICE, DEEP as Z_DEEP, CUR_N, CUR_S, AWNING, STRAIT_W, FERRY_LANES, straitX, flowAt, TILT_EVERY, TILT_T, TILT_WARN, SHAKE_EVERY, SHAKE_T } from './maps.js';
 import { SKINS, TRAILS, makeSkin, disposeSkin } from '../skins.js';
 import { newRx } from '../ballreact.js';
 
@@ -31,7 +33,7 @@ const PERS_THR = [1, 0.8, 1.7, 1, 0.6, 1]; // threat scan range multiplier
 const PERS_PROP = [1.2, 1.3, 1.4, 0.6, 1.2, 1.3]; // lower = prefers props over pellets
 
 // ------------------------------------------------------------------ constants
-const R = LIM.R; // arena radius (m) - a big agar.io-like map (2.2 km across)
+let R = LIM.R; // playable radius of the current map (setMap; LIM.R is the widest there is)
 const CAP = LIM.CAP; // max live cells
 const NFACE = 6; // balls with a face at once
 const NOWN = LIM.NOWN; // owners (players + bots): up to 8 humans, the rest are bots
@@ -39,9 +41,8 @@ const FOOD = LIM.FOOD, SPARE = LIM.SPARE, FT = FOOD + SPARE; // permanent pellet
 const NVIR = LIM.NVIR, NPUP = LIM.NPUP; // shared with validate.js (network message bounds)
 const FR = 26; // kar kalesi radius
 const PAINT_R = 90;
-const FORT_POS = [[0, -520], [450, 260], [-450, 260]];
 const NBUR = 8, BUR_R = 6, BUR_IN = 3.4, BUR_M = 80, BUR_T = 5, BUR_CD = 4; // GİZLİ YUVA: snow burrows small balls can hide in
-const BUR = (() => { const a = []; for (let k = 0; k < NBUR; k++) { const an = 0.35 + k * 0.7854 + (k % 2) * 0.12; let d = 330 + ((k * 3) % 4) * 140; for (let t = 0; t < 4; t++) { const x = Math.cos(an) * d, z = Math.sin(an) * d; if (FORT_POS.some(([fx, fz]) => hyp(x - fx, z - fz) < 90)) d += 110; } a.push({ x: Math.cos(an) * d, z: Math.sin(an) * d }); } return a; })();
+let BUR = MAPS[0].bur.map(([x, z]) => ({ x, z })); // (per map, like R)
 const FLEE_ANG = [0.8, -0.8, 1.6, -1.6];
 const GS = 40, GN = 55; // food grid (GN * GS >= 2 * R)
 const MAXM = LIM.MAXM;
@@ -56,6 +57,8 @@ const TITLES = [[0, 'Çömez'], [60, 'Kar Tanesi'], [150, 'Kartopu'], [400, 'Dev
 const titleOf = (m) => { let k = 0; for (let i = 1; i < TITLES.length; i++) if (m >= TITLES[i][0]) k = i; return k; };
 const VIRR = 3, VIR_MIN = 130; // ice crystal radius / smallest mass that gets shattered
 const MAXPIECES = 16;
+const HIDE_D = 60; // awnings hide a ball from anyone further than this
+const CURRENT = 0.4, FLOW_CAP = 1.35; // BOĞAZ current / KÜRE tilt: share of a ball's own speed; own speed + current never passes FLOW_CAP
 const TIP_KEY = 'patpat.agar.tip';
 const BEST_KEY = 'patpat.agar.best', XP_KEY = 'patpat.agar.xp', NICK_KEY = 'patpat.agar.nick';
 const NET_OK_KEY = 'patpat.agar.netok'; // first-use online notice acknowledged
@@ -175,6 +178,7 @@ export class AgarMode {
   constructor({ renderer, post, ui, audio, save, platform, onExit, lib, track, qLevel } = {}) {
     this.lib = lib || {}; this.qLevel0 = qLevel; this.cigTier = 0; this.camKick = 0;
     this.renderer = renderer; this.post = post; this.ui = ui; this.audio = audio; this.save = save; this.platform = platform; this.onExit = onExit;
+    this.playerLv = arguments[0].level || 1; // the game-wide level: it opens the maps
     this._track = typeof track === 'function' ? track : null; // meta.track bridge (GÖREVLER); optional
     this._scene = new THREE.Scene();
     this._scene.background = new THREE.Color(0x6fb0e6);
@@ -227,6 +231,7 @@ export class AgarMode {
     this.deaths = this.bestStreak = this.kStreak = this.earlyEats = this.lastRankToast = 0; this.rankBest = 99; this.firstEat = this.matchDone = this.newBest = this.feedDirty = this.chatDirty = this.arrOn = this._early = false;
     this.match = this.bty = this._brRender = this.msDone = this.ghost = this._sf = null;
     this._seen = this._kArrow = this._thr = this._cd = this._mapBg = this._mapSeed = this.arrT = this.deadKiller = undefined;
+    this.mapId = 'classic'; this.map = mapById('classic'); R = this.map.r; BUR = this.map.bur.map(([x, z]) => ({ x, z })); this.mt = 0; this._fl = { x: 0, z: 0 }; this.ferry = { on: false, warn: false, x: 0, z: 0, dir: 1, k: -1 }; this.tilt = { on: false, warn: false, x: 0, z: 0, k: -1, shake: -1, white: 0 };
     this.initData();
     this.buildScene();
     this.buildForts();
@@ -250,7 +255,7 @@ export class AgarMode {
       const o = {
         id: i, name: '', col: 0xffffff, cr: 1, cg: 1, cb: 1, bot: true, human: null, alive: false, wasAlive: false, cellN: 0, mass: 0, cx: 0, cz: 0, lx: 0, lz: 0, maxR: 1, maxM: 0, ext: 0,
         dx: 0, dz: 1, mag: 0, ldx: 0, ldz: 1, boostT: 0, boostCd: 0, boostMul: 2.4, boostCdMax: 2.4, tire: 0, tiring: false, hadThr: false, reactT: 0, trailT: 0, splitCd: 0, shield: 0, magnet: 0, speed: 0, away: false, respawnT: 0, aiT: Math.random(), tx: 0, tz: 0, wanderT: 0, dumbT: 0,
-        bc: 0, hideT: 0, burCd: 0, fleeT: 0, bur: -1, kills: 0, xpRun: 0, t0: 0, bestRank: 99, maxMass: 0, seen: 0, killer: -1, spriteName: '', pers: 0, emoteAt: -9,
+        bc: 0, hideT: 0, burCd: 0, fleeT: 0, bur: -1, kills: 0, xpRun: 0, t0: 0, bestRank: 99, maxMass: 0, seen: 0, killer: -1, spriteName: '', pers: 0, emoteAt: -9, hid: false, side: 1, escT: 0, escX: 0, escZ: 0, stX: 0, stZ: 0, stT: 0,
         skin: 'classic', trail: 'classic', boss: false, prot: false, preyT: 0, hiT: 0, realName: '', chatAt: -9, ejCd: 0, isMeTag: null, // (all fields up front: one hidden class for every owner keeps the hot loops monomorphic)
       };
       this.owners.push(o);
@@ -265,7 +270,7 @@ export class AgarMode {
     // viruses + pickups
     this.vx = new Float32Array(NVIR); this.vz = new Float32Array(NVIR); this.vf = new Uint8Array(NVIR); this.von = new Uint8Array(NVIR); this.vt = new Float32Array(NVIR);
     this.px = new Float32Array(NPUP); this.pz = new Float32Array(NPUP); this.pon = new Uint8Array(NPUP); this.ptype = new Uint8Array(NPUP); this.pt = new Float32Array(NPUP);
-    this.forts = FORT_POS.map(([x, z]) => ({ x, z, own: -1, prog: 0, cand: -1, list: [], lbl: '#' }));
+    this.forts = this.map.forts.map(([x, z]) => ({ x, z, own: -1, prog: 0, cand: -1, list: [], lbl: '#' }));
     // feed
     this.feed = [{ t: '', until: 0 }, { t: '', until: 0 }, { t: '', until: 0 }, { t: '', until: 0 }];
   }
@@ -273,47 +278,13 @@ export class AgarMode {
   // ------------------------------------------------------------------ scene
   buildScene() {
     const sc = this._scene;
-    sc.add(new THREE.AmbientLight(0xffffff, 1.05));
+    this.ambient = new THREE.AmbientLight(0xffffff, 1.05); sc.add(this.ambient);
     const dl = new THREE.DirectionalLight(0xffffff, 1.35);
     dl.position.set(0.5, 1, 0.35);
     sc.add(dl);
-    // ground: one mesh - a tiling snow texture with an arena-wide layer (drift shading, tints, paths) blended over it in its shader
-    this.groundTex = canvasTex(512, 512, paintSnow, 26);
-    const gm = new THREE.Mesh(new THREE.CircleGeometry(R, 96).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: this.groundTex }));
-    sc.add(gm);
-    const sea = new THREE.Mesh(new THREE.CircleGeometry(6000, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xa9c4ea })); // the snow valley beyond the wall
-    sea.position.y = -0.6;
-    sc.add(sea);
-    buildWall(sc, R, this.lib.pine, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
-    // zone patches (ice blue / deep snow / pale violet) + crystal landmarks, visible from afar
-    {
-      const pr = (() => { let a = 20241; return () => ((a = (a * 16807) % 2147483647) / 2147483647); })();
-      const cols = [0x8cc8ff, 0xffa8c8, 0x9fe8ba, 0xffdc80, 0xc4a8ff, 0xffbe94, 0x94e4ee, 0xc8ea94];
-      this.patches = [];
-      for (let i = 0; i < 90; i++) {
-        const a = pr() * 6.2832, d = Math.sqrt(pr()) * (R - 120), r = 40 + pr() * 90, col = cols[i % cols.length];
-        this.patches.push([Math.cos(a) * d, Math.sin(a) * d, r, col]);
-      }
-      // tints, paths and plazas are painted into one arena-wide texture blended over the snow in the ground shader
-      this.zoneTex = canvasTex(1024, 1024, (g, W) => paintZones(g, W, R, this.patches, FORT_POS, [0xff9cc0, 0x8ccfff, 0x96e6a8], FR + 38));
-      const zt = this.zoneTex; zt.colorSpace = THREE.NoColorSpace; zt.premultiplyAlpha = true; // raw sRGB, premultiplied: "over" blend with no dark fringe
-      gm.material.onBeforeCompile = (sh) => {
-        sh.uniforms.zoneMap = { value: zt };
-        sh.vertexShader = 'varying vec2 vZoneUv;\n' + sh.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\nvZoneUv = uv;');
-        sh.fragmentShader = 'uniform sampler2D zoneMap;\nvarying vec2 vZoneUv;\n' + sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n{ vec4 zt = texture2D(zoneMap, vZoneUv); diffuseColor.rgb = pow(pow(diffuseColor.rgb, vec3(0.4545)) * (1.0 - zt.a) + zt.rgb, vec3(2.2)); }'); // blend in sRGB like the old transparent layers
-      };
-      const NC = 70, cm = new THREE.InstancedMesh(new THREE.ConeGeometry(1, 1, 5), new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true }), NC);
-      const cones = [], mt = new THREE.Matrix4(), q = new THREE.Quaternion(), pv = new THREE.Vector3(), sv = new THREE.Vector3(), cc = new THREE.Color(), up = new THREE.Vector3(0, 1, 0);
-      for (let i = 0; i < NC; i++) {
-        const a = pr() * 6.2832, d = Math.sqrt(pr()) * (R - 60), h = 8 + pr() * 22, w = 2 + pr() * 3;
-        pv.set(Math.cos(a) * d, h / 2, Math.sin(a) * d); sv.set(w, h, w); q.setFromAxisAngle(up, pr() * 6);
-        cm.setMatrixAt(i, mt.compose(pv, q, sv)); cm.setColorAt(i, cc.setHSL(0.54 + pr() * 0.08, 0.55, 0.66 + pr() * 0.14));
-        cones.push([pv.x, pv.z, h, w, q.clone()]);
-      }
-      this._m4 = mt; this._pv = pv; this._sv = sv;
-      cm.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.coneMesh = cm; this.cones = cones;
-      cm.frustumCulled = false; sc.add(cm);
-    }
+    // ground, edge and set pieces belong to the map (mapscene.js); the snow tile is shared by all of them
+    this.groundTex = canvasTex(512, 512, paintSnow, 26); this.groundTex.userData = { keep: true };
+    this.buildMapScene();
     const mk = (geo, mat, n, color) => {
       const m = new THREE.InstancedMesh(geo, mat, n);
       m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -384,9 +355,10 @@ export class AgarMode {
       for (let b = 0; b < NBUR; b++) { wm(ma, b * 16, BUR[b].x, 0, BUR[b].z, BUR_R); wm(ma, b * 16, BUR[b].x, 0, BUR[b].z, BUR_R * 1.4); ma[b * 16 + 5] = BUR_R * 0.7; wm(ha, b * 16, BUR[b].x, BUR_R * 0.7 + 0.08, BUR[b].z, BUR_IN * 1.05); }
       mound.count = hole.count = NBUR; mound.instanceMatrix.needsUpdate = hole.instanceMatrix.needsUpdate = true;
       mound.instanceMatrix.setUsage(THREE.StaticDrawUsage); hole.instanceMatrix.setUsage(THREE.StaticDrawUsage); hole.renderOrder = 3;
+      this.burMounds = mound; this.burHoles = hole; this.burRings = [];
     }
     this.burRingM = new THREE.MeshBasicMaterial({ color: 0x7fe9ff, transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, blending: THREE.AdditiveBlending, fog: false });
-    { const rg = new THREE.RingGeometry(0.82, 1, 40).rotateX(-Math.PI / 2); for (let b = 0; b < NBUR; b++) { const m = new THREE.Mesh(rg, this.burRingM); m.position.set(BUR[b].x, 0.35, BUR[b].z); m.scale.setScalar(BUR_R * 1.9); m.renderOrder = 4; sc.add(m); } } // (static: frustum-culled)
+    { const rg = new THREE.RingGeometry(0.82, 1, 40).rotateX(-Math.PI / 2); for (let b = 0; b < NBUR; b++) { const m = new THREE.Mesh(rg, this.burRingM); m.position.set(BUR[b].x, 0.35, BUR[b].z); m.scale.setScalar(BUR_R * 1.9); m.renderOrder = 4; sc.add(m); this.burRings.push(m); } } // (static: frustum-culled)
     this.aura = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), new THREE.MeshBasicMaterial({ color: 0x66bbff, transparent: true, opacity: 0.28, depthWrite: false }));
     this.aura.visible = false; this.aura.frustumCulled = false;
     sc.add(this.aura);
@@ -438,6 +410,29 @@ export class AgarMode {
       const bm = new THREE.Mesh(new THREE.CylinderGeometry(1, 1.6, 1, 12, 1, true), new THREE.MeshBasicMaterial({ color: 0xffd23a, transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, blending: THREE.AdditiveBlending, fog: false }));
       bm.visible = false; bm.frustumCulled = false; bm.renderOrder = 9; sc.add(bm); this.beam = bm;
     }
+  }
+
+  buildMapScene() {
+    this.mapScene = new MapScene(this._scene, { map: this.map, terrain: this.terrain, lib: this.lib, groundTex: this.groundTex, plazaR: FR + 38, makeTex: (draw) => canvasTex(1024, 1024, draw) });
+    const ms = this.mapScene, L = LOOKS[this.map.id];
+    this.patches = ms.patches; this.cones = ms.cones; this.coneMesh = ms.coneMesh; this._m4 = ms._m4; this._pv = ms._pv; this._sv = ms._sv;
+    this.ambient.color.setHex(L.amb); this.ambient.intensity = L.ambK;
+  }
+
+  /** switch the whole arena to another map and start a fresh world on it (title card, online rooms) */
+  setMap(id, seed) {
+    const map = mapById(id);
+    if (map.id === this.mapId) return false;
+    this.mapId = map.id; this.map = map; R = map.r; BUR = map.bur.map(([x, z]) => ({ x, z }));
+    this.mapScene.dispose(this._scene);
+    this.initWorld(seed); // (the mask first: the scenery reads it)
+    this.buildMapScene();
+    this.forts.forEach((f, i) => { [f.x, f.z] = map.forts[i]; f.grp.position.set(f.x, 0, f.z); f.grp.visible = Math.abs(f.x) < 1e4; f.lbl = '#'; });
+    const ma = this.burMounds.instanceMatrix.array, ha = this.burHoles.instanceMatrix.array;
+    for (let b = 0; b < NBUR; b++) { wm(ma, b * 16, BUR[b].x, 0, BUR[b].z, BUR_R * 1.4); ma[b * 16 + 5] = BUR_R * 0.7; wm(ha, b * 16, BUR[b].x, BUR_R * 0.7 + 0.08, BUR[b].z, BUR_IN * 1.05); this.burRings[b].position.set(BUR[b].x, 0.35, BUR[b].z); }
+    this.burMounds.instanceMatrix.needsUpdate = this.burHoles.instanceMatrix.needsUpdate = true;
+    this.camX = this.camZ = 0; this._mapSeed = null;
+    return true;
   }
 
   setName(o, name, isMe) {
@@ -553,16 +548,17 @@ export class AgarMode {
     this.writeFood(i);
     this.foodMark(i);
   }
-  baseVal(i) { return i % 60 === 0 ? 5 : 1; }
+  baseVal(i) { return this.map.food < 1 && i % 100 >= this.map.food * 100 ? 0 : i % 60 === 0 ? 5 : 1; } // small maps use a share of the pellet pool
   randPos(out, pad) {
     const a = Math.random() * 6.2832, d = Math.sqrt(Math.random()) * (R - pad);
     out.x = Math.cos(a) * d; out.z = Math.sin(a) * d;
+    if (this.terrain.walls) this.terrain.free(out, pad);
   }
   /** pellet respawn position: ~65% in a ring around a random active human (keeps the player's view ~3x denser) */
   foodPos(out) {
     if (Math.random() < 0.8) {
       const o = this.hum();
-      if (o) { const a = Math.random() * 6.2832, d = 6 + Math.sqrt(Math.random()) * 110, x = o.lx + Math.cos(a) * d, z = o.lz + Math.sin(a) * d; if (x * x + z * z < (R - 4) * (R - 4)) { out.x = x; out.z = z; return; } }
+      if (o) { const a = Math.random() * 6.2832, d = 6 + Math.sqrt(Math.random()) * 110, x = o.lx + Math.cos(a) * d, z = o.lz + Math.sin(a) * d; if (x * x + z * z < (R - 4) * (R - 4) && !this.terrain.solid(x, z, 1)) { out.x = x; out.z = z; return; } }
     }
     this.randPos(out, 2);
   }
@@ -573,6 +569,7 @@ export class AgarMode {
   }
   /** teleport a small single-cell bot next to (x,z) with mass m */
   placeBot(o, x, z, m) {
+    if (this.terrain.walls) { const p = { x, z }; this.terrain.free(p, KR * Math.sqrt(m)); x = p.x; z = p.z; }
     for (let i = 0; i < CAP; i++) { const c = this.cells[i]; if (c.on && c.o === o.id) { c.x = c.tx = c.px0 = c.lsx = x; c.z = c.tz = c.pz0 = c.lsz = z; c.vx = c.vz = 0; c.m = m; c.r = KR * Math.sqrt(m); } }
     o.cx = o.lx = o.tx = x; o.cz = o.lz = o.tz = z; o.mass = m; o.wanderT = 4;
   }
@@ -630,6 +627,7 @@ export class AgarMode {
     far.tx = me.lx; far.tz = me.lz; far.wanderT = 3; // drift in from the edge of the screen
   }
   spawnPellet(x, z, v, hex) {
+    if (this.terrain.walls && this.terrain.solid(x, z, 1)) return -1;
     for (let k = 0; k < SPARE; k++) {
       let i = this.spareHint + k; if (i >= FT) i -= SPARE;
       if (this.fv[i] === 0) { this.fej[i] = 0; this.spareHint = i + 1 >= FT ? FOOD : i + 1; this.setFoodColor(i, hex); this.foodPlace(i, x, z, v); return i; }
@@ -638,10 +636,11 @@ export class AgarMode {
   }
 
   // ------------------------------------------------------------------ world init
-  initWorld() {
+  initWorld(seed) {
     const p = { x: 0, z: 0 };
     this.fs = 1;
-    this.genTerrain((Math.random() * 2147483647) | 0);
+    this.mt = 0; this.ferry.on = this.ferry.warn = false; this.tilt.on = this.tilt.warn = false; this.tilt.white = 0; this.tilt.shake = -1;
+    this.genTerrain(seed === undefined ? (Math.random() * 2147483647) | 0 : seed);
     this.zn.st = 0; this.zn.r = R; this.zn.next = 150 + Math.random() * 30;
     this.rain.st = 0; this.rain.next = 150 + Math.random() * 60; this.storm.on = false; this.storm.next = 35 + Math.random() * 25; this.stormA.visible = this.stormB.visible = false;
     this.wo.st = 0; this.wo.k = 0; this.wo.next = 240 + Math.random() * 120; this.dirCalm = 25; this.boss.id = -1; this.boss.next = 280 + Math.random() * 40; this.av.st = 0; this.av.next = 150 + Math.random() * 60; for (const f of this.forts) { f.own = -1; f.prog = 0; f.cand = -1; }
@@ -654,12 +653,13 @@ export class AgarMode {
       const gold = i % 60 === 0;
       this.setFoodColor(i, gold ? 0xffc400 : FOOD_PAL[(Math.random() * FOOD_PAL.length) | 0]);
       this.fx[i] = p.x; this.fz[i] = p.z; this.fv[i] = this.baseVal(i);
-      this.gAdd(i);
+      if (this.fv[i]) this.gAdd(i);
     }
     for (let i = 0; i < NVIR; i++) { this.randPos(p, 12); this.vx[i] = p.x; this.vz[i] = p.z; this.von[i] = 1; this.vt[i] = 0; }
     this.vDirty = true;
     for (let i = 0; i < NPUP; i++) { this.randPos(p, 12); this.px[i] = p.x; this.pz[i] = p.z; this.pon[i] = 1; this.ptype[i] = i === 7 || i === 23 ? 4 : i % 4; this.pt[i] = 0; this.setPupColor(i); }
     for (const c of this.cells) c.on = false;
+    if (this.town) { if (!this.map.ev.town) this.town.at = 1e9; else if (this.town.at >= 1e9) this.town.reset(); } // no balloon town on other maps (and no events held back for it)
     { const ids = SKINS.filter((k) => k.id !== 'classic' && !k.set).map((k) => k.id);   // (no set skins: each would pull its lazy pack)
       for (let i = ids.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [ids[i], ids[j]] = [ids[j], ids[i]]; } this.botPool = ['classic'].concat(ids.slice(0, 11)); }
     // bots
@@ -681,7 +681,7 @@ export class AgarMode {
         if (i <= 3) m = rnd(900, 2600);
         this.spawnOwner(this.owners[i], m);
       }
-      this.popTarget = this.popCenter(); this.popT = rnd(4, 9);
+      this.popTarget = this.map.pop || this.popCenter(); this.popT = rnd(4, 9);
       const want = Math.round(this.popTarget);
       const cand = [];
       for (let i = 4; i < NOWN; i++) if (this.mp || !RIVALS[i]) cand.push(i);
@@ -692,21 +692,21 @@ export class AgarMode {
   genTerrain(seed) {
     this.seed = seed;
     const T = this.terrain;
-    T.gen(seed);
-    if (this.props) this.props.gen(seed);
+    T.gen(seed, this.mapId);
+    if (this.props) { this.props.R = R; this.props.gen(seed); }
     const w = (mesh, arr, n, h) => {
       const a = mesh.instanceMatrix.array;
       for (let i = 0; i < n; i++) wm(a, i * 16, arr[i * 3], h, arr[i * 3 + 1], arr[i * 3 + 2]);
       mesh.count = n; mesh.instanceMatrix.needsUpdate = true;
     };
-    w(this.deepMesh, T.deep, NDEEP, 0);
-    w(this.iceMesh, T.ice, NICE, 0);
+    w(this.deepMesh, T.deep, T.nDeep, 0);
+    w(this.iceMesh, T.ice, T.nIce, 0);
     const ra = this.rampMesh.instanceMatrix.array;
     for (let i = 0; i < NRAMP; i++) { const r = T.ramp[i * 3 + 2]; wm(ra, i * 16, T.ramp[i * 3], 0, T.ramp[i * 3 + 1], r); ra[i * 16 + 5] = r * 0.45; }
-    this.rampMesh.count = NRAMP; this.rampMesh.instanceMatrix.needsUpdate = true;
+    this.rampMesh.count = T.nRamp; this.rampMesh.instanceMatrix.needsUpdate = true;
     const pa = this.padMesh.instanceMatrix.array;
     for (let i = 0; i < NPAD; i++) { const h = T.pad[i * 3 + 2] / 2; wmq(pa, i * 16, T.pad[i * 3], 0, T.pad[i * 3 + 1], PAD_R, 1, PAD_R, 0, Math.sin(h), 0, Math.cos(h)); }
-    this.padMesh.count = NPAD; this.padMesh.instanceMatrix.needsUpdate = true;
+    this.padMesh.count = T.nPad; this.padMesh.instanceMatrix.needsUpdate = true;
     this.padT.fill(0); this.padMesh.instanceColor.array.fill(1); this.padMesh.instanceColor.needsUpdate = true;
   }
 
@@ -753,7 +753,7 @@ export class AgarMode {
       // fort-side spawn, but never next to a big cell (spawning beside the leader felt unfair)
       let best = -1, bx = p.x, bz = p.z;
       for (let t = 0; t < 12; t++) {
-        const f = this.forts[(Math.random() * this.forts.length) | 0], a0 = Math.atan2(-f.z, -f.x) + (Math.random() - 0.5) * 1.2, dd = FR + 34, x = f.x + Math.cos(a0) * dd, z = f.z + Math.sin(a0) * dd;
+        const f = this.forts[(Math.random() * this.map.forts.filter((q) => Math.abs(q[0]) < 1e4).length) | 0], a0 = Math.atan2(-f.z, -f.x) + (Math.random() - 0.5) * 1.2, dd = FR + 34, x = f.x + Math.cos(a0) * dd, z = f.z + Math.sin(a0) * dd;
         let near = 1e9;
         for (let i = 0; i < CAP; i++) { const c = this.cells[i]; if (!c.on || c.m < m * 2) continue; const sd = 45 + 5 * Math.sqrt(c.m); const d = hyp(c.x - x, c.z - z) - sd; if (d < near) near = d; }
         if (near > best) { best = near; bx = x; bz = z; }
@@ -761,6 +761,7 @@ export class AgarMode {
       }
       p.x = bx; p.z = bz;
     }
+    if (this.terrain.walls) this.terrain.free(p, KR * Math.sqrt(m) + 1);
     this.newCell(o, p.x, p.z, m);
     this.props.clearStuck(o.id);
     if (o.id === this.me) { this.titleIdx = 0; this.msIdx = 0; }
@@ -781,6 +782,7 @@ export class AgarMode {
   // ------------------------------------------------------------------ lifecycle
   start() {
     this.state = 'title';
+    this.pick = mapOfDay(this.playerLv); // GÜNÜN HARİTASI is chosen until the player taps another one
     this.showTitle();
     this.hud.root.classList.add('ag-menu');
     const inv = takeArenaInvite();
@@ -807,11 +809,11 @@ export class AgarMode {
   startMatch() {
     this.match = this.mp ? null : { t: MATCH_T, w1: 0, s: 0 };
     this.matchDone = false;
-    this.town.reset(); this.clearBanner();
+    this.town.reset(); if (!this.map.ev.town) this.town.at = 1e9; this.clearBanner(); this.mt = 0;
     this.rival = -1; this.rivalT = 0;
     this.bty = null; if (this.match) { const n = parseInt(lsGet(BTY_KEY, '0'), 10) || 0; lsSet(BTY_KEY, n + 1); this.bty = { k: n % BTY.length, v: 0, done: false }; } // seeded by the match index: rotates every match
     if (this.match) { this.zn.st = 0; this.zn.r = R; this.zn.next = 1e9; } // online rooms keep their ring; the ring of a solo match belongs to the last minute only
-    if (this.match) { this.rain.st = 0; this.rain.next = RAIN_FIRST + Math.random() * 6; this.toast("4 dakikada ilk 3'e gir!", 3500, P_EVENT); }
+    if (this.match) { this.rain.st = 0; this.rain.next = RAIN_FIRST + Math.random() * 6; this.toast(this.map.hint || "4 dakikada ilk 3'e gir!", 3500, P_EVENT); }
   }
   /** one named rival: a bit heavier than you, it hunts you (think) and is marked on the leaderboard; eating it pays a bonus */
   rivalTick(dt) {
@@ -928,7 +930,7 @@ export class AgarMode {
     if (this.hud && this.hud.root) this.hud.root.remove();
     if (this.screenEl) this.screenEl.remove();
     if (this.resultEl) this.resultEl.remove();
-    this.snowfall.dispose(); this.trails.dispose();
+    this.snowfall.dispose(); this.trails.dispose(); this.mapScene.dispose(this._scene);
     const tx = (v) => { if (v && v.isTexture) v.dispose(); };
     this._scene.traverse((n) => {
       if (n.isInstancedMesh) n.dispose(); // frees the instanceMatrix / instanceColor GL buffers (keepGeo still guards shared geometry)
@@ -1174,8 +1176,10 @@ export class AgarMode {
   // ------------------------------------------------------------------ simulation (single player + host)
   simulate(dt) {
     const owners = this.owners;
-    if (this.mp !== 'client') this.dirTick(dt);
-    this.stormTick(dt); this.rainTick(dt); this.town.tick(dt);
+    if (this.mp !== 'client') { this.dirTick(dt); this.mapTick(dt); }
+    if (this.map.ev.storm) this.stormTick(dt);
+    if (this.map.ev.rain) this.rainTick(dt);
+    if (this.map.ev.town) this.town.tick(dt);
     this.props.tick(dt);
     this.padTick(dt);
     this.nearTick(dt);
@@ -1218,7 +1222,7 @@ export class AgarMode {
         if (o.bot && !o.human && !o.away) { o.respawnT -= dt; if (o.respawnT <= 0 && o.wasAlive === false) this.spawnOwner(o, this.match && RIVALS[o.id] ? APEX_M0 * RIVALS[o.id].k : rnd(20, 45)); }
         continue;
       }
-      if (o.boss) this.bossThink(o); else if (o.preyT > this.time && o.bot && !o.human) this.preyThink(o); else if (o.bot) { o.aiT -= dt; if (o.aiT <= 0) { o.aiT = 0.18 + Math.random() * 0.1; if (this.qLv > 0 && !o.human) { const fd = Math.abs(o.lx - this.camX) + Math.abs(o.lz - this.camZ); if (fd > this.camH * 1.8 + 60) o.aiT *= 3; } this.think(o); } }
+      if (o.boss) { this.bossThink(o); if (this.terrain.walls) this.wallSense(o, o.lx, o.lz, o.maxR); } else if (o.preyT > this.time && o.bot && !o.human) { this.preyThink(o); if (this.terrain.walls) this.wallSense(o, o.lx, o.lz, o.maxR); } else if (o.bot) { o.aiT -= dt; if (o.aiT <= 0) { o.aiT = 0.18 + Math.random() * 0.1; if (this.qLv > 0 && !o.human) { const fd = Math.abs(o.lx - this.camX) + Math.abs(o.lz - this.camZ); if (fd > this.camH * 1.8 + 60) o.aiT *= 3; } this.think(o); } }
       else if (o.human && o.human !== 'host' && this.time - o.seen > 8) { this.dropHuman(o.human); }
       if (o.boostT > 0) {
         o.trailT -= dt;
@@ -1248,7 +1252,7 @@ export class AgarMode {
       if (this.duel.on && (i === this.duel.ia || i === this.duel.ib)) continue;
       this.act[n++] = i;
       const zone = this.terrain.zone(c.x, c.z);
-      let sp = speedFor(c.m) * (o.speed > 0 ? 1.45 : 1) * (zone === 2 ? 0.62 : 1) * (o.preyT > this.time ? 0.72 : 1) * (o.tire > 0 ? tireMul(o.tire) : 1) * (this.under && c.o === this.me ? 1.05 : 1);
+      let sp = speedFor(c.m) * (o.speed > 0 ? 1.45 : 1) * (zone === Z_DEEP ? 0.62 : 1) * (o.preyT > this.time ? 0.72 : 1) * (o.tire > 0 ? tireMul(o.tire) : 1) * (this.under && c.o === this.me ? 1.05 : 1);
       let dx = o.dx, dz = o.dz, mg = o.mag;
       if (o.boostT > 0) { sp *= o.boostMul; dx = o.ldx; dz = o.ldz; mg = 1; }
       // ice: the velocity only slowly follows the steering (slide + momentum); everywhere else it snaps to it
@@ -1266,12 +1270,18 @@ export class AgarMode {
       }
       if (zone === 1 && c.o === this.me && hyp(c.mvx, c.mvz) > 6) this.snd('slide');
       let vx = c.mvx + c.vx, vz = c.mvz + c.vz;
+      if (zone === CUR_N || zone === CUR_S || this.tilt.on) { // the current (or the tilted globe) carries everybody
+        const f = this.tilt.on ? this.tilt : flowAt(c.z, zone, this._fl), base = speedFor(c.m), cur = base * CURRENT, cap = Math.max(sp, base) * FLOW_CAP;
+        const ux = c.mvx + f.x * cur, uz = c.mvz + f.z * cur, l = Math.sqrt(ux * ux + uz * uz), k = l > cap ? cap / l : 1;
+        vx = ux * k + c.vx; vz = uz * k + c.vz;
+      }
       if (c.merge <= 0 && o.cellN > 1) { const ax = o.cx - c.x, az = o.cz - c.z; const ad = hyp(ax, az) + 0.01; vx += (ax / ad) * 2.5; vz += (az / ad) * 2.5; }
       c.x += vx * dt; c.z += vz * dt;
       c.vx *= f; c.vz *= f;
       if (c.merge > 0) c.merge -= dt;
       const d2 = c.x * c.x + c.z * c.z, lim = R - 1;
       if (d2 > lim * lim) { const k = lim / Math.sqrt(d2); c.x *= k; c.z *= k; }
+      if (this.terrain.walls) this.terrain.resolve(c);
       if (o.burCd <= 0 && c.m < BUR_M && o.cellN === 1 && this.mp !== 'client' && (!o.bot || o.fleeT > 0)) { for (let b = 0; b < NBUR; b++) { const bx = BUR[b].x - c.x, bz = BUR[b].z - c.z; if (bx * bx + bz * bz < BUR_IN * BUR_IN) { this.burIn(o, c, b); break; } } }
       const ap = o.bot && this.apexM > 0 && capK(o.id) > APEX_K, cap = ap ? this.apexM * (RIVALS[o.id]?.k || 1) : this.botCap * capK(o.id); // apex bots: their cap follows the player (ahead early, level late)
       if (o.bot && c.m > cap) c.m -= c.m * 0.012 * dt;
@@ -1295,6 +1305,7 @@ export class AgarMode {
         const dx = cb.x - ca.x, dz = cb.z - ca.z;
         if (dx > 150 || dx < -150 || dz > 150 || dz < -150) continue;
         const d2 = dx * dx + dz * dz, rs = ca.r + cb.r;
+        if (ca.o !== cb.o && this.terrain.walls && !this.terrain.los(ca.x, ca.z, cb.x, cb.z)) continue; // nothing is eaten or pulled through a wall
         if (d2 >= rs * rs) { if (ca.o !== cb.o && this.mp !== 'client' && (ca.m >= 60 || cb.m >= 60)) this.suck(ca, cb, dt); continue; }
         if (ca.o === cb.o) {
           if (ca.merge > 0 || cb.merge > 0) {
@@ -1453,7 +1464,7 @@ export class AgarMode {
   bossTick(dt) {
     const b = this.boss;
     if (this.mp === 'client' || this.state !== 'play') return;
-    if (b.id < 0) { b.next -= dt; if (b.next <= 0 && this.dirOk()) this.spawnBoss(); return; }
+    if (b.id < 0) { b.next -= dt; if (b.next <= 0 && this.map.ev.boss && this.dirOk()) this.spawnBoss(); return; }
     const o = this.owners[b.id];
     if (!o || !o.boss || !o.alive) { this.endBoss(false); return; }
     b.t += dt; if (b.hitCd > 0) b.hitCd -= dt;
@@ -1530,6 +1541,7 @@ export class AgarMode {
   dirTick(dt) { if (this.state !== 'play') return; if (this.evBusy()) this.dirCalm = 40; else if (this.dirCalm > 0) this.dirCalm -= dt; }
   // ------------------------------------------------------------------ GORUS FIRTINASI (whiteout blizzard; host-authoritative state, local fog)
   woTick(dt) {
+    if (!this.map.ev.storm) return;
     const w = this.wo;
     if (this.mp === 'client') { if (w.st > 0) w.t = Math.max(0, w.t - dt); }
     else if (this.state === 'play') {
@@ -1599,7 +1611,7 @@ export class AgarMode {
       if (i === -1 || i >= FOOD) continue;
       p.x = this.fx[i] + rnd(-48, 48); p.z = this.fz[i] + rnd(-48, 48);
       const e = hyp(p.x, p.z); if (e > R - 3) { p.x *= (R - 3) / e; p.z *= (R - 3) / e; }
-      this.foodMove(i, p.x, p.z);
+      if (!this.terrain.solid(p.x, p.z, 1)) this.foodMove(i, p.x, p.z);
     }
     for (let i = 0; i < CAP; i++) { const c = this.cells[i]; if (c.on && (c.x - s.x) * (c.x - s.x) + (c.z - s.z) * (c.z - s.z) < s.r * s.r) { c.vx += s.dx * 0.8 * dt; c.vz += s.dz * 0.8 * dt; } }
     if (s.t <= 0) { s.on = false; s.next = 80 + Math.random() * 60; }
@@ -1627,6 +1639,7 @@ export class AgarMode {
     if (z.st !== 0) return;
     z.st = 1; z.t = RING_WARN; z.rt = R * RING_K; const a = Math.random() * 6.2832, d = Math.random() * R * 0.3; z.cx = Math.cos(a) * d; z.cz = Math.sin(a) * d; z.r = R;
     if (this.town.ring) { z.cx = this.town.ringX; z.cz = this.town.ringZ; } // the ring cuts through the town: half of it lies outside
+    if (this.map.ring) [z.cx, z.cz] = this.map.ring[(Math.random() * this.map.ring.length) | 0]; // a square / a shore / the village
     this.pushFeed('❄ BUZ ÇEMBERİ! Çember daralıyor'); this.audio?.milestone?.(3);
   }
 
@@ -1661,7 +1674,7 @@ export class AgarMode {
   avTick(dt) {
     const v = this.av, client = this.mp === 'client';
     if (v.st === 0) {
-      if (client || this.state !== 'play') return;
+      if (client || this.state !== 'play' || !this.map.ev.av) return;
       v.next -= dt;
       if (v.next <= 0 && this.dirOk()) this.avStart(rnd(0, 3.1416), rnd(-R * 0.45, R * 0.45), true);
       return;
@@ -1874,7 +1887,7 @@ export class AgarMode {
       for (let i = this.ghead[gx * GN + gz]; i !== -1; i = this.fnext[i]) {
         if (nearPeer(peer, orr, keep, this.fx[i], this.fz[i])) continue;
         const d = hyp(this.fx[i] - cx, this.fz[i] - cz) / (this.fv[i] >= 5 ? 3 : this.fv[i] >= 2 ? 1.5 : 1);
-        if (d < bd) { bd = d; best = i; }
+        if (d < bd && (!this.terrain.walls || this.terrain.los(cx, cz, this.fx[i], this.fz[i]))) { bd = d; best = i; }
       }
     }
     this._ts.bd = bd;
@@ -1891,6 +1904,7 @@ export class AgarMode {
       const c = cells[i];
       if (!c.on || c.o === o.id || this.owners[c.o].hideT > 0) continue;
       const dx = c.x - cx, dz = c.z - cz, d = Math.sqrt(dx * dx + dz * dz);
+      if (this.terrain.walls && d > HIDE_D && this.terrain.zone(c.x, c.z) === AWNING) continue;
       if (c.m > om * EAT_K) {
         if (blind) continue;
         const e = d - c.r;
@@ -1900,6 +1914,7 @@ export class AgarMode {
         const gap = d - c.r - orr; // edge to edge: a big prey right next to us must not fall outside a centre-distance scan
         if (this.owners[c.o].shield > 0 || (gap > 10 + orr * 4 && d - c.r > (c.o === this.kingId ? 60 + orr * 6 : 22 + orr * 4) * pmul * (pe === 5 && c.o === this.me ? 5 : 1))) continue;
         const s = (c.m / (d + 6)) * (c.o === this.kingId ? 2.5 : 1);
+        if (s > preyS && this.terrain.walls && !this.terrain.los(cx, cz, c.x, c.z)) continue; // prey behind a wall: forget it, the maze is not for head-butting
         if (s > preyS) { preyS = s; prey = c; preyD = d; preyNear = gap < 10 + orr * 4; }
       } else if (!this.owners[c.o].bot && d < 260 && (!peer || d < peerD)) { peer = c; peerD = d; } // a human we can neither eat nor fear: do not hover around him (seen far off, so a goal by him is dropped before the bot gets there)
     }
@@ -2000,11 +2015,14 @@ export class AgarMode {
       }
     }
     { const rp = this.props.tmpT; rp.x = 0; rp.z = 0; this.props.repel(cx, cz, orr, rp); dx += rp.x; dz += rp.z; }
+    { const f = this.ferry; if ((f.on || f.warn) && Math.abs(cz - f.z) < FERRY_W + orr + 14 && Math.abs(cx - straitX(f.z)) < STRAIT_W + orr) dz += (cz >= f.z ? 2.5 : -2.5); } // out of the ferry's lane
     if (this.zn.st === 2) { const zx = cx - this.zn.cx, zz = cz - this.zn.cz, zd = hyp(zx, zz); if (zd > this.zn.r - 30) { dx -= (zx / (zd + 0.01)) * 2.6; dz -= (zz / (zd + 0.01)) * 2.6; } }
     const ed = hyp(cx, cz);
     if (ed > R - 14) { dx -= (cx / ed) * 1.8; dz -= (cz / ed) * 1.8; }
     const l2 = hyp(dx, dz) + 0.001;
-    o.dx = dx / l2; o.dz = dz / l2; o.mag = 1; o.ldx = o.dx; o.ldz = o.dz;
+    o.dx = dx / l2; o.dz = dz / l2; o.mag = 1;
+    if (this.terrain.walls) this.wallSense(o, cx, cz, orr);
+    o.ldx = o.dx; o.ldz = o.dz;
     if (mode === 0 && o.mag) o.mag = 1;
     if (!blind && !thr && o.cellN === 1 && o.id !== this.rival && Math.random() < 0.012) o.dumbT = this.time + 0.8 + Math.random() * 0.9;
   }
@@ -2017,6 +2035,101 @@ export class AgarMode {
     let bi = -1, bd = rg * rg;
     for (let i = 0; i < NPUP; i++) { if (!this.pon[i]) continue; const dx = this.px[i] - cx, dz = this.pz[i] - cz, d2 = dx * dx + dz * dz; if (d2 < bd) { bd = d2; bi = i; } }
     return bi;
+  }
+
+  /** bots see walls: turn to the freer side one cell-run ahead; a bot that has not moved for a while strikes out in a new direction */
+  wallSense(o, cx, cz, r) {
+    const T = this.terrain;
+    if (this.time > o.stT) {
+      if (o.stT > 0 && Math.abs(cx - o.stX) + Math.abs(cz - o.stZ) < 6 && o.stT > this.time - 1) { const a = Math.random() * 6.2832; o.escT = this.time + 2.5; o.escX = Math.cos(a); o.escZ = Math.sin(a); o.side = -o.side; }
+      o.stX = cx; o.stZ = cz; o.stT = this.time + 1.5;
+    }
+    const esc = this.time < o.escT, w = T.steer(cx, cz, esc ? o.escX : o.dx, esc ? o.escZ : o.dz, r, o.side, this._way || (this._way = { x: 0, z: 0, side: 1 }));
+    o.dx = w.x; o.dz = w.z; o.side = w.side;
+    if (esc) { o.escX = w.x; o.escZ = w.z; }
+  }
+
+  // ------------------------------------------------------------------ the map's own rules: ferry, drifting fort, tilt, shake (all read off the map clock, so host and clients agree)
+  mapTick(dt) {
+    this.mt += dt;
+    const id = this.mapId;
+    if (id === 'bogaz') {
+      const t = this.mt - FERRY_FIRST, k = Math.floor((t + FERRY_WARN) / FERRY_EVERY), u = t - k * FERRY_EVERY, f = this.ferry;
+      const reach = STRAIT_W + FERRY_HALF + 20, was = f.warn;
+      f.warn = k >= 0 && u < 0; f.on = k >= 0 && u >= 0 && u < (2 * reach) / FERRY_SPEED;
+      if (f.warn || f.on) { f.z = FERRY_LANES[k % 3]; f.dir = k % 2 ? -1 : 1; f.x = straitX(f.z) - f.dir * (reach - FERRY_SPEED * Math.max(0, u)); }
+      if (f.warn && !was && this.state === 'play') { this.toast('VAPUR GELİYOR!', 0, P_EVENT); this.audio?.arena?.('horn', 1); }
+      if (f.on && dt > 0) this.ferryPush(dt);
+      const mid = this.forts[2];
+      mid.z = this.map.forts[2][1] + 60 * Math.sin((this.mt * 6.2832) / 40); mid.x = straitX(mid.z); if (mid.grp) mid.grp.position.set(mid.x, 0, mid.z);
+      this.drift(dt, 7);
+    } else if (id === 'kure') {
+      const k = Math.floor(this.mt / TILT_EVERY), u = this.mt - k * TILT_EVERY, T = this.tilt, at = TILT_EVERY - TILT_T;
+      T.warn = u >= at - TILT_WARN && u < at; T.on = u >= at;
+      if (T.warn || T.on) { const a = ((Math.imul(this.seed | 0, 2654435761) + Math.imul(k + 1, 1540483477)) >>> 0) % 6283 / 1000; T.x = Math.cos(a); T.z = Math.sin(a); }
+      if (T.on && k !== T.k) { T.k = k; this.audio?.arena?.('slide', 1); }
+      if (T.on) this.drift(dt, 9);
+      const sk = Math.floor(this.mt / SHAKE_EVERY);
+      if (sk > 0 && sk !== T.shake) { T.shake = sk; this.shake(); }
+      T.white = Math.max(0, T.white - dt / SHAKE_T);
+    }
+  }
+  /** the ferry shoves whatever is in its way (a capsule along its length); it never eats */
+  ferryPush() {
+    const f = this.ferry;
+    for (let i = 0; i < CAP; i++) {
+      const c = this.cells[i];
+      if (!c.on) continue;
+      const dx = c.x - f.x - clampN(c.x - f.x, -FERRY_HALF, FERRY_HALF), dz = c.z - f.z, d = hyp(dx, dz) + 1e-4, lim = Math.min(c.r, 22) + FERRY_W;
+      if (d >= lim) continue;
+      const nx = dx / d, nz = dz / d;
+      c.x += nx * (lim - d); c.z += nz * (lim - d);
+      if (!(c.bt > 0)) { c.vx += nx * 30; c.vz += nz * 30; c.bt = 0.3; if (c.o === this.me) { this.platform?.haptic?.('light'); this.snd('bump', undefined, undefined, 0.8); } }
+    }
+  }
+  /** loose food rides the current / slides down the tilted globe, and piles up where it cannot go on.
+   *  shortcut: solo only (every moved pellet would go into each online snapshot); send a drift seed instead if rooms should see it too */
+  drift(dt, speed) {
+    const me = this.owners[this.me];
+    if (this.mp || !(dt > 0) || !me.alive) return;
+    const T = this.terrain, reach = 130, tilt = this.tilt.on;
+    const gx1 = clampN(((me.lx + reach + R) / GS) | 0, 0, GN - 1), gz1 = clampN(((me.lz + reach + R) / GS) | 0, 0, GN - 1);
+    for (let gx = clampN(((me.lx - reach + R) / GS) | 0, 0, GN - 1); gx <= gx1; gx++) for (let gz = clampN(((me.lz - reach + R) / GS) | 0, 0, GN - 1); gz <= gz1; gz++) {
+      for (let i = this.ghead[gx * GN + gz], next; i !== -1; i = next) {
+        next = this.fnext[i];
+        const x = this.fx[i], z = this.fz[i], zone = T.zone(x, z);
+        if (!tilt && zone !== CUR_N && zone !== CUR_S) continue;
+        const f = tilt ? this.tilt : flowAt(z, zone, this._fl), nx = x + f.x * speed * dt, nz = z + f.z * speed * dt;
+        if (nx * nx + nz * nz < (R - 4) * (R - 4) && (tilt || T.zone(nx, nz) === zone)) this.foodMove(i, nx, nz);
+      }
+    }
+  }
+  /** KÜRE: the globe is shaken: everything loose flies up and lands somewhere else */
+  shake() {
+    this.tilt.white = 1;
+    if (this.state === 'play') { this.toast('KÜRE SALLANIYOR!', 0, P_DANGER); this.audio?.arena?.('storm', 1); this.platform?.haptic?.('heavy'); this.camKick = Math.max(this.camKick, 0.12); }
+    for (let i = 0; i < CAP; i++) { const c = this.cells[i]; if (c.on) { const a = Math.random() * 6.2832; c.vx += Math.cos(a) * 30; c.vz += Math.sin(a) * 30; } }
+    if (this.mp) return; // (online: the balls fly, the pellets stay, see drift)
+    const p = this.tmpP || (this.tmpP = { x: 0, z: 0 });
+    for (let i = 0; i < FOOD; i++) if (this.fv[i] > 0) { this.randPos(p, 4); this.foodMove(i, p.x, p.z); }
+  }
+  /** per frame: moving scenery, the tilt arrow and the whiteout of a shaken globe */
+  mapRender(me) {
+    const T = this.terrain;
+    this.mapScene.tick(this.mt, this.ferry, me.alive && T.zone(me.lx, me.lz) === AWNING);
+    const tl = this.tilt, show = tl.on || tl.warn;
+    if (!show && !this.tiltEl) { /* nothing to draw */ } else {
+      let el = this.tiltEl;
+      if (!el) { el = this.tiltEl = document.createElement('div'); el.className = 'ag-tilt'; el.innerHTML = '<i>▲</i>'; this.hud.root.appendChild(el); }
+      el.style.display = show && this.state === 'play' ? 'block' : 'none';
+      if (show) { el.style.transform = 'rotate(' + Math.atan2(tl.x, -tl.z).toFixed(3) + 'rad)'; el.classList.toggle('on', tl.on); }
+    }
+    if (tl.white > 0.01 || this.whiteEl) {
+      let w = this.whiteEl;
+      if (!w) { w = this.whiteEl = document.createElement('div'); w.className = 'ag-white'; this.hud.root.prepend(w); }
+      w.style.opacity = (tl.white * (globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 0.25 : 0.6)).toFixed(2);
+      if (tl.white <= 0.01) { w.remove(); this.whiteEl = null; }
+    }
   }
 
   // ------------------------------------------------------------------ accumulate owner stats
@@ -2099,6 +2212,11 @@ export class AgarMode {
       const e = hyp(c.x - o.cx, c.z - o.cz) + c.r;
       if (e > o.ext) o.ext = e;
     }
+    if (this.terrain.awnings.length) { // under an awning nobody sees you from afar
+      const me = owners[this.me];
+      for (let k = 0; k < NOWN; k++) { const o = owners[k]; o.hid = o !== me && o.alive && me.alive && this.terrain.zone(o.lx, o.lz) === AWNING && hyp(o.lx - me.lx, o.lz - me.lz) > HIDE_D; }
+    } else if (this.hidAny) for (const o of owners) o.hid = false;
+    this.hidAny = this.terrain.awnings.length > 0;
   }
 
   checkDeaths() {
@@ -2162,7 +2280,7 @@ export class AgarMode {
     if (this.popT > 0) return;
     this.popT = rnd(5, 16);
     const ctr = this.popCenter();
-    this.popTarget = clampN(this.popTarget + (ctr - this.popTarget) * 0.12 + rnd(-2.2, 2.2), 38, 52);
+    this.popTarget = this.map.pop || clampN(this.popTarget + (ctr - this.popTarget) * 0.12 + rnd(-2.2, 2.2), 38, 52);
     const want = Math.round(this.popTarget), have = this.presentCount();
     if (have < want) this.joinBot(); else if (have > want) this.leaveBot();
   }
@@ -2428,6 +2546,7 @@ export class AgarMode {
   showTitle() {
     this._tok++;
     this.closedShown = false;
+    if (this.pick && !this.mp && this.state === 'title') this.setMap(this.pick); // (back from a room on another map)
     const c = this.card('', () => this.exit());
     c.classList.add('ag-title');
     const logo = document.createElement('div'); logo.className = 'ag-logo'; logo.innerHTML = 'KARTOPU<br>ARENA'; c.appendChild(logo);
@@ -2441,8 +2560,36 @@ export class AgarMode {
     } catch { /* ignore */ }
     ball.style.setProperty('--bc', hex); ball.innerHTML = '<i class="l"></i><i class="r"></i><s class="l"></s><s class="r"></s><u></u>'; c.appendChild(ball);
     const s = document.createElement('div'); s.className = 'ag-sub'; s.textContent = this.best > 0 ? 'Büyü, yut, hayatta kal! Rekor kütle: ' + fmtM(this.best) + ' · Seviye ' + lvlOf(this.xp) : '4:00 içinde en büyük ol'; c.appendChild(s);   // (no dead 'best mass 0': the goal instead)
+    if (this.pick) this.mapChips(c);
     this.btn(c, '▶ OYNA', () => { this.ensureNick(); this.playSolo(); }, 'go'); // offline vs bots: the one obvious action
     if (!NET_LOCAL) this.btn(c, '🌐 ÇEVRİMİÇİ', () => this.onlineGate(() => this.onlineScreen()), 'blue');
+  }
+
+  /** the map choice: the title card previews the chosen map behind itself; locked maps say at which level they open */
+  mapChips(card) {
+    const row = document.createElement('div'); row.className = 'ag-maps';
+    const today = mapOfDay(this.playerLv), open = unlockedMaps(this.playerLv);
+    const name = document.createElement('div'); name.className = 'ag-sub ag-mapname';
+    const upd = () => {
+      const m = mapById(this.pick);
+      name.textContent = m.name;
+      if (m.id === today) { const tag = document.createElement('em'); tag.textContent = 'GÜNÜN HARİTASI'; name.appendChild(tag); }
+      for (const b of row.children) { b.classList.toggle('on', b.dataset.map === this.pick); b.setAttribute('aria-pressed', b.dataset.map === this.pick); }
+    };
+    for (const m of MAPS) {
+      const ok = open.includes(m), b = document.createElement('button'); b.type = 'button'; b.className = 'ag-map m-' + m.id + (ok ? '' : ' locked'); b.dataset.map = m.id;
+      b.setAttribute('aria-label', t(m.name)); b.innerHTML = '<i></i>';
+      if (!ok) { const lv = document.createElement('small'); lv.textContent = 'Sv ' + m.unlock; b.appendChild(lv); }
+      b.addEventListener('click', () => {
+        this.audio?.init?.(); this.audio?.ui?.('click');
+        if (!ok) { this.toast(t(m.name) + ' · Sv ' + m.unlock); return; }
+        this.pick = m.id; upd();
+        if (this.state === 'title' && !this.mp) this.setMap(m.id);
+      });
+      row.appendChild(b);
+    }
+    card.append(row, name);
+    upd();
   }
 
   /** every way into the online lobby passes here: ?net=local blocks it, the first use shows a short notice once */
@@ -2499,6 +2646,7 @@ export class AgarMode {
     const c = this.card('ODA KUR', () => this.onlineScreen());
     const s = document.createElement('div'); s.className = 'ag-sub'; s.textContent = 'Oda hemen açılır, oyun başlar. Herkes istediği an katılabilir (en fazla ' + MAX_HUMANS + ' kişi), boşlukları botlar doldurur.'; c.appendChild(s);
     this.nickInput(c);
+    if (this.pick) this.mapChips(c);
     const tg = this.btn(c, '', () => { this.privRoom = !this.privRoom; upd(); }, 'blue');
     const note = document.createElement('div'); note.className = 'ag-sub'; c.appendChild(note);
     const upd = () => {
@@ -2528,6 +2676,7 @@ export class AgarMode {
       const code = await this.net.host(nick);
       if (this.disposed || tok !== this._tok) { this.closeNet(); return; }
       this.net.pub = !!pub;
+      if (this.pick) this.setMap(this.pick);
       this.hostStart();
       if (pub) this.announceRoom(); else this.stopPresence();
       this.toast(pub ? '🌐 Herkese açık oda kuruldu · ' + code : '🔒 Özel oda · kod: ' + code);
@@ -2546,7 +2695,7 @@ export class AgarMode {
     p.announce(() => {
       const n = this.net;
       if (!n || n.dead) return null;
-      return { code: n.code, name: n.nick + ' odası', host: n.nick, n: n.clients.size + 1, max: MAX_HUMANS, map: R, v: VERSION };
+      return { code: n.code, name: n.nick + ' odası', host: n.nick, n: n.clients.size + 1, max: MAX_HUMANS, map: this.mapId, v: VERSION };
     });
   }
 
@@ -2587,7 +2736,7 @@ export class AgarMode {
         const full = r.n >= r.max;
         const b = document.createElement('button'); b.type = 'button'; b.className = 'ag-btn blue room';
         b.style.cssText = 'display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:8px 12px;margin:0 0 6px;opacity:' + (full ? '.55' : '1');
-        const nm = document.createElement('span'); nm.style.cssText = 'flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px'; nm.textContent = (full ? '⛔ ' : '🟢 ') + r.name;
+        const nm = document.createElement('span'); nm.style.cssText = 'flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px'; nm.textContent = (full ? '⛔ ' : '🟢 ') + r.name + ' · ' + t(mapById(r.map).name);
         const bar = document.createElement('span'); bar.style.cssText = 'flex:none;width:54px;height:7px;border-radius:4px;background:rgba(255,255,255,.25);overflow:hidden';
         const fill = document.createElement('i'); fill.style.cssText = 'display:block;height:100%;width:' + Math.round(100 * Math.min(1, r.n / r.max)) + '%;background:' + (full ? '#ff6b6b' : '#7dff9a'); bar.appendChild(fill);
         const cnt = document.createElement('span'); cnt.style.cssText = 'flex:none;font-size:13px;min-width:40px;text-align:right'; cnt.textContent = r.n + '/' + r.max;
@@ -2619,9 +2768,9 @@ export class AgarMode {
     const t0 = performance.now();
     const step = () => {
       if (tok !== this._tok || this.disposed) return;
-      const open = p.list(VERSION).filter((r) => r.n < r.max);
+      const today = mapOfDay(this.playerLv), open = p.list(VERSION).filter((r) => r.n < r.max).sort((a, b) => (b.map === today) - (a.map === today)); // today's map first
       if (open.length) { st.textContent = open[0].name + ' odasına giriliyor...'; this.doJoin(open[0].code, () => this.openBrowser()); return; }
-      if (p.failed || performance.now() - t0 > 3000) { st.textContent = 'Açık oda yok, yenisi kuruluyor...'; this.createRoom(true); return; }
+      if (p.failed || performance.now() - t0 > 3000) { st.textContent = 'Açık oda yok, yenisi kuruluyor...'; if (this.pick) this.pick = today; this.createRoom(true); return; }
       setTimeout(step, 300);
     };
     step();
@@ -2802,7 +2951,7 @@ export class AgarMode {
     const food = new Array(FOOD * 2);
     for (let i = 0; i < FOOD; i++) { food[i * 2] = Math.round(this.fx[i] * 10); food[i * 2 + 1] = Math.round(this.fz[i] * 10); }
     const own = this.owners.map((o) => [o.name, o.col, o.human ? 1 : 0, o.skin, o.trail]);
-    ids.forEach((id, k) => this.net.sendTo(id, { t: 'start', me: k + 1, owners: own, food, fc: this.foodColors(), seed: this.seed, pd: this.props.deadList() }));
+    ids.forEach((id, k) => this.net.sendTo(id, { t: 'start', map: this.mapId, me: k + 1, owners: own, food, fc: this.foodColors(), seed: this.seed, pd: this.props.deadList() }));
     this.state = 'play';
     this.lastLevel = lvlOf(this.xp);
     this.pushFeed('Oda açıldı - katılmak serbest!');
@@ -2833,7 +2982,7 @@ export class AgarMode {
     this.setName(slot, nm, false);
     this.spawnOwner(slot, 24);
     const own = this.owners.map((o) => [o.name, o.col, o.human ? 1 : 0, o.skin, o.trail]);
-    this.net.sendTo(id, { t: 'start', me: slot.id, owners: own, food: this.foodPositions(), fc: this.foodColors(), seed: this.seed, pd: this.props.deadList() });
+    this.net.sendTo(id, { t: 'start', map: this.mapId, me: slot.id, owners: own, food: this.foodPositions(), fc: this.foodColors(), seed: this.seed, pd: this.props.deadList() });
     this.net.broadcast({ t: 'own', i: slot.id, n: slot.name, c: slot.col, h: 1, sk: slot.skin, tr: slot.trail });
     this.pushFeed(nm + ' oyuna katıldı');
     return true;
@@ -2864,7 +3013,7 @@ export class AgarMode {
     const net = this.net;
     if (!net || net.clients.size === 0) { this.fdn = 0; this.fd.fill(0); this.props.dropDelta(); return; }
     // one message object reused for every client and every tick (the send serialises synchronously): no per-tick or per-client allocations
-    const S = this._sn || (this._sn = { t: 's', hn: 0, pn: 0, pd: null, st: [0, 0, 0], pr: [0, 0, 0], wo: [0, 0], du: 0, bs: 0, zn: [0, 0, 0, 0, 0, 0], fk: new Array(this.forts.length * 2).fill(0), hd: [], c: [], fd: [], v: new Array(NVIR * 2).fill(0), p: new Array(NPUP * 3).fill(0), me: [0, 0, 0, 0, 0, 0, 0] });
+    const S = this._sn || (this._sn = { t: 's', hn: 0, pn: 0, pd: null, st: [0, 0, 0], pr: [0, 0, 0], wo: [0, 0], mt: 0, du: 0, bs: 0, zn: [0, 0, 0, 0, 0, 0], fk: new Array(this.forts.length * 2).fill(0), hd: [], c: [], fd: [], v: new Array(NVIR * 2).fill(0), p: new Array(NPUP * 3).fill(0), me: [0, 0, 0, 0, 0, 0, 0] });
     S.pd = this.props.takeDelta();
     const c = S.c; c.length = 0;
     for (let i = 0; i < CAP; i++) { const q = this.cells[i]; if (q.on) c.push(i, q.o, Math.round(q.x * 10) / 10, Math.round(q.z * 10) / 10, Math.round(q.m * 10) / 10); }
@@ -2878,7 +3027,7 @@ export class AgarMode {
     for (let i = 0; i < NVIR; i++) { v[i * 2] = this.von[i] ? Math.round(this.vx[i] * 10) : 99999; v[i * 2 + 1] = Math.round(this.vz[i] * 10); }
     const p = S.p;
     for (let i = 0; i < NPUP; i++) { p[i * 3] = this.pon[i] ? Math.round(this.px[i] * 10) : 99999; p[i * 3 + 1] = Math.round(this.pz[i] * 10); p[i * 3 + 2] = this.ptype[i]; }
-    S.hn = net.clients.size + 1; S.pn = this.presentCount();
+    S.hn = net.clients.size + 1; S.pn = this.presentCount(); S.mt = Math.round(this.mt * 100) / 100;
     S.st[0] = this.storm.on ? 1 : 0; S.st[1] = Math.round(this.storm.x); S.st[2] = Math.round(this.storm.z);
     S.pr[0] = this.rain.st; S.pr[1] = Math.round(this.rain.x); S.pr[2] = Math.round(this.rain.z);
     S.wo[0] = this.wo.st; S.wo[1] = Math.round(this.wo.t * 10) / 10;
@@ -2897,7 +3046,7 @@ export class AgarMode {
   clientStart(m) {
     this.mp = 'client';
     this.me = m.me;
-    this.genTerrain(m.seed | 0); this.titleIdx = 0; this.lastMyMass = 0; this.chatLog.length = 0; this.chatDirty = true; this.trails.clear(); this.storm.on = false;
+    if (!this.setMap(m.map, m.seed | 0)) this.genTerrain(m.seed | 0); this.mt = 0; this.titleIdx = 0; this.lastMyMass = 0; this.chatLog.length = 0; this.chatDirty = true; this.trails.clear(); this.storm.on = false;
     this.clearScreen();
     this.hud.root.classList.remove('ag-menu');
     for (const c of this.cells) c.on = false;
@@ -2911,7 +3060,7 @@ export class AgarMode {
     this.ghead.fill(-1);
     for (let i = 0; i < FOOD; i++) {
       this.setFoodColor(i, m.fc && m.fc[i] ? m.fc[i] : i % 60 === 0 ? 0xffc400 : FOOD_PAL[i % FOOD_PAL.length]);
-      this.fx[i] = m.food[i * 2] / 10; this.fz[i] = m.food[i * 2 + 1] / 10; this.fv[i] = this.baseVal(i); this.gAdd(i);
+      this.fx[i] = m.food[i * 2] / 10; this.fz[i] = m.food[i * 2 + 1] / 10; this.fv[i] = this.baseVal(i); if (this.fv[i]) this.gAdd(i);
     }
     for (let i = 0; i < FT; i++) this.writeFood(i);
     this.props.setDead(m.pd);
@@ -2934,6 +3083,7 @@ export class AgarMode {
 
   applySnapshot(m) {
     this.lastSnap = this.time;
+    this.mt = m.mt;
     if (m.hn) this.humans = m.hn;
     if (m.pn) this.presentN = m.pn;
     { const b = m.bs, bb = this.boss; for (const q of this.owners) q.boss = false; if (b) { bb.id = b[0]; bb.hp = b[1]; bb.max = b[2]; if (this.owners[b[0]]) this.owners[b[0]].boss = true; } else bb.id = -1; }
@@ -2975,6 +3125,7 @@ export class AgarMode {
 
   clientSmooth(dt) {
     const k = Math.min(1, dt * 12);
+    this.mt += dt; this.mapTick(0);
     for (let i = 0; i < CAP; i++) { const c = this.cells[i]; if (c.on) { c.x += (c.tx - c.x) * k; c.z += (c.tz - c.z) * k; } }
     for (const o of this.owners) { if (o.boostCd > 0) o.boostCd -= dt; if (o.shield > 0) o.shield -= dt; if (o.magnet > 0) o.magnet -= dt; if (o.speed > 0) o.speed -= dt; }
     this.padTick(dt);
@@ -3087,10 +3238,12 @@ export class AgarMode {
     this.trails.build(this.time, cells, this.camX, this.camZ, hx, zmin, zmax);
     this.props.render(this.camX, this.camH, hx, zmin, zmax, cells, owners, me, this.camZ);
     this.town.render(dt);
+    this.mapRender(me);
     {
       const st0 = this.storm; let heavy = 0;
       if (st0.on) { const d = hyp(this.camX - st0.x, this.camZ - st0.z); heavy = clampN(1.4 - d / (st0.r * 1.2), 0, 1); }
       if (this.wo.k > heavy) heavy = this.wo.k;
+      if (this.tilt.white > heavy) heavy = this.tilt.white;
       this.snowfall.update(dt, this.time, this.camX, this.camZ, this.camH, asp, this._camera.fov, this.sz.y * this.renderer.getPixelRatio(), heavy);
     }
     if (this.vDirty) {
@@ -3118,10 +3271,10 @@ export class AgarMode {
     { const sh = this.meShadow; if (me.alive) { sh.visible = true; sh.position.set(me.lx + me.maxR * 0.08, 0.4, me.lz + me.maxR * 0.14); sh.scale.setScalar(me.maxR * 1.32 + 1); } else sh.visible = false;
       const pr = this.pulseRing; if (this.pulseT >= 0 && me.alive) { this.pulseT += 0.016; const q = this.pulseT / 1.1; if (q >= 1) { this.pulseT = -1; pr.visible = false; } else { pr.visible = true; pr.position.set(me.lx, 0.7, me.lz); pr.scale.setScalar(me.maxR * (1.2 + q * 3.5) + 2); pr.material.opacity = 0.9 * (1 - q); } } else pr.visible = false; }
     { const rc = this.rivalCrowns, a = rc.instanceMatrix.array; let n = 0;
-      if (!this.mp) for (const id in RIVALS) { const o = owners[id]; if (!o.alive || o === king || o.hideT > 0) continue; const q = Math.max(o.maxR * 0.45, camH * 0.028); wm(a, n * 16, o.lx, o.maxR * 1.9 + q * 0.2, o.lz - o.maxR * 0.25, q); n++; }
+      if (!this.mp) for (const id in RIVALS) { const o = owners[id]; if (!o.alive || o === king || o.hideT > 0 || o.hid) continue; const q = Math.max(o.maxR * 0.45, camH * 0.028); wm(a, n * 16, o.lx, o.maxR * 1.9 + q * 0.2, o.lz - o.maxR * 0.25, q); n++; }
       rc.count = n; rc.visible = n > 0; if (n) rc.instanceMatrix.needsUpdate = true; }
     const cr = this.crown;
-    if (king && king.alive) { const cs = king === me ? Math.min(Math.max(king.maxR * 1.1, camH * 0.06), king.maxR * 0.55) : Math.max(king.maxR * 0.5, camH * 0.05); { const bm = this.beam, bh = camH * 1.6, bw = Math.max(king.maxR * 0.5, camH * 0.012); bm.visible = true; bm.position.set(king.lx, bh * 0.5, king.lz); bm.scale.set(bw, bh, bw); const kd = me.alive ? hyp(king.lx - me.lx, king.lz - me.lz) / (camH * 0.9) : 1; bm.material.opacity = (0.26 + 0.1 * Math.sin(this.time * 4)) * Math.min(1, Math.max(0.15, kd * kd)); } cr.visible = true; cr.position.set(king.lx, king.maxR * 2 + cs * 0.5, king.lz); cr.scale.setScalar(cs); if (this.qLv < 2) cr.rotation.y = this.time * 1.6; } else { cr.visible = false; if (this.beam) this.beam.visible = false; }
+    if (king && king.alive && !king.hid) { const cs = king === me ? Math.min(Math.max(king.maxR * 1.1, camH * 0.06), king.maxR * 0.55) : Math.max(king.maxR * 0.5, camH * 0.05); { const bm = this.beam, bh = camH * 1.6, bw = Math.max(king.maxR * 0.5, camH * 0.012); bm.visible = true; bm.position.set(king.lx, bh * 0.5, king.lz); bm.scale.set(bw, bh, bw); const kd = me.alive ? hyp(king.lx - me.lx, king.lz - me.lz) / (camH * 0.9) : 1; bm.material.opacity = (0.26 + 0.1 * Math.sin(this.time * 4)) * Math.min(1, Math.max(0.15, kd * kd)); } cr.visible = true; cr.position.set(king.lx, king.maxR * 2 + cs * 0.5, king.lz); cr.scale.setScalar(cs); if (this.qLv < 2) cr.rotation.y = this.time * 1.6; } else { cr.visible = false; if (this.beam) this.beam.visible = false; }
     this.burRingM.opacity = 0.45 + 0.25 * Math.sin(this.time * 3);
     mr.material.color.setHex(0xffd23a); // the king of the arena is ringed in gold under its crown
     { const v = this.vacRing; if (this.vacT > 0) { const q = (this.time * 2.4) % 1; v.visible = true; v.position.x = this.vacX; v.position.z = this.vacZ; v.scale.setScalar(this.vacR * (1.12 - 0.3 * q)); v.material.opacity = 0.7 * (1 - q * q); } else v.visible = false; }
@@ -3225,6 +3378,7 @@ export class AgarMode {
       if (!c.on) continue;
       const o = owners[c.o];
       let r = c.r;
+      if (o.hid) { c.px0 = c.x; c.pz0 = c.z; continue; }
       if (o.hideT > 0) { if (c.o !== this.me) { c.px0 = c.x; c.pz0 = c.z; continue; } r *= 0.4; } // hidden in a burrow: only the owner sees a tiny ghost
       if (r < H * 0.05) r = H * 0.05; // small cells stay readable from the camera
       const ddx = c.x - c.px0, ddz = c.z - c.pz0;
@@ -3391,7 +3545,7 @@ export class AgarMode {
       for (let k = 0; k <= NOWN; k++) {
         const i = k === NOWN ? this.me : k; if (k < NOWN && i === this.me) continue;
         const o = owners[i]; if (!o) continue;
-        if (!o.alive || (o.hideT > 0 && i !== this.me)) continue;
+        if (!o.alive || o.hid || (o.hideT > 0 && i !== this.me)) continue;
         const isM = i === this.me;
         if (!isM && woR && (o.lx - me.lx) * (o.lx - me.lx) + (o.lz - me.lz) * (o.lz - me.lz) > woR * woR) continue;
         const w = Math.max(o.maxR * 2.2, camH * 0.1) * (isM ? 1.3 : 0.9);
@@ -3489,7 +3643,7 @@ export class AgarMode {
     if (!me.alive || this.state !== 'play') this._pm = 0;
     if (me.alive && this.state === 'play') {
       const z = this.terrain.zone(me.lx, me.lz);
-      if (z !== this.meZone) { this.meZone = z; if (z === 2) this.snd('deep'); else if (z === 1) this.snd('slide'); }
+      if (z !== this.meZone) { this.meZone = z; if (z === Z_DEEP) this.snd('deep'); else if (z === Z_ICE || z === CUR_N || z === CUR_S) this.snd('slide'); }
       if (this._pm > 0 && me.mass < this._pm * 0.6 && this.time > (this._cbT || 0)) {
         this._cbT = this.time + 8;
         if (this.mp !== 'client') {
@@ -3725,14 +3879,15 @@ export class AgarMode {
     const me = this.owners[this.me];
     const T = this.terrain;
     // static layer (disc, ice, deep snow, patches, burrows) is cached on an offscreen canvas; rebuilt only when the terrain seed changes
-    if (!this._mapBg || this._mapSeed !== this.seed) {
+    if (!this._mapBg || this._mapSeed !== this.seed) { // (setMap also clears it)
       const bc = this._mapBg || (this._mapBg = document.createElement('canvas'));
       bc.width = bc.height = W; const b = bc.getContext('2d'); b.clearRect(0, 0, W, W);
       b.fillStyle = 'rgba(20,50,95,0.55)'; b.beginPath(); b.arc(c0, c0, c0 - 1, 0, 6.2832); b.fill();
       b.fillStyle = 'rgba(140,215,255,0.35)';
-      for (let i = 0; i < NICE; i++) { b.beginPath(); b.arc(c0 + T.ice[i * 3] * sc, c0 + T.ice[i * 3 + 1] * sc, Math.max(1, T.ice[i * 3 + 2] * sc), 0, 6.2832); b.fill(); }
+      this.mapScene.paintMap(b, c0, sc);
+      for (let i = 0; i < T.nIce; i++) { b.beginPath(); b.arc(c0 + T.ice[i * 3] * sc, c0 + T.ice[i * 3 + 1] * sc, Math.max(1, T.ice[i * 3 + 2] * sc), 0, 6.2832); b.fill(); }
       b.fillStyle = 'rgba(255,255,255,0.22)';
-      for (let i = 0; i < NDEEP; i++) { b.beginPath(); b.arc(c0 + T.deep[i * 3] * sc, c0 + T.deep[i * 3 + 1] * sc, Math.max(1, T.deep[i * 3 + 2] * sc), 0, 6.2832); b.fill(); }
+      for (let i = 0; i < T.nDeep; i++) { b.beginPath(); b.arc(c0 + T.deep[i * 3] * sc, c0 + T.deep[i * 3 + 1] * sc, Math.max(1, T.deep[i * 3 + 2] * sc), 0, 6.2832); b.fill(); }
       if (this.patches) for (const p of this.patches) { b.fillStyle = '#' + ('000000' + p[3].toString(16)).slice(-6); b.globalAlpha = 0.28; b.beginPath(); b.arc(c0 + p[0] * sc, c0 + p[1] * sc, Math.max(1, p[2] * sc), 0, 6.2832); b.fill(); }
       b.globalAlpha = 1; b.fillStyle = '#1a2a4a'; b.strokeStyle = '#eaf6ff'; b.lineWidth = 1;
       for (let k = 0; k < NBUR; k++) { b.beginPath(); b.arc(c0 + BUR[k].x * sc, c0 + BUR[k].z * sc, 2, 0, 6.2832); b.fill(); b.stroke(); }
@@ -3754,7 +3909,7 @@ export class AgarMode {
     if (this.town.busy()) { const x = c0 + this.town.x * sc, y = c0 + this.town.z * sc; g.fillStyle = '#ffc84a'; g.strokeStyle = '#17345c'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(x, y - 7); g.lineTo(x + 6, y - 1); g.lineTo(x + 4, y - 1); g.lineTo(x + 4, y + 5); g.lineTo(x - 4, y + 5); g.lineTo(x - 4, y - 1); g.lineTo(x - 6, y - 1); g.closePath(); g.fill(); g.stroke(); }
     for (let i = 0; i < NOWN; i++) {
       const o = this.owners[i];
-      if (!o.alive || o === me || o.hideT > 0) continue;
+      if (!o.alive || o === me || o.hideT > 0 || o.hid) continue;
       if (wr && hyp(o.cx - me.cx, o.cz - me.cz) * sc > wr) continue;
       g.fillStyle = o.mass > me.mass * EAT_K && me.alive ? '#ff6b6b' : '#d8ecff';
       const s = 1.2 + Math.min(2.2, Math.log10(o.mass + 1) * 0.6);

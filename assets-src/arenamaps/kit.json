@@ -1,0 +1,38 @@
+[
+ {
+  "key": "ag_awning_stall",
+  "height_m": 3.2,
+  "radius_m": 1.88,
+  "tris": 224,
+  "region": "pazar",
+  "kind": "prop",
+  "theme": "arena"
+ },
+ {
+  "key": "ag_food_cart",
+  "height_m": 2.56,
+  "radius_m": 1.45,
+  "tris": 326,
+  "region": "pazar",
+  "kind": "prop",
+  "theme": "arena"
+ },
+ {
+  "key": "ag_ferry_ice",
+  "height_m": 14.9,
+  "radius_m": 15.0,
+  "tris": 1060,
+  "region": "bogaz",
+  "kind": "prop",
+  "theme": "arena"
+ },
+ {
+  "key": "ag_mooring_bollard",
+  "height_m": 0.8,
+  "radius_m": 0.37,
+  "tris": 90,
+  "region": "bogaz",
+  "kind": "prop",
+  "theme": "arena"
+ }
+]

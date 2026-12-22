@@ -385,6 +385,10 @@ export class ArenaProps {
     const add = (name, x, z, yaw, k) => {
       const t = ID.get(name);
       if (t === undefined || this.n >= PMAX || x * x + z * z > (R - 30) * (R - 30)) return;
+      if (this.g.terrain.grid) { // mask maps: nothing big in an alley, nothing heavy on the ice (by weight, so every machine skips the same ones)
+        const tons = MASS[name] !== undefined ? MASS[name] : WIN_MASS[name] || 1, T = this.g.terrain, zone = T.zone(x, z);
+        if (T.solid(x, z, tons < 0.1 ? 2 : tons < 2 ? 4 : tons < 20 ? 8 : 14) || (tons > 0.1 && (zone === 3 || zone === 4))) return;
+      }
       const i = this.n++;
       this.prx[i] = x; this.prz[i] = z; this.prt[i] = t; this.prs[i] = SK * (k || 1);
       this.pcs[i] = Math.cos(yaw); this.psn[i] = Math.sin(yaw); this.pra[i] = 1; this.prw[i] = 0;
@@ -785,7 +789,7 @@ export class ArenaProps {
     rotQ(-c.qx, -c.qy, -c.qz, c.qw, wx, wy, wz); // into the ball's rolling frame
     const lx = _o.x, ly = _o.y, lz = _o.z;
     const embed = c.r * 0.78;
-    const s = Math.min(s0 * 0.6, (0.55 * c.r) / Math.max(0.2, this.tr[t]));
+    const s = Math.min(s0 * 0.6, (0.5 * c.r) / Math.max(0.2, this.tr[t]));
     _q1.setFromUnitVectors(_up, _v1.set(lx, ly, lz));
     _q2.setFromAxisAngle(_up, Math.random() * 6.2832); _q1.multiply(_q2);
     _ax.set(Math.random() - 0.5, 0, Math.random() - 0.5);
@@ -874,7 +878,8 @@ export class ArenaProps {
         const lx = this.stQ[idx * 4], ly = this.stQ[idx * 4 + 1], lz = this.stQ[idx * 4 + 2], lw = this.stQ[idx * 4 + 3];
         const qw = cqw * lw - cqx * lx - cqy * ly - cqz * lz, qx = cqw * lx + cqx * lw + cqy * lz - cqz * ly;
         const qy = cqw * ly - cqx * lz + cqy * lw + cqz * lx, qz = cqw * lz + cqx * ly - cqy * lx + cqz * lw;
-        const s = this.stS[idx];
+        // a prop rolling round to the camera's side shrinks away, so the ball and its face stay in view
+        const front = (_o.y * 0.857 + _o.z * 0.514) / (hyp(_o.x, hyp(_o.y, _o.z)) || 1), s = this.stS[idx] * (front > 0.6 ? Math.max(0.3, 1 - (front - 0.6) * 2.4) : 1);
         wmq(a, tw[t] * 16, c.x + _o.x, c.r + _o.y, c.z + _o.z, s, s, s, qx, qy, qz, qw);
         tw[t]++;
       }
