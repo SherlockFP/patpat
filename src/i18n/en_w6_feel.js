@@ -1,5 +1,6 @@
 // English dictionary for the Rush feel package: SPRINT, YOL AYRIMI (route forks), the nearest miss and the route row of the result card.
 export const words = {
+  'İnternet yok. Bağlanınca tekrar dene': 'No internet. Try again when you are back online',
   'SIRADAKİ GÖREV:': 'NEXT TASK:',
   'DEPAR!': 'SPRINT!', 'KAR x2': 'SNOW x2', 'BOL KAR': 'LOTS OF SNOW', 'MIKNATIS': 'MAGNET', 'KASK': 'HELMET', 'HARF': 'LETTER', 'SAKİN': 'CALM', 'ÇILGIN': 'WILD', 'HİÇ GÖRMEDİN!': 'NEVER SEEN!',
   'YOL AYRIMI': 'FORK IN THE ROAD', 'YOL AYRIMI: sola ya da sağa kaydır, yolunu seç!': 'FORK: swipe left or right, choose your road!',

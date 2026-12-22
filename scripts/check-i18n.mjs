@@ -9,6 +9,10 @@ import { join } from 'node:path';
 import net from 'node:net';
 
 const ROOT = new URL('..', import.meta.url).pathname;
+// no browser needed: the Level Road line stayed Turkish (a catch-all pattern hid its own), and ç is not in the letter lint below
+Object.defineProperty(globalThis, 'localStorage', { value: { getItem: () => 'en', setItem() {} }, configurable: true });
+const { t } = await import('../src/i18n.js');
+if (t('👑 Taç yolu: 0/8 · 🟡 Altın Halka ×89') !== '👑 Crown road: 0/8 · 🟡 Gold Ring ×89') { console.error('check-i18n: the crown road line is not translated'); process.exit(1); }
 let chromium;
 try { ({ chromium } = await import('playwright')); } catch {
   try { ({ chromium } = createRequire(join(execSync('npm root -g').toString().trim(), 'x'))('playwright')); } catch { /* below */ }

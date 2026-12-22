@@ -23,6 +23,7 @@ function swHash() {
 export default defineConfig({
   base: './',
   server: { port: 5173 },
-  build: { target: 'es2020', chunkSizeWarningLimit: 1500 },
+  // (the ~27 English dictionaries ship as ONE lazy chunk: one request instead of 27 on a phone network)
+  build: { target: 'es2020', chunkSizeWarningLimit: 1500, rollupOptions: { output: { manualChunks: (id) => (/[\\/]src[\\/]i18n[\\/]en_/.test(id) ? 'en_ui' : undefined) } } },
   plugins: [swHash()],
 });

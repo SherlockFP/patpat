@@ -677,7 +677,7 @@ async function startEndless(level = null, opts = {}) {
     await Promise.all([loadEndless(), modelsDone ? null : Promise.race([runner ? modelsP : firstP || modelsP, new Promise((r) => setTimeout(r, firstP && !runner ? 4000 : 1500))])]);
   } catch (e) {
     console.error(e);
-    if (my === startGen) ui.toast('Sonsuz mod yüklenemedi');
+    if (my === startGen && navigator.onLine !== false) ui.toast('Sonsuz mod yüklenemedi');
     return;
   }
   if (my !== startGen) return;   // another mode was asked for while this one loaded: the last tap wins
@@ -745,6 +745,11 @@ function leaveEndless() {
 // ---------- AGAR mode (module in ./agar/agar.js; it owns its own scene + camera) ----------
 // After a redeploy, lazily loaded chunks of a cached page may 404: reload once instead of failing silently.
 window.addEventListener('vite:preloadError', (e) => {
+  if (navigator.onLine === false) {   // offline: a reload cannot help. Say so (the import rejects), and reload once the network is back, from the menu only
+    menus.toast({ icon: '📡', title: 'İnternet yok. Bağlanınca tekrar dene', ms: 2600 });   // (the menu's toast: ui.toast sits under the lobby)
+    window.addEventListener('online', () => { if (G.state === 'menu') location.reload(); }, { once: true });
+    return;
+  }
   if (sessionStorage.getItem('patpat.reloaded')) return;
   e.preventDefault?.(); sessionStorage.setItem('patpat.reloaded', '1'); location.reload();
 });
