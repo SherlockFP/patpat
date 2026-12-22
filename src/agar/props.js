@@ -789,7 +789,7 @@ export class ArenaProps {
     rotQ(-c.qx, -c.qy, -c.qz, c.qw, wx, wy, wz); // into the ball's rolling frame
     const lx = _o.x, ly = _o.y, lz = _o.z;
     const embed = c.r * 0.78;
-    const s = Math.min(s0 * 0.6, (0.42 * c.r) / Math.max(0.2, this.tr[t]));
+    const s = Math.min(s0 * 0.6, (0.5 * c.r) / Math.max(0.2, this.tr[t]));
     _q1.setFromUnitVectors(_up, _v1.set(lx, ly, lz));
     _q2.setFromAxisAngle(_up, Math.random() * 6.2832); _q1.multiply(_q2);
     _ax.set(Math.random() - 0.5, 0, Math.random() - 0.5);
@@ -879,7 +879,7 @@ export class ArenaProps {
         const qw = cqw * lw - cqx * lx - cqy * ly - cqz * lz, qx = cqw * lx + cqx * lw + cqy * lz - cqz * ly;
         const qy = cqw * ly - cqx * lz + cqy * lw + cqz * lx, qz = cqw * lz + cqx * ly - cqy * lx + cqz * lw;
         // a prop rolling round to the camera's side shrinks away, so the ball and its face stay in view
-        const front = (_o.y * 0.857 + _o.z * 0.514) / (hyp(_o.x, hyp(_o.y, _o.z)) || 1), s = this.stS[idx] * (front > 0.45 ? Math.max(0.22, 1 - (front - 0.45) * 2.6) : 1);
+        const front = (_o.y * 0.857 + _o.z * 0.514) / (hyp(_o.x, hyp(_o.y, _o.z)) || 1), s = this.stS[idx] * (front > 0.6 ? Math.max(0.3, 1 - (front - 0.6) * 2.4) : 1);
         wmq(a, tw[t] * 16, c.x + _o.x, c.r + _o.y, c.z + _o.z, s, s, s, qx, qy, qz, qw);
         tw[t]++;
       }
