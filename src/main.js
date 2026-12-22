@@ -398,6 +398,8 @@ const menus = createMenus({
     onFrozen: (on) => setFrozen(on),
     onVillage: () => refreshVillage(),
     onVillageFocus: (id) => village?.focus?.(id),
+    onLanterns: (o, step) => village?.lanterns(o, (n, done) => { frozenDrawn = false; step?.(n, done); }),
+    onFeast: () => village?.feast(),
     onAlbum: () => openAlbumPanel(),
     villagePick: (x, y) => (G.state === 'menu' && village ? village.pick((x / window.innerWidth) * 2 - 1, 1 - (y / window.innerHeight) * 2, camera) : null),
   },
@@ -1692,6 +1694,7 @@ const _upY = new THREE.Vector3(0, 1, 0);
 function lobbyUpdate(dt) {
   if (lobbyPuffT > 0) lobbyPuffT -= dt;
   village?.update?.(dt, camera);
+  if (village?.busy) { menuHot = performance.now() + 500; ball._nap = 0; }   // (a lantern in flight or the feast: full frame rate, nobody dozes off)
   if ((lobbyGapT -= dt) <= 0) { lobbyGapT = 0.4; lobbyGap = menus.ballGap(); }
 }
 // The menu's free strip differs per screen shape: the ball is fitted into it, so no card ever covers its face.

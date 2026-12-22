@@ -31,7 +31,7 @@ function merge(mods) {
   MEMO.clear();
 }
 // first match wins for patterns: the original six keep their order, files added later follow alphabetically
-const ORDER = ['menus', 'ui', 'runner', 'agar', 'shop', 'goals'];
+const ORDER = ['lantern', 'menus', 'ui', 'runner', 'agar', 'shop', 'goals'];
 const rank = (f) => { const k = f.replace(/^.*en_|\.js$/g, ''), i = ORDER.indexOf(k); return (i < 0 ? 'z' : i) + k; };
 const byRank = (a, b) => (rank(a) < rank(b) ? -1 : 1);
 let loading = null;
