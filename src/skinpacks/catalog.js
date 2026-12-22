@@ -4,7 +4,7 @@
 export const SKIN_SETS = [
   { id: 'sokak', name: 'SOKAK LEZZETİ', mode: 'YETİ RUSH', built: true },
   { id: 'oyuncak', name: 'OYUNCAK KUTUSU', mode: 'SEVİYE YOLU', built: true },
-  { id: 'ev', name: 'EV HALİ', mode: 'KÖY', built: false },
+  { id: 'ev', name: 'EV HALİ', mode: 'KÖY', built: true },
   { id: 'gok', name: 'GÖKYÜZÜ', mode: 'ÇIĞ', built: false },
   { id: 'hayvan', name: 'YOL ARKADAŞLARI', mode: 'ARENA', built: false },
   { id: 'hava', name: 'HAVA DURUMU', mode: 'MACERA', built: true },
