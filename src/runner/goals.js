@@ -309,6 +309,8 @@ export class ChapterPlan {
       const n = last ? last.n + 1 : this.first;
       seg = this._chapter(n, this._def(n, real ? real.id : ''), s0, 0);
     }
+    // a route choice comes right behind this chapter: track.js ends its landmark jump early enough for rows in between
+    if (!seg.bonus) seg.forkNext = !!this.o.fork && seg.def.biome !== 'icecave' && seg.n % BONUS_EVERY !== 0;
     this.segs.push(seg);
   }
 
