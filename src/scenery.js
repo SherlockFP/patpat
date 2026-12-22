@@ -1146,7 +1146,7 @@ export class Scenery {
       const list = [], rng = makeRng((this.seed ^ (0x51ed + k * 977)) >>> 0);
       for (let d = 30 + k * 13, i = 0; d < P.length - 20; d += gap * rng.range(0.8, 1.2), i++) {
         const side = (i + k) & 1 ? 1 : -1, s = size * clamp(W.halfWidth(d) / 13, 1, 4) * rng.range(0.85, 1.15), half = def.radius * s;
-        const x = side * (W.halfWidth(d) + 1.5 + 0.75 * half);
+        const x = side * (W.halfWidth(d) + 1.5 + 0.9 * half);
         list.push({ d, x, y: Math.min(this.surfaceY(x, d), this.surfaceY(x - side * half * 0.5, d)) - 0.05 * s, s, yaw: -side * Math.PI / 2 + rng.range(-0.3, 0.3) });
       }
       const n = list.length, d = new Float32Array(n), m = new Float32Array(n * 16), c = new Float32Array(n * 3).fill(1);

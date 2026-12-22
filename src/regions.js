@@ -32,7 +32,7 @@ export const REGIONS = [
     path: 'M0 32V24c8-10 18-10 26-2 8-14 22-14 30-2 6-8 16-8 22 0 6-6 16-5 22 2v10zM34 16v-6h8v6h-2v-3h-4v3z', dress: [['serender', 46, 2], ['yayla_house', 75, 1.8], ['stone_bridge', 290, 0.9]] },
   { id: 'teras', name: 'PAMUK TERASLAR', word: 'Sıcak havuz', c: ['#fff6e6', '#3fb4c0'], sky: 'teras', town: 'kaplica', rule: 'pool',
     line: 'Sıcak su dağı basamak basamak beyaza boyamış.', how: 'Havuzda küçülürsün ama hızlanır, çok puan alırsın.',
-    path: 'M0 32v-4h16q2-6 14-6h12q2-6 14-6h10q2-6 14-6h12v4H82q-2 6-14 6H58q-2 6-14 6H32q-2 6-14 6z', dress: [['terrace_module', 30, 0.9], ['bath_house', 110, 1.8]] },
+    path: 'M0 32v-4h16q2-6 14-6h12q2-6 14-6h10q2-6 14-6h12v4H82q-2 6-14 6H58q-2 6-14 6H32q-2 6-14 6z', dress: [['terrace_module', 30, 0.7], ['bath_house', 110, 1.8]] },
   { id: 'bogaz', name: 'DONMUŞ BOĞAZ', word: 'Akıntı', c: ['#bfe4f4', '#35607c'], open: false, path: 'M0 32V22h16l6-8h30l6 8h10V6h6v16h26v10z' },
   { id: 'bozkir', name: 'BOZKIR EKSPRESİ', word: 'Vagon', c: ['#ffe9c0', '#b08050'], open: false, path: 'M0 32v-4h6V16h22V8h6v8h8v-6h8v18h6V16h20v12h4V16h20v12h0v4z' },
 ];
