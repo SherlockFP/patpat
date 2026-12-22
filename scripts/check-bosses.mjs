@@ -22,7 +22,7 @@ function stub() {
   const r = {
     b: { s: 0, u: 0, h: 0, vs: 28, vh: 0 }, grounded: true, diveT: 0, state: 'play', countT: 0, tier: 2, crashes: 0, layersLost: 0, invulnT: 0, ghostT: 0, levelSupply: 0,
     score: 0, mult: 1, trauma: 0, kick: 0, squash: 0, hitStop: 0, track, finished: false,
-    obstacles: { _pickup: noop, _sortPicks: noop }, ctx: { scene: new THREE.Scene(), audio: {}, platform: { haptic: noop }, ui: {}, menus: null, ball: { emote: noop }, fx: { puff: noop } },
+    obstacles: { _pickup: noop, _sortPicks: noop, nextBoulder: 0 }, ctx: { scene: new THREE.Scene(), audio: {}, platform: { haptic: noop }, ui: {}, menus: null, ball: { emote: noop }, fx: { puff: noop } },
     absorbShield: () => false, breakCombo: noop, syncRadius: noop, burst: noop, mistBurst: noop, debris: noop, roar: noop, fovPunch: noop,
     finish() { this.finished = true; this.state = 'finished'; }, die() { this.state = 'dying'; },
   };

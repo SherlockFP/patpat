@@ -204,13 +204,13 @@ function build() {
 
     const goals = [{ star: 1, kind: 'finish', text: 'Bölümü bitir' }, goal2, star3Goal(CHALLENGES[act - 1][idx - 1], act)];
     const type = levelType(boss, goals, id);
-    // a real boss fight asks its own three things; `plain` keeps the road goals for the bonus route copied from this level
-    const fight = boss ? BOSSES[act] : null, plain = fight ? goals.slice(0, 2) : null;
+    // a real boss fight asks its own three things; `roadGoals` keeps them for the bonus route copied from this level
+    const fight = boss ? BOSSES[act] : null, roadGoals = fight ? goals.slice(0, 2) : null;
     if (fight) goals.splice(0, 3, { star: 1, kind: 'finish', text: 'Patronu yen' }, { star: 2, kind: 'flakes', pct: 0.5, text: 'Kar tanesi hedefi %50' }, { star: 3, kind: 'noloss', text: 'Hiç vurulmadan yen' });
     out.push({
       id, act, idx, name: NAMES[act - 1][idx - 1], biome: ACTS[act - 1].biome, seed: COURSES[id]?.seed ?? seedFor(id),
       length, hardness, startTier, features, intro, course: COURSES[id] || null, rule,
-      goals, plain, type, goal: fight ? fight.goal : levelGoal(type, goals),
+      goals, roadGoals, type, goal: fight ? fight.goal : levelGoal(type, goals),
       boss,
     });
   }
@@ -227,7 +227,7 @@ const BONUS_CHALLENGES = ['powerups', 'stomps', 'maxsize', 'yeti', 'perfects', '
 export const BONUS = BONUS_BASE.map((baseId, i) => {
   const b = LEVELS[baseId - 1];
   const id = CAMPAIGN_SIZE + 1 + i;
-  const road = b.plain || b.goals;
+  const road = b.roadGoals || b.goals;
   const goals = [{ ...road[0] }, { ...road[1] }, star3Goal(BONUS_CHALLENGES[i], b.act)];
   const type = levelType(false, goals, id);
   return {

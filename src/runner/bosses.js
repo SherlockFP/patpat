@@ -114,6 +114,7 @@ export class BossFight {
     this.el = panel(this.name, this.hp);
     this.hud();
     this.ready = true;
+    r.obstacles.nextBoulder = Infinity;      // (no stray Yeti boulders on a long fight)
   }
 
   say(text, secs = 1.6) { this.msg = text; this.msgT = secs; if (this.el) this.el.lastChild.textContent = text ? t(text) : ''; }
