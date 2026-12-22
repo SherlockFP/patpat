@@ -45,6 +45,9 @@ export const BOSSES = {
   5: { id: 'pazar', name: 'PAZARCI DAYI', goal: "Pazarcı Dayı'yı yen!" },
   6: { id: 'bocek', name: 'BÖCEK PEHLİVAN', goal: "Böcek Pehlivan'ı yen!" },
   7: { id: 'mors', name: 'MORS KAPTAN', goal: "Mors Kaptan'ı yen!" },
+  8: { id: 'sakizaga', name: 'SAKIZ AĞA', goal: "Sakız Ağa'yı yen!" },
+  9: { id: 'basbaba', name: 'BAS BABA', goal: "Bas Baba'yı yen!" },
+  10: { id: 'buyukyeti', name: 'BÜYÜK YETİ', goal: "Büyük Yeti'ye yetiş!", banner: 'DAVETİYE ALDIN!' },   // (banner: level 100 only, menus.js)
 };
 export const bossOf = (lv) => (lv?.boss && !lv.bonus ? BOSSES[lv.act] || null : null);
 

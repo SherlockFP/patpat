@@ -1,0 +1,122 @@
+[
+ {
+  "key": "b8_body",
+  "height_m": 6.3,
+  "radius_m": 2.07,
+  "tris": 632,
+  "kind": "prop",
+  "theme": "boss"
+ },
+ {
+  "key": "b8_arm",
+  "height_m": 1.75,
+  "radius_m": 1.22,
+  "tris": 112,
+  "kind": "prop",
+  "theme": "boss"
+ },
+ {
+  "key": "b8_ball",
+  "height_m": 1.89,
+  "radius_m": 1.08,
+  "tris": 142,
+  "kind": "prop",
+  "theme": "boss"
+ },
+ {
+  "key": "b8_low",
+  "height_m": 1.13,
+  "radius_m": 4.18,
+  "tris": 170,
+  "kind": "prop",
+  "theme": "boss"
+ },
+ {
+  "key": "b8_spike",
+  "height_m": 1.82,
+  "radius_m": 1.31,
+  "tris": 204,
+  "kind": "prop",
+  "theme": "boss"
+ },
+ {
+  "key": "b8_sweet",
+  "height_m": 1.42,
+  "radius_m": 0.72,
+  "tris": 151,
+  "kind": "prop",
+  "theme": "boss"
+ },
+ {
+  "key": "b9_body",
+  "height_m": 5.93,
+  "radius_m": 2.9,
+  "tris": 604,
+  "kind": "prop",
+  "theme": "boss"
+ },
+ {
+  "key": "b9_arm",
+  "height_m": 2.04,
+  "radius_m": 1.04,
+  "tris": 112,
+  "kind": "prop",
+  "theme": "boss"
+ },
+ {
+  "key": "b9_ball",
+  "height_m": 1.96,
+  "radius_m": 1.05,
+  "tris": 184,
+  "kind": "prop",
+  "theme": "boss"
+ },
+ {
+  "key": "b9_low",
+  "height_m": 1.43,
+  "radius_m": 3.96,
+  "tris": 180,
+  "kind": "prop",
+  "theme": "boss"
+ },
+ {
+  "key": "b9_spike",
+  "height_m": 2.08,
+  "radius_m": 0.85,
+  "tris": 156,
+  "kind": "prop",
+  "theme": "boss"
+ },
+ {
+  "key": "b10_letter",
+  "height_m": 1.62,
+  "radius_m": 1.21,
+  "tris": 67,
+  "kind": "prop",
+  "theme": "boss"
+ },
+ {
+  "key": "b10_satchel",
+  "height_m": 1.64,
+  "radius_m": 0.74,
+  "tris": 116,
+  "kind": "prop",
+  "theme": "boss"
+ },
+ {
+  "key": "b10_ember",
+  "height_m": 2.14,
+  "radius_m": 0.91,
+  "tris": 125,
+  "kind": "prop",
+  "theme": "boss"
+ },
+ {
+  "key": "b10_crack",
+  "height_m": 0.68,
+  "radius_m": 3.78,
+  "tris": 178,
+  "kind": "prop",
+  "theme": "boss"
+ }
+]

@@ -2152,7 +2152,7 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
     ov.setAttribute('aria-modal', 'true');
     ov.setAttribute('aria-label', 'Bölüm tamam');
     const LB = d.labels || {};
-    add(ov, el('div', `fm-banner${boss ? ' boss' : ''}`, boss ? (LB.bossBanner || (bossOf(lv) ? 'PATRON YENİLDİ!' : 'YETİ YENİLDİ!')) : (LB.banner || 'BÖLÜM TAMAM!')));
+    add(ov, el('div', `fm-banner${boss ? ' boss' : ''}`, boss ? (LB.bossBanner || (bossOf(lv) ? (lv.idx === 10 && bossOf(lv).banner) || 'PATRON YENİLDİ!' : 'YETİ YENİLDİ!')) : (LB.banner || 'BÖLÜM TAMAM!')));
     if (lv) add(ov, el('div', 'fm-rname', `${lv.id}. ${tr(lv.name)}`));
 
     const bs = el('div', 'fm-bigstars');

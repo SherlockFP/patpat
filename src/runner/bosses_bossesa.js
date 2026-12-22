@@ -32,7 +32,7 @@ const ahead = (f, secs) => f.r.b.s + Math.max(f.r.b.vs, 14) * secs;
 
 // ---------- 4) BALON AGA: it rains rocks; his own jar goes back up to him ----------
 const balon = {
-  pack: 'bossesa', counter: 'return', ball: 'balon_door', low: 'balon_pots', hint: 'ALÇALDI: TESTİYE ÇARP!', starH: 8.2,
+  kit: 'bossesa', counter: 'return', ball: 'balon_door', low: 'balon_pots', hint: 'ALÇALDI: TESTİYE ÇARP!', starH: 8.2,
   phases: [['F', 'F', 'B', 'F', 'BB', 'F'], ['F', 'W', 'FF', 'BB', 'W', 'FF'], ['FF', 'W', 'FF', 'BB', 'W', 'F', 'FF']],
   still: ['balon_pots'],
   attack(f, code, mine, T) {
@@ -55,7 +55,7 @@ const balon = {
     if (!k && !h.down) { h.down = true; f.burstAt(h.rel, LANES[h.lane], 0.3, 6); f.r.ctx.audio.bump?.(0.7); f.r.trauma = Math.min(1, f.r.trauma + 0.25); }
   },
   build(f) { this.jar = prop(f, 'balon_jar'); this.ring = f.floorRing(0.55); },
-  tired(f) { this.abs = ahead(f, 1.05); this.fly = 0; },
+  start(f) { this.abs = ahead(f, 1.05); this.fly = 0; },
   clear() { if (this.jar) this.jar.visible = this.ring.visible = false; },
   hit(f, du, dt) {
     const b = f.r.b, u = LANES[f.lane], rel = this.abs - b.s;
@@ -82,7 +82,7 @@ const balon = {
 
 // ---------- 5) PAZARCI DAYI: a walking market stall; his own awning throws you onto him ----------
 const pazar = {
-  pack: 'bossesa', counter: 'bounce', ball: 'pazar_melon', low: 'pazar_crates', hint: 'YORULDU: TENTEYE BAS!', starH: 7.6,
+  kit: 'bossesa', counter: 'bounce', ball: 'pazar_melon', low: 'pazar_crates', hint: 'YORULDU: TENTEYE BAS!', starH: 7.6,
   phases: [['B', 'B', 'Z', 'W', 'BB', 'Z'], ['BB', 'C', 'W', 'Z', 'C', 'BB'], ['C', 'Z', 'W', 'C', 'BB', 'W', 'C']],
   still: ['pazar_crates'],
   attack(f, code, mine, T) {
@@ -94,7 +94,7 @@ const pazar = {
     return 0;
   },
   build(f) { this.pad = prop(f, 'pazar_pad'); this.ring = f.floorRing(0.65); },
-  tired(f) { this.abs = ahead(f, 1.0); this.up = false; },
+  start(f) { this.abs = ahead(f, 1.0); this.up = false; },
   clear() { if (this.pad) this.pad.visible = this.ring.visible = false; },
   hit(f, du, dt) {
     const r = f.r, b = r.b, u = LANES[f.lane], rel = this.abs - b.s;
@@ -116,7 +116,7 @@ const pazar = {
 
 // ---------- 6) BOCEK PEHLIVAN: the chasing boulder is his; lasso him with three rings ----------
 const bocek = {
-  pack: 'bossesa', counter: 'weave', ball: 'bocek_ball', low: 'bocek_weed', spikes: 'bocek_cactus', hint: 'DÜŞTÜ: 3 HALKADAN GEÇ!', starH: 6,
+  kit: 'bossesa', counter: 'weave', ball: 'bocek_ball', low: 'bocek_weed', spikes: 'bocek_cactus', hint: 'DÜŞTÜ: 3 HALKADAN GEÇ!', starH: 6,
   phases: [['B', 'R', 'B', 'C', 'BB', 'R'], ['BB', 'C', 'W', 'R', 'C', 'BB'], ['C', 'R', 'BB', 'C', 'W', 'C', 'R']],
   dress(f, m) { if (m.userData.kind === 'bocek_ball') m.scale.setScalar(0.45); },
   build(f) {
@@ -127,7 +127,7 @@ const bocek = {
     this.h = h;
     this.rings = [0, 1, 2].map(() => { const g = new THREE.Group(), m = new THREE.Mesh(f.mats.ringGeo, f.mats.ringMat); m.rotation.x = Math.PI / 2; g.add(m); g.scale.setScalar(0.55); g.visible = false; f.group.add(g); return g; });
   },
-  tired(f) {
+  start(f) {
     const n = LANES.length, step = (l) => (l === 0 ? 1 : l === n - 1 ? n - 2 : l + (f.rand(2) ? 1 : -1));
     const mid = step(f.lane), first = step(mid);
     this.at = [first, mid, f.lane].map((lane, i) => ({ lane, abs: ahead(f, 0.75 + 0.55 * i), got: false }));
@@ -166,7 +166,7 @@ const bocek = {
 
 // ---------- 7) MORS KAPTAN: ice organ pipes in rhythm, sliding blocks; he rears up, you slide under ----------
 const mors = {
-  pack: 'bossesa', counter: 'duck', ball: 'mors_cube', low: 'snowwave', spikes: 'mors_pipe', hint: 'ŞAHLANDI: AŞAĞI KAYDIR!', starH: 7.2,
+  kit: 'bossesa', counter: 'duck', ball: 'mors_cube', low: 'snowwave', spikes: 'mors_pipe', hint: 'ŞAHLANDI: AŞAĞI KAYDIR!', starH: 7.2,
   phases: [['B', 'R', 'B', 'BB', 'R', 'BB'], ['R', 'W', 'P', 'BB', 'W', 'P'], ['P', 'W', 'BB', 'P', 'W', 'P', 'BB']],
   still: ['mors_cube'],
   attack(f, code, mine, T) {
