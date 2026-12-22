@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mulberry } from './terrain.js';
 import { CFG, MASS, fallbackMass } from '../config.js';
+import { kitMaterial } from '../assets.js';
 
 const hyp = (x, z) => Math.sqrt(x * x + z * z); // Math.hypot boxed its result in the hot loops
 export const SK = 2.7; // arena metres per CIG metre (an arena start ball r=1.47 is a CIG start ball r=0.55)
@@ -206,11 +207,16 @@ function rotQ(qx, qy, qz, qw, vx, vy, vz) {
 }
 
 let PW = null; // prewarm probe (see prewarm)
+const SHADES = 220;
 export class ArenaProps {
   constructor(game, scene, lib, R, maxM) {
     this.g = game; this.scene = scene; this.lib = Object.assign({}, lib || {}, winLib()); this.R = R; this.maxM = maxM;
     this.mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
-    this.n = 0;
+    this.kitMat = kitMaterial({ glow: 0.35 }); // kit models (def.kit, see kitlib.applyKits)
+    // contact shadows under the big props (one draw)
+    this.shade = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 14).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x3a5a94, transparent: true, opacity: 0.26, depthWrite: false }), SHADES);
+    this.shade.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.shade.frustumCulled = false; this.shade.count = 0; this.shade.renderOrder = 1; scene.add(this.shade);
+    this.batches = [null, null]; this.n = 0;
     this.prx = new Float32Array(PMAX); this.prz = new Float32Array(PMAX); this.pcs = new Float32Array(PMAX); this.psn = new Float32Array(PMAX);
     this.prs = new Float32Array(PMAX); this.prr = new Float32Array(PMAX); this.pre = new Float32Array(PMAX); this.prc = new Float32Array(PMAX); this.prm = new Float32Array(PMAX);
     this.prt = new Uint8Array(PMAX); this.pra = new Uint8Array(PMAX); this.prw = new Float32Array(PMAX);
@@ -270,41 +276,45 @@ export class ArenaProps {
       this.setupType(t);
       any = true;
     }
-    if (any) this.buildBatch();
+    if (any) { this.buildBatch(0); this.buildBatch(1); }
     return any;
   }
 
   /** every prop type in one WebGL call (WEBGL_multi_draw instanced): the types share one concatenated geometry, each frame's matrices are packed
    *  type by type into a float texture and gl_DrawID picks the block (was one draw per visible type, ~35). Without the extension: per type meshes */
-  buildBatch() {
+  buildBatch(kg) {
     const r = this.g.renderer, gl = r && r.getContext && r.getContext();
     if (typeof WebGL2RenderingContext === 'undefined' || !(gl instanceof WebGL2RenderingContext)) return; // (headless sims: no three objects, no random uuids)
     const ext = r.extensions.get('WEBGL_multi_draw');
     if (!ext || !ext.multiDrawArraysInstancedWEBGL) return;
-    let B = this.batch;
+    let B = this.batches[kg], any = false;
+    for (let t = 0; t < NT; t++) if (this.tdef[t] && (this.tdef[t].kit ? 1 : 0) === kg) any = true;
+    if (!any) return;
     if (!B) {
-      const mat = this.mat.clone(); mat.extensions = { multiDraw: true };
+      const mat = kg ? kitMaterial({ glow: 0.35 }) : this.mat.clone(); mat.extensions = { multiDraw: true };
+      const prev = mat.onBeforeCompile, prevKey = kg ? mat.customProgramCacheKey() : '';
       const U = { propMats: { value: null }, propOff: { value: new Int32Array(Math.ceil(NT / 4) * 4) } };
-      mat.onBeforeCompile = (sh) => {
+      mat.onBeforeCompile = (sh, rr) => {
+        prev.call(mat, sh, rr);
         Object.assign(sh.uniforms, U);
         sh.vertexShader = '#define USE_INSTANCING\nuniform highp sampler2D propMats;\nuniform ivec4 propOff[' + Math.ceil(NT / 4) + '];\nmat4 instanceMatrix;\n' + sh.vertexShader.replace('void main() {', `void main() {
   { int j = (propOff[gl_DrawID >> 2][gl_DrawID & 3] + gl_InstanceID) * 4, w = textureSize(propMats, 0).x; ivec2 q = ivec2(j % w, j / w);
     instanceMatrix = mat4(texelFetch(propMats, q, 0), texelFetch(propMats, q + ivec2(1, 0), 0), texelFetch(propMats, q + ivec2(2, 0), 0), texelFetch(propMats, q + ivec2(3, 0), 0)); }`);
       };
-      mat.customProgramCacheKey = () => 'arenaPropBatch';
+      mat.customProgramCacheKey = () => 'arenaPropBatch' + prevKey;
       const mesh = new THREE.Mesh(new THREE.BufferGeometry(), mat);
       mesh.frustumCulled = false; mesh.visible = false;
-      B = this.batch = { ext, gl, mat, U, mesh, first: new Int32Array(NT), cnt: new Int32Array(NT), df: new Int32Array(NT), dc: new Int32Array(NT), di: new Int32Array(NT), n: 0, rows: 0, data: null };
+      B = this.batches[kg] = { ext, gl, mat, U, mesh, first: new Int32Array(NT), cnt: new Int32Array(NT), df: new Int32Array(NT), dc: new Int32Array(NT), di: new Int32Array(NT), n: 0, rows: 0, data: null };
       mesh.onAfterRender = () => { if (B.n) B.ext.multiDrawArraysInstancedWEBGL(B.gl.TRIANGLES, B.df, 0, B.dc, 0, B.di, 0, B.n); }; // (three's own draw is an empty range; program + VAO are still bound)
       this.scene.add(mesh);
     }
     // concatenate the loaded types (non-indexed position / normal / colour)
     let V = 0;
-    for (let t = 0; t < NT; t++) { const d = this.tdef[t]; B.first[t] = V; B.cnt[t] = d ? d.geometry.attributes.position.count : 0; V += B.cnt[t]; }
+    for (let t = 0; t < NT; t++) { const d = this.tdef[t]; B.first[t] = V; B.cnt[t] = d && (d.kit ? 1 : 0) === kg ? d.geometry.attributes.position.count : 0; V += B.cnt[t]; }
     const g = new THREE.BufferGeometry();
     for (const k of ['position', 'normal', 'color']) {
       const a = new Float32Array(V * 3);
-      for (let t = 0; t < NT; t++) { const d = this.tdef[t]; if (d) a.set(d.geometry.attributes[k].array.subarray(0, B.cnt[t] * 3), B.first[t] * 3); }
+      for (let t = 0; t < NT; t++) { const d = this.tdef[t]; if (d && B.cnt[t]) a.set(d.geometry.attributes[k].array.subarray(0, B.cnt[t] * 3), B.first[t] * 3); }
       g.setAttribute(k, new THREE.BufferAttribute(a, 3));
     }
     g.setDrawRange(0, 0);
@@ -312,8 +322,7 @@ export class ArenaProps {
   }
 
   /** pack this frame's per type matrices into the batch texture (grows in power of two rows of 256 instances; only the used rows are uploaded) */
-  drawBatch(arrs, tw) {
-    const B = this.batch;
+  drawBatch(B, arrs, tw) {
     let off = 0, n = 0;
     for (let t = 0; t < NT; t++) if (tw[t] > 0 && B.cnt[t] > 0) off += tw[t];
     const rows = Math.max(1, Math.ceil(off / 256));
@@ -347,7 +356,7 @@ export class ArenaProps {
   setupType(t) {
     const cap = this.tcount[t] + EXTRA;
     this.tcap[t] = cap;
-    const mesh = new THREE.InstancedMesh(this.tdef[t].geometry, this.mat, cap);
+    const mesh = new THREE.InstancedMesh(this.tdef[t].geometry, this.tdef[t].kit ? this.kitMat : this.mat, cap);
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     mesh.frustumCulled = false; mesh.count = 0; mesh.visible = false; mesh.userData.keepGeo = true;
     this.scene.add(mesh);
@@ -498,7 +507,7 @@ export class ArenaProps {
       if (!old || need !== this.tcap[t]) {
         if (old) { this.scene.remove(old); old.dispose(); }
         this.tcap[t] = need;
-        const mesh = new THREE.InstancedMesh(this.tdef[t].geometry, this.mat, need);
+        const mesh = new THREE.InstancedMesh(this.tdef[t].geometry, this.tdef[t].kit ? this.kitMat : this.mat, need);
         mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
         mesh.frustumCulled = false; mesh.count = 0; mesh.visible = false; mesh.userData.keepGeo = true;
         this.scene.add(mesh);
@@ -800,7 +809,8 @@ export class ArenaProps {
     const gz0 = clampN(((zc - zh + R) / PGS) | 0, 0, PGN - 1), gz1 = clampN(((zc + zh + R) / PGS) | 0, 0, PGN - 1);
     const arrs = this.arrs || (this.arrs = new Array(NT));
     const fw = this.fw; fw.fill(0);
-    const capH = camH * 0.13, fmesh = this.fmesh;
+    const capH = camH * 0.13, fmesh = this.fmesh, sh = this.shade.instanceMatrix.array;
+    let ns = 0;
     for (let t = 0; t < NT; t++) arrs[t] = this.tmesh[t] ? this.tmesh[t].instanceMatrix.array : null;
     for (let gx = gx0; gx <= gx1; gx++) {
       for (let gz = gz0; gz <= gz1; gz++) {
@@ -812,6 +822,7 @@ export class ArenaProps {
           const th = this.th[t] * ps;
           if (th > capH) ps *= capH / th; // never let one prop swallow the view
           const pxi = this.prx[i], pzi = this.prz[i], pr = Math.max(this.thx[t], this.thz[t]) * ps * 0.8, ph = this.th[t] * ps;
+          if (pr > 1.6 && ns < SHADES) { wmy(sh, ns * 16, pxi + pr * 0.18, 0.1, pzi + pr * 0.3, pr * 1.35, 1, 0); ns++; }
           if (Math.abs(pxi - camX) < pr + 4 + camH * 0.1 && pzi - pr < camZ + ph * 0.75 + camH * 0.08 && pzi + pr > camZ - 4 - camH * 0.04) {
             let fm = fmesh[t];
             if (!fm) { fm = fmesh[t] = new THREE.InstancedMesh(this.tdef[t].geometry, this.fmat, this.fcap); fm.instanceMatrix.setUsage(THREE.DynamicDrawUsage); fm.frustumCulled = false; fm.count = 0; fm.visible = false; fm.renderOrder = 3; fm.userData.keepGeo = true; this.scene.add(fm); }
@@ -868,14 +879,17 @@ export class ArenaProps {
         tw[t]++;
       }
     }
-    const B = this.batch;
-    if (B) this.drawBatch(arrs, tw);
+    this.shade.count = ns; this.shade.visible = ns > 0; if (ns) this.shade.instanceMatrix.needsUpdate = true;
+    const B = this.batches[0], B1 = this.batches[1];
+    if (B) this.drawBatch(B, arrs, tw);
+    if (B1) this.drawBatch(B1, arrs, tw);
     for (let t = 0; t < NT; t++) {
       const mesh = this.tmesh[t];
       if (!mesh) continue;
       const k = tw[t];
-      mesh.count = k; mesh.visible = k > 0 && !B;
-      if (!B && (k > 0 || this.tprev[t] > 0)) {
+      const batched = B || B1;
+      mesh.count = k; mesh.visible = k > 0 && !batched;
+      if (!batched && (k > 0 || this.tprev[t] > 0)) {
         const attr = mesh.instanceMatrix;
         attr.clearUpdateRanges(); attr.addUpdateRange(0, Math.max(1, k) * 16); attr.needsUpdate = true;
       }
