@@ -339,6 +339,10 @@ export function pulseOf(phase) {
   return a > 0 ? a * a : 0;
 }
 
+// One set for every run (rebuilt only when more Blender props have loaded): making it again was a third of the retry hitch.
+let _geos = null, _geosN = -1;
+const geometries = () => { const n = Object.keys(GLB).length; if (n !== _geosN) { _geosN = n; _geos = makeGeometries(); } return _geos; };
+
 export const KIND = {};
 // obstacle kinds a clone / ghost ball also collides with (the rest are triggers for the main ball only)
 const CLONE_OK = { organ: 1, door: 1, static: 1, moving: 1, plow: 1, swing: 1, overhead: 1, slidewall: 1, oncoming: 1, laser: 1, missile: 1, ice: 1, melt: 1, conveyor: 1, wind: 1 };   // obstacle kinds (filled in part 2)
@@ -351,7 +355,7 @@ export class Obstacles {
     this.group = new THREE.Group();
     this.group.name = 'obstacles';
     if (scene && scene.add) scene.add(this.group);
-    this.G = makeGeometries();
+    this.G = geometries();
     const FG = { r: 0.07, w: 0.1, a: 0.4 };   // a log / rock crossing the bottom third in front of the ball is see-through
     this.mats = {
       lit: rimLit(nearFade(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), 2.5, 4.5, FG)),
@@ -831,9 +835,8 @@ export class Obstacles {
 
   dispose() {
     this.critters.dispose();
-    const geos = new Set(Object.values(this.G));      // (+ the letter pools' rebuilt glyphs: setNextLetter / setHunt swap them in, G keeps the first one)
-    for (const key in this.pool) { const m = this.pool[key].m; this.group.remove(m); geos.add(m.geometry); m.dispose(); }
-    for (const g of geos) g?.dispose?.();
+    const shared = new Set(Object.values(this.G));    // (kept for the next run; only the letter pools' swapped-in glyphs are ours)
+    for (const key in this.pool) { const m = this.pool[key].m; this.group.remove(m); if (!shared.has(m.geometry)) m.geometry.dispose(); m.dispose(); }
     for (const k in this.mats) this.mats[k].dispose();
     if (this.group.parent) this.group.parent.remove(this.group);
     this.obs.length = 0; this.picks.length = 0; this.pending.length = 0; this.byId.clear();

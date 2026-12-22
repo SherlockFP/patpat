@@ -342,7 +342,8 @@ export class Runner {
       this.obstacles.reset?.();
       this.obstacles.setHardness?.(level.hardness);
     }
-    this.track.ensure(320);
+    this.track.ensure(140);
+    this.track._ease = true;      // (the far end of the first screen arrives one piece a frame during the countdown: a shorter hitch on every retry)
     this.env = new Environment(scene, this.track, { lib: this.ctx.lib });
     if (this.tut || level?.biome === 'snow') this.env.setBackdrop('dawn');
     this.yeti = makeYeti(scene, this.ctx.lib, this.ctx.save);
@@ -861,7 +862,7 @@ export class Runner {
       this._warmW = performance.now();
       const nc = this.chapters?.at(this.b.s + 400);      // the next chapter's sky backdrop: loaded and uploaded before its portal
       if (nc && !nc.bonus) this.env?.preloadBackdrop?.(nc.def.look ? nc.def.look.sky : CH_SKY[nc.id]);
-      const R = this.ctx.fx.renderer; if (R) try { if (R.compileAsync) R.compileAsync(this.ctx.scene, this.ctx.camera).catch(() => {}); else R.compile(this.ctx.scene, this.ctx.camera); this.env?.warmBackdrop?.(R, this.ctx.camera, this.ctx.scene); } catch (e) { /* a failed warm-up never stops the run */ }      // (compileAsync: KHR_parallel_shader_compile links off the frame)
+      const R = this.ctx.fx.renderer; if (R) try { this.ctx.fx.warmNew?.(R, this.ctx.scene, this.ctx.camera); this.env?.warmBackdrop?.(R, this.ctx.camera, this.ctx.scene); } catch (e) { /* a failed warm-up never stops the run */ }      // (compileAsync: KHR_parallel_shader_compile links off the frame)
     }
     this.track.trim(this.b.s - 70);
     this.obstacles.trim(this.b.s - 70);

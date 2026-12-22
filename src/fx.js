@@ -470,7 +470,7 @@ export class Fx {
     this.shadow.rotation.x = -Math.atan((w.groundY(ball.x, ball.d - hs) - w.groundY(ball.x, ball.d + hs)) / (2 * hs));
     this.shadow.material.opacity = Math.max(0.2, 1 - lift * 0.08) * (lob ? 1 : 0.85);   // (the shaders add a tight contact occlusion on top)
 
-    this.updateTrail(dt, ball);
+    if (this.trail.visible) this.updateTrail(dt, ball);   // (Rush draws its own ribbon: this one is hidden there)
     this.updateKick(dt, ball);
     this.updateStreaks(dt, ball);
   }
@@ -668,6 +668,20 @@ export class Fx {
     m.visible = true;
     try { renderer.compile(scene, camera); } catch (e) { /* a failed warm-up must never stop the run */ }
     m.visible = was;
+  }
+
+  // Look-ahead warm-up: link only the material variants not seen before. Walking the whole scene every time cost 6-36 ms per call.
+  warmNew(renderer, scene, camera) {
+    const seen = this._warmSeen || (this._warmSeen = new Set());
+    scene.traverse((o) => {
+      const m = o.material;
+      if (!m || Array.isArray(m)) return;
+      const g = o.geometry?.attributes;
+      const k = `${m.uuid}:${m.version}:${o.isInstancedMesh ? (o.instanceColor ? 2 : 1) : 0}:${g?.color?.itemSize || 0}`;
+      if (seen.has(k)) return;
+      seen.add(k);
+      renderer.compileAsync(o, camera, scene).catch(() => {});
+    });
   }
 
   // Free the GPU resources (geometry, materials, the shadow texture) and take everything out of the scene.
