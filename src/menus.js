@@ -1337,7 +1337,7 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
     clearTimeout(lvTimer);
     lvTimer = setTimeout(() => {
       if (!mainOpen) return;
-      if (boxEl || modalEl || activePanel || chCard || feastUi || resultEl || wheelEl || wheelPending() || (refs && refs._ftueBusy)) { scheduleLevelUp(1500); return; }
+      if (boxEl || modalEl || activePanel || chCard || feastUi || resultEl || wheelEl || wheelPending()) { scheduleLevelUp(1500); return; }
       try { if ((popped === false || popped === 'level') && meta.pendingLevelUps().length) openLevelUp(); } catch { /* ignore */ }
     }, delay);
   }
@@ -1760,7 +1760,6 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
     if (resultEl) return false;
     if (boxEl) return true; // a box opening is not cancellable, but Back must not exit the app
     if (wheelEl) { const x = wheelEl.querySelector('.wx'); if (x) x.click(); return true; } // first (welcome) spin: Back is swallowed until it is done
-    if (refs && refs._ftueEnd) { refs._ftueEnd(); return true; }
     if (modalEl) { closeModal(); return true; }
     if (chCard) { chCard.querySelector('.ch-ok')?.click(); return true; }
     if (feastUi) { feastUi.close(); return true; }
@@ -2737,7 +2736,7 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
     r.lsGo.textContent = nx ? 'GİT' : '📖';
     r.lsGo.style.display = n <= 2 ? 'none' : '';   // (a new player has nowhere to be sent yet: PLAY is the answer)
   }
-  const calmMenu = () => mainOpen && !activePanel && !modalEl && !boxEl && !worldEl && !resultEl && !wheelEl && !chCard && !feastUi && !(refs && (refs._ftueBusy || refs.root.classList.contains('fm-starting')));
+  const calmMenu = () => mainOpen && !activePanel && !modalEl && !boxEl && !worldEl && !resultEl && !wheelEl && !chCard && !feastUi && !(refs && refs.root.classList.contains('fm-starting'));
   function lanternSync() {
     const f = lanternFacts(meta, save), n = lanterns(f).n;
     const s = fenerState() || setFener({ seen: 0, old: ftueRuns() >= 5 || n >= 10 ? 1 : 0 });
@@ -3022,7 +3021,7 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
   // "new" tag. Veterans (no gate flag) see everything. Runs through updateMain, so items appear without a reload.
   const UNLOCK_NAMES = { shop: 'Dolap', daily: 'Günlük ödül', tasks: 'Görevler', cig: 'ÇIĞ', map: 'MACERA', gems: '💎', rails: 'BUGÜN', globe: 'Kar Küresi', post: 'Yeti Postası', pass: 'Pasaport', arena: 'KARTOPU ARENA' };
   function applyFtue(r) {
-    if (!r._ftueBusy && mainOpen && !WHEEL_FORCE && ftueRuns() >= 1 && (lsGet('patpat.ftue') !== '1' || wheelPending())) ftueFirstRun(r);
+    if (mainOpen && !WHEEL_FORCE && ftueRuns() >= 1 && (lsGet('patpat.ftue') !== '1' || wheelPending())) ftueFirstRun();
     const gate = lsGet('patpat.ftueGate') === 'on';
     if (!gate) { if (r.arena) r.arena.style.display = meta.unlocked('arena') ? '' : 'none'; return; }   // (a level-1 save never shows the Arena pill, gate flag or not: it opens at player level 5)
     const runs = ftueRuns();
@@ -3052,32 +3051,19 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
       toast({ icon: '✨', title: 'YENİ AÇILDI!', sub: names, kind: 'gold', ms: 2800, menuOnly: true });
     }
   }
-  // ONE welcome card after the first run: the free ball, the snowflake gift (first-run bonus + the old welcome spin), the coupon, the wardrobe.
-  function ftueFirstRun(r) {
+  // The welcome after the first run: the gift is paid silently and told by one toast, AFTER the first lantern has flown in (no card over
+  // the menu). The free ball is not repeated: the result screen offered it with its own TAK.
+  function ftueFirstRun() {
     const gift = wheelPending();   // the welcome spin's gift is paid here, without the wheel
-    if (lsGet('patpat.ftueCeleb') === '1' && !gift) { lsSet('patpat.ftue', '1'); return; }   // already paid once (app closed mid-card): never pay twice
-    r._ftueBusy = true;
+    if (lsGet('patpat.ftueCeleb') === '1' && !gift) { lsSet('patpat.ftue', '1'); return; }   // already paid once: never pay twice
     popped = true;
     let bonus = 0;
     try { if (gift) { wheelForced = false; save.grantCoupon(WELCOME.couponPct); save.markWheelSeen(); save.setWheelDay(meta.today()); const g = wheelGift(); save.addCoins(g); bonus += g; } } catch { /* ignore */ }
     if (lsGet('patpat.ftueCeleb') !== '1') { lsSet('patpat.ftueCeleb', '1'); try { save.addCoins(WELCOME.ftue); bonus += WELCOME.ftue; } catch { /* ignore */ } }
-    const ov = el('div', 'fm-ftue');
-    const card = el('div', 'fm-ftcard');
-    ov.appendChild(card);
-    const finish = (shop) => { lsSet('patpat.ftue', '1'); ov.remove(); r._ftueBusy = false; r._ftueEnd = null; if (mainOpen) updateMain(); if (shop && cb.onShop) cb.onShop(); };
-    r._ftueEnd = () => finish(false);
-    add(card, el('div', 'ftc-ic', '🎉'), el('div', 'ftc-t', 'HOŞ GELDİN!'));
-    let free = [];   // the first-steps reward (the free ball) is told here instead of a second pop-up
-    try { free = meta.firstSteps().pending; if (free.length) meta.firstStepsSeen(); } catch { free = []; }
-    for (const x of free) add(card, el('div', 'ftc-d', `🎁 ${x.split(' · ').map((y) => y.replace(/^(Bedava skin:) (.*)$/, (m, a, b) => tr(a) + ' ' + tr(b))).map(tr).join(' · ')}`));
-    if (bonus) add(card, el('div', 'ftc-d', `❄️ Kar tanesi hediyesi: +${bonus}`));
-    if (gift) add(card, el('div', 'ftc-d', `🎟️ İlk alışverişte %${WELCOME.couponPct} indirim`));
-    const row = el('div', 'ftc-row');
-    row.appendChild(button('ftc-skip', 'SONRA', () => { sfx('click'); finish(false); }));
-    row.appendChild(button('ftc-go', 'DOLABA GİT!', () => { sfx('confirm'); finish(true); }));
-    card.appendChild(row);
-    try { confetti(70); sfx('confirm'); } catch { /* ignore */ }
-    r.root.appendChild(ov);
+    try { if (meta.firstSteps().pending.length) meta.firstStepsSeen(); } catch { /* ignore */ }
+    lsSet('patpat.ftue', '1');
+    const sub = [bonus ? tr(`❄️ Kar tanesi hediyesi: +${bonus}`) : '', gift ? tr(`🎟️ İlk alışverişte %${WELCOME.couponPct} indirim`) : ''].filter(Boolean).join(' · ');
+    if (sub) setTimeout(() => { if (mainOpen) toast({ icon: '🎉', title: 'HOŞ GELDİN!', sub, kind: 'gold', ms: 3600, menuOnly: true }); }, 3200);
   }
 
   // ============================================================================================ ŞANS ÇARKI (lucky wheel)
@@ -3109,9 +3095,9 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
     if (wheelEl || !wheelPending()) return;
     if (lsGet('patpat.ftueGate') === 'on' && ftueRuns() < 1) return; // brand-new player: straight to OYNA, the welcome wheel waits for the first run
     wheelT = setTimeout(() => {
-      if (!mainOpen || wheelEl || !wheelPending() || !WHEEL_FORCE || refs?._ftueBusy) return;
+      if (!mainOpen || wheelEl || !wheelPending() || !WHEEL_FORCE) return;
       // wait until nothing else is on screen (FTUE splash, a panel, the shop, a result) -- then the wheel is the only popup
-      if (activePanel || chCard || feastUi || modalEl || boxEl || resultEl || worldEl || document.querySelector('.ftue-splash, .fm-ftue, .cs-root')) { scheduleWheel(1500); return; }
+      if (activePanel || chCard || feastUi || modalEl || boxEl || resultEl || worldEl || document.querySelector('.ftue-splash, .cs-root')) { scheduleWheel(1500); return; }
       openWheel(true);
     }, delay);
   }
@@ -3512,7 +3498,6 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
     let lvUp = false; try { lvUp = meta.pendingLevelUps().length > 0 && ftueRuns() > 1; } catch { /* ignore */ }
     if (lvUp) popped = 'level';
     updateMain();
-    if (refs._ftueBusy) popped = 'other';
     if (set && !popped) toast({ icon: '✖️', title: `ÇARPAN x${set.multiplier}!`, sub: 'Görev seti tamam', kind: 'gold', ms: 2200 });
     refs.root.classList.remove('enter');
     void refs.root.offsetWidth;

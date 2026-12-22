@@ -1167,7 +1167,7 @@ button.fm-licbtn { display: block; margin: 0 auto; border: 0; background: none; 
 html .fm-main > .fm-best .bk { display: block; }
 
 /* ---- HOME: light cards with ink text carry no dark text shadow ---- */
-.fm-row, .fm-seacard, .fm-stamp, .fm-lcard, .fm-wheel .wres, .fm-ftcard, .fm-shelf .fm-shcap { text-shadow: none; }
+.fm-row, .fm-seacard, .fm-stamp, .fm-lcard, .fm-wheel .wres, .fm-shelf .fm-shcap { text-shadow: none; }
 /* the slim goal strip is still a 44 px target */
 .fm-bot .fm-sgoal, .fm-sgoal { position: relative; }
 .fm-sgoal::after { content: ""; position: absolute; inset: -10px 0; }
