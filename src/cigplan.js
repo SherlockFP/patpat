@@ -350,7 +350,7 @@ function build(n, daily, assist, opts) {
   const length = base + townLen;
   const dF = base - L.finalPad;
   // (DAĞ 36+: +0.02 a mountain past the 1.2 cap, the bot cleared DAĞ 38 / 40 gates at 1.44-1.51x; KABUS already has its +0.05)
-  const gateK = (n === 1 ? 0.72 : n === 3 ? 1.1 : n === 4 ? 1 : n < 6 ? 0.78 + 0.0028 * (n - 2) : Math.min(1.2, 1.0 + 0.006 * (e - 6)) + (kabus ? 0 : 0.02 * Math.max(0, e - 35))) - (assist ? 0.04 : 0) + (kabus ? 0.05 : 0) + (!daily && !kabus && regionOf(n).rule === 'twin' ? 0.11 : 0);   // (the twin eats for you: its gates ask for more)
+  const gateK = (n === 1 ? 0.72 : n === 3 && !daily && !kabus ? 1.1 : n === 4 && !daily && !kabus ? 1 : n < 6 ? 0.78 + 0.0028 * (n - 2) : Math.min(1.2, 1.0 + 0.006 * (e - 6)) + (kabus ? 0 : 0.02 * Math.max(0, e - 35))) - (assist ? 0.04 : 0) + (kabus ? 0.05 : 0) + (!daily && !kabus && regionOf(n).rule === 'twin' ? 0.11 : 0);   // (the twin eats for you: its gates ask for more)
   const star2K = 1 + 0.005 * (e - 1);
   const hw0 = hwFor(r0);
 
@@ -394,7 +394,7 @@ function build(n, daily, assist, opts) {
   // PATRON: a fixed size (radius) from the plan. Ball >= it at contact: swallow it; smaller: crash. It is also the finish barrier's
   // requirement (the boss IS the barrier), so the HUD chip shows it. Fair: a bit under a normal final gate at that distance.
   P.bossNeedR = boss ? Math.round((BOSS_K + 0.02 * Math.floor((e - 1) / 10)) * fg.minR * 20) / 20 : 0;
-  if (n === 5 && bossArena) P.bossNeedR = Math.round(1.72 * rEnd * 20) / 20;   // (the first PATRON: straight-line food ends ~4.3 m radius, a steering ball reaches the cap ~5.9)
+  if (n === 5 && bossArena && !daily && !kabus) { P.bossNeedR = Math.round(1.72 * rEnd * 20) / 20; P.r2 = 1.1 * P.bossNeedR; }   // (the first PATRON: straight-line food ends ~4.3 m radius, a steering ball reaches the cap ~5.9)
   if (bossArena) fg.minR = P.finale.minR = P.bossNeedR;
   P.bossR = P.bossNeedR || 1.7 * rEnd + 1;   // the boss model is exactly the size you need
 
