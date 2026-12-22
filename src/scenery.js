@@ -131,6 +131,7 @@ function dayOfYear(date) {
   return Math.floor((date - start) / 86400000);
 }
 
+export const themeById = (id) => THEME_BY_ID[id] || null;
 export function themeForLevel(level, daily, date = new Date()) {
   if (daily) return THEMES[dayOfYear(date) % THEMES.length];
   const n = Math.max(1, level | 0), band = Math.min(BAND_THEMES.length - 1, Math.floor((n - 1) / 5));
