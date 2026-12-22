@@ -650,7 +650,7 @@ export class AgarMode {
     this.vDirty = true;
     for (let i = 0; i < NPUP; i++) { this.randPos(p, 12); this.px[i] = p.x; this.pz[i] = p.z; this.pon[i] = 1; this.ptype[i] = i === 7 || i === 23 ? 4 : i % 4; this.pt[i] = 0; this.setPupColor(i); }
     for (const c of this.cells) c.on = false;
-    if (this.town) this.town.at = this.map.ev.town ? this.town.at : 1e9; // no balloon town on other maps (and no events held back for it)
+    if (this.town) { if (!this.map.ev.town) this.town.at = 1e9; else if (this.town.at >= 1e9) this.town.reset(); } // no balloon town on other maps (and no events held back for it)
     { const ids = SKINS.map((k) => k.id).filter((x) => x !== 'classic'); for (let i = ids.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [ids[i], ids[j]] = [ids[j], ids[i]]; } this.botPool = ['classic'].concat(ids.slice(0, 11)); }
     // bots
     const names = generateNames(NOWN, [this.nick]);
@@ -743,7 +743,7 @@ export class AgarMode {
       // fort-side spawn, but never next to a big cell (spawning beside the leader felt unfair)
       let best = -1, bx = p.x, bz = p.z;
       for (let t = 0; t < 12; t++) {
-        const f = this.forts[(Math.random() * this.forts.length) | 0], a0 = Math.atan2(-f.z, -f.x) + (Math.random() - 0.5) * 1.2, dd = FR + 34, x = f.x + Math.cos(a0) * dd, z = f.z + Math.sin(a0) * dd;
+        const f = this.forts[(Math.random() * this.map.forts.filter((q) => Math.abs(q[0]) < 1e4).length) | 0], a0 = Math.atan2(-f.z, -f.x) + (Math.random() - 0.5) * 1.2, dd = FR + 34, x = f.x + Math.cos(a0) * dd, z = f.z + Math.sin(a0) * dd;
         let near = 1e9;
         for (let i = 0; i < CAP; i++) { const c = this.cells[i]; if (!c.on || c.m < m * 2) continue; const sd = 45 + 5 * Math.sqrt(c.m); const d = hyp(c.x - x, c.z - z) - sd; if (d < near) near = d; }
         if (near > best) { best = near; bx = x; bz = z; }
@@ -2117,7 +2117,7 @@ export class AgarMode {
     if (tl.white > 0.01 || this.whiteEl) {
       let w = this.whiteEl;
       if (!w) { w = this.whiteEl = document.createElement('div'); w.className = 'ag-white'; this.hud.root.prepend(w); }
-      w.style.opacity = (tl.white * (matchMedia('(prefers-reduced-motion: reduce)').matches ? 0.25 : 0.6)).toFixed(2);
+      w.style.opacity = (tl.white * (globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 0.25 : 0.6)).toFixed(2);
       if (tl.white <= 0.01) { w.remove(); this.whiteEl = null; }
     }
   }

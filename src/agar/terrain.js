@@ -65,6 +65,7 @@ export class Terrain {
   setPads(list) { this.nPad = Math.min(NPAD, list.length); for (let i = 0; i < this.nPad; i++) this.pad.set(list[i], i * 3); }
 
   isWall(x, z) {
+    if (!this.grid) return false;
     const i = Math.floor((x + this.R) / CS), j = Math.floor((z + this.R) / CS);
     return i >= 0 && j >= 0 && i < this.n && j < this.n && this.grid[j * this.n + i] === WALL;
   }

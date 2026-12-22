@@ -87,7 +87,7 @@
 
 /* KAR KÜRESİ: the arrow that says which way the ground leans, and the shaken-globe whiteout */
 #ag-root .ag-tilt { position: absolute; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; z-index: 3; }
-#ag-root .ag-tilt i { position: absolute; left: -28px; top: min(-24vh, -150px); width: 56px; font: 900 52px/56px system-ui; text-align: center; font-style: normal; color: #ffc84a; text-shadow: 0 0 6px var(--ink), 0 3px 0 var(--ink); opacity: .55; }
+#ag-root .ag-tilt i { position: absolute; left: -28px; top: calc(-1 * min(36vw, 170px) - 28px); width: 56px; font: 900 52px/56px system-ui; text-align: center; font-style: normal; color: #ffc84a; text-shadow: 0 0 6px var(--ink), 0 3px 0 var(--ink); opacity: .55; }
 #ag-root .ag-tilt.on i { opacity: 1; }
 #ag-root .ag-white { position: absolute; inset: 0; background: #eef5ff; pointer-events: none; z-index: 0; }
 

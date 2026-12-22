@@ -27,7 +27,6 @@ const parts = () => _P || (_P = {
   blade: flatGeo(new THREE.ConeGeometry(1, 1, 3, 1, true).translate(0, 0.5, 0)),
   gem: flatGeo(new THREE.OctahedronGeometry(1, 0)),
   cyl: flatGeo(new THREE.CylinderGeometry(1, 1, 1, 10).translate(0, 0.5, 0)),
-  tube: flatGeo(new THREE.CylinderGeometry(1, 1, 1, 48, 1, true).translate(0, 0.5, 0)),
   disc: flatGeo(new THREE.CircleGeometry(1, 8).rotateX(-Math.PI / 2)),
   gable: gable(),
 });
@@ -117,9 +116,15 @@ function scatter(ch, map, T) {
   const P = parts(), rnd = lcg(31337), R = map.r, area = (R / 1100) ** 2;
   const free = (x, z) => !T.grid || T.zone(x, z) === 0;
   const at = (lo) => { const a = rnd() * TAU, d = lo + Math.sqrt(rnd()) * (R - lo - 30); return [Math.cos(a) * d, Math.sin(a) * d]; };
-  for (let i = 0; i < 31900 * area; i++) { // grass clumps
+  const globe = map.id === 'kure';
+  for (let i = 0; i < (globe ? 900 : 2800 * area); i++) { // grass clumps; in the globe, candy posts and wrapped gifts instead
     const [x, z] = at(12);
     if (!free(x, z)) continue;
+    if (globe) {
+      if (i % 2) { for (let k = 0; k < 5; k++) ch.add(P.box, x, k * 0.9, z, 0.7, 0.9, 0.7, k % 2 ? 0xfff6ee : 0xe0404a); ch.add(P.gem, x, 5, z, 0.8, 0.9, 0.8, 0xffd35a, 0, 0, true); }
+      else { const e = 1.3 + rnd() * 1.2, a = rnd() * TAU, col = [0xe0404a, 0x23a08f, 0xf2b632, 0x8a5ae0][(i >> 1) % 4]; ch.add(P.box, x, 0, z, e, e * 0.8, e, col, a); ch.add(P.box, x, e * 0.8, z, e * 1.04, 0.14, e * 0.22, 0xfff2c0, a); ch.add(P.box, x, e * 0.8, z, e * 0.22, 0.15, e * 1.04, 0xfff2c0, a); }
+      continue;
+    }
     const col = [0xb98a4a, 0x8f9a55, 0xc9a25c][i % 3];
     for (let k = 0; k < 5; k++) { const a = k * 1.26 + rnd(), dx = Math.cos(a) * 0.55, dz = Math.sin(a) * 0.55; ch.add(P.blade, x + dx, 0, z + dz, 0.38, 1.4 + rnd() * 1.2, 0.38, col, a, (rnd() - 0.5) * 0.7); }
   }
@@ -306,7 +311,7 @@ export class MapScene {
     // the edge of the map
     if (map.id === 'kure') { // a snow globe: brass collar, glass glints, the table below
       const P = parts();
-      ch.add(P.tube, 0, 0, 0, R + 1, 12, R + 1, 0xb98a3c); ch.add(P.tube, 0, 12, 0, R + 4, 3, R + 4, 0xffd878); ch.add(P.tube, 0, -0.5, 0, R + 30, 1.5, R + 30, 0x8a5a34);
+      for (let k = 0, len = (TAU * R) / 160; k < 160; k++) { const a = (k / 160) * TAU, c = Math.cos(a), q = Math.sin(a), ry = Math.PI / 2 - a; ch.add(P.box, c * (R + 5), 0, q * (R + 5), len + 1, 7, 8, k % 2 ? 0xc99a44 : 0xb98a3c, ry); ch.add(P.box, c * (R + 5), 7, q * (R + 5), len + 1.4, 2.5, 10, 0xffd878, ry); ch.add(P.box, c * (R + 24), -0.5, q * (R + 24), len + 6, 1, 30, k % 2 ? 0x96623a : 0x87552f, ry); }
       for (let k = 0; k < 90; k++) { const a = (k / 90) * TAU; ch.add(P.gem, Math.cos(a) * (R + 3), 15, Math.sin(a) * (R + 3), 3.5, 3.5, 3.5, k % 2 ? 0xfff2c0 : 0xd8a84a); }
       const glint = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
       for (const [a0, len, w] of [[3.6, 1.1, 40], [4.9, 0.25, 40], [0.5, 0.5, 26], [2.0, 0.18, 26]]) { const m = new THREE.Mesh(new THREE.RingGeometry(R - w, R - 6, 40, 1, a0, len).rotateX(-Math.PI / 2), glint); m.position.y = 1; m.renderOrder = 5; g.add(m); }
@@ -346,7 +351,7 @@ export class MapScene {
     for (let i = 0; i < N; i++) { const side = i % 2 ? CUR_S : CUR_N, z = (rnd() - 0.5) * 2 * R, off = (side === CUR_N ? -1 : 1) * (30 + rnd() * (STRAIT_W - 55)); this.floes.push({ side, z, off, r: 7 + rnd() * 9, a: rnd() * TAU }); }
     this.floeMesh = new THREE.InstancedMesh(floeGeo(), new THREE.MeshBasicMaterial({ vertexColors: true }), N);
     // arrows that run with the current: the two halves can be told apart at a glance
-    this.arrowMesh = new THREE.InstancedMesh(chevronGeo(), new THREE.MeshBasicMaterial({ color: 0xeefaff, transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }), 72);
+    this.arrowMesh = new THREE.InstancedMesh(chevronGeo(), new THREE.MeshBasicMaterial({ color: 0xdff4ff, transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }), 72);
     for (const m of [this.floeMesh, this.arrowMesh]) { m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); g.add(m); }
     this.arrowMesh.renderOrder = 2;
     // the ferry (a stand-in hull until the kit is in) and its marked lane
@@ -375,7 +380,7 @@ export class MapScene {
       const side = i % 2 ? CUR_S : CUR_N, z = wrap(((i >> 1) / 36) * 2 * R + (side === CUR_N ? -1 : 1) * mt * 22);
       if (BRIDGES.some((b) => Math.abs(z - b) < BRIDGE_W + 20)) continue;
       flowAt(z, side, v);
-      o.position.set(straitX(z) + (side === CUR_N ? -95 : 95), 0.25, z); o.rotation.set(0, Math.atan2(v.x, v.z), 0); o.scale.set(9, 1, 11); o.updateMatrix(); this.arrowMesh.setMatrixAt(n++, o.matrix);
+      o.position.set(straitX(z) + (side === CUR_N ? -1 : 1) * (i % 8 < 4 ? 55 : 130), 0.25, z); o.rotation.set(0, Math.atan2(v.x, v.z), 0); o.scale.set(5, 1, 7); o.updateMatrix(); this.arrowMesh.setMatrixAt(n++, o.matrix);
     }
     this.arrowMesh.count = n; this.arrowMesh.instanceMatrix.needsUpdate = true;
     this.ferry.visible = f.on; this.lane.visible = f.on || f.warn;
