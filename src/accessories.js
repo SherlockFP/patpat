@@ -58,6 +58,13 @@ const SHAPES = {
     part(tor(0.95, 0.15, 7, 28), (x, y, z) => (Math.sin(Math.atan2(z, x) * 7) > 0 ? 0xe83a4a : 0xffffff), [0, 0.3, 0], [HP, 0, 0]),
     part(box(0.2, 0.62, 0.05), 0xe83a4a, [0.6, -0.12, 0.74], [0.3, 0, 0], [1, 1, 1]), part(box(0.2, 0.55, 0.05), 0xffffff, [0.82, -0.05, 0.58], [0.2, 0.5, 0])],
     upd: (g, dt, t) => { const tail = g.children[0]; if (tail) tail.rotation.z = Math.sin(t * 5) * 0.04; } }),
+  // Yeti only (metres / 1.3, on the head bone): a hiking pack riding high behind the shoulders, its straps over the chest
+  backpack: () => ({ parts: [
+    part(box(1.5, 1.25, 0.62), 0xe83a4a, [0, 0.42, -0.95]), part(cyl(0.3, 0.3, 1.7, 10), 0x2fbf8f, [0, 1.22, -0.92], [0, 0, HP]), part(box(1.1, 0.5, 0.2), 0xffc83a, [0, 0.22, -1.34]),
+    ...[-1, 1].flatMap((s) => [part(box(0.2, 0.14, 1.5), 0x2a3a5a, [s * 0.95, 0.5, -0.2], [0.25, 0, 0]), part(box(0.2, 0.9, 0.14), 0x2a3a5a, [s * 0.95, -0.05, 0.62], [-0.2, 0, 0])])] }),
+  earmuffs: () => ({ parts: [
+    part(tor(0.86, 0.075, 6, 24), 0x2a3a5a, [0, 0.55, 0.1], [0, 0, 0], [1, 1.05, 1]),
+    ...[-1, 1].flatMap((s) => [part(sph(0.34, 2), 0x35b8e8, [s * 0.88, 0.5, 0.12], [0, 0, 0], [0.7, 1, 1]), part(tor(0.3, 0.09, 6, 16), 0xffffff, [s * 0.82, 0.5, 0.12], [0, HP, 0])])] }),
   tophat: () => ({ parts: [part(cyl(0.45, 0.47, 0.62, 14), 0x1c1c26, [0, 1.2, 0]), part(cyl(0.78, 0.78, 0.07, 18), 0x1c1c26, [0, 0.9, 0]), part(cyl(0.475, 0.475, 0.12, 14), 0xc83a4a, [0, 1.0, 0]), part(box(0.14, 0.12, 0.03), 0xffd23a, [0, 1.0, 0.48])] }),
 };
 const norm = (r) => (Array.isArray(r) ? { parts: r } : r);
