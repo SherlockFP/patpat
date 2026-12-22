@@ -68,8 +68,8 @@ export const SKINS = [
   { id: 'poncik', name: 'Ponçik', rarity: 'rare', price: 750, preview: { a: '#ffd6e7', b: '#ffa9c8', c: '#2a1a2a', pattern: 'fluff' } },
   { id: 'disko', name: 'Disko Topu', rarity: 'rare', price: 800, preview: { a: '#e9f1ff', b: '#7d8db4', c: '#ff6ad5', pattern: 'tiles' } },
   { id: 'baklava', name: 'Baklava', rarity: 'rare', price: 800, preview: { a: '#f2b33d', b: '#a8620f', c: '#7fb83a', pattern: 'baklava' } },
-  { id: 'balkabagi', name: 'Balkabağı', rarity: 'rare', price: 0, unlock: { secret: 'balkabagi' }, preview: { a: '#ff8a1a', b: '#c8520a', c: '#ffe45a', pattern: 'pumpkin' } },
-  { id: 'zombi', name: 'Zombi Kafa', rarity: 'rare', price: 0, unlock: { secret: 'zombi' }, preview: { a: '#8fcf6a', b: '#4f7f3a', c: '#e8f0d0', pattern: 'zombie' } },
+  { id: 'balkabagi', name: 'Balkabağı', rarity: 'rare', price: 0, unlock: { earn: { t: 'zones', n: 3 } }, preview: { a: '#ff8a1a', b: '#c8520a', c: '#ffe45a', pattern: 'pumpkin' } },
+  { id: 'zombi', name: 'Zombi Kafa', rarity: 'rare', price: 0, unlock: { earn: { t: 'zones', n: 7 } }, preview: { a: '#8fcf6a', b: '#4f7f3a', c: '#e8f0d0', pattern: 'zombie' } },
   // ---- EPİK
   { id: 'dunya', name: 'Mini Dünya', rarity: 'epic', price: 0, unlock: { stars: 18 }, preview: { a: '#2c78de', b: '#4cb050', c: '#ffffff', pattern: 'globe' } },
   { id: 'gunbatimi', name: 'Gün Batımı', rarity: 'rare', price: 900, preview: { a: '#ffb347', b: '#7a2fd0', pattern: 'swirl' } },
@@ -85,7 +85,7 @@ export const SKINS = [
   { id: 'cini', name: 'İznik Çinisi', rarity: 'legendary', price: 3500, preview: { a: '#1b3f9e', b: '#1fb5b0', c: '#d8402a', pattern: 'tile' } },
   { id: 'karasivi', name: 'Kara Sıvı', rarity: 'legendary', price: 4500, preview: { a: '#1a2048', b: '#05060c', c: '#5a74ff', pattern: 'tendrils' } },
   { id: 'kizilkaos', name: 'Kızıl Kaos', rarity: 'legendary', price: 5500, preview: { a: '#e01428', b: '#3a0610', c: '#ff5a48', pattern: 'tendrils' } },
-  { id: 'galaksi', name: 'Galaksi', rarity: 'legendary', price: 0, unlock: { secret: 'galaksi' }, preview: { a: '#0b0b3a', b: '#6a2aa8', c: '#ffffff', pattern: 'stars', glow: true } },
+  { id: 'galaksi', name: 'Galaksi', rarity: 'legendary', price: 0, unlock: { earn: { t: 'eggs', n: 5 } }, preview: { a: '#0b0b3a', b: '#6a2aa8', c: '#ffffff', pattern: 'stars', glow: true } },
   // ---- YENİ: ucuz (300-800) / orta (1200-2500) / nadir (4000+) / 💎 premium (7500+) ❄ fiyatlı, aynı satın alma yolu
   { id: 'lahmacun', name: 'Lahmacun', rarity: 'common', price: 350, preview: { a: '#e9b26a', b: '#b5501f', c: '#6fb23c', pattern: 'dots' } },
   { id: 'kiraz', name: 'Kiraz', rarity: 'common', price: 420, preview: { a: '#ff3b5c', b: '#8a0820', c: '#ffe0e6', pattern: 'dots' } },
@@ -119,10 +119,10 @@ export const SKINS = [
   { id: 'tesla', name: 'Yıldırım Küresi', rarity: 'legendary', price: 5000, new: true, preview: { a: '#0a0a1e', b: '#b0a0ff', pattern: 'cracks', glow: true } },
   { id: 'elmas', name: 'Elmas Top', rarity: 'legendary', price: 6500, new: true, preview: { a: '#b9f2ff', b: '#7fd8ff', c: '#ffffff', pattern: 'facets', glow: true } },
   // ---- ACT ÖDÜLÜ (PLAN_V3 §4): fiyatsız, satılmaz; unlock.act = o act'in sonundaki patron yenilince açılır (act 2, 4, 5, 6; diğer act'lerde zaten tematik skin var)
-  { id: 'cam_top', name: 'Çam Topu', rarity: 'rare', price: 0, unlock: { act: 2 }, preview: { a: '#1f6b3a', b: '#0f4a28', c: '#e8f6ff', pattern: 'facets' } },
-  { id: 'balon_top', name: 'Balon Topu', rarity: 'epic', price: 0, unlock: { act: 4 }, preview: { a: '#ff5a3a', b: '#ffd23a', c: '#3a8cff', pattern: 'swirl' } },
-  { id: 'kiremit', name: 'Kiremit', rarity: 'rare', price: 0, unlock: { act: 5 }, preview: { a: '#d2562a', b: '#9a3418', c: '#f2c9a0', pattern: 'stripes' } },
-  { id: 'kaktus', name: 'Kaktüs', rarity: 'epic', price: 0, unlock: { act: 6 }, preview: { a: '#4fae4a', b: '#ff5ca8', c: '#ffe45a', pattern: 'dots' } },
+  { id: 'cam_top', name: 'Çam Topu', rarity: 'rare', price: 0, unlock: { earn: { t: 'act', n: 2 } }, preview: { a: '#1f6b3a', b: '#0f4a28', c: '#e8f6ff', pattern: 'facets' } },
+  { id: 'balon_top', name: 'Balon Topu', rarity: 'epic', price: 0, unlock: { earn: { t: 'act', n: 4 } }, preview: { a: '#ff5a3a', b: '#ffd23a', c: '#3a8cff', pattern: 'swirl' } },
+  { id: 'kiremit', name: 'Kiremit', rarity: 'rare', price: 0, unlock: { earn: { t: 'act', n: 5 } }, preview: { a: '#d2562a', b: '#9a3418', c: '#f2c9a0', pattern: 'stripes' } },
+  { id: 'kaktus', name: 'Kaktüs', rarity: 'epic', price: 0, unlock: { earn: { t: 'act', n: 6 } }, preview: { a: '#4fae4a', b: '#ff5ca8', c: '#ffe45a', pattern: 'dots' } },
   // ---- GÖREVLER ödülü (özel): fiyatsız, satılmaz ve kutudan çıkmaz; yalnızca ilgili görevi bitirip ödülünü alınca açılır
   { id: 'kombo_top', name: 'Kombo Topu', rarity: 'epic', price: 0, unlock: { challenge: 'ch_kombo8' }, preview: { a: '#ff9a1a', b: '#fff3a0', c: '#7a2a00', pattern: 'swirl', glow: true } },
   { id: 'gunluk_kar', name: 'Günlük Kar', rarity: 'rare', price: 0, unlock: { challenge: 'ch_daily10' }, preview: { a: '#ffffff', b: '#9fd8ff', c: '#c6f0ff', pattern: 'dots' } },

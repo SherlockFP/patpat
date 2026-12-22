@@ -334,6 +334,7 @@ async function openWardrobe() {
       else meta.track(kind + '_select', { id });      // hop / stomp / blast / yeti / death / emote: the runner and the result screen read the pick when they need it
     },
     onClose: () => { closeShop = null; setFrozen(false); toMenu(); },
+    onGo: (mode) => { if (mode === 'rush') startEndless(); else if (mode === 'arena') startAgar(); else if (mode === 'cig') afterModels(() => playCigLevel(save.cigNext())); else if (mode === 'village') menus.openVillage(); else if (mode === 'camp') menus.openMap(); },
   });
 }
 // YUTTUKLARIM (album.js, lazy): opaque like the wardrobe; Back closes it through closeShop.
@@ -1221,6 +1222,7 @@ function finishCigLevel() {
       for (let k = prevK + 1; k <= stars; k++) coins += bonus[k - 1];
       coins = Math.round(coins * plan.coinK); G.comboCoins = 0;
       save.addCoins(coins); save.recordRun(r.tons); notifSync(true);
+      if (G.destroyed) meta.track('destroy', { n: G.destroyed });
       meta.track('cig_end', { level: n, stars, tons: r.tons, pct: plan.town ? st.townPct || 0 : 0.9, reached: true, daily: false, kabus: true, theme: scenery.theme.id, endless: false });
       const seasonT = meta.awardSeasonRun({ mode: 'cig', stars });
       const lvK = planAsLevel(plan);
@@ -1262,6 +1264,7 @@ function finishCigLevel() {
     if (crystals) save.addCrystals(crystals);
     save.recordRun(r.tons); notifSync(true);
     if (daily) save.recordDaily(G.dailySeed, { tons: r.tons, pct: 1, stars });
+    if (G.destroyed) meta.track('destroy', { n: G.destroyed });
     meta.track('cig_end', { level: n, stars, tons: r.tons, pct: plan.town ? st.townPct || 0 : 0.9, reached: true, daily, theme: scenery.theme.id, endless: false });
     const seasonT = meta.awardSeasonRun({ mode: 'cig', stars });
     const trophy = !daily && firstClear && n % 5 === 0;   // a world's last town conquered: its KALE / KULE joins the YETİ KÖYÜ plaza
@@ -1286,6 +1289,7 @@ function finishCigLevel() {
     if (!daily && !plan.kabus) { save.cigLvFail(n); streakSet(0); }
     if (G.comboCoins) { save.addCoins(G.comboCoins | 0); G.comboCoins = 0; }   // combo coins are kept even on a loss
     save.recordRun(r.tons); notifSync(true);
+    if (G.destroyed) meta.track('destroy', { n: G.destroyed });
     meta.track('cig_end', { level: n, stars: 0, tons: r.tons, pct: Math.min(0.99, peakD / plan.length), reached: false, daily, theme: scenery.theme.id, endless: false });
     meta.track('cig_progress', { tons: r.tons, dist: peakD });
     const wave = G.cause === 'wave', bossF = G.cause === 'boss' && G.bossFail, crash = G.cause === 'crash';

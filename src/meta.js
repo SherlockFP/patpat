@@ -275,10 +275,10 @@ ach('lg_cig', 'Çığ Ligi', 'Yeti Rush: Çığ ligine çık (13.000 puan). [öz
 ach('lg_avci', 'Yeti Avcısı Ligi', 'Yeti Rush: Yeti Avcısı ligine çık (35.000 puan). [özel]', '🦣', 1, { skin: 'lg_avci' }, ['endless_end'], (S, d, cur) => Math.max(cur, tierOf(num(d.score)) >= 13 ? 1 : 0), { auto: true });
 ach('lg_efsane', 'Efsane Lig', 'Yeti Rush: Efsane ligine çık (100.000 puan). [özel]', '👑', 1, { skin: 'lg_efsane' }, ['endless_end'], (S, d, cur) => Math.max(cur, tierOf(num(d.score)) >= 16 ? 1 : 0), { auto: true });
 ach('lg_anka', 'Anka Ligi', 'Yeti Rush: Efsane liginin zirvesine çık (250.000 puan). [özel]', '🔥', 1, { skin: 'myth_anka' }, ['endless_end'], (S, d, cur) => Math.max(cur, tierOf(num(d.score)) >= 18 ? 1 : 0), { auto: true });
-ach('rs_3', 'Rekor Serisi 3', 'Yeti Rush: art arda 3 gün rekor kır. [özel]', '👻', 3, { skin: 'fx_hayalet' }, ['endless_end'], (S, d, cur) => Math.max(cur, num(d.recStreak)), { auto: true });
-ach('rs_14', 'Rekor Serisi 14', 'Yeti Rush: art arda 14 gün rekor kır. [özel]', '👑', 14, { skin: 'myth_kral' }, ['endless_end'], (S, d, cur) => Math.max(cur, num(d.recStreak)), { auto: true });
-ach('rs_5', 'Rekor Serisi 5', 'Yeti Rush: art arda 5 gün rekor kır. [özel]', '🔥', 5, { trail: 'rs_iz' }, ['endless_end'], (S, d, cur) => Math.max(cur, num(d.recStreak)), { auto: true });
-ach('rs_7', 'Rekor Serisi 7', 'Yeti Rush: art arda 7 gün rekor kır. [özel]', '☄️', 7, { skin: 'rs_ates' }, ['endless_end'], (S, d, cur) => Math.max(cur, num(d.recStreak)), { auto: true });
+ach('rs_3', 'Rekor Serisi 3', 'Yeti Rush: 3 ayrı günde rekor kır. [özel]', '👻', 3, { skin: 'fx_hayalet' }, ['endless_end'], (S, d, cur) => Math.max(cur, S.st.recDays), { auto: true });
+ach('rs_14', 'Rekor Serisi 14', 'Yeti Rush: 14 ayrı günde rekor kır. [özel]', '👑', 14, { skin: 'myth_kral' }, ['endless_end'], (S, d, cur) => Math.max(cur, S.st.recDays), { auto: true });
+ach('rs_5', 'Rekor Serisi 5', 'Yeti Rush: 5 ayrı günde rekor kır. [özel]', '🔥', 5, { trail: 'rs_iz' }, ['endless_end'], (S, d, cur) => Math.max(cur, S.st.recDays), { auto: true });
+ach('rs_7', 'Rekor Serisi 7', 'Yeti Rush: 7 ayrı günde rekor kır. [özel]', '☄️', 7, { skin: 'rs_ates' }, ['endless_end'], (S, d, cur) => Math.max(cur, S.st.recDays), { auto: true });
 ach('ch_stomp100', 'Yaratık Avcısı', 'Toplam 100 yaratık ez.', '🦶', 100, { crystals: 1 }, ['stomp'], (S) => S.st.stomps);
 ach('ch_buff25', 'Kart Koleksiyoneri', '25 buff kartı topla. [özel]', '🃏', 25, { trail: 'kart_izi' }, ['buff'], (S) => S.st.buffCards);
 ach('ch_power30', 'Güçlendirici', '30 güçlendirme topla.', '⚡', 30, { coins: 250 }, ['powerup'], (S) => S.st.powerups);
@@ -322,7 +322,7 @@ eggAch('ufo', 'Yakın Karşılaşma', 'Gece gökyüzünde bir UFO gördün.', '�
 eggAch('duck', 'Vak Vak!', 'Donmuş gölde dev lastik ördek buldun.', '🦆', { coins: 150 });
 eggAch('yeti3am', 'Yeti Disko', "Gece 3'te Yeti'nin dans ettiğini yakaladın.", '🕺', { coins: 150, crystals: 1 });
 eggAch('snowman', 'Kardan Adam Kankası', 'Yol kenarındaki kardan adam sana el salladı.', '⛄', { coins: 100 });
-ach('egg_all', 'Tavşan Deliği', 'Tüm sırları buldun!', '🐇', EGGS.length, { skin: 'altin' }, ['@egg'], (S) => Object.keys(S.eggs).length, { secret: true, hint: 'Bütün sırları bul.', auto: true });
+ach('egg_all', 'Tavşan Deliği', 'En az 9 sır buldun!', '🐇', 9, { skin: 'altin' }, ['@egg'], (S) => Object.keys(S.eggs).length, { secret: true, hint: '9 sır bul.', auto: true });
 
 export const ACHIEVEMENTS = DEFS;
 const DEF_BY_ID = Object.fromEntries(DEFS.map((d) => [d.id, d]));
@@ -426,7 +426,7 @@ export const MISSION_TPL = [
   { id: 'portal', legacy: true, group: 'portal', modes: 'endless', scope: 'sum', icon: '🌀', goals: [1, 1, 2, 2, 3, 4], text: (g) => (g === 1 ? 'Bir portaldan geç' : `${g} portaldan geç`), on: { portal: inc } },
   { id: 'stars', legacy: true, group: 'stars', modes: 'cig', scope: 'sum', icon: '⭐', goals: [1, 2, 2, 3, 3, 3], text: (g) => `Çığ modunda bir dağı ${g} yıldızla bitir`,
     on: { cig_end: best((d) => d.stars) } },
-  { id: 'destroy', legacy: true, group: 'destroy', modes: 'cig', scope: 'sum', icon: '🏢', goals: [5, 10, 20, 40, 70, 100], text: (g) => `Kasabada ${g} bina yık`, on: { destroy: inc } },
+  { id: 'destroy', legacy: true, group: 'destroy', modes: 'cig', scope: 'sum', icon: '🏢', goals: [5, 10, 20, 40, 70, 100], text: (g) => `Kasabada ${g} bina yık`, on: { destroy: (d, v) => v + (num(d.n) || 1) } },
 ];
 const TPL_BY_ID = Object.fromEntries(MISSION_TPL.map((t) => [t.id, t]));
 // Runtime-only live counters for the current run (reconciled with the *_end payloads) + the notice queue (never saved).
@@ -440,7 +440,7 @@ const STAT_KEYS = [
   'runs', 'endlessRuns', 'cigRuns', 'bestDist', 'totalDist', 'bestScore', 'swallowed', 'police', 'destroyed', 'smashed', 'crashes', 'explosions',
   'closeCalls', 'perfects', 'portals', 'powerups', 'tierUps', 'maxTier', 'maxMilestone', 'totalTons', 'shares', 'sessions', 'jumps', 'nightRuns',
   'dailyRuns', 'flattened', 'boxesOpened', 'lettersFound', 'huntsDone', 'sledsUsed', 'upgrades', 'crystalsEarned', 'stomps',
-  'buffCards', 'fevers', 'arenaRuns', 'arenaFeeds',
+  'buffCards', 'fevers', 'arenaRuns', 'arenaFeeds', 'recDays', 'recLast',
 ];
 const SET_KEYS = ['biomes', 'visual', 'skins', 'powers', 'trails', 'cards', 'chaps'];
 export const POSTCARDS = 18;   // one per Rush biome: meta.track('biome_seen', { id }) -> meta.cards()
@@ -705,12 +705,46 @@ function pay(r) {
   }
   return out;
 }
-// every reward that is due and unpaid (claimed levels, crowns held): the retroactive payout and the normal one are the same code
+// ---- skins that are earned by playing: their catalogue rows say how (unlock.earn); paid here, once, also to old saves ----
+const lsJson = (k, d) => { try { const v = JSON.parse(globalThis.localStorage?.getItem(k)); return v ?? d; } catch { return d; } };
+const EARNED = SKINS.filter((s) => s.unlock?.earn);
+/** how far the player is towards an earned skin: { have, need } */
+export function earnProgress(item) {
+  const e = item.unlock.earn;
+  let have = 0, need = e.n || 1;
+  if (e.t === 'card') have = S.sets.cards.includes(e.k) ? 1 : 0;
+  else if (e.t === 'level') have = levelFor(S.xp);
+  else if (e.t === 'village') have = S.village.levels[e.k] | 0;
+  else if (e.t === 'cig') have = Math.floor(nz(wallet().cigCleared?.()));
+  else if (e.t === 'arena') have = Math.floor(nz(lsJson('patpat.agar.best', 0)));
+  else if (e.t === 'act') { need = e.n * LEVELS_PER_ACT; have = campCleared(S); if (S.c.stars[need] > 0) have = need; else have = Math.min(have, need - 1); }
+  else if (e.t === 'kabus') have = Object.keys(S.mastery.kabus).length;
+  else if (e.t === 'zones') have = lsJson('patpat.secretZones', []).length | 0;
+  else if (e.t === 'eggs') have = Object.keys(S.eggs).length;
+  else if (e.t === 'set') {
+    const others = EARNED.filter((s) => s.set === item.set && s.id !== item.id);
+    need = others.length || 1; have = others.filter((s) => wallet().isOwned('skin', s.id)).length;
+  }
+  return { have: Math.max(0, Math.min(have, need)), need };
+}
+function earnSweep(names) {
+  for (const s of EARNED) {   // (a set's showpiece is the last row of its set: one pass is enough)
+    if (wallet().isOwned('skin', s.id)) continue;
+    // these two groups used to be open in the shop: whoever wears one keeps it
+    const worn = !s.set && (wallet().selected?.('skin') === s.id || S.sets.skins.includes(s.id));
+    const p = earnProgress(s);
+    if (!worn && p.have < p.need) continue;
+    wallet().own('skin', s.id);
+    names.push(s.name);
+  }
+}
+// every reward that is due and unpaid (claimed levels, crowns held, skins earned): the retroactive payout and the normal one are the same code
 function sweep() {
   const kn = Object.keys(S.mastery.kabus).length, an = Object.keys(S.mastery.acts).length, names = [];
   const lp = Math.min(S.lp, levelFor(S.xp));   // (claimed AND really reached)
   for (const r of REWARDS) if ((r.at <= lp || r.kabus <= kn || r.act <= an) && pay(r)) names.push(r.name);
   for (let L = 110; L <= lp; L += 10) { const r = prestigeRow(L); if (pay(r)) names.push(r.name); }
+  earnSweep(names);
   if (names.length) pushNotice({ kind: 'reward', names });
   return names.length;
 }
@@ -815,6 +849,7 @@ function runRules(ev, d, newly) {
 const derive = (newly) => runRules('@derive', undefined, newly);
 const DERIVE_ON = new Set(['session', 'cig_end', 'cig_endless_end', 'endless_end', 'skin_select', 'trail_select', 'daily_claim', 'visual_mode', 'share']);
 const END_EVENTS = new Set(['endless_end', 'cig_end', 'cig_endless_end']);
+const EARN_ON = new Set([...END_EVENTS, 'biome_seen', 'arena_end', 'secret_zone', 'levelup']);
 
 function addSet(name, val) {
   if (typeof val !== 'string' || !val || val.length > 39) return;
@@ -1201,9 +1236,13 @@ function handle(ev, d, newly) {
     }
     case 'town_chain': RT.chain = Math.max(RT.chain, Math.floor(num(d.links, num(d.n)))); break;
     case 'town_finale': if (WORLD_TOWN.includes(d.theme)) (S.town[d.theme] ||= { chain: 0, fin: 0 }).fin = 1; break;
-    case 'endless_end': onEndlessEnd(d); break;
+    case 'endless_end':
+      onEndlessEnd(d);
+      // record days: any day with a new record counts once; they need not be in a row
+      if (num(d.recStreak) > 0 && st.recLast !== dayNum(dateKey())) { st.recLast = dayNum(dateKey()); st.recDays++; }
+      break;
     case 'swallow': st.swallowed++; if (d.type === 'k_police') st.police++; countEaten(d.type); break;
-    case 'destroy': st.destroyed++; break;
+    case 'destroy': st.destroyed += Math.floor(num(d.n)) || 1; break;
     case 'milestone': if (d.r === undefined || num(d.r) >= 9.5 || num(d.level) < 5) st.maxMilestone = Math.max(st.maxMilestone, num(d.level)); break;
     case 'tier_up': st.tierUps++; st.maxTier = Math.max(st.maxTier, num(d.tier)); break;
     case 'crash': st.crashes++; break;
@@ -1225,6 +1264,7 @@ function handle(ev, d, newly) {
   runRules(ev, d, newly);
   missionsOn(ev, d);
   if (DERIVE_ON.has(ev)) derive(newly);
+  if (EARN_ON.has(ev)) sweep();
   if (END_EVENTS.has(ev)) { rollMissions(); persistNow(); } else markDirty();
 }
 
@@ -1408,7 +1448,7 @@ export const meta = {
   flush() { if (dirty) persistNow(); },
   // Re-derive things that depend on save.js (coins, owned skins, levels) and re-arm daily things. Call when the menu opens.
   refresh() {
-    try { freeSled(); rollHunt(); rollMissions(); derive([]); stampCheck('refresh', EMPTY); markDirty(); } catch { /* ignore */ }
+    try { freeSled(); rollHunt(); rollMissions(); derive([]); stampCheck('refresh', EMPTY); sweep(); markDirty(); } catch { /* ignore */ }
   },
 
   // ---- events ----

@@ -619,3 +619,19 @@
 @media (prefers-reduced-motion: reduce) {
   .cs-root *, .cs-root *::before, .cs-root *::after, .cs-root { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; }
 }
+
+/* set shelves and skins earned by playing */
+.cs-shelf { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; margin: 6px 2px -4px; color: var(--ink); font-weight: 900; font-size: 16px; }
+.cs-shelf .md { font-size: 11px; letter-spacing: 0.08em; opacity: 0.65; }
+.cs-shelf em { margin-left: auto; font-style: normal; font-size: 15px; }
+.cs-shelf .cs-ebar { flex-basis: 100%; }
+.cs-ebar { height: 8px; margin: 2px auto; width: 100%; border-radius: 5px; border: 2px solid var(--ink); background: #cfdcee; overflow: hidden; }
+.cs-ebar i { display: block; height: 100%; background: linear-gradient(180deg, #a6ec6a, #35c46a); }
+.cs-card .cs-thumb { width: 100px; height: 100px; object-fit: contain; }
+.cs-card.locked.earn .cs-prev { filter: saturate(0.75); }
+.cs-btn.go { background: linear-gradient(180deg, #a6ec6a, #35c46a); text-shadow: 0 2px 0 #1f7a42; }
+.cs-vb.go { background: linear-gradient(180deg, #a6ec6a, #35c46a); color: #fff; }
+.cs-vhow { font-size: 12px; font-weight: 800; color: #3f5a85; }
+.cs-vhow:empty { display: none; }
+.cs-mode { align-self: center; font-size: 10px; font-weight: 900; letter-spacing: 0.06em; color: #3f5a85; }
+.cs-grid:has(.cs-shelf) { grid-auto-rows: auto; }   /* (equal 1fr rows would make a shelf title as tall as a card) */

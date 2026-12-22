@@ -7,10 +7,10 @@
 // Items are sorted by rarity (SIRADAN -> NADİR -> EPİK -> EFSANE), then price. Items with unlock.secret stay
 // hidden ("GİZLİ", name and look concealed) until save.isOwned(kind, id) becomes true.
 import { getLang, t as tr } from './i18n.js';
-import { SKINS, ABILITIES, TRAILS, RARITY, sortCatalog } from './skins.js';
+import { SKINS, SKIN_SETS, ABILITIES, TRAILS, RARITY, sortCatalog } from './skins.js';
 import { KINDS, BUNDLES as SETS, catalog, itemOf } from './cosmetics.js';
 import { stageOf } from './effectballs.js';
-import { meta, ACHIEVEMENTS, UPGRADES as POWER_UPGRADES } from './meta.js';
+import { meta, ACHIEVEMENTS, UPGRADES as POWER_UPGRADES, earnProgress } from './meta.js';
 import { seededPick, seenSet, SEEN_KEY, nextGoal, vitrinInfo } from './menus.js';   // (the lobby's shop helpers live in menus.js: the wardrobe itself is a lazy chunk)
 
 // Star-gated items unlock with ÇIĞ level stars + MACERA stars (the finite ÇIĞ levels are no longer the only way to earn them).
@@ -21,6 +21,17 @@ function starsOf(sv) {
   return n;
 }
 
+
+// ---- skins earned by playing (unlock.earn): the sentence on the card and where GİT takes you ----
+const CARD_NAME = { pirate: 'Korsan Koyu', istanbul: 'İstanbul Boğazı', candy: 'Şeker Diyarı', town: 'Kasaba', kapadokya: 'Kapadokya', volcano: 'Volkan' };
+const HOUSE = ['Konak', 'Fırın', 'Kızak Atölyesi', 'Çikolata Evi', 'Kayak Okulu', 'Hamam', 'Postane', 'Gözlemevi'];
+export const earnText = (e, need) => ({
+  card: () => `${CARD_NAME[e.k] || e.k} posta kartını bul`, level: () => `Seviye ${e.n} ol`, village: () => `Yeti Köyü: ${HOUSE[e.k]} Sv ${e.n}`,
+  cig: () => `${e.n} dağı bitir`, arena: () => `Arenada ${e.n} kütleye ulaş`, act: () => `Macerada ${e.n}. perdeyi bitir`, kabus: () => `${e.n} KÂBUS tacı kazan`,
+  zones: () => `Rush'ta ${e.n} gizli geçit bul`, eggs: () => `${e.n} sır keşfet`, set: () => `Setin diğer ${need} parçasını topla`,
+  lantern: () => `${e.n} fener yak`,
+}[e.t])();
+const GO = { card: 'rush', level: 'rush', village: 'village', cig: 'cig', arena: 'arena', act: 'camp', kabus: 'camp', zones: 'rush' };
 
 // ---- YETI PAZARI: 3 weekly offers seeded by the ISO week (same for everyone, refreshes Monday 00:00 local) ----
 function isoWeekInfo(d = new Date()) {
@@ -225,7 +236,7 @@ const previewFor = (kind, it, secret) => (kind === 'skin' || kind === 'trail'
 // ---- DAILY OFFER (3 items, 20/30/40% off, same for everyone, new at local midnight) and THEME BUNDLES ----
 const dayKey = (d = new Date()) => d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
 const dayLeft = () => { const d = new Date(); return Math.max(0, new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1) - d); };
-const buyable = (kd, it) => it.price > 0 && !(it.unlock && (it.unlock.stars || it.unlock.secret || it.unlock.challenge));
+const buyable = (kd, it) => it.price > 0 && !(it.unlock && (it.unlock.stars || it.unlock.secret || it.unlock.challenge || it.unlock.earn));
 export function dailyOffers(sv) {
   let seed = dayKey();
   const rnd = () => { seed = (seed + 0x6d2b79f5) | 0; let x = Math.imul(seed ^ (seed >>> 15), 1 | seed); x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x; return ((x ^ (x >>> 14)) >>> 0) / 4294967296; };
@@ -255,8 +266,11 @@ export function bundleInfo(sv, b) {
 
 let activeClose = null;
 const DENE_SEC = 5;
+const MODE_NOTE = { hop: 'YETİ RUSH', stomp: 'YETİ RUSH', blast: 'YETİ RUSH', death: 'YETİ RUSH', yeti: 'YETİ RUSH', yacc: 'YETİ RUSH' };
+// set skins that are an upright toy of their own: the hat is put away while they are worn
+const SKIN_HIDES = new Set(['midye', 'kumpir', 'dondurma', 'cay_bardagi', 'tezgah', 'topac', 'yayli_kutu', 'ordek', 'ic_ice', 'uctu_uctu', 'oyuncakci']);
 
-export function openShop({ save, onClose, onSelect } = {}) {
+export function openShop({ save, onClose, onSelect, onGo } = {}) {
   if (activeClose) activeClose();
 
   const host = document.getElementById('app') || document.body;
@@ -345,6 +359,8 @@ export function openShop({ save, onClose, onSelect } = {}) {
   stTop.appendChild(stAbil);
   stTop.appendChild(stName);
   stTop.appendChild(stRar);
+  const stHow = h('div', 'cs-vhow');
+  stTop.appendChild(stHow);
   stageInfo.appendChild(stTop);
   stageInfo.appendChild(stBtns);
   stage.appendChild(stageCv);
@@ -448,10 +464,11 @@ export function openShop({ save, onClose, onSelect } = {}) {
     const owned = selected || save.isOwned(kind, it.id);
     const secret = !owned && secretGate; // hidden until the meta module grants it
     const crown = !!(it.unlock && it.unlock.crown);   // meta.js REWARDS hands it out
-    const locked = !owned && (secret || !!ch || crown || need > stars);
+    const earn = it.unlock && it.unlock.earn ? { ...earnProgress(it), e: it.unlock.earn } : null;   // earned by playing
+    const locked = !owned && (secret || !!ch || crown || !!earn || need > stars);
     const needsBuy = !owned && !locked && (it.price > 0 || it.cr > 0);
     const canAfford = it.cr ? save.crystals() >= it.cr : save.coins >= priceOf(it);
-    return { stars, need, selected, owned, locked, secret, needsBuy, canAfford, ch, crown };
+    return { stars, need, selected, owned, locked, secret, needsBuy, canAfford, ch, crown, earn };
   }
 
   // The challenge behind a locked item: its title, text and progress (value/goal), from the achievements engine.
@@ -483,6 +500,7 @@ export function openShop({ save, onClose, onSelect } = {}) {
   function act(it, card) {
     const st = stateOf(it);
     if (st.selected) return;
+    if (st.locked && st.earn && onGo && GO[st.earn.e.t]) { sfx(); close(); onGo(GO[st.earn.e.t]); return; }
     if (st.locked || (st.needsBuy && !st.canAfford)) {
       sfx();
       anim(card, 'shake', 340);
@@ -510,6 +528,7 @@ export function openShop({ save, onClose, onSelect } = {}) {
     if (st.selected) return { label: 'SEÇİLİ ✓', cls: 'on' };
     if (st.owned) return { label: 'SEÇ', cls: 'pick' };
     if (st.secret) return { label: 'GİZLİ', cls: 'lock' };
+    if (st.locked && st.earn) return onGo && GO[st.earn.e.t] ? { label: 'GİT ▶', cls: 'go' } : { label: 'KİLİTLİ', cls: 'lock' };
     if (st.ch) return { label: st.ch.done ? '🏆 Ödülü Başarımlardan al' : '🏆 Görev gerekli', cls: 'lock' };
     if (st.crown) return { label: '👑 Taç ödülü', cls: 'lock' };
     if (st.locked) return { label: `⭐ ${st.need} gerekli`, cls: 'lock' };
@@ -527,6 +546,7 @@ export function openShop({ save, onClose, onSelect } = {}) {
     card.dataset.id = it.id;
     card.appendChild(previewFor(kind, it, st.secret));
     if (isNew(it, st)) card.appendChild(h('span', 'cs-newtag', 'YENİ'));
+    if (MODE_NOTE[kind]) card.appendChild(h('span', 'cs-mode', MODE_NOTE[kind]));
     card.appendChild(h('span', 'cs-rar', RARITY[rar].label));
     card.appendChild(h('div', 'cs-name', st.secret ? '???' : it.name));
     if (kind === 'skin' && ABILITIES[it.id]) card.appendChild(h('span', 'cs-abil-star', '★'));      // the ability text + level live in the 3D stage (equal card heights)
@@ -536,11 +556,18 @@ export function openShop({ save, onClose, onSelect } = {}) {
         nd.appendChild(h('b', '', st.ch.name)); nd.appendChild(document.createTextNode(' 🏆 '));
         nd.appendChild(document.createTextNode(`${fmt(Math.min(st.ch.value, st.ch.goal))}/${fmt(st.ch.goal)}`));
         nd.title = st.ch.desc;
+      } else if (st.earn) {
+        nd.appendChild(h('span', '', earnText(st.earn.e, st.earn.need)));
+        if (st.earn.need > 1) {
+          const bar = h('div', 'cs-ebar'), fill = h('i'); fill.style.width = `${Math.round((100 * st.earn.have) / st.earn.need)}%`; bar.appendChild(fill);
+          nd.appendChild(bar); nd.appendChild(h('b', '', `${fmt(st.earn.have)}/${fmt(st.earn.need)}`));
+        }
       } else if (st.secret) nd.appendChild(h('span', '', 'Gizli ödül'));
       else if (st.crown) nd.appendChild(h('span', '', it.unlock.crown === 'KABUS' ? '40 KABUS tacı' : '10 perde tacı'));
       else nd.textContent = `⭐ ${Math.min(st.stars, st.need)}/${st.need}`;
       card.appendChild(nd);
       card.appendChild(h('span', 'cs-lockbadge', '🔒'));
+      if (st.earn) card.classList.add('earn');
     }
 
     const vt = !st.owned && !st.locked ? vitOf(it) : null;
@@ -549,7 +576,7 @@ export function openShop({ save, onClose, onSelect } = {}) {
     const btn = h('button', `cs-btn ${sp.cls}`.trim(), sp.label);
     if (sp.was) btn.prepend(h('s', 'cs-was', fmt(sp.was)));   // the coupon shows as the old price struck through (the banner above the grid explains it)
     btn.setAttribute('type', 'button');
-    if (st.selected || st.locked || sp.cls === 'poor') btn.setAttribute('aria-disabled', 'true');
+    if (st.selected || (st.locked && sp.cls !== 'go') || sp.cls === 'poor') btn.setAttribute('aria-disabled', 'true');
     btn.addEventListener('click', () => act(it, card));
     card.appendChild(btn);
     card.addEventListener('click', (e) => { if (!e.target.closest('.cs-btn')) selectPv(it); });
@@ -570,8 +597,20 @@ export function openShop({ save, onClose, onSelect } = {}) {
       try { view = m.createView(stageCv, save.selected('skin') || 'classic'); } catch { view = null; }
       stage.classList.toggle('nogl', !view);
       pvKey = '';
-      if (view) showPv();
+      if (view) { showPv(); thumbs(); }
     }, () => stage.classList.add('nogl'));
+  }
+  // set cards show the real 3D toy, one per frame (their packs load as they are needed)
+  let thumbRun = 0;
+  async function thumbs() {
+    const run = ++thumbRun;
+    for (const card of [...grid.querySelectorAll('.cs-card[data-set]')]) {
+      if (run !== thumbRun || closed || !view) return;
+      const url = await view.thumb(card.dataset.id);
+      const old = card.querySelector('.cs-prev');
+      if (url && old) { const img = h('img', 'cs-prev cs-thumb'); img.src = url; img.alt = ''; old.replaceWith(img); }
+      await new Promise((r) => requestAnimationFrame(r));
+    }
   }
   let emoteEl = null;
   function emoteDemo() {
@@ -610,7 +649,8 @@ export function openShop({ save, onClose, onSelect } = {}) {
     stBuy.textContent = sp.label;
     if (sp.was) stBuy.prepend(h('s', 'cs-was', fmt(sp.was)));
     stBuy.className = `cs-vb buy ${sp.cls}`.trim();
-    stBuy.setAttribute('aria-disabled', st.selected || st.locked || sp.cls === 'poor' ? 'true' : 'false');
+    stBuy.setAttribute('aria-disabled', st.selected || (st.locked && sp.cls !== 'go') || sp.cls === 'poor' ? 'true' : 'false');
+    stHow.textContent = st.locked && st.earn ? earnText(st.earn.e, st.earn.need) : kind === 'skin' && pv.set && SKIN_HIDES.has(pv.id) ? 'Bu topta şapka görünmez' : '';
   }
   function selectPv(it) {
     if (pv && pv.id === it.id) return;
@@ -664,9 +704,24 @@ export function openShop({ save, onClose, onSelect } = {}) {
     const cp = save.coupon ? save.coupon() : null;
     cpBox.textContent = cp ? tr(`🎟️ İLK EŞYAN -%${cp.pct}!`) : '';   // ONE line for the welcome coupon instead of a tag on every price
     cpBox.classList.toggle('hidden', !cp);
-    for (const it of list) grid.appendChild(makeCard(it, it.id === popId, bought));
+    // set shelves first: each says how far you are
+    const sets = kind === 'skin' ? SKIN_SETS.filter((s) => s.built) : [];
+    for (const s of sets) {
+      const mine = list.filter((it) => it.set === s.id);
+      if (!mine.length) continue;
+      const rows = all.filter((it) => it.set === s.id), got = rows.filter(own).length;
+      const head = h('div', 'cs-shelf');
+      head.appendChild(h('b', '', s.name)); head.appendChild(h('span', 'md', s.mode)); head.appendChild(h('em', '', `${got}/${rows.length}`));
+      const bar = h('div', 'cs-ebar'), fill = h('i'); fill.style.width = `${Math.round((100 * got) / rows.length)}%`; bar.appendChild(fill); head.appendChild(bar);
+      grid.appendChild(head);
+      for (const it of SKINS) if (mine.includes(it)) { const c = makeCard(it, it.id === popId, bought); c.dataset.set = s.id; grid.appendChild(c); }
+    }
+    const rest = list.filter((it) => !sets.some((s) => s.id === it.set));
+    if (sets.length && rest.length) grid.appendChild(h('div', 'cs-shelf', 'DİĞER TOPLAR'));
+    for (const it of rest) grid.appendChild(makeCard(it, it.id === popId, bought));
     if (!list.length) grid.appendChild(h('div', 'cs-empty', 'Burada henüz bir şey yok.'));
     showPv();
+    thumbs();
   }
 
   // red dot on a tab while it still holds items that are new to the player (data: item.new, not owned, not seen)

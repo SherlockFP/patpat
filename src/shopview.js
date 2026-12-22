@@ -12,6 +12,7 @@ import { newRx, stageFor } from './ballreact.js';
 import { loadSkin } from './skins.js';
 
 const N = 30; // ribbon points
+const THUMBS = new Map();   // skin id -> data URL, rendered once per session
 const _c = new THREE.Color(), _c2 = new THREE.Color();
 
 export function createView(host, skinId) {
@@ -238,7 +239,33 @@ export function createView(host, skinId) {
   }
   raf = requestAnimationFrame(frame);
 
+  /** a still of a skin for its card, drawn with this view's renderer (the next frame paints over it) */
+  async function thumb(id) {
+    if (THUMBS.has(id)) return THUMBS.get(id);
+    try { await loadSkin(id); } catch { return null; }
+    if (dead) return null;
+    const S = 120, pr = renderer.getPixelRatio(), cv = renderer.domElement;
+    if (W < S || H < S) return null;
+    const ts = new THREE.Scene();
+    ts.add(new THREE.HemisphereLight(0xffffff, 0xa8c0e8, 2.0));
+    const l = new THREE.DirectionalLight(0xffffff, 1.5); l.position.set(3, 5, 4); ts.add(l);
+    const s = makeSkin(id), m = new THREE.Mesh(s.geometry, s.material), r = new BallRig(), still = newRx();
+    ts.add(m, r.root); r.set({ skin: id, obj: s }); m.rotation.y = -0.3;
+    s.update?.(0.1, 1, m, still); r.update(0.1, 1, 1, S * pr, true, still);
+    const c2 = new THREE.PerspectiveCamera(30, 1, 0.1, 60);
+    c2.position.set(0, 2.6, 7.2); c2.lookAt(0, 0.3, 0);
+    renderer.setViewport(0, 0, S, S); renderer.setScissor(0, 0, S, S); renderer.setScissorTest(true);
+    renderer.render(ts, c2);
+    const out = document.createElement('canvas'); out.width = out.height = S * pr;
+    out.getContext('2d').drawImage(cv, 0, cv.height - S * pr, S * pr, S * pr, 0, 0, S * pr, S * pr);
+    renderer.setScissorTest(false); renderer.setViewport(0, 0, W, H);
+    r.dispose(); disposeSkin(s);
+    const url = out.toDataURL(); THUMBS.set(id, url);
+    return url;
+  }
+
   return {
+    thumb,
     show,
     /** start (true) the 5 s try roll; onEnd fires when it is over */
     dene(on, onEnd) { deneT = on ? 5 : 0; host.__onDeneEnd = onEnd || null; if (on) { evT = 2.5; } },
