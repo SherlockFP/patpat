@@ -4,12 +4,12 @@
 export const SKIN_SETS = [
   { id: 'sokak', name: 'SOKAK LEZZETİ', mode: 'YETİ RUSH', built: true },
   { id: 'oyuncak', name: 'OYUNCAK KUTUSU', mode: 'SEVİYE YOLU', built: true },
-  { id: 'ev', name: 'EV HALİ', mode: 'KÖY', built: false },
+  { id: 'ev', name: 'EV HALİ', mode: 'KÖY', built: true },
   { id: 'gok', name: 'GÖKYÜZÜ', mode: 'ÇIĞ', built: true },
   { id: 'hayvan', name: 'YOL ARKADAŞLARI', mode: 'ARENA', built: true },
-  { id: 'hava', name: 'HAVA DURUMU', mode: 'MACERA', built: false },
+  { id: 'hava', name: 'HAVA DURUMU', mode: 'MACERA', built: true },
   { id: 'masal', name: 'MASAL', mode: 'KÖYÜ IŞIT', built: true },
-  { id: 'makine', name: 'MAKİNELER', mode: 'KÂBUS', built: false },
+  { id: 'makine', name: 'MAKİNELER', mode: 'KÂBUS', built: true },
 ];
 
 const card = (k) => ({ t: 'card', k }), level = (n) => ({ t: 'level', n }), house = (k) => ({ t: 'village', k, n: 3 });

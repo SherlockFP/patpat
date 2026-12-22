@@ -895,7 +895,7 @@ function repack() {
 
 // Skin models (assets-src/skins, only those a built set uses) keep their named nodes: public/models/skin_<key>.bin.gz =
 // gzip(u32 length of the JSON, JSON {parts:[{name, pivot, n, scale, off}]}, per part int16 xyz + uint8 sqrt(rgb) per vertex, non-indexed).
-export const SKIN_MODELS = ['cay_bardagi', 'ic_ice', 'ordek', 'kesif_araci', 'kaplumbaga', 'baykus'];
+export const SKIN_MODELS = ['cay_bardagi', 'ic_ice', 'ordek', 'kesif_araci', 'kaplumbaga', 'baykus', 'caydanlik', 'terlik', 'lokomotif', 'dolmus', 'gramofon'];
 export async function packSkin(file) {
   const [{ GLTFLoader }] = await Promise.all([import('three/examples/jsm/loaders/GLTFLoader.js')]);
   const b = fs.readFileSync(file);
