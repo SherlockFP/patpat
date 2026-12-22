@@ -2708,7 +2708,7 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
   const calmMenu = () => mainOpen && !activePanel && !modalEl && !boxEl && !worldEl && !resultEl && !wheelEl && !chCard && !feastUi && !(refs && (refs._ftueBusy || refs.root.classList.contains('fm-starting')));
   function lanternSync() {
     const f = lanternFacts(meta, save), n = lanterns(f).n;
-    const s = fenerState() || setFener({ seen: 0, old: ftueRuns() >= 5 ? 1 : 0 });
+    const s = fenerState() || setFener({ seen: 0, old: ftueRuns() >= 5 || n >= 10 ? 1 : 0 });
     if (flying) return;
     const seen = Math.min(s.seen | 0, n);
     if (litShown !== seen) { litShown = seen; cb.onLanterns?.({ n: seen, aurora: auroraN() }); }

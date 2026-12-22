@@ -1249,3 +1249,19 @@ html .fm-main .fm-modes .fm-mode.first.fm-new::after { display: none; }
 .fm-feastov .ln { font-size: 22px; line-height: 1.25; text-align: center; animation: fmUp 0.4s ease-out; }
 .fm-feastov .bt .fm-btn { min-width: 220px; }
 .fm-feastov .skip { position: absolute; right: 12px; top: calc(var(--sat, env(safe-area-inset-top, 0px)) + 12px); padding: 8px 14px; border-radius: 14px; border: 2px solid rgba(255, 255, 255, 0.6); background: rgba(13, 31, 60, 0.6); color: #fff; font-size: 14px; }
+
+.fm-chcard .ch-ok { width: 100%; font-size: 24px; min-height: 54px; }
+/* short phones: the ball needs the height, so the strip is one slim row (the story sentence stays for a new player) */
+@media (max-height: 680px) {
+  .fm-lstrip { padding: 0 3px; border-width: 2px; }
+  .fm-lstrip .lbk { min-height: 25px; }
+  .fm-lstrip .lt:not(.story) { display: none; }
+  .fm-lstrip .lic { width: 14px; height: 17px; border-radius: 6px; margin: 0 2px; }
+  .fm-lstrip .lgo { margin: 2px 0; font-size: 14px; box-shadow: none; }
+}
+/* a lantern on its way from the result screen into the village (villagebuild.js moves it) */
+.fm-flyer { position: absolute; left: -13px; top: -16px; width: 26px; height: 32px; z-index: 5; pointer-events: none; border-radius: 11px; border: 2.5px solid #7a2a10; background: radial-gradient(circle at 50% 55%, #fff8c8 0 20%, #ffc04a 48%, #f2731c 100%); box-shadow: 0 0 22px 12px rgba(255, 176, 60, 0.75); will-change: transform; }
+.fm-flyer::before, .fm-flyer::after { content: ""; position: absolute; left: 4px; right: 4px; height: 5px; border-radius: 2px; background: #7a2a10; top: -6px; }
+.fm-flyer::after { top: auto; bottom: -6px; }
+.fm-lline.new b { white-space: nowrap; flex: none; }
+.fm-lline.new span { flex: 1; text-align: right; }

@@ -48,7 +48,7 @@ export class Village {
     this.ballTop = 0; this.gapTop = 0;
     this._frame = { back: 8, up: 1.5, ox: 0, aimX: 0, aimY: 1.5, aimZ: -30, dy: 0, fogNear: 70, fogFar: 520 };
     this._t = 0;
-    this.litN = 0; this.queue = 0; this.aurora = 0; this.lamps = null; this.show = null;
+    this.litN = 0; this.queue = 0; this.aurora = 0; this.lamps = null; this.show = null; this.sky = null; this.scenery = null;
   }
   /** Rebuild for a state; true when it rebuilt now (before villagebuild.js has landed it builds by itself, later). */
   build(st) {
@@ -61,12 +61,14 @@ export class Village {
    *  (The next world build brings its own lights back.) */
   light(scenery) {
     this.scenery = scenery;
+    const k = Math.min(1, this.litN / FEAST_AT);
+    this._sky?.(k);
     if (!scenery?.hemi) return;
-    const k = Math.min(1, this.litN / FEAST_AT), mix = (c, a, b) => c.set(a).lerp(_c.set(b), k);
+    const mix = (c, a, b) => c.set(a).lerp(_c.set(b), k);
     mix(scenery.hemi.color, 0x86a2ff, 0xffe6d8); mix(scenery.hemi.groundColor, 0x5d74d8, 0xffd2a8); scenery.hemi.intensity = 1.4 + 0.4 * k;
     mix(scenery.sun.color, 0x94acff, 0xffc282); scenery.sun.intensity = 0.7 + 0.7 * k;
     scenery.sun.position.set(55, 60, 60);
-    if (scenery.scene?.fog) mix(scenery.scene.fog.color, 0x4a52c8, 0x8a62c0);   // the night sky's horizon
+    if (scenery.scene?.fog) mix(scenery.scene.fog.color, 0x5060cc, 0xb878b0);   // the night sky's horizon
   }
   /** KÖYÜ IŞIT: show `from` lit lanterns now and bring the village up to `n` (one flight each; many at once = a wave). onStep(lit, done). */
   lanterns({ n, from = n, aurora = 0 }, onStep) {
@@ -74,7 +76,7 @@ export class Village {
     this.onStep = onStep || null;
     this.queue = n;
     this.flight = null;
-    if (this.flyer) this.flyer.visible = false;
+    this.flyer?.remove();
     this.wave = n - from > 6 ? (n - from) / 5 : 0;
     this.waveK = from;
     const changed = from !== this.litN;
@@ -132,6 +134,7 @@ export class Village {
     }
     this._lampStep?.(dt, camera);
     this.show?.update(dt);
+    if (B && !this.sky) this.light(this.scenery);
     if (this.popId >= 0 && this.popGroup) {
       this.popT += dt;
       const t = Math.max(0, Math.min(1, this.popT / 0.6)), e = 1 + Math.sin(t * Math.PI * 2.5) * (1 - t) * 0.35, grow = Math.min(1, 0.05 + t * 2.5);
@@ -166,7 +169,8 @@ export class Village {
     this.life?.dispose();
     for (const d of Object.values(this.local)) d.geometry.dispose();
     this.show?.stop();
-    for (const o of [this.lamps?.posts, this.lamps?.glow, this.lamps?.home, ...(this.flyer?.children || [])]) if (o) { o.material.dispose(); o.geometry.dispose(); o.dispose?.(); }
+    this.flyer?.remove();
+    for (const o of [this.lamps?.posts, this.lamps?.glow, this.lamps?.home, this.sky?.dome, this.sky?.stars]) if (o) { o.material.dispose(); o.geometry.dispose(); o.dispose?.(); }
     this.kitMat.dispose(); this.ghostMat?.dispose(); this.edgeMat?.dispose();
     this.group.removeFromParent();
   }

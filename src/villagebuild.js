@@ -131,7 +131,7 @@ export function lanternSpots() {
 }
 
 // ---------- built-in geometry ----------
-const _c = new THREE.Color();
+const _c = new THREE.Color(), _to = new THREE.Vector3();
 /** Merge { geometry, matrix?, hex? } entries into one non-indexed position / normal / colour geometry. */
 function merge(entries) {
   let n = 0;
@@ -359,35 +359,58 @@ export const builder = {
     posts.instanceColor.needsUpdate = true;
     col.needsUpdate = true;
   },
-  /** One lantern sails from the top of the screen down to its post. */
+  /** One lantern sails from the middle of the screen (where the result line was) into the village, down to its post. A DOM sprite: it
+   *  passes over the menu's cards, so it is never hidden behind one, and reads at any distance. */
   _fly(camera, dt) {
     let f = this.flight;
     if (!f) {
-      if (!this.queue || this.litN >= this.queue) return;
+      if (typeof document === 'undefined') return this._lit(this.queue, false);
       if (!this.flyer) {
-        this.flyer = new THREE.Group();
-        const body = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.24, 0.62, 8), new THREE.MeshBasicMaterial({ color: 0xffc258 }));
-        const rim = new THREE.Mesh(new THREE.TorusGeometry(0.25, 0.04, 6, 10).rotateX(Math.PI / 2).translate(0, -0.31, 0), new THREE.MeshBasicMaterial({ color: 0x8a3a1a }));
-        const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.lamps.glow.material.map, color: 0xff9a3a, transparent: true, depthWrite: false, depthTest: false, fog: false, blending: THREE.AdditiveBlending }));
-        halo.scale.setScalar(2.4);
-        this.flyer.add(body, rim, halo);
-        this.group.add(this.flyer);
+        this.flyer = document.createElement('div');
+        this.flyer.className = 'fm-flyer';
+        this.flyer.setAttribute('aria-hidden', 'true');
       }
-      const from = new THREE.Vector3(0.55, 0.8, 0.5).unproject(camera).sub(camera.position).normalize().multiplyScalar(8).add(camera.position).sub(this.group.position);
-      const s = this.spots[this.litN], to = new THREE.Vector3(s[0], s[1] + 1.4, s[2]);
-      const mid = from.clone().lerp(to, 0.45);
-      mid.y += 2.2; mid.x -= 1.5;
-      f = this.flight = { from, mid, to, t: 0 };
+      (document.querySelector('.fm-main') || document.body).appendChild(this.flyer);
+      f = this.flight = { t: 0, to: new THREE.Vector3(...this.spots[this.litN]) };
     }
     f.t += Math.min(dt, 0.1) / 1.25;
-    const t = Math.min(1, f.t), e = t * t * (3 - 2 * t);
-    this.flyer.visible = t < 1;
-    this.flyer.position.copy(f.from).multiplyScalar((1 - e) ** 2).addScaledVector(f.mid, 2 * e * (1 - e)).addScaledVector(f.to, e * e);
-    this.flyer.rotation.z = Math.sin(t * 9) * 0.18;
-    this.flyer.scale.setScalar(1.25 - 0.55 * e);
+    const t = Math.min(1, f.t), e = t * t * (3 - 2 * t), W = window.innerWidth, H = window.innerHeight;
+    this.group.updateMatrixWorld();
+    _to.copy(f.to).setY(f.to.y + 1.2).applyMatrix4(this.group.matrixWorld).project(camera);
+    const tx = ((_to.x + 1) / 2) * W, ty = ((1 - _to.y) / 2) * H, q = (a, m, b) => a * (1 - e) ** 2 + m * 2 * e * (1 - e) + b * e * e;
+    this.flyer.style.transform = `translate(${q(W * 0.5, W * 0.95, tx) | 0}px, ${q(H * 0.72, H * 0.4, ty) | 0}px) rotate(${(Math.sin(t * 9) * 10) | 0}deg) scale(${(2 - 1.5 * e).toFixed(2)})`;
     if (t < 1) return;
     this.flight = null;
+    this.flyer.remove();
     this._lit(this.litN + 1, true);
+  },
+  /** The evening sky (only in the lobby: it lives in the village group): deep blue with stars for one lamp, a rosy gold glow at the feast. */
+  _sky(k) {
+    if (!this.sky) {
+      const g = new THREE.SphereGeometry(430, 24, 24);
+      g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 3), 3));
+      const dome = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false, depthTest: false }));
+      dome.renderOrder = -998; dome.frustumCulled = false;
+      const rnd = makeRng(99).next, p = new Float32Array(70 * 3);
+      for (let i = 0; i < p.length; i += 3) p.set([(rnd() - 0.5) * 300, 40 + rnd() * 150, -330], i);
+      const sg = new THREE.BufferGeometry();
+      sg.setAttribute('position', new THREE.BufferAttribute(p, 3));
+      const stars = new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xfff6d8, size: 2.2, sizeAttenuation: false, fog: false, depthWrite: false, depthTest: false, transparent: true }));
+      stars.renderOrder = -997; stars.frustumCulled = false;
+      this.sky = { dome, stars };
+      this.group.add(dome, stars);
+    }
+    const { dome, stars } = this.sky, P = dome.geometry.attributes.position, C = dome.geometry.attributes.color;
+    const top = new THREE.Color(0x101a5e).lerp(new THREE.Color(0x2c1c66), k), mid = new THREE.Color(0x2c3fa8).lerp(new THREE.Color(0x7a4aa8), k);
+    const low = new THREE.Color(0x6a7ae8).lerp(new THREE.Color(0xffa070), k), snow = new THREE.Color(0x9fb8f4).lerp(new THREE.Color(0xf6dcd8), k);
+    for (let i = 0; i < P.count; i++) {
+      const u = Math.max(0, P.getY(i) / 430);
+      _c.copy(low).lerp(mid, Math.min(1, u / 0.16)).lerp(top, Math.max(0, Math.min(1, (u - 0.16) / 0.34)));
+      _c.lerp(snow, Math.max(0, Math.min(1, -P.getY(i) / 60)));   // (under the ledge it is snow field, not sky)
+      C.setXYZ(i, _c.r, _c.g, _c.b);
+    }
+    C.needsUpdate = true;
+    stars.material.opacity = 1 - 0.6 * k;
   },
   /** The new count is on screen: windows wake, the sky warms, the strip hears it. */
   _lit(n, single) {

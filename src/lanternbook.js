@@ -26,9 +26,9 @@ export function chapterCard(ctx, claimed, { summary, n }, done) {
   if (summary) card.appendChild(el('div', 'mm', 'Bugüne kadar yaptıkların köyün fenerlerini yaktı.'));
   if (last) card.appendChild(el('div', 'ch-page', PAGES[last.at]));
   const gifts = el('div', 'ch-gifts');
-  for (const x of claimed) gifts.appendChild(add(el('div'), summary ? el('b', '', x.chapter.name) : null, el('span', '', giftText(x.chapter, x.got))));
+  for (const x of claimed) gifts.appendChild(add(el('div'), claimed.length > 1 ? el('b', '', x.chapter.name) : null, el('span', '', giftText(x.chapter, x.got))));
   if (claimed.length) card.appendChild(gifts);
-  card.appendChild(button('fm-btn big green', 'HARİKA!', () => { sfx('confirm'); m.remove(); done(); }));
+  card.appendChild(button('fm-btn green ch-ok', 'HARİKA!', () => { sfx('confirm'); m.remove(); done(); }));
   m.appendChild(card);
   host.appendChild(m);
   sfx('reward'); confetti(60);
