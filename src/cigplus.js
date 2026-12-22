@@ -1963,7 +1963,7 @@ export class CigGame {
       this._h('rubble', p.x, p.y, p.d, p.r, p.h, this.world.colorOf(p.type), roof, !!this.world.townLook?.night);
     }
     // weight by size: a building that is big for the ball stops the world for a beat (spaced, or a street of houses would stutter)
-    if (!lm && rel > 0.55 && G.t - this._hsT > 0.6) { this._hsT = G.t; this._h('hitStop', 0.02 + 0.05 * rel); this._h('shake', 0.2 * rel); }
+    if (!lm && rel > 0.55 && G.finalBroken && G.t - this._hsT > 0.6) { this._hsT = G.t; this._h('hitStop', 0.02 + 0.05 * rel); this._h('shake', 0.2 * rel); }
     if (G.t - (this._crashT || -1) > 0.08) { this._crashT = G.t; sfx.crash(rel); }   // one crash per building (pitch: its size against the ball; 80 ms apart)
     if (lm) { this._h('dust', p.x, p.y, p.d, p.r * 1.6); this._h('hitStop', 0.06 + 0.04 * rel); this._h('kick', 0.5, 10); this._h('shake', 0.35); }   // the KULE / KALE: a dust ring and a beat of weight
     const pct = this.stats.townPct = Math.min(1, G.townGot / tv);
@@ -2051,7 +2051,6 @@ export class CigGame {
     G.shake += 0.12;
     if (grow && p.r > b.r * 1.0 && LABEL[p.type] && !p.domino) { const seen = this._seen || (this._seen = new Set()); if (!seen.has('s' + p.type)) { seen.add('s' + p.type); this._text(LABEL[p.type] + ' EZİLDİ!', p, ''); } }
     this._h('track', 'smash', { type: p.type });
-    if (!p.twn && p.r > 0.8 * b.r && G.t - this._hsT > 0.6) { this._hsT = G.t; this._h('hitStop', 0.04); }
     if (p.statue) this._statueBroken(p);
     if (p.domino) this._dominoStart(p);
     if (p.throne) this._throneStart(p);
