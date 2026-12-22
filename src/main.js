@@ -282,6 +282,7 @@ function applySkin(id) {
   ball.snow.material = next.material;
   if (skin) disposeSkin(skin);
   skin = next;
+  if (next.ride) ball.rim.visible = false;   // (worn straight from the lobby: the rim shell must not ride along)
   refreshRig();
   applyTrail(save.selected('trail'));
   // a set skin's pack is lazy: the plain ball stands in until it is here
