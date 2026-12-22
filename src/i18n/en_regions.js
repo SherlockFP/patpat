@@ -1,5 +1,11 @@
 // English for the ÇIĞ regions (regions.js), their map and their rules (cigrules.js)
 export const words = {
+  '☀️ GÖLGEDE KAL: güneş seni eritir!': '☀️ STAY IN THE SHADE: the sun melts you!', '💨 RÜZGÂR: 3 saniye iter, karşı koy!': '💨 WIND: it pushes for 3 seconds, push back!',
+  '⛺ TENTEYE GEL: sıçra, hatta kal!': '⛺ HIT THE AWNING: bounce and hold your line!', '🪞 İKİZİN SENİN İÇİN YER: çift halkadan geç!': '🪞 YOUR TWIN EATS FOR YOU: go through the double rings!',
+  '☁️ BULUTUN İÇİ BEREKETLİ!': '☁️ THE CLOUD IS FULL OF FOOD!', '♨️ SICAK HAVUZ: küçül, hızlan, puan al!': '♨️ WARM POOL: shrink, speed up, score!', '🌙 YERÇEKİMİ AZ: uzun uç!': '🌙 LOW GRAVITY: fly long!',
+  '💨 RÜZGÂR ➡': '💨 WIND ➡', '⬅ RÜZGÂR 💨': '⬅ WIND 💨', '🌌 IŞIK ŞERİDİNDE KAL: x2!': '🌌 STAY ON THE LIGHT RIBBON: x2!', '🌌 KUTUP IŞIĞI x2': '🌌 AURORA x2', '❄ GÖLGE: erimiyorsun': '❄ SHADE: no melting',
+  '☁️ BULUT SAĞDAN GELİYOR ➡': '☁️ CLOUD COMING FROM THE RIGHT ➡', '⬅ BULUT SOLDAN GELİYOR ☁️': '⬅ CLOUD COMING FROM THE LEFT ☁️', '☁️ BEREKET x1,6': '☁️ PLENTY x1.6', '♨️ HIZ + PUAN': '♨️ SPEED + SCORE',
+  'UZUN UÇUŞ!': 'LONG FLIGHT!', 'TENTE KAÇTI': 'MISSED THE AWNING', 'TEZGÂH YUTULDU!': 'STALL SWALLOWED!', 'DÖRTLÜ SIÇRAMA!': 'QUAD BOUNCE!', 'ÖDÜL TEZGÂHI!': 'PRIZE STALL!', 'ÇİFT KAPI!': 'DOUBLE GATE!', 'İKİZ DAĞILDI!': 'TWIN SCATTERED!',
   'Bulut Kapısı': 'Cloud Gate', 'Serender Yolu': 'Granary Road', 'Yayla Hazinesi': 'Highland Treasure', 'Kemer Köprü': 'Arch Bridge', 'Bulutların Yetisi': 'Yeti of the Clouds',
   'İlk Basamak': 'First Step', 'Buharlı Yamaç': 'Steaming Slope', 'Beyaz Şelale': 'White Falls', 'Sıcak Göller': 'Warm Lakes', 'Pamuk Golemi': 'Cotton Golem',
   'Bulut Altı': 'Under the Cloud', 'Sıcak Havuz': 'Warm Pools',
@@ -25,6 +31,6 @@ export const words = {
   'Bulut her sabah vadiyi yutar; en iyi yemek onun altında kalır.': 'Each morning the cloud swallows the valley; the best food lies under it.', 'Bulut yolun bir yanını örter. İçinde yemek iki kat büyütür, kar erimez.': 'The cloud covers one side. Inside, food counts double and nothing melts.',
   'Sıcak su dağı basamak basamak beyaza boyamış.': 'Warm water painted the mountain white, step by step.', 'Havuzda küçülürsün ama hızlanır, çok puan alırsın.': 'In a pool you shrink, but you speed up and score big.',
 };
-export const patterns = [
+export const patterns = [[/^ZIP x(\d+)$/, 'BOING x$1'], 
   [/^DAĞ (\d+)-(\d+)$/, 'MOUNTAIN $1-$2'],
 ];
