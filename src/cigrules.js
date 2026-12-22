@@ -245,8 +245,8 @@ export class CigRules {
     this.twinOut = Math.max(0, this.twinOut - dt);
     // the mirror of you, never closer to the middle than 1.5 balls: there is always a second ball to watch
     if (b.x > 0.3 * b.r) this.twinSide = -1; else if (b.x < -0.3 * b.r) this.twinSide = 1;
-    const want = this.twinSide * Math.max(Math.abs(b.x), 1.5 * b.r);
-    this.tx = this.tx === undefined ? want : this.tx + (want - this.tx) * Math.min(1, 7 * dt);
+    const want = this.twinSide * Math.max(Math.abs(b.x), 2.4 * b.r - Math.abs(b.x));   // (centres at least 2.4 radii apart: the twin never covers you)
+    this.tx = this.tx === undefined || this.tx * want < 0 ? want : this.tx + (want - this.tx) * Math.min(1, 7 * dt);   // (changing sides it jumps, not slides through you)
     const x = this.tx;
     const show = !off && this.twinOut <= 0;
     tw.visible = show;
