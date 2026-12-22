@@ -340,7 +340,7 @@ export class Town {
     }
   }
 
-  // ---- 100 %: the last building is called out, then a lap of honour through the ruins
+  // ---- 100 %: the last building is called out, then a victory weave through the ruins
   _flat(p) {
     const g = this.game, G = g.G;
     if (this.lapped) return;
@@ -368,7 +368,7 @@ export class Town {
     L.t += dt;
     const u = clamp(L.t / LAP, 0, 1), a = u * TAU, pd = b.d, px = b.x;
     b.x = L.x * (1 - u) + L.R * Math.sin(a);
-    b.d = L.d - L.R * (1 - Math.cos(a));
+    b.d = L.d - 0.25 * L.R * (1 - Math.cos(a));
     b.vx = 0; b.airborne = false;
     b.y = w.groundY(b.x, b.d) + b.r * 0.92;
     b.roll(b.x - px, b.d - pd);
@@ -384,10 +384,11 @@ export class Town {
       if (!defs.length) return;
       const stop = b.d + Math.min(60, (b.speed * b.speed) / 44), D = { t: 0, meshes: defs.map((d) => this._inst(d.geometry, true, 4)), p: [] };
       for (let i = 0; i < 4 * defs.length; i++) {
-        const side = i % 2 ? 1 : -1, def = defs[i % defs.length], x = side * (1.7 + 0.7 * ((i >> 1) % 2)) * r, d = stop + (-0.3 + 1.3 * (i >> 1)) * r;
-        D.p.push({ m: i % defs.length, k: (i / defs.length) | 0, x: clamp(x, -w.halfWidth(d) + 1, w.halfWidth(d) - 1), d, s: (1.15 * r) / def.height, h: 1.15 * r, at: 0.1 + 0.09 * i, out: false });
+        const side = i % 2 ? 1 : -1, def = defs[i % defs.length], x = side * (1.5 + 0.8 * ((i >> 1) % 2)) * r, d = stop + (-0.2 + 1.1 * (i >> 1)) * r;
+        D.p.push({ m: i % defs.length, k: (i / defs.length) | 0, x: clamp(x, -w.halfWidth(d) + 1, w.halfWidth(d) - 1), d, s: (1.7 * r) / def.height, h: 1.7 * r, at: 0.05 + 0.07 * i, out: false });
       }
       this.dig = D;
+      this.busyT = Math.max(this.busyT, 1.6);   // (the shake-out waits: you see them come out)
     }
     const D = this.dig;
     D.t += dt;
@@ -454,7 +455,7 @@ export class Town {
     if (this.mill.t > 0) { this.mill.t -= dt; this.mill.d += Math.max(8, b.speed) * 1.3 * dt; }
     if (this.show) this._showTick(dt);
     if (this.lap) this._lapTick(dt);
-    else if (G.state === 'end' && G.cause === 'win' && G.townPct >= 30) this._digTick(dt);
+    else if (G.state === 'end' && G.cause === 'win' && G.townPct >= 70) this._digTick(dt);
     const F = this.wheel;
     if (F.t > 0) {
       F.t -= dt;
@@ -527,8 +528,8 @@ export class Town {
         const v = u - k * 0.07;
         if (v < 0) break;
         const x = s.sx + (s.x - s.sx) * v, d = s.sd + (s.d - s.sd) * v, y = s.sy + (s.y - s.sy) * v + Math.sin(Math.PI * v) * 3 * U, a = (1 - k * 0.18);
-        const rr = U * (0.32 - k * 0.045);
-        if (!k) S.emit(TP.shot, x, y, -d, t * 9, rr, rr, rr, 0, 0, 1, 0.35, 0.25, 1);
+        const rr = U * (0.16 - k * 0.022);
+        if (!k) Gl.emit(TP.sphere, x, y, -d, 0, rr, rr, rr, 0, 0, 1, 0.95, 0.7, 1);   // (not the boulder shot: a brown rock over your head)
         Gl.emit(TP.sphere, x, y, -d, 0, rr * 1.7, rr * 1.7, rr * 1.7, 0, 0, 1, 0.75 - k * 0.1, 0.2, a);
       }
     }
@@ -578,7 +579,7 @@ export class Town {
     }
     const L = this.lastB;
     if (L && L.alive) {   // a gold arrow bobbing over the last building
-      const R = Math.max(0.35 * U, 0.2 * L.r), y = L.y + L.h + 2 * R + 0.5 * R * Math.sin(t * 7);
+      const R = Math.max(0.8 * U, 0.35 * L.r), y = L.y + L.h + 2 * R + 0.5 * R * Math.sin(t * 7);
       for (let k = 0; k < 4; k++) Gl.emit(TP.sphere, L.x, y + k * R * 0.55, -L.d, 0, R * (0.25 + 0.22 * k), R * 0.34, R * (0.25 + 0.22 * k), 0, 0, 1, 0.78, 0.05, 1);
       Gl.emit(TP.ring, L.x, gy(L.x, L.d) + 0.3, -L.d, 0, 1.4 * L.r, 1.4 * L.r, 1.4 * L.r, Math.PI / 2, 0, 1, 0.8, 0.1, 0.9);
     }

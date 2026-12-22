@@ -1323,7 +1323,7 @@ function finishWeekRun(plan, win, r, st, peakD) {
   save.recordRun(r.tons); notifSync(true);
   if (G.destroyed) meta.track('destroy', { n: G.destroyed });
   meta.track('cig_progress', { tons: r.tons, dist: peakD });
-  const tries = W.left ? 'Kalan hak: ' + W.left : 'Haklar bitti: sırada antrenman';
+  const tries = W.left ? W.left + ' hak daha var' : 'Haklar bitti: sırada antrenman';
   const handlers = {
     onNext: () => { toMenu(); menus.openCigLevels?.(); },
     onRetry: () => startCigLevel(wk.again(), { retry: true }),
@@ -1334,7 +1334,7 @@ function finishWeekRun(plan, win, r, st, peakD) {
     menus.showLevelComplete({
       level: { id: wk.weekNo, name: plan.name, act: 1, goals: [{ text: '%60 · BRONZ · 100 ❄️' }, { text: '%80 · GÜMÜŞ · 200 ❄️ 💎2' }, { text: '%95 · ALTIN · 300 ❄️ 💎5' }] },
       stars: W.medal, goalsMet: G.lastEval.goalsMet, rewards: { coins: W.coins + comboC, crystals: W.crystals }, hasNext: false, labels,
-      chips: ['🏘️ %' + W.pct + ' · rekor %' + W.best].concat(W.got.map((m) => m.icon + ' ' + m.name + ' MADALYA!'), W.pct >= 100 ? ['KASABA DÜMDÜZ!'] : [], [W.counted ? tries : 'Antrenman: rekora sayılmaz']),
+      chips: ['🏘️ %' + W.pct + ' · rekor %' + W.best].concat(W.got.length ? [W.got.map((m) => m.icon).join('') + ' MADALYA!'] : [], [W.counted ? tries : 'Antrenman: rekora sayılmaz']),
     }, handlers);
   } else {
     menus.showLevelFailed({
@@ -2156,6 +2156,7 @@ if (DEBUG) {
     get music() { return music; },
     start: (a = false) => startCigEndless(typeof a === 'number' ? { seed: a } : { daily: !!a }),
     // ---- ÇIĞ DAĞLAR
+    album: () => openAlbumPanel(),
     week: async (key) => { const w = await import('./weekly.js'); startCigLevel(w.weekPlan(key), { force: true }); },
     cigLevel: (n, opts = {}) => { startCigLevel(opts.daily ? { daily: true } : n, { ...opts, force: true }); return cigSummary(); },
     plan: (n) => { const P = dagPlan(n); return { ...JSON.parse(JSON.stringify(P)), problems: validatePlan(P) }; },

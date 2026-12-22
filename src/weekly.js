@@ -83,14 +83,18 @@ export const RULES = [
       let k = 0;
       for (const p of g.world.statics) if (p.twn && !p.lad && !p.kule && !p.kale && !p.hot && k++ % 3 === 0) p.hot = 'fire';
     },
-    draw(g, So, Gl, TP, t) {   // a red rocket over every roof that will go off
+    draw(g, So, Gl, TP, t) {
       const b = g.ball, U = g.world.townInfo?.U;
       if (!U) return;
+      let left = 9;   // (the nearest few: the dynamic mesh is shared)
       for (const p of g.world.statics) {
+        if (!left) break;
         if (!p.alive || p.hot !== 'fire' || p.d < b.d || p.d > b.d + 40 * U) continue;
-        const y = p.y + p.h + 0.45 * U + 0.1 * U * Math.sin(t * 6 + p.d);
-        So.emit(TP.sphere, p.x, y, -p.d, 0, 0.2 * U, 0.42 * U, 0.2 * U, 0, 0, 0.95, 0.2, 0.15, 1);
-        Gl.emit(TP.sphere, p.x, y + 0.45 * U, -p.d, 0, 0.16 * U, 0.16 * U, 0.16 * U, 0, 0, 1, 0.8, 0.2, 1);
+        left--;
+        // a tall pink rocket with a gold head on every roof that will go off
+        const k = 1 + 0.12 * Math.sin(t * 8 + p.d), y = p.y + p.h;
+        So.emit(TP.sphere, p.x, y + 1.2 * U, -p.d, 0, 0.22 * U, 1.2 * U, 0.22 * U, 0, 0, 3, 0.2, 0.5, 1);   // (> 1: the night lights dim a lit colour by half)
+        So.emit(TP.sphere, p.x, y + 2.7 * U, -p.d, t * 3, 0.55 * U * k, 0.55 * U * k, 0.55 * U * k, 0, 0, 3, 2.4, 0.2, 1);
       }
     } },
 ];
@@ -160,7 +164,7 @@ export function beginTry(key) {
 /** a run ended: counts it (if it was one of the 3), pays each new medal once. save = { addCoins, addCrystals } */
 export function finishWeek(plan, { pct }, save) {
   const key = plan.week.key, e = readWeek(key), counted = e.tries <= TRIES && e.tries > 0;
-  const p = clamp(Math.floor(pct), 0, 100), prevBest = e.best;
+  const p = clamp(Math.floor(pct + 0.01), 0, 100), prevBest = e.best;
   let coins = 0, crystals = 0;
   const got = [];
   if (counted) {
