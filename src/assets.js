@@ -132,7 +132,7 @@ export const MODE_KITS = {
   cig: ['town', 'nature', 'cast', 'landmarks', 'regions', 'rushkit'],
   rush: ['cast', 'nature', 'landmarks', 'town', 'rushkit'],
   arena: ['nature', 'town', 'arenamaps'],
-  boss: ['bosses'],      // (MACERA boss levels only: src/runner/bosses.js loads it)
+  boss: ['bosses', 'bossesa'],      // (MACERA boss levels only: src/runner/bosses.js loads the one it needs)
 };
 const KIT = {}, kitP = {};
 

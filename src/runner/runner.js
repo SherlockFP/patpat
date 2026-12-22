@@ -682,7 +682,7 @@ export class Runner {
     this.chapterInit();
     this.worldStart();
     // MACERA: the act's rule (campaign.js) plays through the chapter fields the runner reads
-    const R = level?.rule; this._lvlSeg = R?.chase ? { def: R, s0: 100, s1: level.length - 40 } : null;
+    const R = this.bossLv ? null : level?.rule; this._lvlSeg = R?.chase ? { def: R, s0: 100, s1: level.length - 40 } : null;
     if (R) { this.chapSpd = R.spd || 1; this.crowd = !!R.crowd; this.rainT = 0.1; this.rainN = 0; }
     this.starPips = this.starPips || [1, 1, 1];
     if (!level && !this.hintOn) this.goalIntro();
@@ -2693,7 +2693,7 @@ export class Runner {
     ui.chaseVig?.(this._vigK);   // (opening 3 s: a red edge even before the Yeti is close, so the chase reads from the first frame)
     this.ctx.audio.yetiNear?.(near);        // chase layer: rumble + footfalls speeding up as the Yeti closes in (fades out on its own)
     if (this.chapters && this.state === 'play' && this.countT <= 0) this.chapterTick();
-    else if (this.level?.rule && this.countT <= 0 && this.b.s > 90) this.rainTick(this.level.rule, true);
+    else if (this.level?.rule && !this.bossLv && this.countT <= 0 && this.b.s > 90) this.rainTick(this.level.rule, true);
     this.worldTick();
     this.updateGoal();
     const bi = biomeAt(this.b.s, _bi);

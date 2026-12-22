@@ -41,6 +41,10 @@ export const BOSSES = {
   1: { id: 'kartopcu', name: 'KARTOPÇU DEV', goal: "Kartopçu Dev'i yen!" },
   2: { id: 'bekci', name: 'ORMAN BEKÇİSİ', goal: "Orman Bekçisi'ni yen!" },
   3: { id: 'kral', name: 'BOYNUZ KRAL', goal: "Boynuz Kral'ı yen!" },
+  4: { id: 'balon', name: 'BALON AĞA', goal: "Balon Ağa'yı yen!" },
+  5: { id: 'pazar', name: 'PAZARCI DAYI', goal: "Pazarcı Dayı'yı yen!" },
+  6: { id: 'bocek', name: 'BÖCEK PEHLİVAN', goal: "Böcek Pehlivan'ı yen!" },
+  7: { id: 'mors', name: 'MORS KAPTAN', goal: "Mors Kaptan'ı yen!" },
 };
 export const bossOf = (lv) => (lv?.boss && !lv.bonus ? BOSSES[lv.act] || null : null);
 
@@ -49,10 +53,10 @@ const NAMES = [
   ['İlk Kar', 'Tipi Başlıyor', 'Kızak Keyfi', 'Buz Sarkıtları', 'Kartopu Savaşı', 'Zirve Yolu', 'Soğuk Rüzgâr', 'Beyaz Sessizlik', 'Çığ Alarmı', 'KARTOPÇUNUN İNİ'],
   ['Çam Kokusu', 'Mantar Yolu', 'Kütük Köprüsü', 'Geyik Geçidi', 'Ormanda Kaybol', 'Reçine Kaçışı', 'Baykuş Gecesi', 'Dere Kenarı', 'Kestane Yağmuru', 'ORMANIN BEKÇİSİ'],
   ['Yeşil Yamaç', 'Papatya Tarlası', 'Koyun Sürüsü', 'Değirmen Yolu', 'Çimen Kaydırak', 'Arı Vızıltısı', 'Piknik Bozan', 'Gökkuşağı Tepesi', 'Çoban Ateşi', 'TEPENİN KRALI'],
-  ['Peribacaları', 'Balon Festivali', 'Yeraltı Şehri', 'Güvercinlik', 'Testi Kebabı', 'Vadide Yankı', 'Balonlara Dikkat', 'Kaya Oteli', 'Gün Doğumu', 'PERİ BACASI YETİSİ'],
-  ['Kasaba Meydanı', 'Pazar Yeri', 'Simitçi Kaçışı', 'Çay Bahçesi', 'Saat Kulesi', 'Trafik Telaşı', 'Çarşı İçi', 'Düğün Konvoyu', 'Bayram Yeri', 'ŞEHİR YETİSİ'],
-  ['Kum Fırtınası', 'Vaha Rüyası', 'Develer Geçiyor', 'Serap', 'Kanyon Kaçışı', 'Kaktüs Slalomu', 'Sıcak Taşlar', 'Akrep Yolu', 'Çöl Gecesi', 'ÇÖLÜN EFENDİSİ'],
-  ['Buz Kapısı', 'Kristal Koridor', 'Donmuş Şelale', 'Yankılı Mağara', 'Sarkıt Yağmuru', 'Aynalı Salon', 'Mavi Işık', 'Kaygan Tünel', 'Penguen Mahallesi', 'MAĞARANIN KALBİ'],
+  ['Peribacaları', 'Balon Festivali', 'Yeraltı Şehri', 'Güvercinlik', 'Testi Kebabı', 'Vadide Yankı', 'Balonlara Dikkat', 'Kaya Oteli', 'Gün Doğumu', "BALON AĞA'NIN VADİSİ"],
+  ['Kasaba Meydanı', 'Pazar Yeri', 'Simitçi Kaçışı', 'Çay Bahçesi', 'Saat Kulesi', 'Trafik Telaşı', 'Çarşı İçi', 'Düğün Konvoyu', 'Bayram Yeri', 'PAZARCININ MEYDANI'],
+  ['Kum Fırtınası', 'Vaha Rüyası', 'Develer Geçiyor', 'Serap', 'Kanyon Kaçışı', 'Kaktüs Slalomu', 'Sıcak Taşlar', 'Akrep Yolu', 'Çöl Gecesi', 'PEHLİVAN KANYONU'],
+  ['Buz Kapısı', 'Kristal Koridor', 'Donmuş Şelale', 'Yankılı Mağara', 'Sarkıt Yağmuru', 'Aynalı Salon', 'Mavi Işık', 'Kaygan Tünel', 'Penguen Mahallesi', 'KAPTANIN MAĞARASI'],
   ['Şeker Kapısı', 'Lokum Yolu', 'Çikolata Nehri', 'Marshmallow Tepesi', 'Bastonlu Slalom', 'Pamuk Bulutlar', 'Gofret Köprüsü', 'Dondurma Dağı', 'Karamel Kaçışı', 'TATLI YETİ'],
   ['Neon Girişi', 'Synthwave', 'Grid Koşusu', 'Hologram Sokağı', 'Lazer Labirenti', 'Disko Gecesi', 'Piksel Yağmuru', 'Gece Vardiyası', 'Elektrik Fırtınası', 'NEON YETİ'],
   ['Lav Kapısı', 'Kül Yağmuru', 'Kor Yolu', 'Gayzer Vadisi', 'Obsidyen Köprü', 'Magma Nehri', 'Kükürt Bulutu', 'Yanardağ Dibi', 'Son Tırmanış', 'BÜYÜK YETİ'],

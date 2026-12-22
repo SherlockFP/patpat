@@ -20,7 +20,7 @@ function stub() {
     toWorld: (s, u, h, v) => v.set(u, h, -s),
   };
   const r = {
-    b: { s: 0, u: 0, h: 0, vs: 28, vh: 0 }, grounded: true, diveT: 0, state: 'play', countT: 0, tier: 2, crashes: 0, layersLost: 0, invulnT: 0, ghostT: 0, levelSupply: 0,
+    b: { s: 0, u: 0, h: 0, vs: 28, vh: 0 }, grounded: true, diveT: 0, duckT: 0, state: 'play', countT: 0, tier: 2, crashes: 0, layersLost: 0, invulnT: 0, ghostT: 0, levelSupply: 0,
     score: 0, mult: 1, trauma: 0, kick: 0, squash: 0, hitStop: 0, track, finished: false,
     obstacles: { _pickup: noop, _sortPicks: noop, nextBoulder: 0 }, ctx: { scene: new THREE.Scene(), audio: {}, platform: { haptic: noop }, ui: {}, menus: null, ball: { emote: noop }, fx: { puff: noop } },
     absorbShield: () => false, breakCombo: noop, syncRadius: noop, burst: noop, mistBurst: noop, debris: noop, roar: noop, fovPunch: noop,
@@ -32,12 +32,14 @@ function stub() {
 // the bot: dodges to the nearest safe lane, jumps the low bars, and does the counter move
 function bot(r, f) {
   const b = r.b, near = f.haz.filter((h) => !h.hit && h.rel < h.v * 0.7 + 1 && h.rel > -1);
-  const bad = new Set(near.filter((h) => h.lane >= 0).map((h) => h.lane));
+  const first = Math.min(...near.filter((h) => h.lane >= 0).map((h) => h.rel));      // (one row at a time: a second row a beat behind is the next step)
+  const bad = new Set(near.filter((h) => h.lane >= 0 && h.rel < first + 8).map((h) => h.lane));
   let u = b.u;
   if (bad.size) u = LANES[[0, 1, 2].filter((l) => !bad.has(l)).sort((a, c) => Math.abs(LANES[a] - b.u) - Math.abs(LANES[c] - b.u))[0]];
   let jump = near.some((h) => h.lane < 0 && h.rel < h.v * 0.25);
   if (f.state === 'tired') {
-    u = f.u;
+    u = f.def.hit ? f.aim ?? f.u : f.u;
+    if (f.def.counter === 'duck' && f.rel < 2.8) r.duckT = 0.6;
     if (f.def.counter === 'stomp' && f.rel < 6) jump = true;
     if (f.def.counter === 'slam') { if (f.rel < 7 && f.rel > 2) jump = true; if (!r.grounded && b.vh < 2) { r.diveT = 0.5; b.vh = -20; } }
   }
@@ -56,7 +58,7 @@ async function fight(lv, play) {
       if (a.jump && r.grounded) { r.grounded = false; b.vh = 8.5; }
     }
     if (!r.grounded) { b.vh -= 28 * dt; b.h += b.vh * dt; if (b.h <= 0) { b.h = 0; b.vh = 0; r.grounded = true; } }
-    r.diveT = Math.max(0, r.diveT - dt); r.invulnT = Math.max(0, r.invulnT - dt);
+    r.diveT = Math.max(0, r.diveT - dt); r.duckT = Math.max(0, r.duckT - dt); r.invulnT = Math.max(0, r.invulnT - dt);
     b.s += b.vs * dt;
     f.tick(dt);
     // no set of hazards arriving together may close every lane

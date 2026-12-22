@@ -7,6 +7,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { LANES } from './track.js';
 import { kit, kitMaterial, loadKit } from '../assets.js';
 import { t } from '../i18n.js';
+import { FIGHTS as FIGHTS_A, LOOK as LOOK_A } from './bosses_bossesa.js';
 
 export const WARN = 1.35;                 // no attack reaches the ball sooner than this after it shows
 const AHEAD = 15;
@@ -22,6 +23,8 @@ const LOOK = {
   bekci: { arm: 'bekci_arm', sx: 1.4, y: 3.3, pivot: 2.5 },
   kral: { head: 'kral_head', y: 2.85, z: 0.6 },
 };
+
+Object.assign(FIGHTS, FIGHTS_A); Object.assign(LOOK, LOOK_A);      // acts 4-7
 
 const _f = { pos: new THREE.Vector3(), tan: new THREE.Vector3(), right: new THREE.Vector3(), up: new THREE.Vector3() };
 const _v = new THREE.Vector3(), _x = new THREE.Vector3(), _z = new THREE.Vector3(), _s = new THREE.Vector3();
@@ -46,6 +49,7 @@ function gear() {
     waveGeo: mergeGeometries([-3, -2, -1, 0, 1, 2, 3].map((i) => new THREE.IcosahedronGeometry(0.56, 0).rotateX(i).translate(i * 1.08, 0, 0))),
     markGeo: new THREE.CircleGeometry(0.9, 3).rotateX(-Math.PI / 2).rotateY(-Math.PI / 2), markMat: flat(0xff2f3d, 0.85),
     shadowGeo: new THREE.CircleGeometry(2.6, 24).rotateX(-Math.PI / 2), shadowMat: flat(0x1b2a4a, 0.3),
+    discGeo: new THREE.CircleGeometry(1.35, 24).rotateX(-Math.PI / 2),
     ringGeo: new THREE.TorusGeometry(2.7, 0.2, 6, 40).rotateX(Math.PI / 2), ringMat: new THREE.MeshBasicMaterial({ color: 0x2bea7a, fog: false }),
     starGeo: new THREE.OctahedronGeometry(0.3, 0), starMat: new THREE.MeshBasicMaterial({ color: 0xffd23a, fog: false }),
   };
@@ -82,7 +86,7 @@ export class BossFight {
     this.haz = []; this.pool = {}; this.group = null; this.el = null; this.msg = ''; this.msgT = 0; this.gone = false;
     this.name = boss.name; this.length = lv.length;
     this.ready = false;
-    loadKit('bosses').then(() => { if (!this.gone && kit(this.id)) this.build(); else if (!this.gone) this.fail(); });
+    loadKit(this.def.pack || 'bosses').then(() => { if (!this.gone && kit(this.id)) this.build(); else if (!this.gone) this.fail(); });
   }
 
   rand(n) { this.rng = (Math.imul(this.rng, 1664525) + 1013904223) >>> 0; return (this.rng >>> 16) % n; }
@@ -92,6 +96,7 @@ export class BossFight {
 
   build() {
     const g = gear(), r = this.r, L = LOOK[this.id];
+    this.mats = g;
     this.group = new THREE.Group(); this.group.name = 'boss';
     const body = new THREE.Group(); this.body = body;
     const mesh = (key, mat = g.mat) => { const m = new THREE.Mesh(kit(key).geometry, mat); m.frustumCulled = false; return m; };
@@ -102,8 +107,8 @@ export class BossFight {
       pivot.position.set(sx * L.sx, L.y, 0.1); m.position.y = -L.pivot; m.scale.x = sx;
       pivot.add(m); body.add(pivot); this.limbs.push(pivot);
     }
-    if (L.head) { const h = mesh(L.head); h.position.set(0, L.y, L.z); body.add(h); this.head = h; }
-    this.root = new THREE.Group(); this.root.add(body); this.root.scale.setScalar(1.12);
+    if (L.head) { const h = new THREE.Group(), m = mesh(L.head); m.position.y = -(L.chin || 0); h.add(m); h.position.set(0, L.y2 ?? L.y, L.z); body.add(h); this.head = h; }
+    this.root = new THREE.Group(); this.root.add(body); this.root.scale.setScalar(L.scale || 1.12);
     this.shadow = new THREE.Mesh(g.shadowGeo, g.shadowMat);
     this.ring = new THREE.Mesh(g.ringGeo, g.ringMat); this.ring.visible = false;
     this.stars = new THREE.InstancedMesh(g.starGeo, g.starMat, 3); this.stars.visible = false; this.stars.frustumCulled = false;
@@ -111,11 +116,15 @@ export class BossFight {
     this.group.add(this.root, this.shadow, this.ring, this.stars, this.marks);
     this.root.visible = false;
     r.ctx.scene.add(this.group);
+    this.def.build?.(this);
     this.el = panel(this.name, this.hp);
     this.hud();
     this.ready = true;
     r.obstacles.nextBoulder = Infinity;      // (no stray Yeti boulders on a long fight)
   }
+
+  /** a green ring on the road: "go here" */
+  floorRing(k) { const g = gear(), m = new THREE.Mesh(g.ringGeo, g.ringMat); m.scale.setScalar(k); m.visible = false; this.group.add(m); return m; }
 
   say(text, secs = 1.6) { this.msg = text; this.msgT = secs; if (this.el) this.el.lastChild.textContent = text ? t(text) : ''; }
 
@@ -128,7 +137,7 @@ export class BossFight {
 
   hide(on) { if (this.el) this.el.hidden = on; }
 
-  go(state) { this.state = state; this.t = 0; }
+  go(state) { this.state = state; this.t = 0; if (state !== 'tired') { this.aim = undefined; this.def.clear?.(this); } }
 
   dispose() {
     this.gone = true;
@@ -158,10 +167,12 @@ export class BossFight {
       else if (kind === 'snowwave') { mesh = new THREE.Mesh(g.waveGeo, g.snow); cy = 0.5; }
       else if (kind !== 'charge') {
         const def = kit(kind); mesh = new THREE.Mesh(def.geometry, g.thing);
-        if (kind !== 'boss_root') { cy = def.height / 2; mesh.position.y = -cy; }
+        if (kind !== this.def.spikes) { cy = def.height / 2; mesh.position.y = -cy; }
       }
       if (mesh) { mesh.frustumCulled = false; inner.add(mesh); }
-      inner.position.y = cy;
+      inner.position.y = inner.userData.cy = cy;
+      m.userData.kind = kind;
+      this.def.dress?.(this, m);
     }
     m.visible = kind !== 'charge';
     this.group.add(m);
@@ -182,6 +193,8 @@ export class BossFight {
     const r = this.r, b = r.b, D = this.def, T = this.warn, n = LANES.length;
     const mine = clamp(Math.round(b.u / 2.4) + 1, 0, n - 1);
     this.arm = 1;
+    const own = this.def.attack?.(this, code, mine, T);
+    if (own !== undefined) return own;
     if (code === 'B' || code === 'BB') {
       const a = this.rand(3) ? mine : this.rand(n), lanes = [a];
       if (code === 'BB') lanes.push((a + 1 + this.rand(n - 1)) % n);
@@ -242,7 +255,7 @@ export class BossFight {
     this.hp--; this.counters++; this.hud(); this.flash = 1;
     r.hitStop = 0.14; r.trauma = Math.min(1, r.trauma + 0.6); r.kick += 4; r.fovPunch(8);
     r.score += 500 * r.mult; r.invulnT = Math.max(r.invulnT, 1);
-    if (this.def.counter !== 'slam') { b.vh = 9; r.grounded = false; }
+    if (this.def.counter !== 'slam' && this.def.counter !== 'duck' && this.def.counter !== 'bounce') { b.vh = 9; r.grounded = false; }
     r.ctx.audio.crash?.(0.9); r.ctx.audio.star?.(3 - this.hp); r.ctx.platform.haptic('success');
     this.burstAt(this.rel, this.u, 2.5, 26);
     this.ring.visible = false; this.stars.visible = false;
@@ -282,8 +295,8 @@ export class BossFight {
       const waves = D.phases[this.phase], count = this.hard ? waves.length - 2 : waves.length;
       const charging = this.haz.some((h) => h.kind === 'charge');
       if ((this.next -= dt) <= 0 && !charging) {
-        if (this.wave < count) { this.attack(waves[this.wave++]); this.next = this.gapT; }
-        else if (!this.haz.length) { this.go('tired'); this.lane = this.rand(LANES.length); this.say(D.hint, 3.2); r.ctx.audio.chime?.(); }
+        if (this.wave < count) { this.next = this.gapT + (this.attack(waves[this.wave++]) || 0); }
+        else if (!this.haz.length) { this.go('tired'); this.lane = this.rand(LANES.length); D.tired?.(this); this.say(D.hint, 3.2); r.ctx.audio.chime?.(); }
       }
       if (!charging) this.rel += (AHEAD - this.rel) * Math.min(1, dt * 4);
     } else if (this.state === 'tired') {
@@ -292,7 +305,7 @@ export class BossFight {
       this.rel = this.t < 2.6 ? AHEAD * (1 - k) + 1.2 * k : 1.2 - (this.t - 2.6) * 5;
       this.u += (LANES[this.lane] - this.u) * Math.min(1, dt * 6);
       const du = Math.abs(b.u - this.u);
-      const hit = D.counter === 'ram' ? du < 1.7 && this.rel < 2.2
+      const hit = D.hit ? D.hit(this, du, dt) : D.counter === 'ram' ? du < 1.7 && this.rel < 2.2
         : D.counter === 'stomp' ? !r.grounded && b.h > 0.45 && du < 1.8 && this.rel < 3
           : landedSlam && du < 2.7 && this.rel < 7;
       if (hit && this.rel > -2) this.strike();
@@ -323,11 +336,11 @@ export class BossFight {
     }
 
     this.hazards(dt);
-    this.pose();
+    this.pose(dt);
   }
 
   hazards(dt) {
-    const r = this.r, b = r.b, tr = r.track;
+    const r = this.r, b = r.b, tr = r.track, D = this.def;
     let n = 0;
     const mark = (s, u, k = 1) => {
       if (n >= 64) return;
@@ -345,15 +358,17 @@ export class BossFight {
         this.shake = h.t < this.warn - 0.4 ? 1 : 0;
       } else h.rel = h.abs ? h.abs - b.s : h.rel - h.v * dt;
       const u = h.lane < 0 ? 0 : LANES[h.lane];
-      const root = h.kind === 'boss_root';
+      const root = h.kind === D.spikes;
       if (h.kind !== 'charge') {
         place(tr, h.mesh, b.s + h.rel, u, 0);
         const inner = h.mesh.userData.inner;
-        if (root) inner.scale.set(1, clamp((h.t - this.warn * 0.45) * 4, 0.04, 1), 1);
-        else inner.rotation.x += (h.v * dt) / Math.max(0.5, inner.position.y);
+        if (h.fall) D.move(this, h);
+        else if (root) inner.scale.set(1, clamp((h.t - (h.up ?? this.warn * 0.45)) * 4, 0.04, 1), 1);
+        else if (!D.still?.includes(h.kind)) inner.rotation.x += (h.v * dt) / Math.max(0.5, inner.position.y);
       }
       if (h.rel > 0.5) {
-        if (root) { for (let k = 0; k < 3; k++) mark(b.s + h.rel - 1.2 - k * 1.3, u, 1 + 0.2 * Math.sin(h.t * 14 - k)); }
+        if (h.fall) { /* its own red circle */ }
+        else if (root) { for (let k = 0; k < 3; k++) mark(b.s + h.rel - 1.2 - k * 1.3, u, 1 + 0.2 * Math.sin(h.t * 14 - k)); }
         else if (h.lane < 0) for (let l = 0; l < LANES.length; l++) mark(b.s + Math.max(1.5, h.rel - 2), LANES[l], 1.1);
         else for (let d = 2 + ((h.t * 9) % 2.4); d < h.rel; d += 2.4) mark(b.s + d, u);
       }
@@ -369,7 +384,7 @@ export class BossFight {
     this.marks.instanceMatrix.needsUpdate = true;
   }
 
-  pose() {
+  pose(dt) {
     const r = this.r, b = r.b, tr = r.track, s = b.s + this.rel, tired = this.state === 'tired';
     if (this.state === 'attack' && !this.haz.some((h) => h.kind === 'charge')) this.u += (0 - this.u) * 0.03;
     const bob = Math.abs(Math.sin(this.time * (tired ? 3 : 7))) * (tired ? 0.08 : 0.3);
@@ -381,6 +396,7 @@ export class BossFight {
     gear().mat.emissive.setScalar(this.flash * 0.7);
     for (let i = 0; i < this.limbs.length; i++) this.limbs[i].rotation.x = tired ? 0.5 : -2.4 * this.arm * (i ? 1 : 0.8) + Math.sin(this.time * 7 + i * Math.PI) * 0.18;
     if (this.head) this.head.rotation.x = tired ? 0.45 : this.shake ? 0.6 : -0.3 * this.arm + Math.sin(this.time * 4) * 0.05;
+    this.def.pose?.(this, tired, dt);
     place(tr, this.shadow, s, this.u, 0.05);
     this.shadow.visible = this.root.visible;
     this.ring.visible = tired;
@@ -390,7 +406,7 @@ export class BossFight {
     this.ring.scale.setScalar(1 + 0.12 * Math.sin(this.time * 12));
     for (let i = 0; i < 3; i++) {
       const a = this.time * 5 + i * 2.094;
-      tr.toWorld(s + Math.sin(a) * 2, this.u + Math.cos(a) * 2, 5 + 0.3 * Math.sin(a * 2), _v);
+      tr.toWorld(s + Math.sin(a) * 2, this.u + Math.cos(a) * 2, (this.def.starH || 5) + 0.3 * Math.sin(a * 2), _v);
       this.stars.setMatrixAt(i, _m.compose(_v, _q.identity(), _s.set(1, 1, 1)));
     }
     this.stars.instanceMatrix.needsUpdate = true;
