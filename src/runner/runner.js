@@ -841,7 +841,7 @@ export class Runner {
     if (play && this.introK0 > 0) this.introTick(rdt);
     if (this._introPend && this.countT <= 0 && this.introEl) {
       this._introPend = false; const ie = this.introEl; ie.style.visibility = ''; ie.style.animation = 'none'; void ie.offsetWidth; ie.style.animation = '';
-      setTimeout(() => { if (this.introEl === ie) ie.classList.add('badge'); }, 1500);
+      setTimeout(() => ie.remove(), 1500);      // (no corner badge after it: it sat on the multiplier)
     }
     if (play && this.countT <= 0) this.tickBanner(rdt);
     const beat = music.beat;

@@ -1261,6 +1261,7 @@ export class UI {
   hint(on, text = 'sürükle', ms = 2000) {
     this.el.hint.classList.toggle('hidden', !on);
     if (on) this.el.hint.lastElementChild.textContent = text;
+    if (on) this.el.hint.firstElementChild.hidden = !/KAYDIR|kaydır|sürükle|swipe|drag/i.test(text);      // (the hand only for a gesture: over a message it just muddied the words)
     clearTimeout(this._hintT);
     if (on) this._hintT = setTimeout(() => this.el.hint.classList.add('hidden'), Math.min(ms, 3500));   // no tip outstays 3.5 s
     if (on) fitLine(this.el.hint.lastElementChild, 0.7);
