@@ -71,7 +71,7 @@ const BOT_TINTS = [0xff9e8a, 0xffc766, 0xb9a2ff, 0xff9fd0, 0xbfe06a, 0x8fb4ff, 0
 // the banner under the minimap: one message at a time. P_DANGER (death, ring) > P_EVENT > P_SWALLOW > P_MINOR (streak, ranks, tips)
 const P_DANGER = 3, P_EVENT = 2, P_SWALLOW = 1, P_MINOR = 0, BANNER_MS = 2200, FEED_S = 3;
 // the named rivals start small and climb in visible steps (mass floor: +APEX_STEP every APEX_STEP_S s)
-const APEX_STEP = 250, APEX_STEP_S = 10, APEX_MAX = 1500;
+const APEX_STEP = 300, APEX_STEP_S = 10, APEX_MAX = 1500;
 const RAIN_PAL = [0xff4f86, 0xffc400, 0x2fd67a, 0x3fa8ff, 0xb070ff];
 const FOOD_PAL = [0xff5c8a, 0x3fb0ff, 0xffd02e, 0x3fe08a, 0xa86cff, 0xff8a3d, 0x22d6e0, 0xff4fd0];
 const VOWELS = 'aeıioöuü';
