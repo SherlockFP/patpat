@@ -32,7 +32,7 @@ assert.equal(vHostMsg({ t: 'evil' }), null);
 
 // snapshot
 const snap = () => ({
-  t: 's', hn: 2, pn: 40, pd: [], st: [0, 0, 0], pr: [0, 0, 0], wo: [0, 0], du: 0, bs: 0, zn: [0, 0, 0, 1100, 500, 0], fk: [-1, 0, -1, 0, -1, 0], hd: [],
+  t: 's', hn: 2, pn: 40, pd: [], st: [0, 0, 0], pr: [0, 0, 0], wo: [0, 0], mt: 0, du: 0, bs: 0, zn: [0, 0, 0, 1100, 500, 0], fk: [-1, 0, -1, 0, -1, 0], hd: [],
   c: [0, 1, 10, 10, 24], fd: [5, 100, 100, 1, 0xff0000], v: new Array(LIM.NVIR * 2).fill(0), p: Array.from({ length: LIM.NPUP * 3 }, (_, i) => (i % 3 === 2 ? 1 : 0)), me: [0, 0, 0, 0, 0, 0, 0],
 });
 const st = { started: true };
@@ -54,7 +54,7 @@ assert.ok(!bad((m) => { delete m.zn; }));
 assert.ok(!bad((m) => { m.fk[0] = 99; }));
 
 // start
-const start = () => ({ t: 'start', me: 1, seed: 123, owners: Array.from({ length: LIM.NOWN }, () => ['<b>x</b>', 0xffffff, 1, 'classic', 'classic']), food: new Array(LIM.FOOD * 2).fill(0), fc: [], pd: [] });
+const start = () => ({ t: 'start', map: 'classic', me: 1, seed: 123, owners: Array.from({ length: LIM.NOWN }, () => ['<b>x</b>', 0xffffff, 1, 'classic', 'classic']), food: new Array(LIM.FOOD * 2).fill(0), fc: [], pd: [] });
 const sm = start();
 assert.ok(vClientMsg(sm, { started: false }));
 assert.ok(!/[<>]/.test(sm.owners[0][0]));
@@ -62,6 +62,8 @@ assert.ok(!vClientMsg(start(), { started: true })); // second start ignored
 assert.ok(!vClientMsg(Object.assign(start(), { me: 99 }), { started: false }));
 assert.ok(!vClientMsg(Object.assign(start(), { food: [1, 2, 3] }), { started: false }));
 assert.ok(!vClientMsg(Object.assign(start(), { seed: NaN }), { started: false }));
+assert.ok(!vClientMsg(Object.assign(start(), { map: 'nope' }), { started: false })); // unknown map
+assert.ok(!vClientMsg(Object.assign(snap(), { mt: NaN }), { started: true })); // the map clock drives the ferry
 
 // misc host messages
 assert.ok(!vClientMsg({ t: 'sfx', k: '../../x' }, st));

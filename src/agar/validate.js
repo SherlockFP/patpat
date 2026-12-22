@@ -1,7 +1,8 @@
-// KARTOPU ARENA - pure validators for everything that arrives from the network (no imports, no DOM, runs under node).
+// KARTOPU ARENA - pure validators for everything that arrives from the network (no DOM, runs under node).
 // Rule: a peer is never trusted. Every number must be finite and in range, every array is length-capped, every string is
 // stripped / length-capped, and nothing from here is ever meant for innerHTML (the UI uses textContent only).
 // vSnap / vStart / vClientMsg sanitise IN PLACE (the object is a fresh deserialised message) and return true/false.
+import { MAP_IDS } from './proto.js';
 export const LIM = { R: 1100, CAP: 260, NOWN: 52, FOOD: 24000, SPARE: 800, NVIR: 90, NPUP: 40, NFORT: 3, MAXM: 60000, NPUPT: 5, MAXH: 8 };
 const FT = LIM.FOOD + LIM.SPARE;
 const W = LIM.R + 60; // world coordinate bound
@@ -66,7 +67,7 @@ export function vHostMsg(d) {
 // ---- client side: messages of the host
 function vSnap(m) {
   const L = LIM;
-  if (!isI(m.hn, 0, L.NOWN) || !isI(m.pn, 0, L.NOWN)) return false;
+  if (!isI(m.hn, 0, L.NOWN) || !isI(m.pn, 0, L.NOWN) || !isN(m.mt, 0, 1e6)) return false;
   if (!(m.bs === 0 || (Array.isArray(m.bs) && m.bs.length === 3 && isI(m.bs[0], 0, L.NOWN - 1) && isN(m.bs[1], -1e7, 1e7) && isN(m.bs[2], -1e7, 1e7)))) return false;
   if (!(m.du === 0 || (Array.isArray(m.du) && m.du.length === 7 && isI(m.du[0], 0, L.NOWN - 1) && isI(m.du[1], 0, L.NOWN - 1) && isN(m.du[2], -W, W) && isN(m.du[3], -W, W) && isN(m.du[4], -3 * W, 3 * W) && isN(m.du[5], -1e3, 1e3) && isN(m.du[6], -1e3, 1e3)))) return false;
   if (!nums(m.wo, 2, -1e4, 1e4) || !isI(m.wo[0], 0, 4)) return false;
@@ -93,6 +94,7 @@ function vSnap(m) {
 
 export function vStart(m) {
   const L = LIM;
+  if (!MAP_IDS.includes(m.map)) return false;
   if (!isI(m.me, 0, L.NOWN - 1) || !isN(m.seed, -2147483648, 2147483647)) return false;
   if (!Array.isArray(m.owners) || m.owners.length !== L.NOWN) return false;
   for (let i = 0; i < L.NOWN; i++) {
@@ -140,5 +142,5 @@ export function vPresence(d) {
   if (!d || typeof d !== 'object' || typeof d.code !== 'string' || !CODE_RE.test(d.code)) return null;
   if (d.gone) return { code: d.code, gone: true };
   const host = cleanName(d.host);
-  return { code: d.code, gone: false, name: host + ' odası', host, n: isI(d.n, 1, LIM.MAXH) ? d.n : 1, max: LIM.MAXH, v: isI(d.v, 0, 1000) ? d.v : -1 };
+  return { code: d.code, gone: false, map: MAP_IDS.includes(d.map) ? d.map : 'classic', name: host + ' odası', host, n: isI(d.n, 1, LIM.MAXH) ? d.n : 1, max: LIM.MAXH, v: isI(d.v, 0, 1000) ? d.v : -1 };
 }
