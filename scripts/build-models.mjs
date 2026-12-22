@@ -893,10 +893,50 @@ function repack() {
   packRuntime(manifest, fs.readFileSync(path.join(OUT_DIR, 'kenney.bin')));
 }
 
+// Skin models (assets-src/skins, only those a built set uses) keep their named nodes: public/models/skin_<key>.bin.gz =
+// gzip(u32 length of the JSON, JSON {parts:[{name, pivot, n, scale, off}]}, per part int16 xyz + uint8 sqrt(rgb) per vertex, non-indexed).
+export const SKIN_MODELS = ['cay_bardagi', 'ic_ice', 'ordek'];
+export async function packSkin(file) {
+  const [{ GLTFLoader }] = await Promise.all([import('three/examples/jsm/loaders/GLTFLoader.js')]);
+  const b = fs.readFileSync(file);
+  const { scene } = await new GLTFLoader().parseAsync(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength), '');
+  scene.updateMatrixWorld(true);
+  const parts = [], data = [];
+  let off = 0;
+  scene.traverse((o) => {
+    if (!o.isMesh) return;
+    const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry, P = g.attributes.position, C = g.attributes.color;
+    const e = o.matrixWorld.elements, pivot = [e[12], e[13], e[14]], pos = new Int16Array(P.count * 3), col = new Uint8Array(P.count * 3 + (P.count & 1));
+    const v = P.array.constructor === Float32Array ? null : true;   // (quantized sources read through getX)
+    let max = 1e-6;
+    const at = new Float64Array(P.count * 3);
+    for (let i = 0; i < P.count; i++) for (let j = 0; j < 3; j++) {
+      const w = e[j] * P.getX(i) + e[4 + j] * P.getY(i) + e[8 + j] * P.getZ(i);   // node rotation / scale baked, translation kept as the pivot
+      at[i * 3 + j] = w; max = Math.max(max, Math.abs(w));
+      col[i * 3 + j] = Math.round(Math.sqrt(Math.min(1, Math.max(0, C.getComponent(i, j)))) * 255);
+    }
+    const scale = max / 32767;
+    for (let i = 0; i < at.length; i++) pos[i] = Math.round(at[i] / scale);
+    parts.push({ name: o.name, pivot: pivot.map((x) => +x.toFixed(5)), n: P.count, scale, off });
+    data.push(Buffer.from(pos.buffer), Buffer.from(col.buffer)); off += pos.byteLength + col.byteLength;
+  });
+  let json = JSON.stringify({ parts });
+  while ((4 + json.length) % 4) json += ' ';
+  const head = Buffer.alloc(4); head.writeUInt32LE(json.length);
+  return { parts, bytes: zlib.gzipSync(Buffer.concat([head, Buffer.from(json), ...data]), { level: 9 }) };
+}
+async function buildSkins() {
+  for (const key of SKIN_MODELS) {
+    const out = await packSkin(path.join(ROOT, 'assets-src', 'skins', key + '.glb'));
+    fs.writeFileSync(path.join(OUT_DIR, `skin_${key}.bin.gz`), out.bytes);
+    console.log(`skin_${key}.bin.gz ${fmtBytes(out.bytes.length)} (${out.parts.map((x) => x.name + ' ' + x.n / 3).join(', ')})`);
+  }
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const k = process.argv.indexOf('--kit');
   if (k > 0) {
     const names = process.argv.slice(k + 1);
-    for (const n of names.length ? names : fs.readdirSync(path.join(ROOT, 'assets-src'))) buildKit(n);
+    for (const n of names.length ? names : fs.readdirSync(path.join(ROOT, 'assets-src'))) if (n === 'skins') await buildSkins(); else buildKit(n);
   } else (process.argv.includes('--pack') ? repack : main)();
 }

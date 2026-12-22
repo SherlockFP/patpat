@@ -21,6 +21,7 @@ import { dailySeed, dailyNumber } from './rng.js';
 import { PostFX, VISUAL_MODES, SU, patchMaterial, makeGovernor } from './shaders.js';
 import { makeSkin, disposeSkin, trailStyle, setGoldBall } from './skins.js';
 import { BallRig } from './ballrig.js';
+import { createReact } from './ballreact.js';
 import { Scenery, themeForLevel, skyOfTheme, SKY_CYCLE } from './scenery.js';
 import { loadModels, loadKitsFor } from './assets.js';
 import { applyKits } from './kitlib.js';
@@ -232,6 +233,8 @@ let menuHot = 0;   // the lobby draws at 15 fps; 30 for 2 s after a touch (a hop
 window.addEventListener('pointerdown', () => { menuHot = performance.now() + 2000; }, { passive: true, capture: true });
 const rig = new BallRig();      // effect-ball particles + rings + the hat: rides on the ball group, does not spin with it
 ball.group.add(rig.root);
+const react = createReact();   // how the ball is being played: skins, rides and their sounds react to it
+rig.play = (name, rate, vol) => audio.sample(name, rate, vol);
 const _dbs = new THREE.Vector2();
 const ui = new UI();
 const input = new Input(canvas);
@@ -280,16 +283,20 @@ function applySkin(id) {
   if (skin) disposeSkin(skin);
   skin = next;
   refreshRig();
+  applyTrail(save.selected('trail'));
+  // a set skin's pack is lazy: the plain ball stands in until it is here
+  next.pending?.then((ok) => { if (ok && skin === next) applySkin(id); });
 }
 let rigKey = '';
 function refreshRig() {
   let hat = null; try { hat = save.selected('hat') || null; } catch { hat = null; }
   if (hat === 'std') hat = null;
-  const key = skinId + '|' + skinLv + '|' + (hat || '');
+  const key = skin?.ride?.mesh.id + '|' + skinId + '|' + skinLv + '|' + (hat || '');
   if (key === rigKey) return;
   rigKey = key;
-  rig.set({ skin: skinId, level: skinLv, hat });
+  rig.set({ skin: skinId, level: skinLv, hat, obj: skin });
   if (rig.hat) patchMaterial(rig.hat.material);
+  if (rig.ride) patchMaterial(rig.ride.mesh.material);
 }
 // the character level ring follows meta.charLevel: rebuild only when the chosen ball or its level changed (menu / run start)
 function refreshSkin() {
@@ -301,7 +308,7 @@ function tintGold() {
   setGoldBall(true); // classic skin only; makeSkin re-applies the tint for every later build
 }
 function applyTrail(id) {
-  fx?.setTrailStyle(trailStyle(id));
+  fx?.setTrailStyle(id === 'classic' && skin?.trail ? skin.trail : trailStyle(id));   // (a set skin brings its own trail; a chosen one wins)
 }
 let closeShop = null;
 window.__cigSfx = audio;
@@ -1738,7 +1745,7 @@ function updateCamera(dt, snap = false) {
     back = clamp(fit, 5.4 + r * 1.2, 20); up = back * 0.33; ox = b.x + Math.sin(t) * 0.6;   // (just high enough to see the village over the ledge)
     ball.spin.rotateY(dt * 0.7);
   }
-  ball.rim.visible = menu;
+  ball.rim.visible = menu && !skin?.ride;   // (an upright toy is not a sphere: no rim shell)
   const ending = G.state === 'end' || G.state === 'result';
   if (ending) {
     const et = Math.min(G.endT, 6);
@@ -2034,9 +2041,10 @@ function frame(now) {
     camera.updateProjectionMatrix();
   }
   SU.uTime.value = now / 1000;
-  skin?.update?.(dt, now / 1000, ball.snow);
+  const rx = react.read(dt, ball, G.mode === 'runner' ? runner?.cmbN : G.combo);
+  skin?.update?.(dt, now / 1000, ball.snow, rx);
   renderer.getDrawingBufferSize(_dbs);
-  rig.update(dt, now / 1000, ball.snow.scale.x, _dbs.y, ball.group.visible);
+  rig.update(dt, now / 1000, ball.snow.scale.x, _dbs.y, ball.group.visible, rx);
   updateBallUniform();
   if (!zones?.render()) post.render(scene, camera);      // GİZLİ BÖLGE draws its own frame (+ outline pass) while active
   if (calm) warmMs = 0;   // (30 fps by choice is not a slow phone)

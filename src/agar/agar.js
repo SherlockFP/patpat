@@ -11,6 +11,9 @@ import { Town } from './town.js';
 import { Trails, Snowfall } from './snowfx.js';
 import { paintSnow, paintZones, paintIce, paintDrift, buildWall } from './ground.js';
 import { SKINS, TRAILS, makeSkin, disposeSkin } from '../skins.js';
+import { newRx } from '../ballreact.js';
+
+const IDLE_RX = newRx();
 const VALID_SKIN = new Set(SKINS.map((k) => k.id)), VALID_TRAIL = new Set(TRAILS.map((k) => k.id));
 const SKIN_COL = new Map(SKINS.map((k) => [k.id, parseInt(String((k.preview && (k.preview.b || k.preview.a)) || '#ffffff').slice(1), 16) || 0xffffff]));
 import { ArenaProps, TIER_NAMES, TIER_HINT, tierOfM } from './props.js';
@@ -481,12 +484,17 @@ export class AgarMode {
     let e = this.skinPool.get(id);
     if (e) return e;
     let skin;
-    try { skin = makeSkin(id); } catch { skin = makeSkin('classic'); }
+    try { skin = makeSkin(id, 0, true); } catch { skin = makeSkin('classic'); }
     const mesh = new THREE.InstancedMesh(skin.geometry, skin.material, CAP);
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); mesh.frustumCulled = false; mesh.count = 0;
     if (id === 'classic') { mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(CAP * 3).fill(1), 3); mesh.instanceColor.setUsage(THREE.DynamicDrawUsage); }
     this._scene.add(mesh);
     e = { skin, mesh, n: 0 }; this.skinPool.set(id, e); this.skinList.push(e);
+    skin.pending?.then((ok) => {   // a set skin's lazy pack arrived: the same mesh wears the real thing
+      if (!ok || this.skinPool.get(id) !== e) return;
+      const next = makeSkin(id, 0, true);
+      mesh.geometry = next.geometry; mesh.material = next.material; disposeSkin(e.skin); e.skin = next;
+    });
     return e;
   }
   /** set a player's skin/trail ids (unknown -> classic) and the colour derived from the skin */
@@ -3231,9 +3239,10 @@ export class AgarMode {
       const sq = o.boostT > 0, bk = c.bt > 0 ? Math.sin(Math.min(1, c.bt / 0.24) * Math.PI) * 0.2 : 0; // bump: short squash
       const pp = c.pop > 0 ? 1 + Math.sin(Math.min(1, c.pop / 0.3) * Math.PI) * 0.2 : 1; // swallow pop
       const sx = (sq ? r * 1.12 : r) * (1 + bk * 0.6) * pp, sy = (sq ? r * 0.8 : r) * (1 - bk) * pp;
-      if (this.faces && (o.skin === 'classic' || o.boss)) this.faceCand(i, c, o, sx, sy);
+      if (this.faces && (o.skin === 'classic' || o.boss || this.skinPool.get(o.skin)?.skin.face)) this.faceCand(i, c, o, sx, sy);
       const se = this.skinEntry(o.boss ? 'classic' : o.skin), k16 = se.n++;
       wmq(se.mesh.instanceMatrix.array, k16 * 16, c.x, sy, c.z, sx, sy, sx, c.qx, c.qy, c.qz, c.qw);
+      if (se.skin.upright) wm(se.mesh.instanceMatrix.array, k16 * 16, c.x, sy, c.z, sx);   // (an upright toy does not tumble)
       wm(sa, n * 16, c.x + r * 0.12, 0, c.z + r * 0.18, r * 1.6);
       const mine = c.o === this.me;
       if (mine && rim < 16) { wm(ra, rim * 16, c.x, sy, c.z, sx * 1.085); ra[rim * 16 + 5] = sy * 1.085; rim++; }
@@ -3254,7 +3263,7 @@ export class AgarMode {
     this.shadowMesh.count = n; this.shadowMesh.instanceMatrix.needsUpdate = true;
     for (let k = 0; k < this.skinList.length; k++) { const e = this.skinList[k]; // one update() per skin id per frame
       e.mesh.count = e.n; e.mesh.visible = e.n > 0;
-      if (e.n > 0) { e.mesh.instanceMatrix.needsUpdate = true; if (e.mesh.instanceColor) e.mesh.instanceColor.needsUpdate = true; if (e.skin.update) { try { e.skin.update(dt, this.time, e.mesh); } catch (er) { e.skin.update = null; } } }
+      if (e.n > 0) { e.mesh.instanceMatrix.needsUpdate = true; if (e.mesh.instanceColor) e.mesh.instanceColor.needsUpdate = true; if (e.skin.update) { try { e.skin.update(dt, this.time, e.mesh, IDLE_RX); } catch (er) { e.skin.update = null; } } }
     }
   }
 

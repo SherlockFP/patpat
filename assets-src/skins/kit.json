@@ -1,0 +1,79 @@
+[
+ {
+  "key": "cay_bardagi",
+  "height_m": 1.9,
+  "radius_m": 0.95,
+  "tris": 1108,
+  "skin": "cay_bardagi"
+ },
+ {
+  "key": "caydanlik",
+  "height_m": 2.45,
+  "radius_m": 1.67,
+  "tris": 1232,
+  "skin": "caydanlik"
+ },
+ {
+  "key": "terlik",
+  "height_m": 1.29,
+  "radius_m": 0.92,
+  "tris": 499,
+  "skin": "terlik"
+ },
+ {
+  "key": "ic_ice",
+  "height_m": 2.08,
+  "radius_m": 0.97,
+  "tris": 698,
+  "skin": "ic_ice"
+ },
+ {
+  "key": "ordek",
+  "height_m": 1.5,
+  "radius_m": 0.78,
+  "tris": 940,
+  "skin": "ordek"
+ },
+ {
+  "key": "kesif_araci",
+  "height_m": 0.45,
+  "radius_m": 0.46,
+  "tris": 838,
+  "skin": "kesif_araci"
+ },
+ {
+  "key": "kaplumbaga",
+  "height_m": 2.0,
+  "radius_m": 1.93,
+  "tris": 881,
+  "skin": "kaplumbaga"
+ },
+ {
+  "key": "baykus",
+  "height_m": 2.12,
+  "radius_m": 1.55,
+  "tris": 1380,
+  "skin": "baykus"
+ },
+ {
+  "key": "lokomotif",
+  "height_m": 1.8,
+  "radius_m": 2.43,
+  "tris": 1380,
+  "skin": "lokomotif"
+ },
+ {
+  "key": "dolmus",
+  "height_m": 1.96,
+  "radius_m": 1.43,
+  "tris": 1493,
+  "skin": "dolmus"
+ },
+ {
+  "key": "gramofon",
+  "height_m": 2.32,
+  "radius_m": 1.18,
+  "tris": 1016,
+  "skin": "gramofon"
+ }
+]

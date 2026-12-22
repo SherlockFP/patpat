@@ -1,6 +1,7 @@
 // Ball skins + trail styles for the customization shop. 100% procedural: geometry + vertex colors.
 //
-//   makeSkin(id)    -> { id, geometry, material, puff, update?(dt, time, mesh), textures? }
+//   makeSkin(id)    -> { id, geometry, material, puff, update?(dt, time, mesh, rx), textures?, ride?, rig?, trail?, snd?, face?, pending? }
+//                      set skins (skinpacks/) are lazy: until the pack is in, a plain snowball with `pending` (rebuild when it resolves)
 //   trailStyle(id)  -> { color, rainbow, glow, color2?, palette? }   (palette: hex list, used with rainbow:true)
 //   disposeSkin(s)  -> frees geometry / material / textures that makeSkin created
 //   SKINS / TRAILS  -> shop catalog (rarity, price, unlock);  RARITY, sortCatalog(list) -> shop ordering
@@ -12,6 +13,8 @@
 // Animated skins touch their buffers at <= ~30 Hz and never allocate per frame.
 import * as THREE from 'three';
 import { EFFECT_BALLS, buildEffectBall } from './effectballs.js';
+import { SKIN_SETS, SET_ROWS, BUILT_ROWS } from './skinpacks/catalog.js';
+export { SKIN_SETS, SET_ROWS };
 
 const TAU = Math.PI * 2;
 
@@ -131,6 +134,8 @@ export const SKINS = [
   { id: 'rs_ates', name: 'Rekor Ateşi', rarity: 'epic', price: 0, unlock: { challenge: 'rs_7' }, preview: { a: '#ffd23a', b: '#ff3a10', c: '#7a2a00', pattern: 'flame', glow: true } },
   { id: 'tac_top', name: 'Taç Topu', rarity: 'legendary', price: 0, unlock: { challenge: 'ch_arenaLead' }, preview: { a: '#ffe681', b: '#d8940c', c: '#7a4a00', pattern: 'tiles', glow: true } },
 ];
+
+SKINS.push(...BUILT_ROWS);
 
 // EFEKTLİ TOPLAR (effectballs.js): animated material + attached particles
 SKINS.push(...EFFECT_BALLS.map((d) => d.item));
@@ -2495,7 +2500,14 @@ function skinGen(kind, a, b, c, puff) {
       const n = fbm3(x * 2.1 + 3, y * 2.1 + 1, z * 2.1 + 7, 2);
       o.copy(n > 0.58 ? B : n > 0.54 ? C : A);
     },
-  }[kind] || ((x, y, z, o) => o.copy(A));
+    stars: (x, y, z, o) => {
+      const u = Math.floor(x * 3.2) + 8, v = Math.floor(y * 3.2) + 8, w = Math.floor(z * 3.2) + 8, h = hash3(u, v, w);
+      const d = Math.hypot(x * 3.2 + 8.5 - u - 1, y * 3.2 + 8.5 - v - 1, z * 3.2 + 8.5 - w - 1);
+      o.copy(h < 0.45 && d < 0.55 ? C : y > 0.25 + Math.sin(x * 4) * 0.15 ? A : B);
+    },
+    flame: (x, y, z, o) => { const t = y + Math.sin(Math.atan2(z, x) * 5) * 0.28 + (noise3(x * 4, y * 4, z * 4) - 0.5) * 0.3; o.copy(t < -0.15 ? C : t < 0.35 ? B : A); },
+  }[kind];
+  if (!paint) throw new Error('skinGen: unknown kind ' + kind);
   // glossy hand-painted look: soft per-face value noise + a specular sheen (the old version was a flat, matte icosphere)
   const geometry = buildSphere({
     detail: 6,
@@ -2754,15 +2766,36 @@ export function setGoldBall(on) {
   return tintGold(activeSkin, !!on);
 }
 
+// ---------- the lazy set packs (one chunk per set; BUILDERS grows as they arrive) ----------
+const PACK_OF = Object.fromEntries(SET_ROWS.map((r) => [r.id, r.set]));
+const PACKS = { sokak: () => import('./skinpacks/sokak.js'), oyuncak: () => import('./skinpacks/oyuncak.js') };
+const loading = {};
+/** resolves when makeSkin(id) can build the real thing (at once for every skin outside the set packs) */
+export function loadSkin(id) {
+  const set = PACK_OF[id];
+  if (!PACKS[set]) return Promise.resolve();
+  return (loading[set] ||= PACKS[set]().then(async (m) => { await m.load?.(); Object.assign(BUILDERS, m.BUILD); }).catch((e) => { delete loading[set]; throw e; }));
+}
+// Arena draws one InstancedMesh per skin: an upright toy becomes its rest pose (the caller must not spin it: skin.upright)
+function flatten(skin) {
+  const g = skin.ride.mesh.geometry.clone(), material = skin.ride.mesh.material.clone();
+  skin.ride.dispose(); skin.geometry.dispose(); skin.material.dispose();
+  Object.assign(skin, { geometry: g, material, ride: null, update: undefined, upright: true });
+}
+
 /** level (1-5, KARAKTER skins only) lights the level ring on the ball (ball.js reads material.userData.level); 0 / omitted = no ring. */
-export function makeSkin(id, level = 0) {
+export function makeSkin(id, level = 0, flat = false) {
   const key = BUILDERS[id] ? id : 'classic';
   const skin = BUILDERS[key](level | 0);
-  skin.id = key;
+  const wait = key !== id && PACKS[PACK_OF[id]];
+  if (wait) skin.pending = loadSkin(id).then(() => true, (e) => { console.warn('[skins] pack failed:', e); return false; });
+  skin.id = wait ? id : key;
   if (skin.material && !Array.isArray(skin.material)) {
     skin.material.userData.skinId = key; // (shaders / ball.js may key on it)
     if (ABILITIES[key] && level > 0) skin.material.userData.level = Math.min(5, level | 0);
+    if (skin.face) skin.material.userData.face = true;
   }
+  if (flat && skin.ride) flatten(skin);
   activeSkin = skin;
   liveSkins.push(skin);
   let gold = false;
@@ -2777,6 +2810,7 @@ export function disposeSkin(skin) {
   if (li >= 0) liveSkins.splice(li, 1);
   if (skin === activeSkin) activeSkin = liveSkins.length ? liveSkins[liveSkins.length - 1] : null;
   if (skin.geometry) skin.geometry.dispose();
+  skin.ride?.dispose();
   const mats = Array.isArray(skin.material) ? skin.material : [skin.material];
   for (const m of mats) {
     if (!m) continue;

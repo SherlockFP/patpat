@@ -8,6 +8,8 @@ import { cloneYeti } from './glb.js';
 import { BallRig } from './ballrig.js';
 import { buildYetiAcc } from './accessories.js';
 import { EFFECT_BY_ID } from './effectballs.js';
+import { newRx, stageFor } from './ballreact.js';
+import { loadSkin } from './skins.js';
 
 const N = 30; // ribbon points
 const _c = new THREE.Color(), _c2 = new THREE.Color();
@@ -32,6 +34,8 @@ export function createView(host, skinId) {
   const group = new THREE.Group(); scene.add(group);
   const rig = new BallRig(); scene.add(rig.root);      // effect-ball particles / rings / hat (follows the ball, never spins with it)
   let yAcc = null, evoT = 0, evoSt = -1, ballId = 'classic';
+  const rx = newRx();                                  // the 5 s show loop of a skin: roll, jump, land, hit, combo, size stages
+  let play = 0, jumpY = 0;
 
   let kind = '', it = null, skin = null, ball = null, ringM = null, halo = null, yeti = null, mixer = null, ribbon = null;
   let t = 0, deneT = 0, raf = 0, last = 0, dead = false, popT = 0, evT = 0, fxOn = false;
@@ -52,6 +56,7 @@ export function createView(host, skinId) {
   function makeBall(id) {
     ballId = id || 'classic';
     skin = makeSkin(ballId);
+    if (skin.pending) { const mine = skin; skin.pending.then((ok) => { if (ok && !dead && skin === mine) show(kind, it); }); }
     ball = new THREE.Mesh(skin.geometry, skin.material);
     ball.scale.setScalar(kind === 'skin' ? 1.1 : 0.85);
     if (skin.id === 'classic' && skin.material.emissive) skin.material.emissive.setHex(0x4a5666);      // (the game's sparkly snow shader is not patched in here)
@@ -106,7 +111,10 @@ export function createView(host, skinId) {
       return;
     }
     makeBall(k === 'skin' ? (item && item.id) : skinId);
-    rig.set({ skin: ballId, level: 0, hat: k === 'hat' ? item.id : null });
+    rig.set({ skin: ballId, level: 0, hat: k === 'hat' ? item.id : null, obj: skin });
+    const toyBall = !!(skin.ride || skin.rig);                                  // (toys stand taller than a ball: step the camera back)
+    cam.position.set(0, toyBall ? 3.3 : 3.4, toyBall ? 8.2 : 7.0); cam.lookAt(0, toyBall ? 0.35 : -0.2, 0);
+    play = 0;
     if (k === 'skin' || k === 'hat') return;
     if (k === 'trail') { const st = trailStyle(item.id); makeRibbon(st); glyphs.setEmit(st.emit); }
     else if (k === 'blast') { makeRibbon({ color: fx.col, color2: fx.col, glow: true, rainbow: !!fx.hue }); makeHalo(); }
@@ -126,10 +134,12 @@ export function createView(host, skinId) {
       if (yeti.userData.pulse) yeti.userData.mat.emissiveIntensity = 1 + yeti.userData.pulse * Math.sin(t * 3.5);
     }
     if (!ball) { glyphs.tick(dt, 0, 0, 0, 1, false); return; }
-    if (skin && skin.update) skin.update(dt, t, ball);
+    react(dt * sp());
+    if (skin && skin.update) skin.update(dt, t, ball, rx);
     const fx = (it && it.fx) || {};
     let bx = 0, by = 0, bz = 0;
-    if (kind === 'skin' || kind === 'emote' || kind === 'hat') { ball.rotation.y += dt * 0.9 * sp(); by = kind === 'emote' ? Math.abs(Math.sin(t * 3)) * 0.35 : 0.04 * Math.sin(t * 2); ball.position.set(0, by, 0); }
+    if (kind === 'skin' || kind === 'emote' || kind === 'hat') { ball.rotation.y += dt * 0.9 * sp(); by = kind === 'emote' ? Math.abs(Math.sin(t * 3)) * 0.35 : jumpY + 0.04 * Math.sin(t * 2); ball.position.set(0, by, 0);
+      const sq = 1 - rx.land * 0.18; if (kind === 'skin') ball.scale.set(1.1 / Math.sqrt(sq), 1.1 * sq, 1.1 / Math.sqrt(sq)); }
     else if (kind === 'trail' || kind === 'blast') {
       const a = t * 1.15;
       bx = Math.sin(a) * 2.2; bz = Math.cos(a * 2) * 0.55 - 0.3; by = -0.15 + 0.12 * Math.abs(Math.sin(t * 5));
@@ -165,6 +175,25 @@ export function createView(host, skinId) {
     }
     if (kind !== 'trail' && kind !== 'blast') glyphs.tick(dt, 0, 0, 0, 1, false);
   }
+  // one 5 s loop shows everything the skin does: roll 0-1.5, jump 1.5-2.4, land, hit at 3, combo 12 at 3.6; every loop grows one stage
+  function react(dt) {
+    const was = play % 5, loop = Math.floor(play / 5);
+    play += dt;
+    const at = play % 5, hit = (s) => was < s && at >= s, air = kind === 'skin' && at > 1.5 && at < 2.4;
+    rx.land = Math.max(0, rx.land - dt * 3); rx.hit = Math.max(0, rx.hit - dt * 2); rx.grow = Math.max(0, rx.grow - dt * 3);
+    if (hit(2.4)) rx.land = 1;
+    if (hit(3)) rx.hit = 1;
+    if (kind !== 'skin') { rx.speed = 0.6; rx.dist += dt * 6; return; }
+    jumpY = air ? Math.sin((at - 1.5) / 0.9 * Math.PI) * 0.55 : 0;
+    rx.air = air ? at - 1.5 : 0;
+    rx.speed = at < 3 ? 0.75 : 0.35;
+    rx.dist += dt * (2 + rx.speed * 5);
+    rx.turn = at < 1.5 ? Math.sin(at * 4.2) * 0.8 : 0;
+    rx.combo = at > 3.6 ? 12 : 0;
+    const stage = Math.max(loop % 5, stageFor(1, rx.combo));
+    if (stage > rx.stage) rx.grow = 1;
+    rx.stage = stage;
+  }
   function stompBurst(fx) {
     for (let i = 0; i < 12; i++) glyphs.spawn({ s: 'pixel', cols: fx.cols, size: 0.3, up: 3 + (fx.up || 0), sp: (fx.sp || 3) * 1.8, life: 0.8 }, 0, -0.9, 0, 0.8);
     if (fx.mist) for (let i = 0; i < 4; i++) glyphs.spawn({ s: 'smoke', cols: [fx.mcol || fx.cols[0]], size: 1, up: 0.6, sp: 3, life: 0.7, grow: 1 }, 0, -0.9, 0, 0.8);
@@ -198,7 +227,7 @@ export function createView(host, skinId) {
       if (st !== evoSt) { evoSt = st; const old = skin, lv = [1, 3, 5][st]; skin = makeSkin(ballId, lv); ball.geometry = skin.geometry; ball.material = skin.material; disposeSkin(old); rig.set({ skin: ballId, level: lv }); }
     }
     rig.root.position.copy(ball.position);
-    rig.update(dt, t, ball.scale.x, renderer.domElement.height, ball.visible);
+    rig.update(dt, t, kind === 'skin' ? 1.1 : ball.scale.x, renderer.domElement.height, ball.visible, rx);
   }
   function frame(now) {
     if (dead) return;

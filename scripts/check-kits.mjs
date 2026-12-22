@@ -4,10 +4,10 @@
 // Usage: node scripts/check-kits.mjs      (packs are made by: node scripts/build-models.mjs --kit)
 import fs from 'node:fs';
 import * as THREE from 'three';
-import { bakeGlb } from './build-models.mjs';
+import { bakeGlb, packSkin, SKIN_MODELS } from './build-models.mjs';
 import { MODE_KITS, kit, loadKit, loadKitsFor } from '../src/assets.js';
 
-const ROOT = new URL('../', import.meta.url), KITS = fs.readdirSync(new URL('assets-src/', ROOT));
+const ROOT = new URL('../', import.meta.url), KITS = fs.readdirSync(new URL('assets-src/', ROOT)).filter((k) => k !== 'skins');   // (skins: node-keeping packs, checked at the end)
 let fails = 0;
 const ok = (c, m) => { if (!c) { fails++; console.log('FAIL ' + m); } };
 let offline = true;
@@ -67,5 +67,14 @@ for (const k of KITS) {
   }
   console.log(`     ${k}: ${list.length} models, ${tris} tris`);
 }
+// skin models: the shipped pack is what the source bakes to, with the triangles kit.json names
+const skins = JSON.parse(fs.readFileSync(new URL('assets-src/skins/kit.json', ROOT), 'utf8'));
+for (const key of SKIN_MODELS) {
+  const src = skins.find((s) => s.key === key), baked = await packSkin(new URL(`assets-src/skins/${key}.glb`, ROOT).pathname);
+  const shipped = new URL(`public/models/skin_${key}.bin.gz`, ROOT), tris = baked.parts.reduce((a, p) => a + p.n / 3, 0);
+  ok(!!src && tris === src.tris, `skins/${key}: ${tris} triangles (kit.json ${src?.tris})`);
+  ok(fs.existsSync(shipped) && baked.bytes.equals(fs.readFileSync(shipped)), `skins/${key}: public/models is stale (node scripts/build-models.mjs --kit skins)`);
+}
+
 console.log(fails ? `check-kits: ${fails} failed` : 'check-kits: all ok');
 process.exit(fails ? 1 : 0);

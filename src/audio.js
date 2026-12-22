@@ -1679,6 +1679,8 @@ export const audio = {
   pof: guard(pof),
   /** Buff card chime; chime('end') = the falling pair for an expiring buff. */
   chime: guard(chime),
+  /** A named sample for a ball skin's own sounds (skinpacks). */
+  sample: guard((name, rate = 1, volume = 0.5) => { smp(name, volume, rate, 0, 0); }),
   /** Near miss: whoosh + tuned tick (alias of nearMiss). ~4 per second at most. */
   near: guard(nearMiss),
   /** Successful junction turn (alias of turnOk). */

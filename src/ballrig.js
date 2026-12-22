@@ -2,10 +2,14 @@
 //   effect layers : the pooled particles of an effect ball (effectballs.js `rig`): rise / fall / surf / out / orbit / sink / halo. One THREE.Points + one shared glyph atlas per layer = 1 draw call each
 //   rings         : thin comet rings round the ball (1 draw call each)
 //   hat           : a small merged mesh (accessories.js) on top that stays upright while the ball rolls (1 draw call)
+//   ride          : a set skin's upright toy (skin.ride = { mesh, update(dt, t, rx), dispose, hidesHat }; the skin owns and disposes it) + its own layers (skin.rig) and sounds (skin.snd)
 // No per-frame allocation: typed arrays are filled in place, every temp is module-level.
 import * as THREE from 'three';
 import { EFFECT_BY_ID, stageOf } from './effectballs.js';
 import { buildHat } from './accessories.js';
+import { newRx } from './ballreact.js';
+
+const IDLE = newRx();
 
 const GLY = ['dot', 'spark', 'smoke', 'star', 'flake', 'petal', 'heart', 'note', 'bubble', 'pixel', 'bolt', 'moon'];
 export const glyphIndex = (s) => Math.max(0, GLY.indexOf(s));
@@ -139,13 +143,16 @@ function makeRing(spec) {
 export class BallRig {
   constructor() {
     this.root = new THREE.Group(); this.root.name = 'ballrig';
-    this.layers = []; this.rings = []; this.hat = null; this.stage = 0; this.k = 1; this.t = 0;
+    this.layers = []; this.rings = []; this.hat = null; this.ride = null; this.snd = null; this.play = null; this.was = { land: 0, hit: 0, stage: 0, combo: 0 }; this.stage = 0; this.k = 1; this.t = 0;
     this.mk = { px: { value: 400 }, s: { value: 1 } };
     this.on = false;
   }
   /** skin = skin id (effect balls only get layers), level = KARAKTER level (mythic stage), hat = hat id or null */
-  set({ skin, level = 0, hat = null } = {}) {
+  set({ skin, level = 0, hat = null, obj = null } = {}) {
     this.clear();
+    for (const sp of obj?.rig || []) this.layers.push(new Layer(sp, this.root, this.mk));
+    if (obj?.ride) { this.ride = obj.ride; this.root.add(this.ride.mesh); if (this.ride.hidesHat) hat = null; }
+    this.snd = obj?.snd || null;
     const def = EFFECT_BY_ID[skin];
     if (def) {
       this.stage = def.myth ? stageOf(level) : 0;
@@ -154,16 +161,17 @@ export class BallRig {
       for (const r of def.rings || []) if ((r.st || 0) <= this.stage) { const m = makeRing(r); this.rings.push(m); this.root.add(m); }
     }
     if (hat) { this.hat = buildHat(hat); if (this.hat) this.root.add(this.hat.group); }
-    this.on = !!(this.layers.length || this.rings.length || this.hat);
+    this.on = !!(this.layers.length || this.rings.length || this.hat || this.ride || this.snd);
   }
   clear() {
     for (const l of this.layers) l.dispose(this.root);
     for (const r of this.rings) { this.root.remove(r); r.geometry.dispose(); r.material.dispose(); }
     if (this.hat) { this.root.remove(this.hat.group); this.hat.dispose(); }
-    this.layers.length = 0; this.rings.length = 0; this.hat = null; this.on = false; this.stage = 0; this.k = 1;
+    if (this.ride) this.root.remove(this.ride.mesh);
+    this.layers.length = 0; this.rings.length = 0; this.hat = null; this.ride = this.snd = null; this.on = false; this.stage = 0; this.k = 1;
   }
   /** call every frame: scale = ball radius in world units, viewH = canvas height in px */
-  update(dt, t, scale, viewH, visible = true) {
+  update(dt, t, scale, viewH, visible = true, rx = IDLE) {
     this.root.visible = visible && this.on;
     if (!this.on || !visible) return;
     this.root.scale.setScalar(scale); this.mk.s.value = scale; this.mk.px.value = viewH * 0.5;
@@ -173,9 +181,22 @@ export class BallRig {
       r.material.opacity = (sp.op || 0.7) * (0.85 + 0.15 * Math.sin(t * 3 + sp.r0 * 4));
       if (sp.hue) { r.material.color.setHSL((t * 0.4) % 1, 0.9, 0.62); }
     }
-    if (this.hat && this.hat.update) this.hat.update(dt, t);
+    if (this.ride) { this.ride.mesh.rotation.y = rx.yaw; this.ride.update(dt, t, rx); }
+    if (this.hat && this.hat.update) this.hat.update(dt, t, rx);
+    this.sound(rx);
+  }
+  // the skin's own sounds: [sample, rate, volume] on landing, on a hit, on a new size stage and at combo 10
+  sound(rx) {
+    const s = this.snd, w = this.was;
+    if (s && this.play) {
+      if (s.land && rx.land > w.land) this.play(s.land[0], s.land[1], s.land[2]);
+      if (s.stage && rx.stage > w.stage) this.play(s.stage[0], s.stage[1] + rx.stage * 0.12, s.stage[2]);
+      if (s.combo && rx.combo >= 10 && w.combo < 10) this.play(s.combo[0], s.combo[1], s.combo[2]);
+      if (s.hit && rx.hit > w.hit) this.play(s.hit[0], s.hit[1], s.hit[2]);
+    }
+    w.land = rx.land; w.hit = rx.hit; w.stage = rx.stage; w.combo = rx.combo;
   }
   /** meshes drawn (for the perf assert) */
-  calls() { return this.layers.length + this.rings.length + (this.hat ? 1 : 0); }
+  calls() { return this.layers.length + this.rings.length + (this.hat ? 1 : 0) + (this.ride ? 1 : 0); }
   dispose() { this.clear(); if (this.root.parent) this.root.parent.remove(this.root); }
 }

@@ -64,7 +64,7 @@ export class Ball {
   }
 
   reset(r) {
-    this.r = r;
+    this.r = this.r0 = r;
     this.x = 0; this.d = 0; this.y = 0;
     this.vx = 0; this.vy = 0;
     this.speed = 0;
@@ -119,11 +119,11 @@ export class Ball {
 
   applyScale() {
     this.snow.scale.setScalar(this.r * (1 + this.pp) * this.visK);
-    if (this.eyes) this.eyes.visible = this.snow.material?.userData?.skinId === 'classic';   // (faceFrame also hides it when the group is hidden)
+    if (this.eyes) this.eyes.visible = this.snow.material?.userData?.skinId === 'classic' || !!this.snow.material?.userData?.face;   // (faceFrame also hides it when the group is hidden)
   }
 
   /** one-shot expression: ball.emote('scared', 1.2, 3); a lower priority never cuts a higher one (priority 1 = flavour, 3 = danger, 5 = hit, 6 = end of run) */
-  emote(name, secs = 1, prio = 1) { const id = this.ids?.[name]; if (id !== undefined) this.face.emote(0, id, secs, prio); }
+  emote(name, secs = 1, prio = 1) { if (name === 'hurt' || name === 'ko') this.hits = (this.hits | 0) + 1; const id = this.ids?.[name]; if (id !== undefined) this.face.emote(0, id, secs, prio); }
 
   // the face pose that follows from the ball's own state (an emote overrides it)
   faceFrame(cam) {
