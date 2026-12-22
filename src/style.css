@@ -1694,8 +1694,13 @@ body:has(#pause:not(.hidden)) #toast-soft, body:has(#pause:not(.hidden)) #banner
 @media (min-width: 1200px) and (min-height: 900px) { #hud { --z: 1.25; } }
 @media (min-width: 1600px) and (min-height: 1100px) { #hud { --z: 1.5; } }
 @media (min-width: 1900px) and (min-height: 1250px) { #hud { --z: 1.7; } }
-@media (min-width: 1200px) and (min-height: 900px) { #hud { zoom: var(--z); left: calc(max(0px, (100vw - 1400px) / 2) / var(--z)); right: calc(max(0px, (100vw - 1400px) / 2) / var(--z)); } }
+@media (min-width: 1200px) and (min-height: 900px) { #hud { zoom: var(--z); left: calc(max(0px, (100vw - 1400px) / 2) / var(--z)); right: calc(max(0px, (100vw - 1400px) / 2) / var(--z)); }
+  #hud .hud-top .icon-btn.pause { left: calc(max(0px, (100vw - 1400px) / 2) / var(--z) + 8px); } }
 @media (min-width: 1600px) and (min-height: 1100px) { .fm-main > .fm-bot { zoom: 1.3; } }
 
 /* one thing at a time in play */
 body:has(.cmb.on) #cig-lv .cgl.zn, body.crush .cmb, body.crush #cig-banner, body:has(#hint:not(.hidden)) #cig-introchip { visibility: hidden; }
+
+/* short screens: the result card never runs under TEKRAR (it scrolls if it must) and drops its tip line on laptops */
+#result.rr .res-mid { overflow-y: auto; justify-content: safe center; }
+@media (min-aspect-ratio: 4/3) and (max-height: 800px) { #result.rr { gap: 4px; } #result.rr .res-extra { gap: 4px; margin-bottom: 0; } #result.rr .res-extra .rx-dim { display: none; } #result.rr #btn-retry { padding: 11px 0; font-size: 28px; } #result.rr .res-actions { gap: 7px; } #result.rr .res-pct { font-size: 56px; } }

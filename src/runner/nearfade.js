@@ -18,7 +18,7 @@ export function nearCut(mat, near = 3.5, far = 6, steep = 0.6) {
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vNcP; uniform float uNcOn;').replace('void main() {', `void main() {
   if (uNcOn > 0.5 && -vNcP.z < ${far.toFixed(2)}) {
     vec3 ncN = normalize(cross(dFdx(vNcP), dFdy(vNcP)));
-    if (abs(ncN.y) < ${steep.toFixed(2)} && clamp((-vNcP.z - ${near.toFixed(2)}) / ${(far - near).toFixed(2)}, 0.0, 1.0) <= max(0.35, fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))))) discard;   // (below ~0.35 it is gone: no ghost wall)
+    if (abs(ncN.y) < ${steep.toFixed(2)} && clamp((-vNcP.z - ${near.toFixed(2)}) / ${(far - near).toFixed(2)}, 0.0, 1.0) <= fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))) discard;
   }`);
   };
   const pk = mat.customProgramCacheKey ? mat.customProgramCacheKey.bind(mat) : null;

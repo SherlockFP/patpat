@@ -2159,7 +2159,7 @@ export class Environment {
     // the instanced decor gets its own pair: one material on both a Mesh and an InstancedMesh makes three rebuild the program key every draw
     this.matLitI = nearCut(this.matLit.clone()); this.matKitI = nearCut(kitMaterial());
     this._spins = []; this._m4 = new THREE.Matrix4(); this._m4b = new THREE.Matrix4(); this._gate = null;
-    this.cloudMat = nearCut(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), 17.5, 18, 1.01);      // (a puff within 18 m of the lens, as in a loop, is simply not drawn: no half-seen wall)
+    this.cloudMat = nearCut(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), 6, 12, 0.9);      // (a puff the lens nears fades out over 12 -> 6 m)
     this.matIce = nearFade(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, emissive: 0x0a2c55 }));
     this.matWall = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     this._wfTex = waterfallTexture();

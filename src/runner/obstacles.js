@@ -3915,7 +3915,7 @@ KIND.fog = {
     const rng = this.rng, n = 14;
     for (let i = 0; i < n; i++) {
       const f = this._frameOf(ob.s - ob.len / 2 + (i + rng.next()) * (ob.len / n)), sg = rng.chance(0.5) ? -1 : 1, sz = 4 + rng.next() * 3.5;
-      this._part(ob, 'puff', 0xf2f7ff, sg * (5.5 + rng.next() * 3), 2.2 + rng.next() * 3.5, 0, 0, sz * 1.5, sz * 0.8, sz, 0, 0, 0, f);
+      this._part(ob, 'puff', 0xf2f7ff, sg * (12 + rng.next() * 3), 2.2 + rng.next() * 3.5, 0, 0, sz * 0.8, sz * 0.45, sz * 0.6, 0, 0, 0, f);   // (small and well off the road: at 5.5 m and twice this size they were grey see-through walls over half the screen)
     }
   },
   hit(ob, ball, events) {
