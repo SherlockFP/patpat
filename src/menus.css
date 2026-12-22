@@ -1178,3 +1178,6 @@ html .fm-main > .fm-best .bk { display: block; }
 html .fm-main .fm-arena, html .fm-main .fm-modes .fm-mode { min-height: 44px; }
 @media (max-width: 340px) { .fm-top { gap: 3px; padding: 0 5px; } .fm-sgoal .sg-b { display: none; } }
 @media (max-width: 374px) { .fm-bot .fm-sgoal .sg-b { width: 34px; } }
+/* the long call to action needs the whole card (the YENİ tag would sit on it) */
+html .fm-main .fm-modes .fm-mode.first.fm-new::after { display: none; }
+@media (max-width: 374px) { html .fm-main .fm-mode .mtx small { font-size: 9.5px; letter-spacing: -0.2px; } }

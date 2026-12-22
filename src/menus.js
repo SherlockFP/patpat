@@ -2700,7 +2700,7 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
     // level road: the next milestone level (arena map, village plot, wardrobe effect)
     try {
       const li = meta.levelInfo(), m = meta.levelRoad().find((x) => x.milestone && !x.unlocked);
-      if (m) c.push({ rank: 3, name: `${tr('Sv')} ${m.level}: ${tr(m.milestone.name)}`, frac: Math.min(0.96, (li.level - 1 + li.cur / Math.max(1, li.need)) / Math.max(1, m.level - 1)) * 0.9, txt: `${li.level}/${m.level}`, fn: () => openLevelRoad() });
+      if (m) c.push({ rank: 3, name: `${tr('Sv')} ${m.level}: ${tr(m.milestone.name).split(' · ')[0]}`, frac: Math.min(0.96, (li.level - 1 + li.cur / Math.max(1, li.need)) / Math.max(1, m.level - 1)) * 0.9, txt: `${li.level}/${m.level}`, fn: () => openLevelRoad() });
     } catch { /* ignore */ }
     // late game (every town and the 100 levels done): KABUS crowns, then act crowns
     try {
@@ -2743,6 +2743,7 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
       if (first) r.cigSub.textContent = 'DAĞ 1';
       if (!keyOpen('cig')) r.cigSub.textContent = `🔒 Sv ${UNLOCK_LV.cig} · kasabayı ez`;
       r.sCig.classList.toggle('locked', !keyOpen('cig'));
+      r.sCig.classList.toggle('first', first);
     } catch { /* ignore */ }
 
     try {
@@ -2978,7 +2979,8 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
     };
     sh(r.crPill.el, 'gems'); sh(r.info, 'tasks'); sh(r.today, 'rails'); sh(r.railR, 'rails');
     sh(r.vil, 'rails'); sh(r.sPass, 'pass'); sh(r.arena, 'arena');
-    sh(r.sCig, 'cig'); r.sCig.style.display = ''; sh(r.sMap, 'map');   // (ÇIĞ shows from the first menu, locked: a town to want) sh(r.sShop, 'shop'); sh(r.sPow, 'shop'); sh(r.sMis, 'tasks');
+    sh(r.sCig, 'cig'); sh(r.sMap, 'map'); sh(r.sShop, 'shop'); sh(r.sPow, 'shop'); sh(r.sMis, 'tasks');
+    r.sCig.style.display = '';   // (ÇIĞ shows from the first menu, locked: a town to want)
     // one combined toast per unlock moment (run 1: the welcome card does the talking)
     if (fresh.length && runs >= 2 && !popped) {
       popped = true;
