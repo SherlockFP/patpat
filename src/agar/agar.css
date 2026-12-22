@@ -39,6 +39,7 @@
 #ag-root .ag-banner.p3 { background: rgba(190, 56, 32, .94); }
 #ag-root .ag-banner.p3 b { color: #fff; }
 #ag-root .ag-feed { align-items: center; margin: 0; }
+@media (min-width: 700px) { #ag-root .ag-mid { top: calc(var(--sat, 0px) + 14px); left: 260px; right: 260px; } }   /* wide screens: the messages leave the play area */
 #ag-root .ag-feed .f { min-height: 0; }
 #ag-root .ag-feed .f:empty { display: none; }
 

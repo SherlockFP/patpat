@@ -135,7 +135,7 @@ assert.ok(speedFor(1000) > 10.5 && speedFor(1000) > OLD.sp(1000) * 1.1, 'big bal
 assert.equal(speedFor(100), OLD.sp(100)); // small balls unchanged
 assert.ok(Math.abs(speedFor(150) - OLD.sp(150)) < 1e-9 && speedFor(151) < speedFor(150)); // continuous at 150
 // on screen (world speed / camera height, same formula as agar.js): a big ball no longer crawls, but bigger is still slower everywhere so small ones can escape
-const onScr = (m) => speedFor(m) / ((14 + 7.5 * KR * Math.sqrt(m)) * camLz(m));
+const onScr = (m) => speedFor(m) / ((14 + 11 * KR * Math.sqrt(m)) * camLz(m));
 for (const [a, b] of [[20, 150], [150, 500], [500, 1500], [1500, 5000]]) assert.ok(speedFor(b) < speedFor(a) && onScr(b) < onScr(a), 'bigger must stay slower: ' + a + ' vs ' + b);
 assert.ok(onScr(1500) >= 0.25 * onScr(150), 'm=1500 crosses the screen at >= 25% of m=150 (was 21%): ' + (onScr(1500) / onScr(150)).toFixed(3));
 // HIZ PEDİ: seeded like the rest of the terrain, on plain snow, clear of ramps
