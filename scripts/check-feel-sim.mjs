@@ -423,10 +423,10 @@ function junction(f, { secBefore = 0 } = {}) {
 
 // ---------- SCORE: numbers grow fast, skill clearly out-scores passive play ----------
 {
-  const run = (skilled, pens = false) => {
+  const run = (skilled, pens = false, seed = 6) => {
     const rnd0 = Math.random; let q = 99991; Math.random = () => ((q = (q * 1664525 + 1013904223) >>> 0) / 4294967296);   // same dice for both runs: only the player differs
     localStorage.removeItem('patpat.chapSeen');      // (seed 6: on seed 5 the passive ball now rolls through a ring that lights a BLAST; over seeds 5-8 the ratio is 2.05 with the forks, 2.09 before) (the forks offer unseen places: every run of this comparison starts with the same memory, so they all meet the same roads)
-    const h = make({ seed: 6 }), r = h.runner; goLive(h);
+    const h = make({ seed }), r = h.runner; goLive(h);
     const out = { s30: 0, s60: 0, d60: 0 }; let k = 0, nextNear = 3, nextOver = 5, nextPerfect = 12, jn = null;
     while (r.time < 60 && k++ < 6000 && r.state === 'play') {
       if (k % 8 === 0) r.obstacles.clearRange(r.b.s - 3, r.b.s + 130);       // an empty road: only the score formula is measured, no smash / snow / star windfalls
@@ -447,8 +447,10 @@ function junction(f, { secBefore = 0 } = {}) {
   };
   const p = run(false), s = run(true), sp = run(true, true);
   ok('both score runs lived the full 60 s (' + p.t.toFixed(0) + ' / ' + s.t.toFixed(0) + ' s, ' + p.cause + '/' + s.cause + ' at ' + Math.round(p.d60) + ' m)', p.t >= 59.9 && s.t >= 59.9);
-  const ratio = (s.s60 / s.d60) / (p.s60 / p.d60);
-  console.log(`score sim: passive ${Math.round(p.s30)} @30 s / ${Math.round(p.s60)} @60 s (${Math.round(p.d60)} m); skilled ${Math.round(s.s30)} / ${Math.round(s.s60)} (${Math.round(s.d60)} m); skilled/passive per metre = ${ratio.toFixed(2)}x`);
+  const perM = (s, p) => (s.s60 / s.d60) / (p.s60 / p.d60);
+  // the ratio is the mean of seeds 5-12: one seed swings 1.8-2.5 on dice alone (new geometry shifts Math.random). When RUSH landed: seed 6 alone 2.06 -> 1.99, seeds 5-12 2.06 -> 2.07
+  let ratio = perM(s, p); for (const seed of [5, 7, 8, 9, 10, 11, 12]) ratio += perM(run(true, false, seed), run(false, false, seed)); ratio /= 8;
+  console.log(`score sim: passive ${Math.round(p.s30)} @30 s / ${Math.round(p.s60)} @60 s (${Math.round(p.d60)} m); skilled ${Math.round(s.s30)} / ${Math.round(s.s60)} (${Math.round(s.d60)} m); skilled/passive per metre = ${ratio.toFixed(2)}x (mean of seeds 5-12)`);
   ok('a passive 30 s run already reads in the thousands (>= 1500)', p.s30 >= 1500);
   ok('a passive 60 s run reads in the several thousands (>= 4000)', p.s60 >= 4000);
   ok('skilled play out-scores passive 2x to 4x per metre', ratio >= 2 && ratio <= 4);

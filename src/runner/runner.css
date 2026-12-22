@@ -30,6 +30,7 @@
 
 /* daily word and SET chips: shown when a letter is taken, then gone */
 #hud.rush #hud-hunt, #hud.rush #hud-ident { animation: rnChip 2.2s both; }
+#hud.rush #hud-ident.pop { animation: idPop 0.8s cubic-bezier(.2, 1.6, .4, 1), rnChip 2.2s both; }
 @keyframes rnChip { 0% { opacity: 0; } 8%, 82% { opacity: 1; } 100% { opacity: 0; } }
 /* tutorial: a finger that swipes the way to go */
 .rn-finger { position: fixed; left: 50%; top: 68%; z-index: 33; pointer-events: none; --x: 0px; --y: 0px; }

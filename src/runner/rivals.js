@@ -4,6 +4,7 @@ import { makeRng } from '../rng.js';
 export const RIVAL_N = 30;
 /** Kardan rakipler: the league is made of the computer's snowmen. META prints RIVAL_NOTE under the list. */
 export const RIVAL_ICON = '⛄';
+export const RIVAL_TITLE = 'Kardan rakipler';
 export const RIVAL_NOTE = 'Bilgisayar rakipleri';
 export const RIVAL_NAMES = ['Ayşe', 'Mert', 'Deniz', 'Kerem', 'Zeynep', 'Efe', 'Elif', 'Can', 'Selin', 'Burak', 'Defne', 'Emre', 'Ece', 'Yiğit', 'Naz', 'Kaan', 'Irmak', 'Arda', 'Duru', 'Onur',
   'Yeti_Avcısı', 'Kar_Kral', 'Buz_Pati', 'Çığ_1907', 'Pofuduk', 'Kartopu_34', 'Zirve_06', 'Bora', 'Ilgaz', 'Tuna'];

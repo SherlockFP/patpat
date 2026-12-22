@@ -2805,6 +2805,19 @@ Object.assign(Obstacles.prototype, {
       else if (seg.pay === 'magnet' || seg.pay === 'helmet') this._powerUp(plan, seg.pay, m, laneOf(uAt(m)));
       else if (seg.pay === 'letter' && this.hunt) { this._pickup('dletter', m, uAt(m), LETTER_H[0], { rad: 1.0 }); this.next.dl = Math.max(this.next.dl, m + LETTER_REPEAT[0]); }
     }
+    // the DEPAR show: on every beat of the snake a fence to hop or a gate to thread (on the flake line), and a crowd of snowmen lining both edges.
+    // The first beat after the start is free, so the player is never asked for anything sooner than 1 s out of the corner.
+    const hw = p.hw || hwFor(NL);
+    for (let k = 1; a0 + (k + 0.25) * step < end - 0.3 * step; k++) {
+      const s = a0 + (k + 0.25) * step;
+      if (s < p.s0 || s >= p.s1) continue;
+      if (k & 1) {
+        this._static(plan, 'fence', s, 0, { uMin: LANES[0] - 1.2, uMax: LANES[NL - 1] + 1.2 });
+        const row = { s, ext: 1.2, free: 0, jump: true, route: laneOf(uAt(s)), pat: 'low', tm: 0, ph: 0, pi: 0, lethal: false, hard: false, hardN: 0, vert: true };
+        plan.rows.push(row); this.rowsLog.push(row);
+      } else this._mk(plan, { kind: 'gate', s, u: LANES[laneOf(uAt(s))], ext: 2, flagA: 0xffc83a, flagB: k & 2 ? 0xff6a3a : 0x3ad0ff });
+    }
+    for (let s = a0 + Math.ceil(Math.max(0, p.s0 - a0) / 7) * 7; s < Math.min(p.s1, end); s += 7) for (const sg of [-1, 1]) this._static(plan, 'snowman', s + (sg > 0 ? 3.5 : 0), sg * (hw + 0.25));
     this._carry = null; this._clock = Math.max(this._clock, seg.r0);
   },
 
