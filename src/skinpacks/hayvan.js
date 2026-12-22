@@ -132,16 +132,22 @@ function atesbocegi() {
   const at = [0, 0.3, 0];
   const jar = lathe([[0.01, 0], [0.7, 0.04], [0.9, 0.24], [0.92, 1.1], [0.68, 1.4], [0.6, 1.52]], 16);
   const N = 18;
+  // a night jar: a dark back half for the fireflies to shine against, a faint front half drawn after them
+  const half = (from, col) => P(new THREE.LatheGeometry(jar.parameters.points, 9, from, Math.PI), col, at);
+  const back = half(Math.PI / 2, [0x14345c, 0.92]), front = half(-Math.PI / 2, [0xbfe8ff, 0.2]);
+  jar.dispose();
   const b = build([
     ['jar', null, at],
-    ...Array.from({ length: N }, (_, i) => [`f${i}`, [bit(ico(0.14, 0), 0xfff200, [0, 0, 0]), ...[-1, 1].map((s) => bit(ico(0.08, 0), 0xffffff, [s * 0.14, 0.08, 0], null, [1.4, 0.4, 1]))], [0, 0, 0], 'jar']),
+    ['back', back, at, 'jar'],
+    ...Array.from({ length: N }, (_, i) => [`f${i}`, [bit(ico(0.16, 0), 0xfff200, [0, 0, 0]), ...[-1, 1].map((s) => bit(ico(0.08, 0), 0xffffff, [s * 0.14, 0.08, 0], null, [1.4, 0.4, 1]))], [0, 0, 0], 'jar']),
     ['lid', [bit(cyl(0.68, 0.7, 0.26, 16), 0xc1542f, [0, 1.91, 0]), bit(torus(0.66, 0.055, 4, 20), 0xf2d8a0, [0, 1.77, 0], [Math.PI / 2, 0, 0]), bit(torus(0.48, 0.045, 5, 16, Math.PI), 0xc9d2de, [0, 2.03, 0]),
       ...[-1, 1].map((s) => bit(box(0.13, 0.36, 0.05), 0xf2d8a0, [s * 0.16, 1.61, 0.7], [0, 0, s * 0.4]))], [0, 1.89, 0], 'jar'],
-    ['glass', [P(jar, [0x1a5a80, 0.36], at), bit(box(0.11, 0.8, 0.02), [WHITE, 0.6], [-0.55, 0.32, 0.8], [0, -0.6, 0])], at, 'jar'],
+    ['glass', [front, bit(box(0.11, 0.8, 0.02), [WHITE, 0.6], [-0.55, 1.05, 0.78], [0, -0.6, 0])], at, 'jar'],
   ]);
   const heart = Array.from({ length: N }, (_, i) => { const a = (i / N) * TAU; return [0.64 * Math.sin(a) ** 3, 0.3 + 0.043 * (13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a))]; });
   const F = Array.from({ length: N }, (_, i) => `f${i}`);
-  const material = toy({ alpha: true, shine: 140, spec: 0xffffff, emissive: 0x111100 });
+  const material = toy({ alpha: true, shine: 140, spec: 0xffffff, emissive: 0x161200 });
+  material.side = THREE.DoubleSide; material.forceSinglePass = true;
   const st = { h: 0, w: 0 };
   let was = 0, phase = 0, beat = 0, hold = 0;
   return ride(b, material, (p, dt, t, rx) => {
@@ -245,20 +251,20 @@ function tirtil() {
 
 // ---------- Dost Konvoyu (showpiece): the six friends walk a ring on top of a flowering meadow ball; one more joins per size step ----------
 function dostKonvoyu() {
-  const flowers = Array.from({ length: 28 }, (_, i) => {
-    const y = 1 - (i + 0.5) / 14, rr = Math.sqrt(1 - y * y), a = i * 2.39996, d = new THREE.Vector3(Math.cos(a) * rr, y, Math.sin(a) * rr);
+  const flowers = Array.from({ length: 20 }, (_, i) => {
+    const y = 1 - (i + 0.5) / 10, rr = Math.sqrt(1 - y * y), a = i * 2.39996, d = new THREE.Vector3(Math.cos(a) * rr, y, Math.sin(a) * rr);
     const e = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d));
     const col = [0xffffff, 0xffd23a, 0xff5ca8, 0x9a7aff, 0xff7a3a][i % 5];
     return [bit(new THREE.ConeGeometry(0.14, 0.05, 6, 1, true), col, [d.x * 0.93, d.y * 0.93, d.z * 0.93], [e.x, e.y, e.z]), bit(new THREE.OctahedronGeometry(0.06, 0), i % 5 === 1 ? 0xc9641a : 0xffd23a, [d.x * 0.97, d.y * 0.97, d.z * 0.97])];
   }).flat();
-  const ball = build([['body', [P(ico(0.92, 2), (x, y, z) => (cell(3, x, y, z) < 0.5 ? 0x5fb84a : 0x46993a)), ...flowers]]]);
+  const ball = build([['body', [P(ico(0.92, 1), (x, y, z) => (cell(3, x, y, z) < 0.5 ? 0x5fb84a : 0x46993a)), ...flowers]]]);
   // little friends, all facing +z, feet at y = 0
   const two = (y, z, r = 0.07, dx = 0.09) => [...eye(-dx, y, z, r, 0), ...eye(dx, y, z, r, 0)];
   const friends = [
     [bit(ico(0.3, 1), (x, y, z) => (cell(6, x, y, z) < 0.5 ? 0x4fa84e : 0x2c6e45), [0, 0.22, -0.04], null, [1, 0.72, 1.05]), bit(torus(0.27, 0.05, 3, 10), 0xe8cb78, [0, 0.17, -0.04], [Math.PI / 2, 0, 0]), bit(ico(0.18, 1), 0xa6d86b, [0, 0.32, 0.3]), ...two(0.37, 0.45)],
     [bit(torus(0.14, 0.12, 5, 10), 0xf08a55, [0, 0.38, -0.08], [0, Math.PI / 2, 0]), bit(ico(0.11, 1), 0xd8485e, [0, 0.38, -0.08]), bit(ico(0.2, 1), 0xf5e0b0, [0, 0.1, 0.1], null, [0.9, 0.5, 1.7]), bit(cyl(0.025, 0.03, 0.35, 4), 0xf5e0b0, [-0.08, 0.36, 0.34], [0, 0, 0.2]), bit(cyl(0.025, 0.03, 0.35, 4), 0xf5e0b0, [0.08, 0.36, 0.34], [0, 0, -0.2]), ...two(0.55, 0.34, 0.075, 0.12)],
     [bit(ico(0.3, 1), (x, y) => (y < 0.24 ? 0xfff8e1 : 0xffc93c), [0, 0.32, 0]), ...[-1, 0, 1].map((s) => bit(new THREE.ConeGeometry(0.06, 0.18, 4), 0xe8862a, [s * 0.2, 0.62 - Math.abs(s) * 0.07, 0], [0, 0, -s * 0.6])), ...[-1, 1].map((s) => bit(new THREE.ConeGeometry(0.11, 0.2, 3), 0xff8a2a, [s * 0.37, 0.3, 0], [0, 0, s * Math.PI / 2])), ...two(0.4, 0.27, 0.085, 0.12)],
-    [bit(ico(0.22, 1), [0xf4ff5a, 0], [0, 0.3, -0.12]), bit(ico(0.17, 1), 0x3a2a5a, [0, 0.38, 0.12]), ...[-1, 1].map((s) => bit(ico(0.17, 1), 0xdff4ff, [s * 0.24, 0.56, -0.05], [0, 0, s * 0.5], [1.3, 0.35, 0.8])), ...two(0.44, 0.25, 0.075, 0.08)],
+    [bit(ico(0.22, 0), [0xf4ff5a, 0], [0, 0.3, -0.12]), bit(ico(0.17, 0), 0x3a2a5a, [0, 0.38, 0.12]), ...[-1, 1].map((s) => bit(ico(0.17, 1), 0xdff4ff, [s * 0.24, 0.56, -0.05], [0, 0, s * 0.5], [1.3, 0.35, 0.8])), ...two(0.44, 0.25, 0.075, 0.08)],
     [bit(ico(0.3, 1), 0x8a6146, [0, 0.33, 0], null, [1, 1.12, 0.9]), bit(ico(0.2, 1), 0xe0bc90, [0, 0.23, 0.17], null, [1, 1, 0.7]), ...two(0.45, 0.28, 0.11, 0.13), bit(new THREE.ConeGeometry(0.05, 0.11, 4), 0xff8a2a, [0, 0.34, 0.34], [Math.PI, 0, 0]), ...[-1, 1].map((s) => bit(new THREE.ConeGeometry(0.09, 0.22, 4), 0x8a6146, [s * 0.2, 0.68, 0], [0, 0, -s * 0.4]))],
     [...[0, 1, 2].map((i) => bit(ico(0.17, 1), i % 2 ? 0x5cb82a : 0x8ae03a, [0, 0.16 + (i === 1 ? 0.04 : 0), -0.34 + i * 0.22])), bit(ico(0.21, 1), 0xa4ee4a, [0, 0.33, 0.28]), ...two(0.37, 0.46), ...[-1, 1].map((s) => bit(ico(0.06, 0), 0xff5ca8, [s * 0.13, 0.62, 0.28]))],
   ];

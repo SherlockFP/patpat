@@ -8,7 +8,7 @@ export const SKIN_SETS = [
   { id: 'gok', name: 'GÖKYÜZÜ', mode: 'ÇIĞ', built: true },
   { id: 'hayvan', name: 'YOL ARKADAŞLARI', mode: 'ARENA', built: true },
   { id: 'hava', name: 'HAVA DURUMU', mode: 'MACERA', built: false },
-  { id: 'masal', name: 'MASAL', mode: 'KÖYÜ IŞIT', built: false },
+  { id: 'masal', name: 'MASAL', mode: 'KÖYÜ IŞIT', built: true },
   { id: 'makine', name: 'MAKİNELER', mode: 'KÂBUS', built: false },
 ];
 

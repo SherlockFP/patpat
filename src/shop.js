@@ -270,7 +270,8 @@ const MODE_NOTE = { hop: 'YETİ RUSH', stomp: 'YETİ RUSH', blast: 'YETİ RUSH',
 // set skins that are an upright toy of their own: the hat is put away while they are worn
 const SKIN_HIDES = new Set(['midye', 'kumpir', 'dondurma', 'cay_bardagi', 'tezgah', 'topac', 'yayli_kutu', 'ordek', 'ic_ice', 'uctu_uctu', 'oyuncakci',
   'halkali', 'kesif_araci', 'kuyruklu_yildiz', 'tutulma', 'goktasi', 'ay_evresi', 'minik_evren',
-  'kaplumbaga', 'salyangoz', 'balon_baligi', 'atesbocegi', 'baykus', 'tirtil', 'dost_konvoyu']);
+  'kaplumbaga', 'salyangoz', 'balon_baligi', 'atesbocegi', 'baykus', 'tirtil', 'dost_konvoyu',
+  'dogan_kazan', 'tepegoz', 'golge_feneri', 'ucan_hali', 'yada_tasi', 'senlik_atesi', 'yeti_masali']);
 
 export function openShop({ save, onClose, onSelect, onGo } = {}) {
   if (activeClose) activeClose();
