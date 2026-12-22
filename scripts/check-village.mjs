@@ -1,5 +1,7 @@
 // Node check (no browser): YETİ KÖYÜ (src/village.js) built from a day-1, a day-30 and an all-conquered save through the real save + meta
-// modules. Asserts the slot counts, that later saves show more, and the draw-call budget (unique instanced types + the merged ground <= 25).
+// modules. Asserts the slot counts, that every locked slot is a plot (or the see-through next building), what a level-0 village already shows,
+// that later saves show more, and the mesh budget: still props are merged, so a village is at most ground + 2 merged + ghost + outline
+// (was: one InstancedMesh per type, <= 25 draw calls; now <= 5 meshes, signs add one more in a browser).
 // Run: node scripts/check-village.mjs
 const db = new Map();
 globalThis.localStorage = {
@@ -7,7 +9,9 @@ globalThis.localStorage = {
   getItem: (k) => db.get(k) ?? null, setItem: (k, v) => db.set(k, String(v)), removeItem: (k) => db.delete(k), clear: () => db.clear(),
 };
 const { buildPropLibrary } = await import('../src/props.js');
-const { Village, villageState, villagePlan, SLOT_N, BUY_N, TROPHY_N, buyTier, growTier } = await import('../src/village.js');
+const { Village, villageState, villageReady, SLOT_N, BUY_N, TROPHY_N, buyTier, growTier } = await import('../src/village.js');
+const { villagePlan } = await import('../src/villagebuild.js');
+await villageReady;
 const { MeshLambertMaterial } = await import('three');
 
 let fails = 0;
@@ -15,6 +19,8 @@ const ok = (c, msg) => { console.log((c ? 'ok   ' : 'FAIL ') + msg); if (!c) fai
 
 // the saves: progress the way the game stores it (cig.save.v1 + freemon.meta.v1), read back by a fresh save/meta pair per stage
 const SAVES = {
+  d0: { cl: 0, xp: 0, vl: [0, 0, 0, 0, 0, 0, 0, 0] },
+  d20: { cl: 14, xp: 6000, vl: [2, 1, 0, 0, 0, 0, 0, 0] },
   d1: { cl: 2, xp: 420, vl: [0, 0, 0, 0, 0, 0, 0, 0] },
   d30: { cl: 22, xp: 16000, vl: [3, 2, 1, 0, 0, 0, 0, 0] },
   all: { cl: 40, xp: 400000, vl: [5, 5, 5, 5, 5, 5, 5, 5] },
@@ -35,26 +41,46 @@ for (const [k, p] of Object.entries(SAVES)) {
   const v = new Village(lib, mat);
   v.build(st);
   const P = v.plan;
-  const built = P.slots.filter((s) => s.tier > 0).length, trophies = P.trophies.filter((t) => t.got).length;
-  out[k] = { built, trophies, calls: P.drawCalls, meshes: v.meshes.length + 1, level: st.level };
-  console.log(`     ${k}: player level ${st.level}, buildings ${built}/${SLOT_N}, trophies ${trophies}/${TROPHY_N}, draw calls ${P.drawCalls} (meshes ${v.meshes.length + 1})`);
-  ok(P.slots.length === SLOT_N && P.slots.length >= 12 && P.slots.length <= 20, `${k}: ${SLOT_N} slots (12-20)`);
+  const built = P.slots.filter((x) => x.tier > 0).length, trophies = P.trophies.filter((t) => t.got).length;
+  const tris = v.meshes.reduce((n, m) => n + (m.isMesh ? (m.geometry.index?.count ?? m.geometry.attributes.position.count) / 3 : 0), 0);
+  const count = (re) => P.items.filter((x) => re.test(x.type)).length;
+  out[k] = { built, trophies, level: st.level, plots: count(/^plot$/) };
+  console.log(`     ${k}: player level ${st.level}, buildings ${built}/${SLOT_N}, trophies ${trophies}/${TROPHY_N}, ${P.types.length} types, ${v.meshes.length} meshes, ${Math.round(tris / 1000)}k triangles`);
+  ok(P.slots.length === SLOT_N, `${k}: ${SLOT_N} slots`);
+  ok(P.slots.every((x) => x.tier || x.id === P.ghost || P.items.some((i) => i.type === 'plot' && i.tag === 's' + x.id)), `${k}: every locked slot has a plot (or is the next building)`);
+  ok(P.ghost === null || (st.open[P.ghost] && !st.levels[P.ghost]), `${k}: the see-through building is an open, unbuilt one`);
   ok(P.trophies.length === TROPHY_N, `${k}: one trophy pedestal per ÇIĞ world`);
-  ok(P.drawCalls <= 25 && v.meshes.length + 1 === P.drawCalls, `${k}: draw calls ${P.drawCalls} <= 25 (one InstancedMesh per type + the ground)`);
-  ok(P.slots.every((s) => s.tier >= 0 && s.tier <= 3), `${k}: every slot has one of 3 looks (or is empty)`);
+  ok(v.meshes.length <= 5, `${k}: ${v.meshes.length} meshes <= 5`);
+  ok(tris <= 110000, `${k}: ${Math.round(tris)} triangles <= 110000`);
+  ok(P.smoke.length >= 1 && count(/^campfire$/) === 1 && count(/pine/) >= 10, `${k}: smoke, a campfire and ${count(/pine/)} pines`);
   ok(!v.build(st), `${k}: an unchanged state does not rebuild`);
   v.dispose();
 }
+ok(out.d0.built === 0 && out.d0.plots >= SLOT_N - 1, `level 0: ${out.d0.plots} plots around the first cabin`);
 ok(out.d1.built < out.d30.built && out.d30.built < out.all.built, `buildings grow: d1 ${out.d1.built} < d30 ${out.d30.built} < all ${out.all.built}`);
 ok(out.d1.trophies === 0 && out.d30.trophies === 4 && out.all.trophies === 8, `trophies follow conquered worlds: ${out.d1.trophies} / ${out.d30.trophies} / ${out.all.trophies}`);
 ok(out.all.built === SLOT_N, 'the all-conquered save fills every slot');
-// worst case for the budget: every slot at every look, every trophy (and the procedural fallbacks: the Kenney set is missing in node)
+// every level and tier builds a plan whose types are few enough to stay merged
 let worst = 0;
 for (let L = 0; L <= 100; L += 5) for (let lv = 0; lv <= 5; lv++) {
-  const P = villagePlan({ levels: Array(BUY_N).fill(lv), open: Array(BUY_N).fill(true), trophies: Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8].map((w) => [w, 1])), level: L });
-  worst = Math.max(worst, P.drawCalls);
+  const P = villagePlan({ levels: Array(BUY_N).fill(lv), open: Array(BUY_N).fill(true), cost: Array(BUY_N).fill(150), unlock: Array(BUY_N).fill(1), trophies: Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8].map((w) => [w, 1])), level: L });
+  worst = Math.max(worst, P.types.length);
 }
-ok(worst <= 25, `worst-case draw calls with every Kenney type present ${worst} <= 25`);
+ok(worst <= 48, `worst-case distinct types with every kit model present ${worst} <= 48`);
+{ // a bought level pops that slot up in its own group
+  const v = new Village(lib, mat), st = { levels: [1, 0, 0, 0, 0, 0, 0, 0], open: [true, true, false, false, false, false, false, false], cost: Array(8).fill(150), unlock: [1, 3, 6, 10, 16, 24, 34, 46], trophies: {}, level: 3 };
+  v.build(st);
+  ok(v.popId === -1, 'the first build pops nothing');
+  v.build({ ...st, levels: [1, 1, 0, 0, 0, 0, 0, 0] });
+  ok(v.popId === 1 && v.popGroup?.children.length >= 1, 'a purchase pops the bought slot');
+  v.dispose();
+}
 ok([0, 1, 2, 3, 4, 5].map(buyTier).join() === '0,1,2,2,3,3' && growTier(0, 1) === 0 && growTier(0, 2) === 1 && growTier(0, 14) === 2 && growTier(0, 32) === 3, 'look tiers from building level / player level');
+{ // speech: never the same line twice running
+  const { line, LINES } = await import('../src/villagelife.js');
+  let again = 0, prev = '';
+  for (let i = 0; i < 300; i++) { const t = line('record'); if (t === prev) again++; prev = t; }
+  ok(!again && ['town', 'record', 'lost'].every((m) => LINES[m].length === 3), 'three lines per mood, never the same twice running');
+}
 console.log(fails ? `check-village: ${fails} failed` : 'check-village: all ok');
 process.exit(fails ? 1 : 0);

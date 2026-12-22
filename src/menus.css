@@ -141,10 +141,12 @@
   background: linear-gradient(180deg, #ffffff, #dfeaff); color: var(--ink); text-shadow: none; box-shadow: 0 4px 0 var(--ink2), 0 8px 12px rgba(10, 20, 60, 0.35); animation: fmBubble 3.2s ease-in-out infinite alternate;
 }
 .fm-best::after { content: ""; position: absolute; z-index: -1; left: 50%; bottom: -11px; width: 16px; height: 16px; margin-left: -8px; transform: rotate(45deg); background: #dfeaff; border: 0 solid var(--ink); border-right-width: 3px; border-bottom-width: 3px; border-radius: 0 0 5px 0; }
-.fm-best .bk { display: block; font-size: 11px; line-height: 1; letter-spacing: 0.12em; color: #5a7196; }
-.fm-best .lg { font-weight: 900; text-shadow: 0 1px 0 rgba(8, 22, 48, 0.55); letter-spacing: 0.04em; }
-.fm-best .bv { display: block; margin-top: 2px; font-size: 22px; line-height: 1.05; color: var(--orange-dark); white-space: nowrap; }
-.fm-best .bs { display: block; margin-top: 2px; font-size: 12px; line-height: 1.1; white-space: nowrap; }
+.fm-best { display: grid; grid-template-columns: auto auto; column-gap: 10px; align-items: center; justify-content: center; padding: 4px 12px 5px; top: 2px; }
+.fm-best .bk { grid-column: 1; text-align: left; font-size: 11px; line-height: 1.15; letter-spacing: 0.06em; color: #5a7196; white-space: nowrap; }
+.fm-best .lg { display: block; font-weight: 900; letter-spacing: 0.02em; }
+.fm-best .lg:empty { display: none; }
+.fm-best .bv { grid-column: 2; font-size: 20px; line-height: 1.05; color: var(--orange-dark); white-space: nowrap; }
+.fm-best .bs { grid-column: 1 / -1; margin-top: 1px; font-size: 11px; line-height: 1.1; white-space: nowrap; }
 @keyframes fmBubble { from { transform: translateX(-50%) translateY(0) rotate(-1.5deg); } to { transform: translateX(-50%) translateY(-4px) rotate(1deg); } }
 .fm-achoo {
   position: absolute; left: 50%; top: 40%; transform: translateX(-50%) scale(0.3) rotate(-6deg); opacity: 0; pointer-events: none; white-space: nowrap; font-size: 34px; text-shadow: var(--ol);
@@ -295,11 +297,11 @@
   .fm-tag { display: none; }
   .fm-play { min-height: 70px; font-size: 42px; }
   .fm-sb .ic { width: 42px; height: 42px; font-size: 19px; }
-  .fm-best { top: 14px; }
+  .fm-best { top: 6px; }
   .fm-bot { gap: 9px; padding-bottom: calc(var(--sab, env(safe-area-inset-bottom, 0px)) + 10px); }
   .fm-info { margin-bottom: 8px; gap: 4px; }
   .fm-mr { height: 23px; }
-  .fm-best .bv { font-size: 21px; }
+  .fm-best .bv { font-size: 19px; }
 }
 @media (max-height: 680px) {
   .fm-info { margin-bottom: 14px; padding: 5px 8px 6px; }
@@ -328,7 +330,7 @@
 .fm-ov {
   position: absolute; inset: 0; z-index: 60; display: flex; flex-direction: column;
   padding-top: calc(var(--sat, env(safe-area-inset-top, 0px)) + 10px);
-  background: linear-gradient(180deg, rgba(118, 183, 250, 0.98) 0%, rgba(188, 224, 255, 0.99) 55%, rgba(233, 245, 255, 0.99) 100%);
+  background: linear-gradient(180deg, #76b7fa 0%, #bce0ff 55%, #e9f5ff 100%);
   animation: fmIn 0.22s ease-out;
 }
 @keyframes fmIn { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
@@ -1151,3 +1153,38 @@ button.fm-licbtn { display: block; margin: 0 auto; border: 0; background: none; 
 .fm-cbtns { display: flex; gap: 12px; }
 .fm-sum .sl { white-space: nowrap; }
 .fm-sum .sr { white-space: nowrap; }
+
+/* YETİ KÖYÜ: what a villager says (villagelife.js places it) */
+.fm-main > .fm-bubble, .fm-bubble { position: fixed; left: 0; top: 0; z-index: 5; max-width: 190px; padding: 6px 10px; border-radius: 13px; border: 2.5px solid #17345c; background: #fff; color: #17345c; font: 800 12px/1.25 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; text-align: center; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity 0.2s; }
+.fm-bubble.on { opacity: 1; visibility: visible; }
+/* (style.css drops the label on short screens: a bare number says nothing) */
+html .fm-main > .fm-best .bk { display: block; }
+
+/* ---- HOME: light cards with ink text carry no dark text shadow ---- */
+.fm-row, .fm-seacard, .fm-stamp, .fm-lcard, .fm-wheel .wres, .fm-ftcard, .fm-shelf .fm-shcap { text-shadow: none; }
+/* the slim goal strip is still a 44 px target */
+.fm-bot .fm-sgoal, .fm-sgoal { position: relative; }
+.fm-sgoal::after { content: ""; position: absolute; inset: -10px 0; }
+.fm-main .fm-modes .fm-mode.locked { filter: grayscale(0.55); }
+.fm-vrow .fm-ad .nx { color: #0f7a3a; }
+.fm-cghead { flex: none; display: flex; flex-direction: column; gap: 8px; width: 100%; max-width: 520px; margin: 8px auto 0; padding: 0 16px 2px; }
+.fm-cghead > * { width: 100%; margin: 0; }
+.fm-rn.ring { border-color: #f2b632; box-shadow: 0 0 0 3px #ffd84a, 0 4px 0 #8a5a10; }
+@media (max-width: 374px) {
+  .fm-resov .fm-rchips { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+  .fm-resov .fm-rchips > :not(.hero):last-child:nth-child(even) { grid-column: 1 / -1 !important; }
+}
+/* 44 px targets for the slim pills and the short-screen mode cards (their ::after is taken: the box itself grows) */
+html .fm-main .fm-arena, html .fm-main .fm-modes .fm-mode { min-height: 44px; }
+@media (max-width: 340px) { .fm-top { gap: 3px; padding: 0 5px; } .fm-sgoal .sg-b { display: none; } }
+@media (max-width: 374px) { .fm-bot .fm-sgoal .sg-b { width: 34px; } }
+/* the long call to action needs the whole card (the YENİ tag would sit on it) */
+html .fm-main .fm-modes .fm-mode.first.fm-new::after { display: none; }
+@media (max-width: 374px) { html .fm-main .fm-mode .mtx small { font-size: 9.5px; letter-spacing: -0.2px; } }
+/* short phones: the result card fits one screen (the missed goal is already ticked off in its row) */
+@media (max-height: 700px) {
+  .fm-resov.tight { gap: 4px; }
+  .fm-resov.tight .fm-rhint { display: none; }
+  .fm-resov.tight .fm-rgoal { padding-top: 1px; padding-bottom: 1px; }
+}
+.fm-main > .fm-bubble { text-shadow: none; }

@@ -34,7 +34,7 @@ const LEVELS_PER_ACT = 10;
 // YETİ KÖYÜ: the 8 buildings bought with ❄️ (meta.village slots) and the 8 ÇIĞ worlds whose trophy stands on the plaza
 const VB_NAME = ['Köy Konağı', 'Fırın', 'Kızak Atölyesi', 'Sıcak Çikolata', 'Kayak Dükkanı', 'Buz Hamamı', 'Postane', 'Gözlemevi'];
 const VB_ICON = ['🏛️', '🥐', '🛷', '☕', '🎿', '♨️', '📮', '🔭'];
-const TROPHY_ICON = { clocktower: '🕰️', gondola_station: '🚡', ship: '🚢', castle: '🏰', stadium: '🏟️', radio_tower: '📡', rocket_pad: '🚀', water_tower: '🗼' };
+const TROPHY_ICON = { castle: '🏰', ski_jump: '🎿', galleon: '🚢', clocktower: '🕰️', stadium: '🏟️', tower_spire: '🏙️', sky_castle: '✨', observatory: '🔭' };
 const WORD = 'PATPAT';
 const ACT_SUF = ['i', 'yi', 'ü', 'ü', 'i', 'yı', 'yi', 'i', 'u', 'u']; // Turkish accusative: Act 1'i, 2'yi, 3'ü ...
 // open-source notices shown in Settings (MIT needs the notice to ship with the app; the CC0 credits are courtesy)
@@ -273,6 +273,7 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
   // ============================================================================================ toasts
 
   const toastQ = [];
+  let popped = false;   // what already asked for attention on this visit to the menu: false | 'level' | true | 'other'
   let toastBusy = false;
   const toastSeen = new Map();
   const toastOnce = new Set(); // each stamp toast at most once per session
@@ -570,7 +571,7 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
       const cap = el('div', 'fm-shcap', '');
       for (const it of items) { const t = el('div', `fm-troph ${cls}`, it.icon); t.title = it.name; t.addEventListener('click', () => { cap.textContent = it.name; }); bd.appendChild(t); }
       const lk = (locked || []).slice(0, Math.max(3, Math.min(5, 6 - items.length)));
-      const hint = (it) => `🔒 ${tr(it.name)}${it.desc ? ': ' + tr(it.desc) : ''}`;   // (each piece translated on its own: the joined line has no dictionary entry)
+      const hint = (it) => `🔒 ${tr(it.name)}${it.desc ? ': ' + tr(it.desc).replace(/^(?:YETİ RUSH|YETI RUSH|ÇIĞ|AVALANCHE|MACERA|ADVENTURE|ARENA)\s*[:·]\s*/i, '') : ''}`;   // (each piece translated on its own: the joined line has no dictionary entry)
       for (const it of lk) { const t = el('div', `fm-troph lock ${cls}`, it.icon); t.title = `${it.name} (kilitli)`; t.appendChild(el('span', 'lk', '🔒')); t.addEventListener('click', () => { cap.textContent = hint(it); }); bd.appendChild(t); }
       if (!items.length && lk.length) cap.textContent = hint(lk[0]);   // an empty shelf still says what its first badge wants
       if (!items.length && !lk.length) bd.appendChild(el('div', 'fm-empty', 'Henüz yok...'));
@@ -738,6 +739,7 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
       } catch { /* ignore */ }
       try {
         const v = meta.village();
+        p.list.appendChild(rowOf('📖', 'ALBÜM', 'Yuttukların burada birikir', button('fm-btn sm', 'AÇ', () => { closePanel(true); cb.onAlbum?.(); })));
         p.list.appendChild(rowOf('🏡', 'YETİ KÖYÜ', v.available ? `Köy vergisi: +${v.coins} ❄️` : 'Bugün toplandı · yarın yine gel', v.available ? button('fm-btn sm glow', 'TOPLA', after(rew(() => { const g = meta.collectVillage(); cb.onVillage?.(); return g; }))) : button('fm-btn sm', 'AÇ', () => openVillage())));
       } catch { /* ignore */ }
 
@@ -1333,7 +1335,7 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
     lvTimer = setTimeout(() => {
       if (!mainOpen) return;
       if (boxEl || modalEl || activePanel || resultEl || wheelEl || wheelPending() || (refs && refs._ftueBusy)) { scheduleLevelUp(1500); return; }
-      try { if (meta.pendingLevelUps().length) openLevelUp(); } catch { /* ignore */ }
+      try { if ((popped === false || popped === 'level') && meta.pendingLevelUps().length) openLevelUp(); } catch { /* ignore */ }
     }, delay);
   }
 
@@ -1347,12 +1349,14 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
     for (const x of meta.levelRoad()) {
       const rw = x.reward || {}, m = x.milestone;
       const ic = m ? (m.type === 'village' ? '🏡' : m.type === 'arena' ? '🗺️' : '✨') : rw.unlock ? '🔓' : rw.shard ? '🧩' : rw.crystals ? '💎' : rw.coins ? '❄️' : '⛄';
-      const n = add(el('div', `fm-rn${x.unlocked ? ' on' : ''}${m ? ' ms' : ''}${x.level === li.level ? ' cur' : ''}`), el('b', '', String(x.level)), el('i', '', ic), el('small', '', m ? m.name : rw.coins ? '+' + rw.coins : rw.shard ? '+' + rw.shard.n : rw.unlock ? tr(UNLOCK_NAMES[rw.unlock] || rw.unlock) : ''));
+      const n = add(el('div', `fm-rn${x.unlocked ? ' on' : ''}${m ? ' ms' : ''}${x.level === li.level ? ' cur' : ''}`), el('b', '', String(x.level)), el('i', '', ic), el('small', '', m ? m.name : rw.unlock ? tr(UNLOCK_NAMES[rw.unlock] || rw.unlock) : rw.coins ? '+' + rw.coins : rw.shard ? '+' + rw.shard.n : ''));
+      if (m && m.type === 'prestige') n.classList.add('ring');   // past level 100: a gold ring every 10th
       if (x.level === li.level) cur = n;
       strip.appendChild(n);
     }
     strip.addEventListener('touchmove', (e) => e.stopPropagation(), { passive: true });
     p.list.appendChild(strip);
+    try { const c = meta.crownRoad(), rings = meta.prestige(); p.list.appendChild(el('div', 'fm-note', `👑 Taç yolu: ${c.filter((x) => x.got).length}/${c.length}${rings ? ` · 🟡 Altın Halka ×${rings}` : ''}`)); } catch { /* ignore */ }
     const nx = meta.levelRoad().find((x) => x.milestone && !x.unlocked);
     p.list.appendChild(el('div', 'fm-note', nx ? `Sıradaki büyük ödül: SEVİYE ${nx.level} · ${nx.milestone.name}` : 'Tüm yol tamam!'));
     p.list.appendChild(el('div', 'fm-note', 'Her koşu XP verir. Her 5 seviyede 💎, her 15 seviyede yeni bir köy arsası.'));
@@ -1365,6 +1369,11 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
   // A bottom sheet over the 3D village (it stays visible): the daily tax, the 8 buildings (level, cost, effect), the settlers and the trophies.
   function openVillage(focus) {
     const p = openPanel({ id: 'village', title: 'YETİ KÖYÜ', pills: ['coins'] });
+    // the sheet covers the bottom: the lobby's own cards go, the camera glides to the chosen slot
+    const show = (id) => { focus = id; for (const r of p.list.querySelectorAll?.('.fm-vrow') || []) r.classList.toggle('focus', +r.dataset.slot === id); cb.onVillageFocus?.(id); };
+    refs?.root.classList.add('fm-under');
+    p.onClose = () => { refs?.root.classList.remove('fm-under'); cb.onVillageFocus?.(null); };
+    cb.onVillageFocus?.(focus ?? null);
     const draw = () => {
       const v = meta.village(), L = meta.levelInfo().level;
       const k = p.body.scrollTop;
@@ -1377,17 +1386,23 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
       });
       if (!v.available) col.disabled = true;
       p.list.appendChild(col);
+      p.list.appendChild(button('fm-btn blue', '📖 ALBÜM', () => { sfx('open'); closePanel(true); cb.onAlbum?.(); }));
       p.list.appendChild(el('div', 'fm-sec', 'BİNALAR'));
       for (const x of v.slots) {
         const r = el('div', `fm-row fm-vrow${x.id === focus ? ' focus' : ''}`);
         const lvl = el('div', 'fm-vlv');
         for (let i = 1; i <= 5; i++) lvl.appendChild(el('i', i <= x.level ? 'on' : ''));
-        const desc = !x.open ? `🔒 Açılış: SEVİYE ${x.unlock}` : x.cost ? `+4 ❄️/gün · ${buyTier(x.level + 1) > buyTier(x.level) ? 'yeni görünüm' : 'daha büyük'}` : 'EN ÜST SEVİYE';
+        const pk = x.perk;   // what the building gives: now -> next (meta); the plain tax line if it is missing
+        const desc = !x.open ? `🔒 Açılış: SEVİYE ${x.unlock}` : pk ? '' : x.cost ? `+4 ❄️/gün · ${buyTier(x.level + 1) > buyTier(x.level) ? 'yeni görünüm' : 'daha büyük'}` : 'EN ÜST SEVİYE';
+        const dEl = el('div', 'fm-ad', desc);
+        if (x.open && pk) add(dEl, el('span', '', pk.now), pk.next ? el('span', 'nx', ' → ') : null, pk.next ? el('b', 'nx', pk.next) : null);
         const right = !x.open || !x.cost ? null : button(`fm-btn sm${x.cost <= coins() ? ' glow' : ''}`, `${fmt(x.cost)} ❄️`, () => {
           if (!meta.buyVillage(x.id)) { sfx('error'); toast({ icon: '❄️', title: 'Kar tanesi yetmiyor', sub: `${fmt(x.cost)} ❄️`, ms: 1600 }); return; }
-          sfx('confirm'); confetti(24); p.refreshPills(true); cb.onVillage?.(); draw(); if (mainOpen) updateMain();
+          sfx('confirm'); platform.haptic('success'); p.refreshPills(true); show(x.id); cb.onVillage?.(); draw(); if (mainOpen) updateMain();
         });
-        add(r, el('div', 'fm-aico', VB_ICON[x.id]), add(el('div', 'fm-amid'), el('div', 'fm-an', VB_NAME[x.id]), el('div', 'fm-ad', desc), lvl), right);
+        add(r, el('div', 'fm-aico', VB_ICON[x.id]), add(el('div', 'fm-amid'), el('div', 'fm-an', VB_NAME[x.id]), dEl, lvl), right);
+        r.dataset && (r.dataset.slot = x.id);
+        r.addEventListener('click', (e) => { if (e.target?.closest?.('button')) return; sfx('click'); show(x.id); });
         p.list.appendChild(r);
         if (x.id === focus) requestAnimationFrame(() => { try { r.scrollIntoView({ block: 'center' }); } catch { /* ignore */ } });
       }
@@ -1417,6 +1432,7 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
   function villageTap(hit) {
     if (!hit) return false;
     sfx('click');
+    if (hit.kind === 'villager') return true;   // (the village answers with a wave and a line)
     if (hit.kind === 'trophy') { trophyToast(hit.w); return true; }
     if (hit.buy) openVillage(hit.id);
     else { const k = hit.id - BUY_N; toast({ icon: '🏠', title: 'YERLEŞEN AİLE', sub: `${hit.tier ? 'Taşındı' : 'Taşınacak'}: SEVİYE ${GROW_AT[k]}`, ms: 1800 }); }
@@ -2148,7 +2164,7 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
         if (resultEl !== ov) return;
         starEls[i].classList.add('on');
         sfx('confirm');
-        try { if (navigator.vibrate) navigator.vibrate(i === stars - 1 ? [18, 30, 28] : 14); } catch { /* ignore */ }
+        platform.haptic(i === stars - 1 ? 'success' : 'light');
         if (i === stars - 1) confetti(stars >= 3 ? 90 : 40);
       }, 250 + i * 200);   // (each star lights together with its ticked row, all within ~650 ms)
     }
@@ -2165,7 +2181,7 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
       ov.appendChild(gl);
     }
 
-    const chips = [...new Set((Array.isArray(d.chips) ? d.chips.slice() : []).concat(rewardChips(rw)))];   // (one flake tile, even when the caller also passes one)
+    const chips = [...new Set((Array.isArray(d.chips) ? d.chips.slice() : []).concat(rewardChips(rw)))].filter((c) => keyOpen('season') || !c.startsWith('🧣'));   // (one flake tile, even when the caller also passes one)
     if (chips.length) {
       const rc = el('div', 'fm-rchips');
       const nh = chips.length - (/^(⚪|🏘️)/.test(chips[0]) ? 1 : 0), cols = nh <= 3 ? Math.max(1, nh) : (nh % 2 === 0 && nh !== 6 ? 2 : 3);
@@ -2323,6 +2339,7 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
     plan.stars.forEach((g, i) => goals.appendChild(add(el('div', 'fm-lgoal' + (i < stars ? ' got' : '')), el('span', 'gs', '★'), el('span', '', g.text))));
     if (plan.crown) goals.appendChild(add(el('div', 'fm-lgoal crown' + (kCrown(n) ? ' got' : '')), el('span', 'gs', '👑'), el('span', '', plan.crown.text)));
     card.appendChild(goals);
+    if (plan.town) card.appendChild(el('div', 'fm-lbest', `Kasabada: ${specialIcons(n)}${plan.boss ? ' · Patron 👹' : ''}`));
     if (plan.intro) card.appendChild(add(el('div', 'fm-lintro'), el('span', 'ii', plan.intro.icon), el('span', '', plan.intro.text)));
     if (best && stars > 0) card.appendChild(el('div', 'fm-lbest', 'REKOR ' + '⭐'.repeat(stars) + '☆'.repeat(3 - stars) + ' · ' + fmtM(best.size) + ' m · ' + fmtTons(best.tons) + (best.time ? ' · ' + fmtSec(best.time) : '')));
     card.appendChild(button('fm-btn big green', 'OYNA ▶', () => { sfx('confirm'); closeCard(); cigStart(n); }));
@@ -2330,6 +2347,13 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
     p.el.appendChild(card);
     cardRef = { back, card };
   }
+
+  // the special buildings of a mountain's town (mirrors townbuild.js HOT / nHot: that module is lazy)
+  const HOT_AT = [[1, '🎆'], [4, '💧'], [6, '🎁'], [8, '⚡'], [13, '💨']];
+  const specialIcons = (n) => {
+    const kinds = HOT_AT.filter((h) => n >= h[0]).map((h) => h[1]), news = kinds.pop(), order = [news, ...kinds.map((_, i) => kinds[(i + n) % kinds.length])];
+    return [...new Set(Array.from({ length: n < 2 ? 1 : n < 10 ? 2 : n < 25 ? 3 : 4 }, (_, i) => order[i % order.length]))].join(' ');
+  };
 
   function shake(b) { b.classList.add('fm-shake'); sfx('error'); setTimeout(() => b.classList.remove('fm-shake'), 340); }
 
@@ -2354,12 +2378,14 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
     const np = dagPlan(next);
     const q = button('fm-btn big green fm-cgq' + (kabusMode ? ' kabus' : ''), '', () => { sfx('confirm'); cigStart(next); });
     add(q, el('b', '', kabusMode ? 'KABUS ▶' : cleared >= DAG_COUNT ? 'SON KASABA ▶' : 'SONRAKİ KASABA ▶'), el('small', '', (kabusMode ? 'KABUS ' : 'DAĞ ') + next + ' · ' + np.name));
-    list.appendChild(q);
+    const top = el('div', 'fm-cghead');   // stays put while the map scrolls under it
+    top.appendChild(q);
+    p.el.insertBefore(top, p.body);
     if (kabusOpen()) {
       const kr = button('fm-cgrow kabus' + (kabusMode ? ' on' : ''), '', () => { kabusMode = !kabusMode; openCigLevels(); });
       let kn = 0; try { kn = Object.keys(meta.mastery().kabus).length; } catch { /* ignore */ }
       add(kr, el('span', 'ic', kabusMode ? '⛰️' : '👑'), add(el('span', 'tx'), el('b', '', kabusMode ? 'DAĞLARA DÖN' : 'KABUS MODU'), el('small', '', kabusMode ? 'Normal dağlar' : '👑 ' + kn + '/' + DAG_COUNT + ' · daha zor, 2x ❄️')));
-      list.appendChild(kr);
+      top.appendChild(kr);
     }
 
     // the mountain path: one winding SVG trail down the 40 mountains, 8 per theme band (zig-zag per band), a town beside every 5th (boss) node
@@ -2470,6 +2496,7 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
   }
 
   function startCig() {
+    if (!keyOpen('cig')) { if (refs) shake(refs.sCig); toast({ icon: '🔒', title: `Sv ${UNLOCK_LV.cig}'de açılır`, sub: 'Bir koşu daha!', ms: 1600 }); return; }
     try { meta.setMode('cig'); } catch { /* ignore */ }
     openCigLevels();
   }
@@ -2593,7 +2620,7 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
     const mMap = modeBtn('camp c-map', 'macera', 'MACERA', () => goMacera(), 'Macera');
     const mCig = modeBtn('cig c-cig', 'cig', 'ÇIĞ', () => startCig(), 'Çığ');
     r.modes = add(el('div', 'fm-modes'), mMap.b, mCig.b);
-    r.mapSub = mMap.sub; r.cigSub = mCig.sub; r.sMap = mMap.b; r.sCig = mCig.b; r.bCig = mCig.bdg;
+    r.cigName = mCig.b.querySelector?.('.mtx b'); r.mapSub = mMap.sub; r.cigSub = mCig.sub; r.sMap = mMap.b; r.sCig = mCig.b; r.bCig = mCig.bdg;
     bot.appendChild(r.modes);
     r.today = button('fm-today', '', () => { sfx('open'); openToday(); }, 'Bugün: ödüller ve görevler');
     r.todayBdg = el('span', 'fm-tbdg off', '');
@@ -2639,17 +2666,18 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
     return Math.max(0, Math.min(1, (se.tokens - lo) / Math.max(1, nxt.need - lo)));
   }
 
-  // SIRADAKİ HEDEF: the nearest goal (mission -> next multiplier, MACERA act, ÇIĞ town, village building, level-road milestone, late-game crowns); highest fraction wins, ties keep this order
+  // SIRADAKİ HEDEF: exactly one next step. A new player (below level 8) gets them in this order: the next town, the cheapest village building, the
+  // next level milestone, then a mission. Later the nearest one wins (ties keep this order), and the Star Storm joins.
   function nearGoal() {
     const open = keyOpen;
-    const c = [];
+    const c = [], lv = (() => { try { return meta.levelInfo().level; } catch { return 1; } })();
     try {
       const rows = meta.missions(), m = meta.multiplier();
       if (open('tasks') && rows.length && m < meta.maxMultiplier()) {
         let nr = null;   // the actual next mission (closest to done), not the abstract set
         for (const x of rows) if (!x.done && x.goal > 0 && (!nr || x.value / x.goal > nr.value / nr.goal)) nr = x;
-        if (nr) c.push({ name: nr.text, frac: Math.min(1, nr.value / nr.goal), txt: `${Math.floor(nr.value)}/${nr.goal}`, fn: () => openMissions() });
-        else c.push({ name: `Görev seti → ×${m + 1}`, frac: 1, txt: `${rows.length}/${rows.length}`, fn: () => openMissions() });
+        if (nr) c.push({ rank: 4, name: nr.text, frac: Math.min(1, nr.value / nr.goal), txt: `${Math.floor(nr.value)}/${nr.goal}`, fn: () => openMissions() });
+        else c.push({ rank: 4, name: `Görev seti → ×${m + 1}`, frac: 1, txt: `${rows.length}/${rows.length}`, fn: () => openMissions() });
       }
     } catch { /* ignore */ }
     try {
@@ -2658,21 +2686,21 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
     } catch { /* ignore */ }
     try {
       const n = save.cigNext();
-      if (open('cig') && (save.cigCleared() | 0) < DAG_COUNT) { const pc = save.cigTownPct(n); c.push({ name: `Kasaba ${n}`, frac: pc / 100, txt: `%${pc}`, fn: () => startCig() }); }
+      if (open('cig') && (save.cigCleared() | 0) < DAG_COUNT) { const pc = save.cigTownPct(n); c.push({ rank: 1, name: `Kasaba ${n}`, frac: pc / 100, txt: `%${pc}`, fn: () => startCig() }); }
     } catch { /* ignore */ }
     try {
       const sm = stormOf(), n = sm.ids.length, got = sm.ids.filter((i) => sm.got[i]).length;
-      if (open('map') && n && got < n) c.push({ name: 'Fırtına x2', frac: 2 + got / n, txt: `${got}/${n}`, fn: () => { try { meta.setMode('camp'); } catch { /* ignore */ } openMap(sm.ids.find((i) => !sm.got[i])); } });   // the live x2 event beats the slow goals
+      if (lv >= 8 && open('map') && n && got < n) c.push({ name: 'Yıldız Fırtınası: 2 kat ödül', frac: 0.5 + 0.4 * got / n, txt: `${got}/${n}`, fn: () => { try { meta.setMode('camp'); } catch { /* ignore */ } openMap(sm.ids.find((i) => !sm.got[i])); } });
     } catch { /* ignore */ }
     // YETİ KÖYÜ: the cheapest open building upgrade (how close the wallet is)
     try {
       const v = meta.village(), nx = v.slots.filter((x) => x.open && x.cost).sort((a, b) => a.cost - b.cost)[0];
-      if (open('rails') && nx) c.push({ name: `${tr('Köy')}: ${tr(VB_NAME[nx.id])} ${nx.level + 1}`, frac: Math.min(0.97, coins() / nx.cost), txt: `${fmt(Math.min(coins(), nx.cost))}/${fmt(nx.cost)} ❄️`, fn: () => openVillage(nx.id) });
+      if (open('rails') && nx) c.push({ rank: 2, name: `${tr('Köy')}: ${tr(VB_NAME[nx.id])} ${nx.level + 1}`, frac: Math.min(0.97, coins() / nx.cost), txt: `${fmt(Math.min(coins(), nx.cost))}/${fmt(nx.cost)} ❄️`, fn: () => openVillage(nx.id) });
     } catch { /* ignore */ }
     // level road: the next milestone level (arena map, village plot, wardrobe effect)
     try {
       const li = meta.levelInfo(), m = meta.levelRoad().find((x) => x.milestone && !x.unlocked);
-      if (m) c.push({ name: `${tr('Sv')} ${m.level}: ${tr(m.milestone.name)}`, frac: Math.min(0.96, (li.level - 1 + li.cur / Math.max(1, li.need)) / Math.max(1, m.level - 1)) * 0.9, txt: `${li.level}/${m.level}`, fn: () => openLevelRoad() });
+      if (m) c.push({ rank: 3, name: `${tr('Sv')} ${m.level}: ${tr(m.milestone.name).split(' · ')[0]}`, frac: Math.min(0.96, (li.level - 1 + li.cur / Math.max(1, li.need)) / Math.max(1, m.level - 1)) * 0.9, txt: `${li.level}/${m.level}`, fn: () => openLevelRoad() });
     } catch { /* ignore */ }
     // late game (every town and the 100 levels done): KABUS crowns, then act crowns
     try {
@@ -2681,7 +2709,7 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
       if (k.done && an < 10) c.push({ name: 'Perde tacı', frac: 0.5 + 0.4 * an / 10, txt: `👑 ${an}/10`, fn: () => goMacera() });
     } catch { /* ignore */ }
     let best = null;
-    for (const g of c) if (!best || g.frac > best.frac) best = g;
+    for (const g of c) if (!best || (lv < 8 ? (g.rank || 9) < (best.rank || 9) : g.frac > best.frac)) best = g;
     return best;
   }
 
@@ -2709,6 +2737,13 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
       const c = campInfo();
       r.mapSub.textContent = `Bölüm ${c.current} · ⭐ ${c.totalStars}/${c.maxStars}`;   // always where you are + the star total
       r.cigSub.textContent = `Kasabayı yık · ${save.cigCleared() | 0}/${DAG_COUNT}`;
+      // after the first Rush result the second button says what to do there
+      const first = !(save.cigCleared() | 0) && ftueRuns() >= 1 && keyOpen('cig');
+      if (r.cigName) r.cigName.textContent = first ? 'KASABAYI EZ!' : 'ÇIĞ';
+      if (first) r.cigSub.textContent = 'DAĞ 1';
+      if (!keyOpen('cig')) r.cigSub.textContent = `🔒 Sv ${UNLOCK_LV.cig} · kasabayı ez`;
+      r.sCig.classList.toggle('locked', !keyOpen('cig'));
+      r.sCig.classList.toggle('first', first);
     } catch { /* ignore */ }
 
     try {
@@ -2740,7 +2775,7 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
     let nx = '';
     try {
       const rv = save.runnerRv ? save.runnerRv() : null, wk = weekKey();
-      if (rv && rv.wk === wk && rv.wb > 0) { const sc = rivalScores(wk, rv.A, weekDay()), i = nextAbove(sc, rv.wb); if (i >= 0) nx = `Sıradaki: #${i + 1} ${rivalName(wk, i + 1)} · ${fmt(sc[i])} puan`; }
+      if (rv && rv.wk === wk && rv.wb > 0) { const sc = rivalScores(wk, rv.A, weekDay()), i = nextAbove(sc, rv.wb); if (i >= 0) nx = `Bu hafta: #${placeOf(sc, rv.wb)} · sıradaki ${rivalName(wk, i + 1)} ${fmt(sc[i])} (senin haftan ${fmt(rv.wb)})`; }
       if (!nx) { const mr = meta.missionsReport(); if (mr && mr.rows && mr.rows.length) nx = `Sıradaki: SET ${mr.rows.filter((m) => m.done).length}/${mr.rows.length} · ×${mr.mult}`; }
     } catch { nx = ''; }
     r.bestS.textContent = bd > 0 ? (tb >= bd ? `BUGÜN REKOR! ${fmt(tb)} puan` : tb > 0 ? `Bugün ${fmt(tb)} puan · rekora ${fmt(bd - tb)}` : nx || `Sıradaki: ${fmt(bd + 1)} puan`)
@@ -2848,7 +2883,7 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
     // İLK ADIMLAR celebration card (one combined toast on the next menu visit)
     try {
       const fsx = meta.firstSteps();
-      if (fsx.pending.length && !wheelPending()) { meta.firstStepsSeen(); toast({ icon: '🎁', title: 'İLK ADIMLAR ÖDÜLÜ!', sub: fsx.pending.map((x) => x.split(' · ').map((y) => y.replace(/^(Bedava skin:) (.*)$/, (m, a, b) => tr(a) + ' ' + tr(b))).map(tr).join(' · ')).join(' | '), kind: 'gold', ms: 3600, menuOnly: true }); }
+      if (fsx.pending.length && !popped && !wheelPending() && lsGet('patpat.ftue') === '1') { popped = true; meta.firstStepsSeen(); toast({ icon: '🎁', title: 'İLK ADIMLAR ÖDÜLÜ!', sub: fsx.pending.map((x) => x.split(' · ').map((y) => y.replace(/^(Bedava skin:) (.*)$/, (m, a, b) => tr(a) + ' ' + tr(b))).map(tr).join(' · ')).join(' | '), kind: 'gold', ms: 3600, menuOnly: true }); }
     } catch { /* ignore */ }
 
     // next unlock goal
@@ -2923,6 +2958,7 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
   // "new" tag. Veterans (no gate flag) see everything. Runs through updateMain, so items appear without a reload.
   const UNLOCK_NAMES = { shop: 'Dolap', daily: 'Günlük ödül', tasks: 'Görevler', cig: 'ÇIĞ', map: 'MACERA', gems: '💎', rails: 'BUGÜN', globe: 'Kar Küresi', post: 'Yeti Postası', pass: 'Pasaport', arena: 'KARTOPU ARENA' };
   function applyFtue(r) {
+    if (!r._ftueBusy && mainOpen && !WHEEL_FORCE && ftueRuns() >= 1 && (lsGet('patpat.ftue') !== '1' || wheelPending())) ftueFirstRun(r);
     const gate = lsGet('patpat.ftueGate') === 'on';
     if (!gate) { if (r.arena) r.arena.style.display = meta.unlocked('arena') ? '' : 'none'; return; }   // (a level-1 save never shows the Arena pill, gate flag or not: it opens at player level 5)
     const runs = ftueRuns();
@@ -2944,37 +2980,37 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
     sh(r.crPill.el, 'gems'); sh(r.info, 'tasks'); sh(r.today, 'rails'); sh(r.railR, 'rails');
     sh(r.vil, 'rails'); sh(r.sPass, 'pass'); sh(r.arena, 'arena');
     sh(r.sCig, 'cig'); sh(r.sMap, 'map'); sh(r.sShop, 'shop'); sh(r.sPow, 'shop'); sh(r.sMis, 'tasks');
+    r.sCig.style.display = '';   // (ÇIĞ shows from the first menu, locked: a town to want)
     // one combined toast per unlock moment (run 1: the welcome card does the talking)
-    if (fresh.length && runs >= 2 && !wheelPending() && !r._ftueBusy) {
+    if (fresh.length && runs >= 2 && !popped) {
+      popped = true;
       const names = [...new Set(fresh.map((k) => tr(UNLOCK_NAMES[k])))].slice(0, 3).join(' · ');
       toast({ icon: '✨', title: 'YENİ AÇILDI!', sub: names, kind: 'gold', ms: 2800, menuOnly: true });
     }
-    if (runs >= 1 && lsGet('patpat.ftue') !== '1' && !r._ftueBusy && !wheelPending()) ftueFirstRun(r); // the ŞANS ÇARKI goes first
   }
+  // ONE welcome card after the first run: the free ball, the snowflake gift (first-run bonus + the old welcome spin), the coupon, the wardrobe.
   function ftueFirstRun(r) {
-    if (lsGet('patpat.ftueCeleb') === '1') { lsSet('patpat.ftue', '1'); return; } // already paid once (app closed mid-card): never pay twice
-    lsSet('patpat.ftueCeleb', '1');
+    const gift = wheelPending();   // the welcome spin's gift is paid here, without the wheel
+    if (lsGet('patpat.ftueCeleb') === '1' && !gift) { lsSet('patpat.ftue', '1'); return; }   // already paid once (app closed mid-card): never pay twice
     r._ftueBusy = true;
+    popped = true;
+    let bonus = 0;
+    try { if (gift) { wheelForced = false; save.grantCoupon(WELCOME.couponPct); save.markWheelSeen(); save.setWheelDay(meta.today()); const g = wheelGift(); save.addCoins(g); bonus += g; } } catch { /* ignore */ }
+    if (lsGet('patpat.ftueCeleb') !== '1') { lsSet('patpat.ftueCeleb', '1'); try { save.addCoins(WELCOME.ftue); bonus += WELCOME.ftue; } catch { /* ignore */ } }
     const ov = el('div', 'fm-ftue');
     const card = el('div', 'fm-ftcard');
     ov.appendChild(card);
-    const finish = (shop) => { lsSet('patpat.ftue', '1'); ov.remove(); r._ftueBusy = false; r._ftueEnd = null; if (shop && cb.onShop) cb.onShop(); };
+    const finish = (shop) => { lsSet('patpat.ftue', '1'); ov.remove(); r._ftueBusy = false; r._ftueEnd = null; if (mainOpen) updateMain(); if (shop && cb.onShop) cb.onShop(); };
     r._ftueEnd = () => finish(false);
-    let bonus = WELCOME.ftue;
-    try { save.addCoins(bonus); } catch { bonus = 0; }
-    // the cheapest buyable ball, at the coupon price when the wheel gave one: the first purchase is one tap away
-    let tease = null;
-    try { tease = SKINS.filter((x) => x.price > 0 && !(x.unlock && (x.unlock.stars || x.unlock.secret)) && !save.isOwned('skin', x.id)).sort((a, b) => a.price - b.price)[0]; } catch { /* ignore */ }
-    let have = 0; try { have = save.coins; } catch { /* ignore */ }
-    const price = tease ? shopPrice(tease.price) : 0;
-    add(card, el('div', 'ftc-ic', '🎉'), el('div', 'ftc-t', 'İLK KOŞUN!'), el('div', 'ftc-d', `İlk kar taneleri cebinde. Hoş geldin bonusu: +${bonus} ❄️`));
-    if (tease) {
-      const bar = el('span', 'gb'); const f = el('i'); f.style.width = `${Math.min(100, Math.round(have / price * 100))}%`; bar.appendChild(f);
-      add(card, add(el('div', 'ftc-skin'), el('b', '', `👕 ${tease.name}`), bar, el('small', '', have >= price ? 'Dolapta seni bekliyor!' : `${fmt(have)}/${fmt(price)} ❄️ · bir sonraki koşuda!`)));
-    }
+    add(card, el('div', 'ftc-ic', '🎉'), el('div', 'ftc-t', 'HOŞ GELDİN!'));
+    let free = [];   // the first-steps reward (the free ball) is told here instead of a second pop-up
+    try { free = meta.firstSteps().pending; if (free.length) meta.firstStepsSeen(); } catch { free = []; }
+    for (const x of free) add(card, el('div', 'ftc-d', `🎁 ${x.split(' · ').map((y) => y.replace(/^(Bedava skin:) (.*)$/, (m, a, b) => tr(a) + ' ' + tr(b))).map(tr).join(' · ')}`));
+    if (bonus) add(card, el('div', 'ftc-d', `❄️ Kar tanesi hediyesi: +${bonus}`));
+    if (gift) add(card, el('div', 'ftc-d', `🎟️ İlk alışverişte %${WELCOME.couponPct} indirim`));
     const row = el('div', 'ftc-row');
-    if (tease && have >= price) row.appendChild(button('ftc-skip', 'SONRA', () => { sfx('click'); finish(false); }));
-    row.appendChild(button('ftc-go', tease && have >= price ? 'DOLABA GİT!' : 'SÜPER!', () => { sfx('confirm'); finish(!!tease && have >= price); }));
+    row.appendChild(button('ftc-skip', 'SONRA', () => { sfx('click'); finish(false); }));
+    row.appendChild(button('ftc-go', 'DOLABA GİT!', () => { sfx('confirm'); finish(true); }));
     card.appendChild(row);
     try { confetti(70); sfx('confirm'); } catch { /* ignore */ }
     r.root.appendChild(ov);
@@ -3009,7 +3045,7 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
     if (wheelEl || !wheelPending()) return;
     if (lsGet('patpat.ftueGate') === 'on' && ftueRuns() < 1) return; // brand-new player: straight to OYNA, the welcome wheel waits for the first run
     wheelT = setTimeout(() => {
-      if (!mainOpen || wheelEl || !wheelPending()) return;
+      if (!mainOpen || wheelEl || !wheelPending() || !WHEEL_FORCE || refs?._ftueBusy) return;
       // wait until nothing else is on screen (FTUE splash, a panel, the shop, a result) -- then the wheel is the only popup
       if (activePanel || modalEl || boxEl || resultEl || worldEl || document.querySelector('.ftue-splash, .fm-ftue, .cs-root')) { scheduleWheel(1500); return; }
       openWheel(true);
@@ -3405,8 +3441,13 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
     let notes = [];
     try { notes = meta.takeNotices(); } catch { notes = []; }
     const set = notes.find((n) => n.kind === 'missionset');
+    // one thing per visit: the welcome card, else the level-up screen, else one toast
+    popped = false;
+    let lvUp = false; try { lvUp = meta.pendingLevelUps().length > 0 && ftueRuns() > 1; } catch { /* ignore */ }
+    if (lvUp) popped = 'level';
     updateMain();
-    if (set) toast({ icon: '✖️', title: `ÇARPAN x${set.multiplier}!`, sub: 'Görev seti tamam', kind: 'gold', ms: 2200 });
+    if (refs._ftueBusy) popped = 'other';
+    if (set && !popped) toast({ icon: '✖️', title: `ÇARPAN x${set.multiplier}!`, sub: 'Görev seti tamam', kind: 'gold', ms: 2200 });
     refs.root.classList.remove('enter');
     void refs.root.offsetWidth;
     refs.root.classList.add('enter');
@@ -3490,12 +3531,13 @@ function buyables(sv) {
   for (const kd of KINDS) for (const it of catalog(kd.k)) if (it.price > 0 && !(it.unlock && (it.unlock.stars || it.unlock.secret || it.unlock.challenge)) && !sv.isOwned(kd.k, it.id)) out.push([kd, it]);
   return out;
 }
+const priceOf = (sv, base) => (sv && sv.shopPrice ? sv.shopPrice(base) : base);
 /** the priciest wardrobe item the wallet can pay right now (Rush result 'you can buy it' pill): { kind, id, name, icon, price } or null */
 export function affordItem(sv) {
   try {
     const have = sv && Number.isFinite(sv.coins) ? sv.coins : 0;
     let best = null;
-    for (const [kd, it] of buyables(sv)) if (it.price <= have && (!best || it.price > best.price)) best = { kind: kd.k, id: it.id, name: it.name, icon: kd.k === 'skin' ? '👕' : kd.ic, price: it.price };
+    for (const [kd, it] of buyables(sv)) { const price = priceOf(sv, it.price); if (price <= have && (!best || price > best.price)) best = { kind: kd.k, id: it.id, name: it.name, icon: kd.k === 'skin' ? '👕' : kd.ic, price }; }
     return best;
   } catch { return null; }
 }
@@ -3515,6 +3557,7 @@ export function nextGoal(sv) {
     }
   } catch { /* a bad catalog entry must never break the result screen */ }
   if (!c.length) return null;
+  for (const x of c) x.price = priceOf(sv, x.price);
   const above = c.filter((x) => x.price > have).sort((a, b) => a.price - b.price);
   const pick = above.length ? above[0] : c.sort((a, b) => b.price - a.price)[0];
   return { ...pick, have, frac: Math.max(0, Math.min(1, have / pick.price)), ready: have >= pick.price };
