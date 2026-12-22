@@ -907,7 +907,6 @@ export async function packSkin(file) {
     if (!o.isMesh) return;
     const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry, P = g.attributes.position, C = g.attributes.color;
     const e = o.matrixWorld.elements, pivot = [e[12], e[13], e[14]], pos = new Int16Array(P.count * 3), col = new Uint8Array(P.count * 3 + (P.count & 1));
-    const v = P.array.constructor === Float32Array ? null : true;   // (quantized sources read through getX)
     let max = 1e-6;
     const at = new Float64Array(P.count * 3);
     for (let i = 0; i < P.count; i++) for (let j = 0; j < 3; j++) {
