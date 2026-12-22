@@ -117,12 +117,12 @@ export const HATS = [
 // YETI accessories: the same shapes, placed on the GLB yeti's head bone (s = scale, p = offset from the bone)
 export const YACCS = [
   I('std', 'Aksesuarsız', 'common', 0, '#f4efe0', '#c9bfa8', { m: '' }, { new: false }),
-  I('ya_bere', 'Yeti Beresi', 'common', 450, '#ff4a5a', '#ffffff', { m: 'beanie' }),
+  I('ya_bere', 'Yeti Beresi', 'common', 450, '#ff4a5a', '#ffffff', { m: 'beanie', p: [0, 0.1, 0.05] }),
   I('ya_atki', 'Yeti Atkısı', 'common', 500, '#e83a4a', '#ffffff', { m: 'scarf', p: [0, 0.2, 0.0] }),
   I('ya_gozluk', 'Yeti Gözlüğü', 'rare', 800, '#3a3a4a', '#9fd8ff', { m: 'shades' }),
-  I('ya_silindir', 'Yeti Silindiri', 'rare', 900, '#2a2a36', '#c83a4a', { m: 'tophat' }),
+  I('ya_silindir', 'Yeti Silindiri', 'rare', 900, '#2a2a36', '#c83a4a', { m: 'tophat', p: [0, 0.1, 0.05] }),
   I('ya_boynuz', 'Yeti Boynuzları', 'rare', 850, '#f2e6c8', '#8a2a2a', { m: 'horns' }),
-  I('ya_tac', 'Yeti Tacı', 'epic', 1700, '#ffc83a', '#d89a1a', { m: 'crown' }),
+  I('ya_tac', 'Yeti Tacı', 'epic', 1700, '#ffc83a', '#d89a1a', { m: 'crown', p: [0, 0.1, 0.05] }),
 ];
 
 export const KINDS = [
