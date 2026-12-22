@@ -48,8 +48,8 @@ const balon = {
     d.position.y = 0.09; m.add(d); m.userData.disc = d;
   },
   move(f, h) {
-    const inner = h.mesh.userData.inner, k = clamp(1 - h.t / (f.warn * 0.85), 0, 1);
-    inner.position.y = inner.userData.cy + 16 * k * k;
+    const inner = h.mesh.userData.inner, p = clamp(h.t / (f.warn * 0.85), 0, 1), k = 1 - p;
+    inner.position.y = inner.userData.cy + 8 * (1 - p * p);      // (it hangs a moment, then drops)
     inner.rotation.set(k * 5, k * 3, 0);
     h.mesh.userData.disc.scale.setScalar(1 + 0.14 * Math.sin(h.t * 16) - 0.3 * k);
     if (!k && !h.down) { h.down = true; f.burstAt(h.rel, LANES[h.lane], 0.3, 6); f.r.ctx.audio.bump?.(0.7); f.r.trauma = Math.min(1, f.r.trauma + 0.25); }
@@ -75,7 +75,7 @@ const balon = {
     return k === 1;
   },
   pose(f, tired) {      // a balloon floats; a tired one sags onto its basket
-    f.body.position.y = tired ? 0.1 : 0.9 + Math.sin(f.time * 2.4) * 0.35;
+    f.body.position.y = tired ? 0 : 0.2 + Math.sin(f.time * 2.4) * 0.2;      // (low: the face stays under the HUD)
     if (tired) f.body.rotation.set(0.12, 0, Math.sin(f.time * 3) * 0.18);
   },
 };
@@ -156,7 +156,7 @@ const bocek = {
   pose(f, tired, dt) {      // he rides the boulder; tired, it rolls off to the side and he sits in the road
     const down = tired || f.state === 'die';
     this.k = (this.k || 0) + ((down ? 1 : 0) - (this.k || 0)) * Math.min(1, dt * 6);
-    f.body.position.y = 2 * this.h * 0.93 * (1 - this.k);
+    f.body.position.y = 2 * this.h * 0.76 * (1 - this.k);      // (his legs straddle the rock)
     this.spin.position.x = 4.6 * this.k;
     this.spin.position.y = this.h;
     if (!down) this.spin.quaternion.premultiply(_q.setFromAxisAngle(_X, dt * (f.shake ? 14 : 5)));
@@ -189,7 +189,7 @@ const mors = {
     f.body.position.y = 1.9 * k;
     if (!tired) { f.body.rotation.z = Math.sin(f.time * 6) * 0.08; return; }
     f.body.rotation.set(-0.3 * k, 0, Math.sin(f.time * 4) * 0.05);
-    for (const l of f.limbs) { l.rotation.x = 0; l.position.y = 1.7 - 1.7 * k; l.scale.y = 1 + 0.5 * k; }
+    for (let i = 0; i < 2; i++) { const l = f.limbs[i]; l.rotation.x = 0; l.position.set((i ? 1 : -1) * (1.75 - 0.2 * k), 1.7 - 0.7 * k, 0.1); l.scale.y = 1 + 0.8 * k; }      // (stretched: they still reach the road)
     f.head.rotation.x = -0.2 * k;
   },
 };
@@ -197,7 +197,7 @@ const mors = {
 export const FIGHTS = { balon, pazar, bocek, mors };
 export const LOOK = {
   balon: {},
-  pazar: { arm: 'pazar_arm', sx: 2.15, y: 2.7, pivot: 1.65 },
+  pazar: { arm: 'pazar_arm', sx: 2.15, y: 2.7, pivot: 1.65, scale: 1.22 },
   bocek: { scale: 1.15 },
   mors: { arm: 'mors_arm', sx: 1.75, y: 1.7, pivot: 1.6, head: 'mors_head', y2: 2.55, z: 0.9, chin: 1.75, scale: 1.25 },
 };
