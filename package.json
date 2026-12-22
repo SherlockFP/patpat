@@ -15,7 +15,7 @@
     "check:audio": "node scripts/check-audio.mjs",
     "check:ui": "node scripts/check-ui-math.mjs",
     "check:feel": "node scripts/check-input.mjs && node scripts/check-feel.mjs && node scripts/check-feel-sim.mjs",
-    "check:goals": "node scripts/check-goals.mjs",
+    "check:goals": "node scripts/check-goals.mjs && node scripts/check-bosses.mjs",
     "check:levels": "node scripts/check-pulse.mjs && node scripts/check-levels.mjs",
     "check:arena": "node -e \"const f='scripts/check-arena.mjs';if(require('fs').existsSync(f))require('child_process').execFileSync('node',[f],{stdio:'inherit'})\"",
     "check:save": "node scripts/check-save.mjs && node scripts/check-meta.mjs && node scripts/check-village.mjs",

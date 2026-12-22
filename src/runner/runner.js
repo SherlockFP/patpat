@@ -20,7 +20,7 @@ import { nfBall, ncOn, nearFade, nearCut } from './nearfade.js';
 import { ppView, ppOcc } from './ppview.js';
 import { cloneYeti, GLB } from '../glb.js';
 import { isScoreRecord, gustAt, scoreMult, nextGoal, chainBonus, dangerBonus, checkpointReward, goalFor, meltRate, TURN_BUF, turnBuffered, turnGrade, turnReward, comboLevel, flowStateSecs, multStep, yetiFit, yetiSide, recordEqDist, pickMission, missionFrac, missionsLeft, nextMult, missionResultText, postcardLine, deathGoalKind, pickMiss, ChapterPlan, chapterStartS, startChapterPrice, startChapterLabel, chapterBiome, chapterReward, chapterLine, SPRINT_K, FORK_SECS, capUpgradeMult, charStep } from './goals.js';
-import { starProgress } from '../campaign.js';
+import { starProgress, bossOf } from '../campaign.js';
 import { tierOf, tierInfo, TIER_AT, MAX_TIER, REC_POP, pbBeats, PB_NAME, PB_ICON, recPops, recMetres, beatHz, RECORD_NEAR } from './ladder.js';
 import { rivalScores, rivalName, nextAbove, weekDay, weekKey, weekInfo, RIVAL_ICON } from './rivals.js';
 import { rollWeek, settleRun } from './progress.js';
@@ -329,10 +329,13 @@ export class Runner {
     this.levelFlakes = 0;
     this.levelSupply = 0;
     this.recK = 0; this._rvS = undefined; this._rvSI = -1; this.recT = 0; this.sprK = 0; this._spr = null; this.payK = 1; this.route = []; this.forkS = -1; this._fkOpen = false; { const m = signMesh(); if (m) m.visible = false; } this._fkCards(null);
+    this.lb?.dispose(); this.lb = null;
+    const fight = (this.bossLv = bossOf(level));
     this.track.onPiece = (piece) => {
       if (piece.fork) this.forkSigns(piece);
       const bi = biomeAt(piece.s0, _bi);
       const picks = this.obstacles.picks, first = picks.length;
+      if (fight) return;      // ON PATRON: the road is bare, the boss brings every hazard and every flake
       this.obstacles.spawn(piece, piece.diff ?? Math.min(1, piece.s0 / 5000), piece.biome ?? bi.index, bi.biome.id);
       // Only count flakes actually laid on the course. Spawn appends each new
       // piece before the old pickups are recycled behind the player.
@@ -346,7 +349,9 @@ export class Runner {
       const feats = (level.features || []).slice();
       if (level.id >= 11 && !feats.includes('junction')) feats.push('junction');
       if (level.id >= 3 && !feats.includes('critters')) feats.push('critters');
-      this.track.setLevel?.({ id: level.id, length: level.length, features: feats, hardness: level.hardness, seed, boss: level.boss, course: level.course, rule: level.rule });
+      // (a boss fight: a long bare road, no set pieces; it ends when the boss does)
+      this.track.setLevel?.(fight ? { id: null, length: 9000, features: [], hardness: level.hardness, seed }
+        : { id: level.id, length: level.length, features: feats, hardness: level.hardness, seed, boss: level.boss, course: level.course, rule: level.rule });
       this.obstacles.reset?.();
       this.obstacles.setHardness?.(level.hardness);
     }
@@ -633,7 +638,13 @@ export class Runner {
     this.obstacles.setYetiLetter?.('Y');
     this.bossIntro = 0; this.ghostPassed = false; this.ghostRec = null; this.ghostLen = 0;
     this.initGhost();
-    this.boss = null; this.nextBossS = 1800; this.glowT = 0; this.camHelixK = 0; this.camInK = 0; this.track.bossHold = false;
+    this.boss = null; this.nextBossS = 1800; this.glowT = 0; this.camHelixK = 0; this.camInK = 0; this.track.bossHold = !!this.bossLv; this.finishAt = 0;
+    if (this.bossLv) {
+      this.meltK = 0;
+      const run = (this.lbRun = (this.lbRun || 0) + 1);      // (a restart while the chunk loads must not build two)
+      import('./bosses.js').then((m) => { if (run === this.lbRun && this.bossLv && this.level === level) this.lb = new m.BossFight(this, this.bossLv, level); })
+        .catch(() => { if (run === this.lbRun) this.finishAt = this.b.s + 200; });
+    }
 
     const ball = this.ctx.ball;
     ball.reset(b.r); if (opts.retry) ball.emote('happy', 0.9, 7);      // (over the defeated face of the result screen)
@@ -1040,6 +1051,8 @@ export class Runner {
 
     this.bossTick(dt);
     this.ride.tick(dt);
+    this.lb?.tick(dt);
+    if (this.finishAt && this.b.s >= this.finishAt) this.finish();      // (the fight could not load)
     this.chaseTick(dt);
     this.progression(dt); this.perkTick();
     this.zoneTick();
@@ -1744,6 +1757,7 @@ export class Runner {
     if (this.bait > 0 && !this.boss && this.stumbleT > 0 && this.stumbleHits >= 2) this.useBait(true);     // about to be caught: auto-use
     const far = this.buffs.has('yetikov');
     this.pulseCd -= dt;
+    if (this.bossLv) { this.pulseT = 0; this.stumbleT = 0; this.gap = RCFG.yetiMax; return; }      // (the Yeti stays home: one monster at a time)
     if (this.boss) { this.pulseT = 0; if (this.stumbleT > 0) this.stumbleT = Math.max(0, this.stumbleT - dt); this.gap = RCFG.yetiMax; return; }
     if (this.pulseT > 0 && !far) { this.pulseT -= dt; if (this.pulseT <= 0) this.pulseEnd(); }   // counts down in every branch (slow / hold / stumble no longer freeze the +2)
     if (far) {
@@ -2502,7 +2516,7 @@ export class Runner {
   // ---------- campaign boss levels: entrance in the last 150 m, celebration at the line ----------
   bossIntroTick() {
     const L = this.level;
-    if (!L || !L.boss || this.bossIntro !== 0 || this.b.s < L.length - 150) return;
+    if (!L || !L.boss || this.bossLv || this.bossIntro !== 0 || this.b.s < L.length - 150) return;
     this.bossIntro = 1;
     this.queueBanner('BOSS!', 5, 1.6, true);
     this.kick += 4; this.trauma = Math.min(1, this.trauma + 0.5); this.punch = Math.min(1.5, (this.punch || 0) + 1);
@@ -4373,6 +4387,7 @@ export class Runner {
       turns: this.turns, stumbles: this.stumbles, stomps: this.stompTotal, killKind: this.killKind,
       progress: clamp(this.b.s / len, 0, 1),     // how far the run got (0..1)
       failText: this.state === 'finished' ? '' : t('az kaldı: %' + Math.round(clamp(this.b.s / len, 0, 1) * 100)),     // "az kaldı: %87"
+      ...this.lb?.stats(),
     };
   }
 
@@ -5464,7 +5479,7 @@ export class Runner {
     const ik = this.boss || this.level ? 0 : this.introK;
     y.rim.value = Math.max(ik, this.yetiPeeks() ? 0.45 : 0);
     const peeks = this.yetiPeeks();
-    const show = ik > 0 || this.state !== 'idle' && (this.boss ? this.b.s + this.boss.off > 1 : this.b.s - gapV > 1 || (gapV < 12 && this.b.s < 40));
+    const show = !this.bossLv && (ik > 0 || this.state !== 'idle') && (this.boss ? this.b.s + this.boss.off > 1 : this.b.s - gapV > 1 || (gapV < 12 && this.b.s < 40));
     y.group.visible = show && !peeks;      // (peeking: yetiPeek decides, after the camera)
     this.avalanche.group.visible = show && !peeks && ik <= 0;
     if (!show && !peeks) return;
@@ -5850,6 +5865,7 @@ export class Runner {
   }
 
   dispose() {
+    this.lb?.dispose(); this.lb = null; this.lbRun = (this.lbRun || 0) + 1;
     this.keepPrograms();
     this.ride?.abort();
     this.endChase(false);
