@@ -68,6 +68,8 @@ export const words = {
   '↔ ↑ ↓ KAYDIR': '↔ ↑ ↓ SWIPE', '↑ YUKARI KAYDIR': '↑ SWIPE UP',
   'SAĞA KAYDIR ➜': 'SWIPE RIGHT ➜', '⬅ SOLA KAYDIR': '⬅ SWIPE LEFT',
   'VİRAJ: köşede dönüş yönüne kaydır!': 'TURN: swipe toward the turn at the corner!',
+  'VİRAJ: köşede ← → ya da A D ile dön!': 'TURN: press ← → or A D at the corner!', 'YOL AYRIMI: ← → ya da A D ile yolunu seç!': 'FORK: press ← → or A D to choose your road!',
+  '→ ya da D: SAĞA DÖN': '→ or D: TURN RIGHT', '← ya da A: SOLA DÖN': '← or A: TURN LEFT',
   'RİTİM HATTI: altın pedlere vuruşta bas!': 'RHYTHM LANE: hit the golden pads on the beat!',
   'KARTOPU TOPÇUSU: çizgili şeride dikkat, zıpla ya da kaç!': 'SNOWBALL CANNONEER: watch the striped lane, jump or dodge!',
   'BUZ KAPISI: çubuk yukarıdayken geç ya da eğil!': 'ICE GATE: pass when the bar is up, or duck!',
