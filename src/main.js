@@ -1682,7 +1682,7 @@ const _upY = new THREE.Vector3(0, 1, 0);
 function lobbyUpdate(dt) {
   if (lobbyPuffT > 0) lobbyPuffT -= dt;
   village?.update?.(dt, camera);
-  if (village?.busy) menuHot = performance.now() + 500;   // (a lantern in flight: full menu frame rate)
+  if (village?.busy) { menuHot = performance.now() + 500; ball._nap = 0; }   // (a lantern in flight or the feast: full frame rate, nobody dozes off)
   if ((lobbyGapT -= dt) <= 0) { lobbyGapT = 0.4; lobbyGap = menus.ballGap(); }
 }
 // The menu's free strip differs per screen shape: the ball is fitted into it, so no card ever covers its face.

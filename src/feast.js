@@ -11,7 +11,7 @@ const _m = new THREE.Matrix4(), _c = new THREE.Color();
 export class Feast {
   constructor(village) {
     this.v = village;
-    this.t = 0; this.up = 0; this.back = 0; this.ox = 0;
+    this.t = 0; this.k = 0; this.up = 0; this.back = 0; this.ox = 0;
     this.group = new THREE.Group();
     village.group.add(this.group);
     this.sky = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.36, 0.26, 0.66, 8), new THREE.MeshBasicMaterial({ color: 0xffb84a, fog: false }), SKY);
@@ -34,6 +34,7 @@ export class Feast {
   update(dt) {
     this.t += Math.min(dt, 0.1);
     const t = this.t, calm = calmMotion(), k = Math.min(1, t / 6);
+    this.k = calm ? 1 : Math.min(1, t / 2);
     this.up = 1.6 * k; this.back = 2.5 * k; this.ox = calm ? 0 : Math.sin(t * 0.25) * 1.2 * k;
     if (this.v.life) this.v.life.cheerT = 1.2;   // (everyone jumps)
     for (let i = 0; i < SKY; i++) {

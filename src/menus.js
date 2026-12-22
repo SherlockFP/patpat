@@ -1336,7 +1336,7 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
     clearTimeout(lvTimer);
     lvTimer = setTimeout(() => {
       if (!mainOpen) return;
-      if (boxEl || modalEl || activePanel || resultEl || wheelEl || wheelPending() || (refs && refs._ftueBusy)) { scheduleLevelUp(1500); return; }
+      if (boxEl || modalEl || activePanel || chCard || feastUi || resultEl || wheelEl || wheelPending() || (refs && refs._ftueBusy)) { scheduleLevelUp(1500); return; }
       try { if ((popped === false || popped === 'level') && meta.pendingLevelUps().length) openLevelUp(); } catch { /* ignore */ }
     }, delay);
   }
@@ -1761,6 +1761,8 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
     if (wheelEl) { const x = wheelEl.querySelector('.wx'); if (x) x.click(); return true; } // first (welcome) spin: Back is swallowed until it is done
     if (refs && refs._ftueEnd) { refs._ftueEnd(); return true; }
     if (modalEl) { closeModal(); return true; }
+    if (chCard) { chCard.querySelector('.ch-ok')?.click(); return true; }
+    if (feastUi) { feastUi.close(); return true; }
     if (cardRef) { closeCard(); return true; }
     if (activePanel) { sfx('close'); closePanel(); return true; }
     if (worldEl) { leaveWorlds(); return true; }
@@ -2722,17 +2724,23 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
     let lvUp = false; try { lvUp = meta.pendingLevelUps().length > 0 && ftueRuns() > 1; } catch { /* ignore */ }
     if (!calmMenu() || lvUp) { clearTimeout(fenerT); fenerT = setTimeout(lanternShow, 1200); return; }
     const n = lanterns(lanternFacts(meta, save)).n, s = fenerState(), from = Math.min(s?.seen | 0, n);
-    const landed = () => {
-      clearTimeout(flying); flying = 0;
+    const summary = !!s?.old;
+    const reward = () => {   // (only on a quiet lobby: a sheet opened mid-flight keeps the card waiting)
       if (!mainOpen) return;
-      litShown = n; drawStrip(n);
-      const summary = !!s?.old;
-      setFener({ seen: n, old: 0 });
+      if (!calmMenu()) { clearTimeout(fenerT); fenerT = setTimeout(reward, 1200); return; }
+      setFener({ old: 0 });
       const got = claimChapters(n, { save, meta, exists: inCatalog });
       if (got.length || (summary && n > 0)) bookMod().then((b) => {
         chCard = b.chapterCard(ctx(), got, { summary, n }, () => { chCard = null; if (n >= FEAST_AT && !fenerState()?.feast) startFeast(); else lanternSync(); });
       }).catch((e) => console.warn(e));
       else if (n >= FEAST_AT && !fenerState()?.feast) startFeast();
+    };
+    const landed = () => {
+      clearTimeout(flying); flying = 0;
+      if (!mainOpen) return;
+      litShown = n; drawStrip(n);
+      setFener({ seen: n });
+      reward();
     };
     if (n <= from || !cb.onLanterns) return landed();
     flying = setTimeout(landed, 14000);   // (a village that cannot animate still counts)
@@ -3073,7 +3081,7 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
     wheelT = setTimeout(() => {
       if (!mainOpen || wheelEl || !wheelPending() || !WHEEL_FORCE || refs?._ftueBusy) return;
       // wait until nothing else is on screen (FTUE splash, a panel, the shop, a result) -- then the wheel is the only popup
-      if (activePanel || modalEl || boxEl || resultEl || worldEl || document.querySelector('.ftue-splash, .fm-ftue, .cs-root')) { scheduleWheel(1500); return; }
+      if (activePanel || chCard || feastUi || modalEl || boxEl || resultEl || worldEl || document.querySelector('.ftue-splash, .fm-ftue, .cs-root')) { scheduleWheel(1500); return; }
       openWheel(true);
     }, delay);
   }

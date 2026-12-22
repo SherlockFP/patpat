@@ -114,7 +114,7 @@ export class Village {
       ox += (q.x * 0.7 - ox) * f; aimX += (q.x - aimX) * f; aimY += (q.y + base + h * 0.4 - aimY) * f; aimZ += (q.z - aimZ) * f;
       dy += (s.H * 0.33 - dy) * f;
     }
-    if (this.show) { up += this.show.up; back += this.show.back; ox += this.show.ox; }
+    if (this.show) { up += this.show.up; back += this.show.back; ox += this.show.ox; dy -= Math.max(0, s.H * 0.64 - gapC) * this.show.k; }   // (no menu under the village now: it takes the middle)
     F.back = back; F.up = up; F.ox = ox; F.aimX = aimX; F.aimY = aimY; F.aimZ = aimZ; F.dy = dy;
     return F;
   }
