@@ -13,23 +13,23 @@ const PAL = [0xe8503f, 0x2f86dc];   // (like a ski course: red on the left, blue
 const hash = (k) => { const x = Math.sin(k * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
 const O = { p: new THREE.Vector3(), t: new THREE.Vector3(), u: new THREE.Vector3() };
 
-function postGeo() {   // a pole (white-ish) with a pennant: vertex colour 1 on the flag so the instance colour tints it
+function postGeo(flagged) {   // a pole (white-ish), with a pennant unless the mode asks for bare poles: vertex colour 1 on the flag so the instance colour tints it
   const pole = new THREE.BoxGeometry(0.16, 1.7, 0.16).translate(0, 0.85, 0);
   const flag = new THREE.BufferGeometry();
   flag.setAttribute('position', new THREE.Float32BufferAttribute([0, 1.7, 0, 0, 1.2, 0, 0.7, 1.45, 0, 0, 1.7, 0, 0.7, 1.45, 0, 0, 1.2, 0], 3));
   flag.setAttribute('normal', new THREE.Float32BufferAttribute(new Array(18).fill(0).map((_, i) => (i % 3 === 2 ? 1 : 0)), 3));
   const col = (g, v) => { const n = g.attributes.position.count, a = new Float32Array(n * 3).fill(v); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); };
   col(pole, 0.85); col(flag, 1);
-  const out = new THREE.BufferGeometry(), gs = [pole.toNonIndexed(), flag];
+  const out = new THREE.BufferGeometry(), gs = flagged ? [pole.toNonIndexed(), flag] : [pole.toNonIndexed()];
   for (const k of ['position', 'normal', 'color']) { const a = gs.map((g) => g.attributes[k].array), L = a.reduce((n, x) => n + x.length, 0), f = new Float32Array(L); let o = 0; for (const x of a) { f.set(x, o); o += x.length; } out.setAttribute(k, new THREE.BufferAttribute(f, 3)); }
   return out;
 }
 
 export class SpeedCues {
-  constructor(scene) {
+  constructor(scene, flag = true) {
     this.scene = scene;
     const pm = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
-    this.posts = new THREE.InstancedMesh(postGeo(), pm, NP * 2);
+    this.posts = new THREE.InstancedMesh(postGeo(flag), pm, NP * 2);
     const gm = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     this.streaks = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), gm, NS);
     for (const m of [this.posts, this.streaks]) { m.frustumCulled = false; m.renderOrder = 1; scene.add(m); m.count = 0; }

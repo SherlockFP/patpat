@@ -1621,11 +1621,11 @@ const _ct = new THREE.Vector3(), _cp = (d, x, o) => { o.p.set(x, world.groundY(x
 const cuePlace = (d, un, o) => d > 4 && d < Math.min(world.planEnd || Infinity, (G.lv && G.lv.town && G.lv.dF) || Infinity) - 4 && _cp(d, clamp(ball.x + un * camVisW * 0.5, -world.halfWidth(d) * 0.97, world.halfWidth(d) * 0.97), o);
 function updateCues() {
   const on = G.mode === 'cig' && G.state === 'play' && !!world;
-  if (!cues) { if (!on) return; cues = new SpeedCues(scene); }
+  if (!cues) { if (!on) return; cues = new SpeedCues(scene, false); }
   if (Math.abs(ball.d - cuesD) > 80 || ball.d < cuesD - 4 || Math.abs(camVisW - cuesW) > 0.15 * cuesW) { cues.reset(); cuesW = camVisW; }   // (the view widens as the ball grows: the posts move out with it)
   cuesD = ball.d;
   cues.onPass ||= (k, sd) => { if (G.state === 'play') audio.pass(k, sd); };
-  cues.update(ball.d, ball.speed, 0.25 + 0.75 * clamp((ball.speed - 10) / 35, 0, 1), clamp(Math.max(camera.position.distanceTo(ball.group.position) / 14, ball.r * 0.9), 1, 8), on, cuePlace, 0.7, ball.x, 2.6 * ball.r + 1);
+  cues.update(ball.d, ball.speed, 0.25 + 0.75 * clamp((ball.speed - 10) / 35, 0, 1), clamp(Math.max(camera.position.distanceTo(ball.group.position) / 14, ball.r * 0.9), 1, 8), on, cuePlace, 0.5, ball.x, 2.6 * ball.r + 1);
 }
 
 const pulseButton = document.getElementById('cig-pulse');
@@ -1761,6 +1761,7 @@ let camZoom = 0;   // extra zoom-out after a tier-up (decays)
 // what cigFraming (cigcam.js, the ÇIĞ camera) and village.framing (the lobby camera) are told; one reused object each
 const camS = { fov: 60, r: 0, rc: 0, d: 0, x: 0, speed: 0, dt: 0, state: '', crushT: 0, finalBroken: false, plan: null, town: null, boss: null, fx: null, aspect: 1 };
 const menuS = { r: 0, gapTop: 0, gapH: 0, gapX: 0, H: 0, W: 0, fov: 0, t: 0, dt: 0 };
+const camEnd = { t: 0, p: new THREE.Vector3(), l: new THREE.Vector3() };   // ÇIĞ: where the chase lens was (from the ball) when the run ended
 const camOff = { x: 0, y: 0, ang: 0, gy: 0, on: false };   // the ÇIĞ lens, relative to the ball: smoothed there, so speed never pulls it away
 /** ÇIĞ in play: the lens rides with the ball. Only sideways and up/down moves are eased. */
 function cigPlayCamera(dt, snap, r, rc) {
@@ -1778,7 +1779,9 @@ function cigPlayCamera(dt, snap, r, rc) {
   camera.position.set(camOff.x, want + camOff.gy, -cz);
   const dy = camera.position.y - (base + camOff.y * 1.2), th = Math.tan(camera.fov * Math.PI / 360);
   camOff.ang += (Math.atan2(dy, F.back) - Math.atan((2 * F.Y - 1) * th) - camOff.ang) * k(8);
-  camLook.set(camOff.x + (b.x - camOff.x) * 0.7, camera.position.y - Math.tan(camOff.ang) * 20, camera.position.z - 20);
+  // the look point sits at the ball's depth: a near one turned a small sideways lag into a large yaw on the long lens of a giant ball
+  camLook.set(camOff.x + (b.x - camOff.x) * 0.7, camera.position.y - Math.tan(camOff.ang) * F.back, camera.position.z - F.back);
+  camEnd.p.copy(camera.position).sub(ball.group.position); camEnd.l.copy(camLook).sub(ball.group.position);
   return F;
 }
 function updateCamera(dt, snap = false) {
@@ -1824,7 +1827,11 @@ function updateCamera(dt, snap = false) {
     back = (7 + r * 2.5) * Math.cos(a);
     ox = b.x + (7 + r * 2.5) * Math.sin(a);
     up = 7 + r * 3.2 + et * 0.6;
-  }
+    if (G.mode === 'cig') {   // never closer than ~8 r: the ball ends near a fifth of the screen, not as a face behind the result cards
+      const q = Math.max(1, 8 * r / Math.hypot(back, up));
+      back *= q; up *= q; ox = b.x + (ox - b.x) * q;
+    }
+  } else camEnd.t = 0;
   let F = null;
   if (!menu && !ending && G.mode === 'cig') F = cigPlayCamera(dt, snap, r, rc); else camOff.on = false;
   if (!F) camBack = Math.abs(back);
@@ -1834,14 +1841,23 @@ function updateCamera(dt, snap = false) {
     camPos.set(ox, b.y + up, -(b.d - back));
     if (!menu) camPos.y = Math.max(camPos.y, world.groundY(camPos.x, -camPos.z) + (3 + r));   // (the lobby stands on YETI KÖYÜ's ledge, not on the slope)
     const k = snap ? 1 : 1 - Math.exp(-dt * 7);
-    camera.position.lerp(camPos, k);
+    const glide = ending && G.mode === 'cig' && !snap;   // ÇIĞ: ~1.5 s eased hand-over from the chase to the orbit (a lerp lunged at the ball)
+    let e = 1;
+    if (glide) {
+      const bp = ball.group.position;
+      camEnd.t += dt;
+      e = Math.min(1, camEnd.t / 1.5); e = e * e * (3 - 2 * e);
+      _v.copy(camEnd.p).add(bp); camPos.lerpVectors(_v, camPos, e);
+      camera.position.copy(camPos);
+    } else camera.position.lerp(camPos, k);
     // look down the slope: the look-at point follows the slope's drop, so the pitch stays steep over the ball
     const ahead = (8 + r * 2.6);
     _v.set(b.x * 0.92, b.y - (world.baseY(b.d) - world.baseY(b.d + ahead)), -(b.d + ahead));
     if (L) { _v.set(b.x + L.aimX, b.y + L.aimY, -b.d + L.aimZ); lobbyDy = L.dy; const z = L.zoom; camera.setViewOffset(menuS.W * z, menuS.H * z, (menuS.W * (z - 1)) / 2 + L.dx, (menuS.H * (z - 1)) / 2 + L.dy, menuS.W, menuS.H); }
     else if (menu) { _v.set(b.x, b.y, -b.d); frameLobbyBall(k); } else if (camera.view) camera.clearViewOffset();
     if (ending) _v.set(b.x, b.y, -b.d);
-    camLook.lerp(_v, snap ? 1 : 1 - Math.exp(-dt * 8));
+    if (glide) camLook.copy(camEnd.l).add(ball.group.position).lerp(_v, e);
+    else camLook.lerp(_v, snap ? 1 : 1 - Math.exp(-dt * 8));
   }
   plus ? plus.lookAt(camera, camLook) : camera.lookAt(camLook);
   if (spK > 0 && !calmMotion()) {      // bank into a sideways dash, a faint rumble at speed (both fade with it)

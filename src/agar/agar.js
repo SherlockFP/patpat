@@ -76,11 +76,11 @@ const WAKE = 24, WAKE_S = 0.45;
 const MY_RIM = 0x12a594; // the player's own colour: rim and ground ring. No bot is tinted in it
 const BOT_TINTS = [0xff9e8a, 0xffc766, 0xb9a2ff, 0xff9fd0, 0xbfe06a, 0x8fb4ff, 0xffe45c, 0xd8b08c]; // classic-skin bots
 // the banner under the minimap: one message at a time. P_DANGER (death, ring) > P_EVENT > P_SWALLOW > P_MINOR (streak, ranks, tips)
-const P_DANGER = 3, P_EVENT = 2, P_SWALLOW = 1, P_MINOR = 0, BANNER_MS = 2200, FEED_S = 3;
+const P_DANGER = 3, P_EVENT = 2, P_SWALLOW = 1, P_MINOR = 0, BANNER_MS = 2200, FEED_S = 3, MINOR_GAP = 4, TURN = 4; // TURN: rad/s a grazing bot's heading swings at
 // the named rivals start small and climb in visible steps (mass floor: +APEX_STEP every APEX_STEP_S s)
 const APEX_STEP = 300, APEX_STEP_S = 10, APEX_MAX = 1500;
 const RAIN_PAL = [0xff4f86, 0xffc400, 0x2fd67a, 0x3fa8ff, 0xb070ff];
-const FOOD_PAL = [0xff5c8a, 0x3fb0ff, 0xffd02e, 0x3fe08a, 0xa86cff, 0xff8a3d, 0x22d6e0, 0xff4fd0];
+const FOOD_PAL = [0x5fa8e0, 0xe58aa4, 0xe8c566];   // three calm colours: the balls are what should catch the eye
 const VOWELS = 'aeıioöuü';
 const BAD = new Set(['amk', 'aq', 'mk', 'orospu', 'piç', 'pic', 'siktir', 'sik', 'sikik', 'yarrak', 'yarak', 'göt', 'oç', 'ananı', 'anani', 'amına', 'amina', 'amcık', 'amcik', 'sikerim', 'bok']);
 
@@ -227,7 +227,7 @@ export class AgarMode {
     // every field the match adds later, declared up front: each late `this.x =` was a new hidden class that deoptimised simulate/think (~50 KB/frame of boxed doubles)
     this.tmpP = { x: 0, z: 0 }; this.tmpF = { x: 0, z: 0 };
     this._ts = { thr: null, thrD: 0, prey: null, preyD: 0, preyNear: false, peer: null, peerD: 0, lurk: null, bd: 0 }; // thinkScan / thinkFood results this.kLastT = -99; this.revId = -1; this.strT = false;
-    this.apexM = this._pm = this.revT = this._ageT = this._lm = this._quipT = this.relocT = this._sfT = this._dT = this.arrAng = this.earned = this.xpGain = this.nearT = this.bigT = 0;
+    this.apexM = this._pm = this.revT = this._ageT = this._lm = this.relocT = this._sfT = this._dT = this.arrAng = this.earned = this.xpGain = this.nearT = this.bigT = 0;
     this.deaths = this.bestStreak = this.kStreak = this.earlyEats = this.lastRankToast = 0; this.rankBest = 99; this.firstEat = this.matchDone = this.newBest = this.feedDirty = this.chatDirty = this.arrOn = this._early = false;
     this.match = this.bty = this._brRender = this.msDone = this.ghost = this._sf = null;
     this._seen = this._kArrow = this._thr = this._cd = this._mapBg = this._mapSeed = this.arrT = this.deadKiller = undefined;
@@ -406,7 +406,6 @@ export class AgarMode {
       const cg = new THREE.Mesh(mergeGeometries(parts), new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, fog: false })); // crown: one draw (was 11 meshes)
       for (const g of parts) g.dispose();
       cg.visible = false; cg.frustumCulled = false; cg.renderOrder = 11; sc.add(cg); this.crown = cg; this.king = null; this.kingId = -1;
-      const rc = this.rivalCrowns = mk(cg.geometry, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, fog: false, color: 0xb8e4ff }), 3, false); rc.visible = false;
       const bm = new THREE.Mesh(new THREE.CylinderGeometry(1, 1.6, 1, 12, 1, true), new THREE.MeshBasicMaterial({ color: 0xffd23a, transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, blending: THREE.AdditiveBlending, fog: false }));
       bm.visible = false; bm.frustumCulled = false; bm.renderOrder = 9; sc.add(bm); this.beam = bm;
     }
@@ -467,7 +466,7 @@ export class AgarMode {
     return Math.min(0.95, 0.35 + 0.3 * Math.max(0, 1 - above / 20) + 0.3 * Math.min(1, me.mass / 3000));
   }
   /** bots are marked as what they are */
-  icon(o) { return !o.bot || o.human || o.id === this.me || o.boss ? '' : RIVALS[o.id] && !this.mp ? '👑 ' : '🤖 '; }
+  icon(o) { return !o.bot || o.human || o.id === this.me || o.boss ? '' : '🤖 '; }
   /** people other than me in the game? Chat, join and leave lines are only told then */
   peers() { return this.mp === 'client' || (this.mp === 'host' && !!this.net && this.net.clients.size > 0); }
 
@@ -764,7 +763,7 @@ export class AgarMode {
     if (this.terrain.walls) this.terrain.free(p, KR * Math.sqrt(m) + 1);
     this.newCell(o, p.x, p.z, m);
     this.props.clearStuck(o.id);
-    if (o.id === this.me) { this.titleIdx = 0; this.msIdx = 0; }
+    if (o.id === this.me) { this.titleIdx = 0; this.msIdx = 0; this.camSnap = true; }
     o.away = false; o.alive = true; o.wasAlive = true; o.cellN = 1; o.mass = m; o.cx = p.x; o.cz = p.z; o.lx = p.x; o.lz = p.z;
     o.boostT = o.boostCd = o.splitCd = o.magnet = o.speed = 0; o.hideT = o.burCd = o.fleeT = 0; o.tire = o.reactT = 0; o.hadThr = o.tiring = false; o.shield = o.bot ? 0 : (o.id === this.me ? 60 : 6); o.prot = !o.bot && o.id === this.me;
     o.kills = 0; o.xpRun = 0; o.t0 = this.time; o.bestRank = 99; o.maxMass = m; o.killer = -1;
@@ -826,7 +825,6 @@ export class AgarMode {
     const id = pickRival(this.owners, this.me, me.mass);
     if (id < 0 || id === this.rival) return;
     this.rival = id;
-    this.toast('RAKİP: ' + this.owners[id].name, 2200, P_EVENT);
   }
   /** KRAL AVI progress (solo match only): goal k gets n more; completing pays once */
   bountyAdd(k, n) {
@@ -962,9 +960,8 @@ export class AgarMode {
     };
     this.onMove = (e) => {
       if (e.pointerType === 'mouse') {
-        const w = d.clientWidth || 1, h = d.clientHeight || 1;
-        const dx = e.clientX - w / 2, dy = e.clientY - h / 2, len = hyp(dx, dy);
-        this.setDir(dx, dy, len, 0.18 * Math.min(w, h));
+        this.mouse = { x: e.clientX, y: e.clientY };
+        this.mouseSteer();
         return;
       }
       if (e.pointerId !== this.stickId) return;
@@ -982,7 +979,9 @@ export class AgarMode {
     d.addEventListener('pointermove', this.onMove);
     d.addEventListener('pointerup', this.onUp);
     d.addEventListener('pointercancel', this.onUp);
+    this.mouse = null;
     this.onKey = (e) => {
+      this.mouse = null;   // (keys take over until the mouse moves again)
       const dn = e.type === 'keydown' ? 1 : 0;
       if (e.target && e.target.tagName === 'INPUT') return;
       switch (e.code) {
@@ -1012,6 +1011,16 @@ export class AgarMode {
     window.removeEventListener('keydown', this.onKey);
     window.removeEventListener('keyup', this.onKey);
     d.style.touchAction = this._style || '';
+  }
+
+  /** the cursor steers from where the ball is on screen, not from the screen's centre: a cursor resting on the ball stops it */
+  mouseSteer() {
+    const m = this.mouse, me = this.owners[this.me], d = this.dom;
+    if (!m || !me || !me.alive || !this._camera) return;
+    this._camera.updateMatrixWorld();
+    const v = this._pv3.set(me.lx, me.maxR, me.lz).project(this._camera), w = d.clientWidth || 1, h = d.clientHeight || 1;
+    const dx = m.x - (v.x * 0.5 + 0.5) * w, dy = (m.y - (-v.y * 0.5 + 0.5) * h) / 0.857;   // (0.857: the ground is foreshortened by the camera's tilt)
+    this.setDir(dx, dy, hyp(dx, dy), 0.18 * Math.min(w, h));
   }
 
   setDir(dx, dy, len, full) {
@@ -1168,7 +1177,7 @@ export class AgarMode {
   applyPickup(o, type) {
     const t = PUP_TYPES[type];
     if (type === 0) o.magnet = t.t; else if (type === 1) o.shield = Math.max(o.shield, t.t); else if (type === 2) o.speed = t.t;
-    else if (type === 4) { for (let i = 0; i < CAP; i++) { const c = this.cells[i]; if (c.on && c.o === o.id) c.m = Math.min(MAXM, c.m + 80 + c.m * 0.2); } this.pushFeed(o.name + ' altın kar tanesi aldı!'); }
+    else if (type === 4) { for (let i = 0; i < CAP; i++) { const c = this.cells[i]; if (c.on && c.o === o.id) c.m = Math.min(MAXM, c.m + 80 + c.m * 0.2); } }
     else for (let i = 0; i < CAP; i++) { const c = this.cells[i]; if (c.on && c.o === o.id) c.m = Math.min(MAXM, c.m * 1.3 + 10); }
     this.sfxTo(o.id, type === 4 ? 'golden' : 'chime', 1);
   }
@@ -1222,7 +1231,7 @@ export class AgarMode {
         if (o.bot && !o.human && !o.away) { o.respawnT -= dt; if (o.respawnT <= 0 && o.wasAlive === false) this.spawnOwner(o, this.match && RIVALS[o.id] ? APEX_M0 * RIVALS[o.id].k : rnd(20, 45)); }
         continue;
       }
-      if (o.boss) { this.bossThink(o); if (this.terrain.walls) this.wallSense(o, o.lx, o.lz, o.maxR); } else if (o.preyT > this.time && o.bot && !o.human) { this.preyThink(o); if (this.terrain.walls) this.wallSense(o, o.lx, o.lz, o.maxR); } else if (o.bot) { o.aiT -= dt; if (o.aiT <= 0) { o.aiT = 0.18 + Math.random() * 0.1; if (this.qLv > 0 && !o.human) { const fd = Math.abs(o.lx - this.camX) + Math.abs(o.lz - this.camZ); if (fd > this.camH * 1.8 + 60) o.aiT *= 3; } this.think(o); } }
+      if (o.boss) { this.bossThink(o); if (this.terrain.walls) this.wallSense(o, o.lx, o.lz, o.maxR); } else if (o.preyT > this.time && o.bot && !o.human) { this.preyThink(o); if (this.terrain.walls) this.wallSense(o, o.lx, o.lz, o.maxR); } else if (o.bot) { o.aiT -= dt; if (o.aiT <= 0) { o.aiT = 0.18 + Math.random() * 0.1; if (this.qLv > 0 && !o.human) { const fd = Math.abs(o.lx - this.camX) + Math.abs(o.lz - this.camZ); if (fd > this.camH * 1.8 + 60) o.aiT *= 3; } this.think(o); } this.turnBot(o, dt); }
       else if (o.human && o.human !== 'host' && this.time - o.seen > 8) { this.dropHuman(o.human); }
       if (o.boostT > 0) {
         o.trailT -= dt;
@@ -2020,11 +2029,17 @@ export class AgarMode {
     const ed = hyp(cx, cz);
     if (ed > R - 14) { dx -= (cx / ed) * 1.8; dz -= (cz / ed) * 1.8; }
     const l2 = hyp(dx, dz) + 0.001;
-    o.dx = dx / l2; o.dz = dz / l2; o.mag = 1;
+    o.wx = dx / l2; o.wz = dz / l2; o.mag = 1;
+    if (mode === 1 || hunt || (peer && peerD - peer.r - orr < keep)) { o.dx = o.wx; o.dz = o.wz; }   // fleeing, hunting and keeping off a human react at once; grazing swings round in turnBot (no twitching)
     if (this.terrain.walls) this.wallSense(o, cx, cz, orr);
     o.ldx = o.dx; o.ldz = o.dz;
     if (mode === 0 && o.mag) o.mag = 1;
     if (!blind && !thr && o.cellN === 1 && o.id !== this.rival && Math.random() < 0.012) o.dumbT = this.time + 0.8 + Math.random() * 0.9;
+  }
+  turnBot(o, dt) {
+    if (o.wx === undefined) return;
+    const c = Math.atan2(o.dz, o.dx), w = Math.atan2(o.wz, o.wx), d = Math.atan2(Math.sin(w - c), Math.cos(w - c)), k = TURN * dt, a = c + clampN(d, -k, k);
+    o.dx = Math.cos(a); o.dz = Math.sin(a);
   }
   /** the rival hunts the player only while it can eat him (heavier) and he is close and not shielded */
   rivalGo(o) {
@@ -2181,7 +2196,7 @@ export class AgarMode {
 
   fortTaken(id) {
     const o = this.owners[id];
-    if (id === this.me) { this.toast('KAR KALESİ senin! +kütle'); this.audio?.milestone?.(2); this.bountyAdd(2, 1); } else this.pushFeed(o.name + ' bir kaleyi ele geçirdi');
+    if (id === this.me) { this.toast('KAR KALESİ senin! +kütle'); this.audio?.milestone?.(2); this.bountyAdd(2, 1); }
   }
 
   fortGoal(o) {
@@ -2226,8 +2241,7 @@ export class AgarMode {
       o.wasAlive = false;
       const killer = o.killer >= 0 ? this.owners[o.killer] : null;
       if (killer && killer !== o && killer.id === this.me && this.mp !== 'client') this.meKill(o);
-      if (killer && killer !== o) { killer.kills++; if (killer.id !== this.me) this.pushFeed(killer.name + ', ' + o.name + accSuffix(o.name) + ' yuttu!');
-        if (this.peers() && killer.bot && this.time > (this._quipT || 0) && Math.random() < 0.4) { this._quipT = this.time + 9 + Math.random() * 8; const Q = ['yummy 😋', 'kaç kaç!', 'bu benim kalem!', 'ez gg', 'bir tane daha 😎', 'kar tanesi gibi eridin', 'sıradaki kim?', 'oha büyüdüm 🤩']; this.pushFeed(killer.name + ': ' + Q[(Math.random() * Q.length) | 0]); } }
+      if (killer && killer !== o) { killer.kills++; if (killer.id !== this.me && (o.id === this.me || o.id === this.kingId || killer.id === this.kingId)) this.pushFeed(killer.name + ', ' + o.name + accSuffix(o.name) + ' yuttu!'); }
       if (o.bot && !o.human) { o.respawnT = 3 + Math.random() * 3; if (killer) { if (Math.random() < 0.5) this.emote(o, '😭'); else if (killer.bot && Math.random() < 0.3) this.emote(killer, 'gg'); } }
       else if (k === this.me) { this.onMeDead(killer); if (killer && killer !== o) { this.slowT = 0.9; this.toast(killer.name + ' seni yuttu', 2200, P_DANGER); } }
       else if (o.human && o.human !== 'host') this.net && this.net.sendTo(o.human, { t: 'dead', k: killer ? killer.name : '' });
@@ -2304,15 +2318,12 @@ export class AgarMode {
     if (!me || !me.alive) return;
     const n = this.kStreak = this.time - (this.kLastT ?? -99) < 6 ? (this.kStreak || 0) + 1 : 1;
     this.kLastT = this.time; this.chainPts = (this.chainPts | 0) + 5 * n; this.hitT = Math.max(this.hitT, 0.09);
-    if (v) this.toast('YUTTUN: ' + v.name, BANNER_MS, P_SWALLOW, n > 1 ? '🔥 x' + n : '');
     this.platform?.haptic?.(n > 1 ? 'success' : 'medium');
     this.camKick = Math.max(this.camKick, n > 1 ? 0.12 + 0.04 * Math.min(4, n) : 0.07);
     if (n < 2) return;
     const bonus = Math.min(600, Math.round(me.mass * 0.05 * (n - 1)) + 4 * n);
     const c = this.cells[me.bc];
     if (c && c.on && c.o === this.me) c.m = Math.min(MAXM, c.m + bonus);
-    const T = ['', '', 'ÇİFTE YUTUŞ!', 'ÜÇLÜ YUTUŞ!', 'DÖRTLÜ YUTUŞ!'];
-    this.toast((T[n] || 'DURDURULAMAZ! x' + n) + ' +' + bonus + ' kütle', 1900);
     if (this._sf && this._sf.isConnected && this.time - this._sfT < 0.5) this._sf.textContent += ' 🔥x' + n; else if (c && c.on) this.floatTxt('🔥 x' + n, c.x, c.z, '#ffd24a');
     this.audio?.milestone?.(Math.min(5, n + 1));
     if (n > (this.bestStreak || 0)) this.bestStreak = n;
@@ -2883,6 +2894,8 @@ export class AgarMode {
   /** short rising text at a world position (DOM, auto-removed) */
   floatTxt(t, x, z, col) {
     try {
+      const num = /^\+(\d+)$/.exec(t), last = this._plus;
+      if (num && last && last.isConnected && this.time - this._plusT < 0.3) { last._n += +num[1]; last.textContent = last.textContent.replace(/^\+\d+/, '+' + last._n); return last; }   // one +N for a burst
       const v = this._pv3; v.set(x, 0.5, z).project(this._camera);
       if (v.z > 1) return;
       const el = document.createElement('div');
@@ -2890,6 +2903,7 @@ export class AgarMode {
       el.style.cssText = 'position:absolute;left:0;top:0;font-weight:900;font-size:17px;pointer-events:none;color:' + col + ';text-shadow:0 2px 0 #0a2a4a,1px 1px 0 #0a2a4a,-1px 1px 0 #0a2a4a';
       const px = (v.x * 0.5 + 0.5) * this.sz.x - 12, py = (-v.y * 0.5 + 0.5) * this.sz.y - 24;
       this.hud.root.appendChild(el);
+      if (num) { el._n = +num[1]; this._plus = el; this._plusT = this.time; }
       const an = el.animate([{ transform: 'translate(' + px + 'px,' + py + 'px)', opacity: 1 }, { transform: 'translate(' + px + 'px,' + (py - 46) + 'px)', opacity: 0 }], { duration: 850, easing: 'ease-out' });
       an.onfinish = () => el.remove();
       setTimeout(() => el.remove(), 1200);
@@ -2899,6 +2913,7 @@ export class AgarMode {
   }
   /** one banner at a time; a more urgent message takes the slot, the rest wait (and are dropped when stale) */
   toast(text, ms, pri = P_MINOR, sub = '') {
+    if (pri < P_EVENT && this.state === 'play') { if (this.time - (this.minorT ?? -9) < MINOR_GAP) return; this.minorT = this.time; }   // small news: one per MINOR_GAP, the rest is dropped
     const m = { text, sub, pri, s: (ms && ms < 1200 ? ms : BANNER_MS) / 1000, born: this.time, until: 0 };
     if (!this.cur || pri > this.cur.pri || (pri === this.cur.pri && m.s < 1.2)) { this.showBanner(m); return; }
     const q = this.bq;
@@ -3157,6 +3172,7 @@ export class AgarMode {
     if (this.hitT > 0) { this.hitT -= dt; dt *= 0.12; } // hit-stop on a big swallow
     if (this.slowT > 0) { this.slowT -= dt; dt *= 0.4; } // slow-mo when swallowed
     this.time += dt;
+    if (this.state === 'play') this.mouseSteer();
     if (this.mp === 'client') this.clientSmooth(dt);
     else if (this.state === 'play' || this.state === 'dead' || this.state === 'title' || this.state === 'lobby') this.simulate(dt);
     this.props.updatePulls(dt); this.fxTick(dt);
@@ -3212,13 +3228,18 @@ export class AgarMode {
     if (Math.abs(asp - this._camera.aspect) > 0.001) { this._camera.aspect = asp; this._camera.updateProjectionMatrix(); }
     const zf = asp < 1 ? 1 + (1 / asp - 1) * 0.5 : 1;
     let ht = 120 * zf;
+    // a fresh ball: the lens starts on it (no flight across the map)
+    const born = me.alive && (this.camSnap || !this._camAlive);
+    this._camAlive = me.alive;
+    if (born) { this.camSnap = false; this.camKick = this.push = 0; }
     if (fo) {
-      const rEff = Math.max(KR * Math.sqrt(fo.mass), fo.ext * 0.8);
+      const rm = KR * Math.sqrt(fo.mass), rEff = Math.min(Math.max(rm, fo.ext * 0.8), 1.5 * rm);   // (a split zooms out by half at most; pieces that fly farther may leave the frame)
       const lz = camLz(fo.mass); // big balls: pull back further (gentler than before: too far back made a big ball crawl across the screen)
-      ht = me.alive ? Math.max(30 * zf, (14 + 7.5 * rEff) * zf * lz * (0.72 + 0.28 * Math.min(1, (this.time - me.t0) / 50))) : Math.max(120 * zf, (16 + 7.5 * rEff) * zf * lz);
-      const kk = Math.min(1, dt * (me.alive ? 6 : 1.5));
-      this.camX += (fo.cx + (me.alive ? this.inp.dx * this.inp.mag * rEff * 0.5 : 0) - this.camX) * kk;
-      this.camZ += (fo.cz + (me.alive ? this.inp.dz * this.inp.mag * rEff * 0.5 : 0) - this.camZ) * kk;
+      ht = me.alive ? Math.max(30 * zf, (14 + 11 * rEff) * zf * lz * (0.72 + 0.28 * Math.min(1, (this.time - me.t0) / 50))) : Math.max(120 * zf, (16 + 7.5 * rEff) * zf * lz);
+      const kk = born ? 1 : Math.min(1, dt * (me.alive ? 6 : 1.5));
+      this.camX += (fo.cx - this.camX) * kk;
+      this.camZ += (fo.cz - this.camZ) * kk;
+      if (born) this.camH = ht;
     }
     if (this.camKick > 0) { this.camKick = Math.max(0, this.camKick - dt * 0.12); ht *= 1 + this.camKick; }
     ht = Math.min(ht, 1500);
@@ -3246,7 +3267,8 @@ export class AgarMode {
       if (st0.on) { const d = hyp(this.camX - st0.x, this.camZ - st0.z); heavy = clampN(1.4 - d / (st0.r * 1.2), 0, 1); }
       if (this.wo.k > heavy) heavy = this.wo.k;
       if (this.tilt.white > heavy) heavy = this.tilt.white;
-      this.snowfall.update(dt, this.time, this.camX, this.camZ, this.camH, asp, this._camera.fov, this.sz.y * this.renderer.getPixelRatio(), heavy);
+      this.snowfall.pts.visible = heavy > 0.01;   // snow falls only in a storm, a whiteout or a tilt
+      if (heavy > 0.01) this.snowfall.update(dt, this.time, this.camX, this.camZ, this.camH, asp, this._camera.fov, this.sz.y * this.renderer.getPixelRatio(), heavy);
     }
     if (this.vDirty) {
       const va = this.virMesh.instanceMatrix.array;
@@ -3272,9 +3294,6 @@ export class AgarMode {
     if (me.alive && king === me) { mr.visible = true; mr.position.set(me.lx, 0.6, me.lz); mr.scale.setScalar(me.maxR * (1.12 + 0.08 * pls) + 0.8); mr.material.opacity = 0.85 + 0.15 * pls; } else mr.visible = false;
     { const sh = this.meShadow; if (me.alive) { sh.visible = true; sh.position.set(me.lx + me.maxR * 0.08, 0.4, me.lz + me.maxR * 0.14); sh.scale.setScalar(me.maxR * 1.32 + 1); } else sh.visible = false;
       const pr = this.pulseRing; if (this.pulseT >= 0 && me.alive) { this.pulseT += 0.016; const q = this.pulseT / 1.1; if (q >= 1) { this.pulseT = -1; pr.visible = false; } else { pr.visible = true; pr.position.set(me.lx, 0.7, me.lz); pr.scale.setScalar(me.maxR * (1.2 + q * 3.5) + 2); pr.material.opacity = 0.9 * (1 - q); } } else pr.visible = false; }
-    { const rc = this.rivalCrowns, a = rc.instanceMatrix.array; let n = 0;
-      if (!this.mp) for (const id in RIVALS) { const o = owners[id]; if (!o.alive || o === king || o.hideT > 0 || o.hid) continue; const q = Math.max(o.maxR * 0.45, camH * 0.028); wm(a, n * 16, o.lx, o.maxR * 1.9 + q * 0.2, o.lz - o.maxR * 0.25, q); n++; }
-      rc.count = n; rc.visible = n > 0; if (n) rc.instanceMatrix.needsUpdate = true; }
     const cr = this.crown;
     if (king && king.alive && !king.hid) { const cs = king === me ? Math.min(Math.max(king.maxR * 1.1, camH * 0.06), king.maxR * 0.55) : Math.max(king.maxR * 0.5, camH * 0.05); { const bm = this.beam, bh = camH * 1.6, bw = Math.max(king.maxR * 0.5, camH * 0.012); bm.visible = true; bm.position.set(king.lx, bh * 0.5, king.lz); bm.scale.set(bw, bh, bw); const kd = me.alive ? hyp(king.lx - me.lx, king.lz - me.lz) / (camH * 0.9) : 1; bm.material.opacity = (0.26 + 0.1 * Math.sin(this.time * 4)) * Math.min(1, Math.max(0.15, kd * kd)); } cr.visible = true; cr.position.set(king.lx, king.maxR * 2 + cs * 0.5, king.lz); cr.scale.setScalar(cs); if (this.qLv < 2) cr.rotation.y = this.time * 1.6; } else { cr.visible = false; if (this.beam) this.beam.visible = false; }
     this.burRingM.opacity = 0.45 + 0.25 * Math.sin(this.time * 3);
@@ -3550,8 +3569,9 @@ export class AgarMode {
         if (!o.alive || o.hid || (o.hideT > 0 && i !== this.me)) continue;
         const isM = i === this.me;
         if (!isM && woR && (o.lx - me.lx) * (o.lx - me.lx) + (o.lz - me.lz) * (o.lz - me.lz) > woR * woR) continue;
-        const w = Math.max(o.maxR * 2.2, camH * 0.1) * (isM ? 1.3 : 0.9);
-        P.set(o.lx, o.maxR + 0.3 + w * 0.1 + (isM ? w * 0.08 : 0) + (o === king ? w * 0.35 : 0), o.lz + (isM ? -o.maxR * 1.9 : o.maxR * 0.2));      // (own tag sits above the ball on screen, not over its face)
+        const w = isM ? Math.max(o.maxR * 2.2, camH * 0.1) * 1.3 : Math.max(o.maxR * 2, camH * 0.09, camH * 121 / (this.sz.y || 800)), under = o.maxR * 1.1 + w * 0.14;   // (121: a 30 px atlas font lands at >= 13 px on screen)
+        if (isM) P.set(o.lx, o.maxR + 0.3 + w * 0.18 + (o === king ? w * 0.35 : 0), o.lz - o.maxR * 1.9);   // (own tag sits above the ball on screen, not over its face)
+        else P.set(o.lx, o.maxR - 0.515 * under, o.lz + 0.857 * under);   // (rival names under the ball: "down on screen" for this camera)
         S.set(w, w * 0.25, 1); M.compose(P, this._tq, S).toArray(ma, n * 16);
         sl[n * 2] = (i & 3) * 0.25; sl[n * 2 + 1] = 1 - ((i >> 2) + 1) * 0.0625; n++;
       }
@@ -3583,21 +3603,24 @@ export class AgarMode {
       if (!TR) { TR = this._thr = { rings: [], ars: [], gm: new THREE.RingGeometry(0.9, 1, 40).rotateX(-Math.PI / 2) }; }
       let ri = 0, ai = 0, near = 1;
       if (play && me.alive) {
-        const mm = me.maxM, dg = Math.max(60, me.maxR * 7);
+        const mm = me.maxM, dg = Math.max(60, me.maxR * 7), woR = this.woVis();
         for (let k = 0; k < NOWN; k++) {
           const o = this.owners[k]; if (o === me || !o.alive || o.cellN < 1 || o.hideT > 0) continue;
           const dx = o.lx - me.lx, dz = o.lz - me.lz, d = Math.sqrt(dx * dx + dz * dz) - o.maxR - me.maxR;
           const thr = o.maxM > mm * EAT_K, prey = !thr && !o.boss && mm > o.maxM * EAT_K;
           if (!thr && !prey) continue;
-          if (d > (thr ? dg : dg * 0.5)) continue;
+          if (woR && d > woR) continue;   // (whiteout hides them)
+          v.set(o.lx, 0, o.lz).project(cam);
+          const off = v.z > 1 || Math.abs(v.x) > 1.1 || Math.abs(v.y) > 1.1;
+          if (off && !(thr && d <= dg)) continue;
           if (thr) near = Math.min(near, Math.max(0, d) / dg);
-          if (ri < 10) {
+          if (!off) {
             let r = TR.rings[ri];
             if (!r) { r = TR.rings[ri] = new THREE.Mesh(TR.gm, new THREE.MeshBasicMaterial({ color: 0xff3a3a, transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true })); this._scene.add(r); }
-            r.visible = true; r.material.color.setHex(thr ? 0xff3a3a : 0x5cff8a); r.material.opacity = thr ? 0.55 + 0.35 * Math.sin(this.time * 9) : 0.4;
+            r.visible = true; r.material.color.setHex(thr ? 0xff3a3a : 0x5cff8a); r.material.opacity = 0.9;
             r.position.set(o.lx, 0.5, o.lz); r.scale.setScalar(o.maxR * 1.12 + 1); ri++;
           }
-          if (thr && ai < 3) {
+          if (thr && ai < 3 && d <= dg) {
             v.set(o.lx, 0, o.lz).project(cam);
             if (v.z > 1 || Math.abs(v.x) > 0.92 || Math.abs(v.y) > 0.88) {
               let e = TR.ars[ai]; if (!e) { e = TR.ars[ai] = document.createElement('div'); e.style.cssText = 'position:absolute;left:0;top:0;font-size:22px;color:#ff3a3a;text-shadow:0 2px 0 #3a0000,0 0 8px #ff0000;pointer-events:none;font-weight:900;z-index:3;display:none'; e.textContent = '➤'; hud.root.appendChild(e); }
@@ -3803,7 +3826,7 @@ export class AgarMode {
       const cut = this.lbMini ? 2 : 5;
       for (let i = 0; i < 5; i++) {
         const r = h.rows[i], o = i < cut ? this.lb[i] : null;
-        if (o) { r.style.display = 'flex'; r.classList.toggle('me', o === me); hudText(r.children[0], (i + 1) + '. ' + (o.id === this.rival ? '⚔ ' : '') + this.icon(o) + o.name); hudText(r.children[1], fmtM(o.mass)); } else r.style.display = 'none';
+        if (o) { r.style.display = 'flex'; r.classList.toggle('me', o === me); hudText(r.children[0], (i + 1) + '. ' + (o === this.king ? '👑 ' : o.id === this.rival ? '⚔ ' : '') + this.icon(o) + o.name); hudText(r.children[1], fmtM(o.mass)); } else r.style.display = 'none';
       }
       const yr = h.rows[5];
       if (myRank >= cut) { yr.style.display = 'flex'; yr.classList.add('me'); hudText(yr.children[0], (myRank + 1) + '. ' + me.name); hudText(yr.children[1], fmtM(me.mass)); } else yr.style.display = 'none';
@@ -3823,8 +3846,8 @@ export class AgarMode {
       if (myRank >= 0 && this.state === 'play' && me.alive) {
         const rk = myRank + 1, rb = this.rankBest === undefined ? 99 : this.rankBest;
         const ms = rk <= 1 ? 1 : rk <= 5 ? 5 : rk <= 10 ? 10 : 0; this.msDone = this.msDone || {};
-        if (ms && !this.msDone[ms] && this.time - me.t0 > 15) { for (const q of [1, 5, 10]) if (q >= ms) this.msDone[q] = 1; this.toast(ms === 1 ? '#1! 👑 +bonus' : 'TOP ' + ms + '! +bonus', 2200); this.audio?.milestone?.(ms === 1 ? 4 : 2); if (this.mp !== 'client') for (let i = 0; i < CAP; i++) { const cc = this.cells[i]; if (cc.on && cc.o === this.me) { cc.m = Math.min(MAXM, cc.m + (ms === 1 ? 30 : ms === 5 ? 20 : 12)); break; } } }
-        if (rk < rb) { if (rb < 99 && this.time - (this.lastRankToast || 0) > 3) { this.toast('SIRA ' + rb + ' → ' + rk + '!'); this.lastRankToast = this.time; this.audio?.milestone?.(2); } this.rankBest = rk; }
+        if (ms && !this.msDone[ms] && this.time - me.t0 > 15) { for (const q of [1, 5, 10]) if (q >= ms) this.msDone[q] = 1; this.audio?.milestone?.(ms === 1 ? 4 : 2); if (this.mp !== 'client') for (let i = 0; i < CAP; i++) { const cc = this.cells[i]; if (cc.on && cc.o === this.me) { cc.m = Math.min(MAXM, cc.m + (ms === 1 ? 30 : ms === 5 ? 20 : 12)); break; } } }
+        if (rk < rb) { if (rb < 99 && this.time - (this.lastRankToast || 0) > 3) { this.lastRankToast = this.time; this.audio?.milestone?.(2); } this.rankBest = rk; }
       }
     }
     if (this.hudT <= 0) {
@@ -3854,7 +3877,7 @@ export class AgarMode {
       const xp = this.xp + me.xpRun, lv = lvlOf(xp), lo = 60 * (lv - 1) * (lv - 1), hi = 60 * lv * lv;
       hudText(h.lv, 'Sv ' + lv);
       h.bar.style.width = clampN(((xp - lo) / (hi - lo)) * 100, 0, 100).toFixed(0) + '%';
-      if (lv > this.lastLevel && this.state === 'play') { this.toast('SEVİYE ' + lv + '!'); this.audio?.milestone?.(Math.min(6, lv)); }
+      if (lv > this.lastLevel && this.state === 'play') this.audio?.milestone?.(Math.min(6, lv));
       this.lastLevel = lv;
       // chips
       let ci = 0;

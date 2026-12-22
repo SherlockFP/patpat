@@ -2996,9 +2996,9 @@ export class CigGame {
     const geo = new THREE.IcosahedronGeometry(1, 1);
     const core = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0xfff0a0 }));
     const halo = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0x9fe8ff, transparent: true, opacity: 0.4, depthWrite: false }));
-    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.8, 1, 12, 1, true), new THREE.MeshBasicMaterial({ color: 0xfff2a0, transparent: true, opacity: 0.2, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, blending: THREE.AdditiveBlending }));
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.8, 1, 12, 1, true), new THREE.MeshBasicMaterial({ color: 0xffd23a, transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }));
     const grp = new THREE.Group(); grp.add(core); halo.scale.setScalar(1.9); grp.add(halo);
-    beam.scale.set(1, 60, 1); beam.position.y = 30; grp.add(beam);
+    beam.scale.set(1, 10, 1); beam.position.y = 5; grp.add(beam);
     grp.frustumCulled = false; beam.frustumCulled = false;
     this.plus.group.add(grp);
     let hud = null;
