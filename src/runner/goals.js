@@ -311,6 +311,7 @@ export class ChapterPlan {
     }
     // a route choice comes right behind this chapter: track.js ends its landmark jump early enough for rows in between
     if (!seg.bonus) seg.forkNext = !!this.o.fork && seg.def.biome !== 'icecave' && seg.n % BONUS_EVERY !== 0;
+    if (seg.forkNext && seg.n <= 2) seg.s1 += Math.round(2.8 * this.speedFn(seg.s1));      // (room between the chapter-end jump and the choice: track.js _lmStart)
     this.segs.push(seg);
   }
 

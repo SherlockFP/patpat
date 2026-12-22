@@ -1544,8 +1544,8 @@ Object.assign(Track.prototype, {
     const L = LM_KICK, sl = seg.s1 - 90, lip = sl + L.lead + L.rampLen, vs = this.speedAt(lip), vh = Math.max(T.RAMP_MIN_VH, vs * (L.rampH / L.rampLen) * T.RAMP_BOOST);
     const len = L.lead + L.rampLen + Math.max(5, Math.floor(flightDist(vs, vh, L.rampH, this.gravity(lip)) * L.frac)) + L.land;
     // a fork right behind: the landing gets ~3 s of rows first, the big jump and the choice never come back to back
-    // shortcut: not chapters 1-2 (teaching rows, first gates and the first Aurora sweep sit where an earlier jump would land), so their forks still follow the jump; move when the opening is re-laid
-    const pad = seg.forkNext && seg.n > 2 ? Math.round(2.8 * this.speedAt(seg.s1)) : LM_PAD;
+    // (chapters 1-2 are made that much longer by goals.js, so their jump stays clear of the teaching rows)
+    const pad = seg.forkNext ? Math.round(2.8 * this.speedAt(seg.s1)) : LM_PAD;
     return Math.max(seg.s0 + 20, seg.s1 - pad - len);
   },
   _spec_chasm(p, s0, diff) {
