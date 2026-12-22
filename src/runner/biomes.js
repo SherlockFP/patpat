@@ -2156,6 +2156,8 @@ export class Environment {
     this.matLit = nearCut(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));      // (big decor next to the lens dissolves instead of filling a third of the frame)
     this.matGlow = nearFade(new THREE.MeshBasicMaterial({ vertexColors: true }));
     this.matKit = nearCut(kitMaterial());
+    // the instanced decor gets its own pair: one material on both a Mesh and an InstancedMesh makes three rebuild the program key every draw
+    this.matLitI = nearCut(this.matLit.clone()); this.matKitI = nearCut(kitMaterial());
     this._spins = []; this._m4 = new THREE.Matrix4(); this._m4b = new THREE.Matrix4(); this._gate = null;
     this.cloudMat = nearCut(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), 6, 12, 0.9);      // (a puff the lens nears fades out over 12 -> 6 m)
     this.matIce = nearFade(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, emissive: 0x0a2c55 }));
@@ -2918,7 +2920,7 @@ export class Environment {
     else return null;      // (a kit-only extra whose pack is not in: not cached, a later run has it)
     const me = measure(geo);
     const cap = def.cap || 160;
-    const lit = K || (def.lib && this.lib[def.lib].kit) ? this.matKit : this.matLit;
+    const lit = K || (def.lib && this.lib[def.lib].kit) ? this.matKitI : this.matLitI;
     const mesh = new THREE.InstancedMesh(geo, def.water ? this.matWater : def.glow ? this.matGlow : lit, cap);
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3).fill(1), 3);
@@ -4009,6 +4011,8 @@ export class Environment {
     this.partMat.size = this._pSize * (1 + nn[13] * p * 0.7);
     this.matLit.emissive.setRGB(nn[15] * d, nn[15] * d * 0.25, 0);
     this.matKit.emissive.copy(this.matLit.emissive);
+    this.matLitI.emissive.copy(this.matLit.emissive);
+    this.matKitI.emissive.copy(this.matLit.emissive);
     this.matFlank.emissive.copy(this.matLit.emissive);
     if (this._wfTex) this._wfTex.offset.y = (this._wfTex.offset.y + dt * 0.8) % 1; // waterfalls pour
 
@@ -4073,7 +4077,7 @@ export class Environment {
     for (const g of geos) g.dispose();
     for (const S of this._spins) S.mesh.geometry.dispose();
     this._gate?.geometry.dispose();
-    for (const m of [this.matLit, this.matKit, this.matFlank, this.matGlow, this.cloudMat, this.skyMat, this.bdMat, this.discMat, this.starMat, this.groundMat, this.gridMat, this.partMat, this.matWall, this.matWater, this.matIce]) m.dispose();
+    for (const m of [this.matLit, this.matKit, this.matLitI, this.matKitI, this.matFlank, this.matGlow, this.cloudMat, this.skyMat, this.bdMat, this.discMat, this.starMat, this.groundMat, this.gridMat, this.partMat, this.matWall, this.matWater, this.matIce]) m.dispose();
     for (const r of Object.values(this._bdTex)) r.tex?.dispose();
     for (const t of [this._sunTexA, this._sunTexB, this._sunTexC, this._dotTex, this._gridTex, this._wfTex]) if (t) t.dispose();
     if (this._ownLib && this.lib) for (const k in this.lib) this.lib[k].geometry.dispose();

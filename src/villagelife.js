@@ -41,12 +41,16 @@ export class VillageLife {
     this.t = 0; this.cheerT = 0; this.dustAt = null; this.sayT = 0; this.speaker = -1; this.greet = 0;
     this.people = [];
     this.meshes = [];
+    // own copies: sharing the village's materials between its Meshes and these InstancedMeshes rebuilds the program key every draw
+    const own = (m) => { const c = m.clone(); c.onBeforeCompile = m.onBeforeCompile; c.customProgramCacheKey = m.customProgramCacheKey; return c; };
+    const mat = own(village.mat), kitMat = own(village.kitMat);
+    this.mats = [mat, kitMat];
     TYPES.forEach(([kitName, fallback, h], type) => {
       const def = village.def(kitName) || village.def(fallback);
       const n = WALK.filter((w) => w[0] === type).length;
       if (!def?.geometry || !n) return;
       if (!def.geometry.boundingBox) def.geometry.computeBoundingBox();
-      const mesh = new THREE.InstancedMesh(def.geometry, def.kit ? village.kitMat : village.mat, n);
+      const mesh = new THREE.InstancedMesh(def.geometry, def.kit ? kitMat : mat, n);
       mesh.frustumCulled = false;
       this.group.add(mesh);
       this.meshes.push(mesh);
@@ -164,6 +168,7 @@ export class VillageLife {
   /** The lobby is left or covered: the bubble goes with it. */
   hush() { this.sayT = 0; this.bubble?.classList.remove('on'); }
   dispose() {
+    for (const m of this.mats) m.dispose();
     this.hush();
     this.bubble?.remove();
     for (const m of this.meshes) { if (m.userData.own) { m.geometry.dispose(); m.material.dispose(); } m.dispose(); }

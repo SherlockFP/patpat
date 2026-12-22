@@ -220,6 +220,7 @@ export function install(World, { kit, clamp, lerp, ROW, LAD_W, ROAD_MAT, MOVE_WA
     if (!m) {
       m = this.rubbleMesh = new THREE.InstancedMesh(rubbleGeo(), this.mat, RUBBLE_N);
       m.frustumCulled = false; m.count = 0;
+      m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(RUBBLE_N * 3).fill(1), 3);   // same program as the other instanced props on this material
       this.group.add(m);
     }
     if (q.rb < 0) { q.rb = this.rubbleI++ % RUBBLE_N; m.count = Math.min(RUBBLE_N, this.rubbleI); }
