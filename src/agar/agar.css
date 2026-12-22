@@ -1,0 +1,83 @@
+/* KARTOPU ARENA HUD (loaded with the agar chunk, after style.css) */
+#ag-root .ag-btns { position: absolute; right: 0; bottom: calc(var(--sab, 0px) + 18px); width: min(240px, 64vw); height: 190px; display: block; pointer-events: none; transform: scale(.85); transform-origin: 100% 100%; }
+#ag-root .ag-act { position: absolute; margin: 0; width: 80px; height: 80px; font-weight: 900; }
+#ag-root .ag-act span { font-size: 28px; }
+#ag-root .ag-act small { font-size: 12px; letter-spacing: .03em; margin-top: 3px; }
+#ag-root .ag-act.boost { right: 12px; bottom: 0; width: 100px; height: 100px; }
+#ag-root .ag-act.boost span { font-size: 36px; }
+#ag-root .ag-act.boost small { font-size: 13px; }
+#ag-root .ag-act.split { right: 96px; bottom: 104px; background: linear-gradient(180deg, #d28bff, #8a3fe0); box-shadow: 0 6px 0 #4a1c8a, inset 0 3px 0 rgba(255, 255, 255, .4); }
+#ag-root .ag-act.eject { right: 126px; bottom: 6px; width: 76px; height: 76px; background: linear-gradient(180deg, #9fe9ff, #2fa6e8); box-shadow: 0 6px 0 #165f93, inset 0 3px 0 rgba(255, 255, 255, .45); }
+#ag-root .ag-tl { width: 130px; left: 62px; }
+#ag-root.ag-menu .ag-pz, #ag-root.ag-menu .ag-mid { display: none; }
+#ag-root .ag-mass { padding: 4px 9px 5px; }
+#ag-root .ag-mass .r1 { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
+#ag-root .ag-mass b.m { font-size: 26px; }
+#ag-root .ag-rank { background: none; border: 0; box-shadow: none; padding: 0; font-size: 13px; font-weight: 900; color: #bfe6ff; }
+#ag-root .ag-rank b { font-size: 14px; color: #bfe6ff; }
+#ag-root .ag-mass .tt, #ag-root .ag-lvl { display: none !important; }
+#ag-root .rg { height: 6px; margin-top: 3px; border-radius: 3px; background: rgba(255, 255, 255, .2); overflow: hidden; }
+#ag-root .rg i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #ffe9a8, #ffb21e); }
+#ag-root .ag-lb { width: 134px; padding: 3px 6px; }
+#ag-root .ag-lb .t { display: flex; justify-content: space-between; align-items: center; cursor: pointer; pointer-events: auto; font-size: 10px; }
+#ag-root .ag-online { background: none; border: 0; box-shadow: none; padding: 0; font-size: 8px; opacity: .75; letter-spacing: 0; }
+#ag-root .ag-lb.col .rows { display: none; }
+#ag-root .ag-map { width: 62px; height: 62px; }
+
+/* one column under the minimap: status line, the single banner, the feed. Nothing here can overlap anything else */
+#ag-root .ag-mid { position: absolute; left: 10px; right: 10px; top: calc(var(--sat, 0px) + 186px); display: flex; flex-direction: column; align-items: center; gap: 4px; pointer-events: none; z-index: 4; text-align: center; }
+#ag-root .ag-zn { font-size: 14px; font-weight: 900; color: #fff; background: rgba(23, 52, 92, .82); border-radius: 10px; padding: 2px 10px; }
+#ag-root .ag-zn:empty, #ag-root .ag-goal:empty { display: none; }
+#ag-root .ag-zn.out { background: #c23a22; }
+#ag-root .ag-goal { position: static; transform: none; }
+#ag-root:not(.early) .ag-goal { display: none; }
+#ag-root .ag-banner { max-width: min(100%, 340px); padding: 5px 16px 6px; border-radius: 14px; border: 3px solid var(--ink); background: rgba(23, 52, 92, .92); box-shadow: 0 4px 0 rgba(23, 52, 92, .35); opacity: 0; transform: translateY(-6px) scale(.94); transition: opacity .18s, transform .18s; }
+#ag-root .ag-banner.on { opacity: 1; transform: none; }
+#ag-root .ag-banner b { display: block; font-size: 17px; line-height: 1.15; color: #ffe066; }
+#ag-root .ag-banner small { display: block; font-size: 12px; color: #dcecff; }
+#ag-root .ag-banner small:empty { display: none; }
+#ag-root .ag-banner.p3 { background: rgba(190, 56, 32, .94); }
+#ag-root .ag-banner.p3 b { color: #fff; }
+#ag-root .ag-feed { align-items: center; margin: 0; }
+#ag-root .ag-feed .f { min-height: 0; }
+#ag-root .ag-feed .f:empty { display: none; }
+
+/* result: compact, statistics folded */
+#ag-root .ag-result { gap: 8px; }
+#ag-root .ag-near { font-size: 19px; font-weight: 900; line-height: 1.15; color: #fff; text-shadow: 0 2px 0 var(--ink), 2px 2px 0 var(--ink), -2px 2px 0 var(--ink); }
+#ag-root .ag-more { align-self: center; font: inherit; font-size: 13px; font-weight: 900; color: #fff; padding: 4px 16px; border-radius: 12px; border: 2px solid var(--ink); background: rgba(23, 52, 92, .55); cursor: pointer; }
+#ag-root .ag-stats { display: none; grid-template-columns: 1fr 1fr; gap: 4px; }
+#ag-root .ag-stats.on { display: grid; }
+#ag-root .ag-stats .ag-r { flex-direction: column; align-items: center; font-size: 11px; line-height: 1.2; padding: 3px 4px; }
+#ag-root .ag-stats .ag-r b { font-size: 14px; }
+#ag-root .ag-result .ag-btn { flex: none; }
+@media (max-height: 700px) {
+  #ag-root .ag-result { gap: 6px; padding-bottom: 12px; }
+  #ag-root .ag-result .ag-logo.sm { font-size: 27px; }
+  #ag-root .ag-result .ag-btn { padding: 8px; }
+  #ag-root .ag-result .ag-pod { transform: scale(.84); transform-origin: 50% 100%; margin-top: -16px; }
+  #ag-root .ag-result .ag-near { font-size: 16px; }
+}
+
+/* title: the chosen ball wears its face */
+#ag-root .ag-ball { position: relative; flex: none; }
+#ag-root .ag-ball i { position: absolute; top: 36%; width: 17%; height: 22%; border-radius: 50%; background: var(--ink); }
+#ag-root .ag-ball i::after { content: ''; position: absolute; left: 18%; top: 14%; width: 38%; height: 32%; border-radius: 50%; background: #fff; }
+#ag-root .ag-ball i.l { left: 25%; }
+#ag-root .ag-ball i.r { right: 25%; }
+#ag-root .ag-ball u { position: absolute; left: 36%; top: 62%; width: 28%; height: 14%; border-radius: 0 0 50px 50px; background: var(--ink); }
+#ag-root .ag-ball s { position: absolute; top: 57%; width: 15%; height: 9%; border-radius: 50%; background: rgba(255, 107, 74, .55); }
+#ag-root .ag-ball s.l { left: 11%; }
+#ag-root .ag-ball s.r { right: 11%; }
+
+/* small phones: fewer HUD layers */
+@media (max-height: 640px), (max-width: 380px) {
+  #ag-root .ag-lvl, #ag-root .ag-online, #ag-root.ag-solo .ag-clog { display: none; }
+  #ag-root .ag-mid { top: calc(var(--sat, 0px) + 150px); }
+  #ag-root .ag-banner b { font-size: 15px; }
+}
+
+/* KASABA İNDİ: the arrow to the town */
+#ag-root .ag-town { position: absolute; width: 0; height: 0; pointer-events: none; z-index: 3; }
+#ag-root .ag-town i { position: absolute; left: -16px; top: -18px; width: 32px; font: 900 32px/36px system-ui; text-align: center; font-style: normal; color: #ffc84a; text-shadow: 0 0 4px var(--ink), 0 2px 0 var(--ink); }
+#ag-root .ag-town b { position: absolute; left: -12px; top: 16px; font-size: 20px; }

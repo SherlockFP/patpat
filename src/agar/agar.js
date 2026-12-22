@@ -6,8 +6,10 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { VERSION, MAX_HUMANS, NET_LOCAL, pickRival } from './proto.js';
 import { LIM, QUICK_CHAT, cleanText } from './validate.js';
 import { Terrain, NICE, NDEEP, NRAMP, NPAD, PAD_R, PAD_T, PAD_CD } from './terrain.js';
-import { generateNames, BOT_CHAT } from './names.js';
+import { generateNames, BOT_CHAT, RIVALS } from './names.js';
+import { Town } from './town.js';
 import { Trails, Snowfall } from './snowfx.js';
+import { paintSnow, paintZones, paintIce, paintDrift, buildWall } from './ground.js';
 import { SKINS, TRAILS, makeSkin, disposeSkin } from '../skins.js';
 const VALID_SKIN = new Set(SKINS.map((k) => k.id)), VALID_TRAIL = new Set(TRAILS.map((k) => k.id));
 const SKIN_COL = new Map(SKINS.map((k) => [k.id, parseInt(String((k.preview && (k.preview.b || k.preview.a)) || '#ffffff').slice(1), 16) || 0xffffff]));
@@ -17,6 +19,7 @@ import { t } from '../i18n.js';
 import { takeArenaInvite, arenaInviteUrl } from './invite.js';
 import { SPD, EAT_K, KR, MATCH_T, speedFor, camLz, boostFor, pullOf, suckReach, tireMul, RING_AT, RING_K, RING_WARN, RAIN_FIRST, RAIN_GAP, RAIN_NEAR } from './chase.js';
 const hyp = (x, z) => Math.sqrt(x * x + z * z); // Math.hypot boxed its result (~20 KB/frame in think/simulate)
+try { import.meta.glob('./agar.css', { eager: true }); } catch { /* node sims: no vite transform */ }
 export { SPD };
 // bot personalities: 0 none(human/boss) 1 Avci 2 Korkak 3 Toplayici 4 Kurnaz 5 Zorba
 const PERS_PREY = [1, 1.7, 0.45, 0.5, 0.8, 1]; // prey scan range multiplier
@@ -41,9 +44,9 @@ const MAXM = LIM.MAXM;
 // bot personalities: each bot settles at its own share of the dynamic bot cap (0.55x .. 1.6x), so the leaderboard never
 // shows a flat wall of equal masses and there are always a few bigger fish worth hunting
 const capK = (id) => 0.55 + 1.05 * ((((id + 3) * 2654435761) >>> 0) % 997) / 996;
-// APEX: the 3 top personalities (ids 17, 36, 37). In a solo match they start at APEX_M0 and their cap follows the player: 1.6x at the start,
+// APEX: the 3 top personalities (ids 17, 36, 37), the named RIVALS. In a solo match they start at 310-500 (APEX_M0 x RIVALS.k) and their cap follows the player or the step floor: 1.6x at the start,
 // level (1x) from 2 min on, and below it they are pulled up at up to APEX_G/s, so #1 is reached around mid-match, not in the first minute (scripts/sim-arena.mjs)
-const APEX_K = 1.515, APEX_M0 = 1500, APEX_G = 0.3, apexLead = (el) => Math.max(0.88, 1.6 - el / 170);   // ends a bit under the player: a strong run can still finish top 3
+const APEX_K = 1.515, APEX_M0 = 500, APEX_G = 1.4, apexLead = (el) => Math.max(0.88, 1.6 - el / 170);   // ends a bit under the player: a strong run can still finish top 3
 const BOSSM = 3600; // boss ball mass (fixed)
 const TITLES = [[0, 'Çömez'], [60, 'Kar Tanesi'], [150, 'Kartopu'], [400, 'Dev Kartopu'], [1000, 'Çığ'], [2500, 'Buzul'], [6000, 'Kış Kralı'], [15000, 'Efsane Yeti'], [35000, 'Kartopu Tanrısı']];
 const titleOf = (m) => { let k = 0; for (let i = 1; i < TITLES.length; i++) if (m >= TITLES[i][0]) k = i; return k; };
@@ -62,6 +65,13 @@ const PUP_TYPES = [
   { id: 'gld', emoji: '❄️', name: 'ALTIN KAR TANESİ', col: 0xffc400, t: 0 },
 ];
 const MS = [100, 250, 500, 1000];
+const WAKE = 24, WAKE_S = 0.45;
+const MY_RIM = 0x12a594; // the player's own colour: rim and ground ring. No bot is tinted in it
+const BOT_TINTS = [0xff9e8a, 0xffc766, 0xb9a2ff, 0xff9fd0, 0xbfe06a, 0x8fb4ff, 0xffe45c, 0xd8b08c]; // classic-skin bots
+// the banner under the minimap: one message at a time. P_DANGER (death, ring) > P_EVENT > P_SWALLOW > P_MINOR (streak, ranks, tips)
+const P_DANGER = 3, P_EVENT = 2, P_SWALLOW = 1, P_MINOR = 0, BANNER_MS = 2200, FEED_S = 3;
+// the named rivals start small and climb in visible steps (mass floor: +APEX_STEP every APEX_STEP_S s)
+const APEX_STEP = 250, APEX_STEP_S = 10, APEX_MAX = 1500;
 const RAIN_PAL = [0xff4f86, 0xffc400, 0x2fd67a, 0x3fa8ff, 0xb070ff];
 const FOOD_PAL = [0xff5c8a, 0x3fb0ff, 0xffd02e, 0x3fe08a, 0xa86cff, 0xff8a3d, 0x22d6e0, 0xff4fd0];
 const VOWELS = 'aeıioöuü';
@@ -80,6 +90,7 @@ function accSuffix(name) {
   if (endsV && /(si|sı|su|sü)$/.test(low)) return "'n" + s;
   return "'" + (endsV ? 'y' : '') + s;
 }
+const WHITE = new THREE.Color(1, 1, 1);
 const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch { return d; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, String(v)); } catch { /* ignore */ } };
 const fract = (x) => x - Math.floor(x);
@@ -124,6 +135,17 @@ function wm(a, p, x, y, z, s) {
   a[p + 4] = 0; a[p + 5] = s; a[p + 6] = 0; a[p + 7] = 0;
   a[p + 8] = 0; a[p + 9] = 0; a[p + 10] = s; a[p + 11] = 0;
   a[p + 12] = x; a[p + 13] = y; a[p + 14] = z; a[p + 15] = 1;
+}
+
+/** a pellet: a small upright crystal (lit top, shaded sides) on a dark foot; the instance colour tints all of it */
+function crystalGeometry() {
+  const gem = new THREE.OctahedronGeometry(0.56, 0).scale(1, 1.3, 1).translate(0, -0.2, 0).toNonIndexed();
+  const foot = new THREE.CircleGeometry(0.72, 8).rotateX(-Math.PI / 2).translate(0, -0.9, 0).toNonIndexed();
+  const shade = (g, fn) => { g.deleteAttribute('uv'); const p = g.attributes.position, n = g.attributes.normal, c = new Float32Array(p.count * 3); for (let i = 0; i < p.count; i++) c.fill(fn(n.getX(i), n.getY(i)), i * 3, i * 3 + 3); g.setAttribute('color', new THREE.BufferAttribute(c, 3)); return g; };
+  shade(gem, (nx, ny) => (ny > 0 ? (nx < 0 ? 1.15 : 0.88) : nx < 0 ? 0.62 : 0.45));
+  shade(foot, () => 0.2);
+  const g = mergeGeometries([foot, gem]); gem.dispose(); foot.dispose();
+  return g;
 }
 
 function spikyGeometry() {
@@ -186,6 +208,9 @@ export class AgarMode {
     this.titleIdx = 0; this.meZone = 0; this.lastMyMass = 0; this.botChatT = 20; this.botCap = 400;
     this.under = false; this.vacT = 0; this.vacX = this.vacZ = this.vacR = 0; this.hitT = 0; this.chainPts = 0; this.prevKing = -1; this.podium = null;
     this.chatLog = []; this.lastChat = 0;
+    this.bq = []; this.cur = null; this.hbAt = 0; this.push = 0; this.wakeT = 0;
+    this.gulps = []; for (let i = 0; i < 8; i++) this.gulps.push({ t: -1, x: 0, z: 0, r: 0, c: 0, o: 0 });
+    this.town = new Town(this);
     this.trN = 0;
     this.resultEl = null; this.screenEl = null;
     this._lbCmp = (a, b) => b.mass - a.mass;
@@ -194,10 +219,10 @@ export class AgarMode {
     // every field the match adds later, declared up front: each late `this.x =` was a new hidden class that deoptimised simulate/think (~50 KB/frame of boxed doubles)
     this.tmpP = { x: 0, z: 0 }; this.tmpF = { x: 0, z: 0 };
     this._ts = { thr: null, thrD: 0, prey: null, preyD: 0, preyNear: false, peer: null, peerD: 0, lurk: null, bd: 0 }; // thinkScan / thinkFood results this.kLastT = -99; this.revId = -1; this.strT = false;
-    this.apexM = this._pm = this.revT = this._ageT = this._lm = this._quipT = this.relocT = this.callUntil = this._sfT = this._dT = this.arrAng = this.earned = this.xpGain = this.nearT = this.bigT = 0;
+    this.apexM = this._pm = this.revT = this._ageT = this._lm = this._quipT = this.relocT = this._sfT = this._dT = this.arrAng = this.earned = this.xpGain = this.nearT = this.bigT = 0;
     this.deaths = this.bestStreak = this.kStreak = this.earlyEats = this.lastRankToast = 0; this.rankBest = 99; this.firstEat = this.matchDone = this.newBest = this.feedDirty = this.chatDirty = this.arrOn = this._early = false;
     this.match = this.bty = this._brRender = this.msDone = this.ghost = this._sf = null;
-    this._tt = this._lbls = this._seen = this._kArrow = this._thr = this._cd = this._mapBg = this._mapSeed = this.arrT = this.deadKiller = undefined;
+    this._seen = this._kArrow = this._thr = this._cd = this._mapBg = this._mapSeed = this.arrT = this.deadKiller = undefined;
     this.initData();
     this.buildScene();
     this.buildForts();
@@ -248,74 +273,43 @@ export class AgarMode {
     const dl = new THREE.DirectionalLight(0xffffff, 1.35);
     dl.position.set(0.5, 1, 0.35);
     sc.add(dl);
-    // ground: a tiling snow texture (subtle variation, faint blue shadows, soft grid)
-    this.groundTex = canvasTex(512, 512, (g, W, H) => {
-      g.fillStyle = '#c2d8f2'; g.fillRect(0, 0, W, H);
-      const T = W / 4; // 4x4 snow tiles, checkered tint
-      for (let a = 0; a < 4; a++) for (let b = 0; b < 4; b++) { g.fillStyle = (a + b) & 1 ? 'rgba(240,246,255,0.55)' : 'rgba(130,175,235,0.42)'; g.fillRect(a * T, b * T, T, T); }
-      for (let i = 0; i < 160; i++) {
-        const x = Math.random() * W, y = Math.random() * H, r = 10 + Math.random() * 34;
-        const gr = g.createRadialGradient(x, y, 0, x, y, r);
-        gr.addColorStop(0, Math.random() < 0.55 ? 'rgba(150,185,230,0.22)' : 'rgba(255,255,255,0.5)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
-        g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2);
-      }
-      for (let i = 0; i < 500; i++) { g.fillStyle = Math.random() < 0.5 ? 'rgba(160,195,235,0.35)' : 'rgba(255,255,255,0.8)'; g.fillRect(Math.random() * W, Math.random() * H, 2 + Math.random() * 3, 2 + Math.random() * 3); }
-      { const im = g.getImageData(0, 0, W, H), d = im.data; for (let i = 0; i < d.length; i += 4) { const n = (Math.random() - 0.5) * 16; d[i] += n; d[i + 1] += n; d[i + 2] += n * 0.8; } g.putImageData(im, 0, 0); }
-      g.strokeStyle = 'rgba(95,140,195,0.55)'; g.lineWidth = 3;
-      for (let i = 0; i <= 4; i++) { const q = i === 4 ? W - 1.5 : i * T + 1.5; g.beginPath(); g.moveTo(q, 0); g.lineTo(q, H); g.stroke(); g.beginPath(); g.moveTo(0, q); g.lineTo(W, q); g.stroke(); }
-    }, 40);
-    const gm = new THREE.Mesh(new THREE.CircleGeometry(R, 96).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: this.groundTex, color: 0xd2dcea }));
+    // ground: one mesh - a tiling snow texture with an arena-wide layer (drift shading, tints, paths) blended over it in its shader
+    this.groundTex = canvasTex(512, 512, paintSnow, 26);
+    const gm = new THREE.Mesh(new THREE.CircleGeometry(R, 96).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: this.groundTex }));
     sc.add(gm);
-    const sea = new THREE.Mesh(new THREE.CircleGeometry(6000, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x4f90c9 }));
+    const sea = new THREE.Mesh(new THREE.CircleGeometry(6000, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xa9c4ea })); // the snow valley beyond the wall
     sea.position.y = -0.6;
     sc.add(sea);
-    const wall = new THREE.Mesh(new THREE.CylinderGeometry(R + 1.5, R + 1.5, 14, 96, 1, true), new THREE.MeshBasicMaterial({ color: 0x2f8be0, side: THREE.DoubleSide, transparent: true, opacity: 0.8, forceSinglePass: true }));
-    wall.position.y = 7;
-    sc.add(wall);
+    buildWall(sc, R, this.lib.pine, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
     // zone patches (ice blue / deep snow / pale violet) + crystal landmarks, visible from afar
     {
       const pr = (() => { let a = 20241; return () => ((a = (a * 16807) % 2147483647) / 2147483647); })();
-      const cols = [0x5cb8ff, 0xff7fb0, 0x6fe39a, 0xffd23f, 0xb48cff, 0xff9c5a, 0x42d9e8, 0xa6e84a];
+      const cols = [0x8cc8ff, 0xffa8c8, 0x9fe8ba, 0xffdc80, 0xc4a8ff, 0xffbe94, 0x94e4ee, 0xc8ea94];
       this.patches = [];
       for (let i = 0; i < 90; i++) {
         const a = pr() * 6.2832, d = Math.sqrt(pr()) * (R - 120), r = 40 + pr() * 90, col = cols[i % cols.length];
         this.patches.push([Math.cos(a) * d, Math.sin(a) * d, r, col]);
       }
-      // patches, fort paths and plazas are painted into one arena-wide zone texture blended over the snow in the ground shader (was ~100 transparent full-screen layers)
-      const FP = FORT_POS, pc = [0xff6fa5, 0x4db8ff, 0x5fdc7a], hex = (c) => '#' + ('000000' + c.toString(16)).slice(-6);
-      this.zoneTex = canvasTex(1024, 1024, (g, W) => {
-        const k = W / (2 * R); g.setTransform(k, 0, 0, k, W / 2, W / 2); // canvas x/y = world x/z
-        g.globalAlpha = 0.25; for (const p of this.patches) { g.fillStyle = hex(p[3]); g.beginPath(); g.arc(p[0], p[1], p[2], 0, 6.2832); g.fill(); }
-        g.globalAlpha = 0.85; g.strokeStyle = '#ffc83a'; g.lineCap = 'butt';
-        for (let i = 0; i < FP.length; i++) {
-          const A = FP[i], B = FP[(i + 1) % FP.length];
-          g.lineWidth = 28; g.beginPath(); g.moveTo(A[0], A[1]); g.lineTo(B[0], B[1]); g.stroke();
-          g.lineWidth = 22; g.beginPath(); g.moveTo(0, 0); g.lineTo(A[0], A[1]); g.stroke();
-        }
-        FP.forEach(([x, z], i) => { g.fillStyle = hex(pc[i % 3]); g.beginPath(); g.arc(x, z, FR + 38, 0, 6.2832); g.fill(); });
-      });
+      // tints, paths and plazas are painted into one arena-wide texture blended over the snow in the ground shader
+      this.zoneTex = canvasTex(1024, 1024, (g, W) => paintZones(g, W, R, this.patches, FORT_POS, [0xff9cc0, 0x8ccfff, 0x96e6a8], FR + 38));
       const zt = this.zoneTex; zt.colorSpace = THREE.NoColorSpace; zt.premultiplyAlpha = true; // raw sRGB, premultiplied: "over" blend with no dark fringe
       gm.material.onBeforeCompile = (sh) => {
         sh.uniforms.zoneMap = { value: zt };
         sh.vertexShader = 'varying vec2 vZoneUv;\n' + sh.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\nvZoneUv = uv;');
         sh.fragmentShader = 'uniform sampler2D zoneMap;\nvarying vec2 vZoneUv;\n' + sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n{ vec4 zt = texture2D(zoneMap, vZoneUv); diffuseColor.rgb = pow(pow(diffuseColor.rgb, vec3(0.4545)) * (1.0 - zt.a) + zt.rgb, vec3(2.2)); }'); // blend in sRGB like the old transparent layers
       };
-      const NC = 70, cm = new THREE.InstancedMesh(new THREE.ConeGeometry(1, 1, 5), new THREE.MeshBasicMaterial({ color: 0xffffff }), NC);
+      const NC = 70, cm = new THREE.InstancedMesh(new THREE.ConeGeometry(1, 1, 5), new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true }), NC);
       const cones = [], mt = new THREE.Matrix4(), q = new THREE.Quaternion(), pv = new THREE.Vector3(), sv = new THREE.Vector3(), cc = new THREE.Color(), up = new THREE.Vector3(0, 1, 0);
       for (let i = 0; i < NC; i++) {
         const a = pr() * 6.2832, d = Math.sqrt(pr()) * (R - 60), h = 8 + pr() * 22, w = 2 + pr() * 3;
         pv.set(Math.cos(a) * d, h / 2, Math.sin(a) * d); sv.set(w, h, w); q.setFromAxisAngle(up, pr() * 6);
-        cm.setMatrixAt(i, mt.compose(pv, q, sv)); cm.setColorAt(i, cc.setHSL(0.52 + pr() * 0.15, 0.7, 0.62 + pr() * 0.15));
+        cm.setMatrixAt(i, mt.compose(pv, q, sv)); cm.setColorAt(i, cc.setHSL(0.54 + pr() * 0.08, 0.55, 0.66 + pr() * 0.14));
         cones.push([pv.x, pv.z, h, w, q.clone()]);
       }
       this._m4 = mt; this._pv = pv; this._sv = sv;
       cm.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.coneMesh = cm; this.cones = cones;
       cm.frustumCulled = false; sc.add(cm);
     }
-    const rim = new THREE.Mesh(new THREE.RingGeometry(R - 14, R + 6, 96).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x4a9be8 }));
-    rim.position.y = 0.1;
-    sc.add(rim);
-
     const mk = (geo, mat, n, color) => {
       const m = new THREE.InstancedMesh(geo, mat, n);
       m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -329,19 +323,7 @@ export class AgarMode {
     const decal = (opts) => new THREE.MeshBasicMaterial(Object.assign({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }, opts));
     const flat = (n) => new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
     // terrain: deep snow, ice, drifts (ramps)
-    const deepTex = canvasTex(256, 256, (g, W, H) => {
-      const gr = g.createRadialGradient(W / 2, H / 2, W * 0.15, W / 2, H / 2, W / 2); gr.addColorStop(0, 'rgba(255,255,255,0.95)'); gr.addColorStop(0.82, 'rgba(238,246,255,0.8)'); gr.addColorStop(1, 'rgba(238,246,255,0)');
-      g.fillStyle = gr; g.fillRect(0, 0, W, H);
-      for (let i = 0; i < 70; i++) { const x = W / 2 + (Math.random() - 0.5) * W * 0.8, y = H / 2 + (Math.random() - 0.5) * H * 0.8; g.fillStyle = 'rgba(170,200,235,0.35)'; g.beginPath(); g.arc(x, y, 3 + Math.random() * 5, 0, 6.3); g.fill(); }
-      g.strokeStyle = 'rgba(120,160,210,0.4)'; g.lineWidth = 3; g.beginPath(); g.arc(W / 2, H / 2, W * 0.4, 0, 6.3); g.stroke();
-    });
-    const iceTex = canvasTex(256, 256, (g, W, H) => {
-      const gr = g.createRadialGradient(W / 2, H / 2, W * 0.1, W / 2, H / 2, W / 2); gr.addColorStop(0, 'rgba(150,220,255,0.78)'); gr.addColorStop(0.85, 'rgba(120,200,250,0.7)'); gr.addColorStop(1, 'rgba(120,200,250,0)');
-      g.fillStyle = gr; g.fillRect(0, 0, W, H);
-      g.strokeStyle = 'rgba(255,255,255,0.75)'; g.lineWidth = 2;
-      for (let i = 0; i < 14; i++) { let x = W / 2 + (Math.random() - 0.5) * W * 0.5, y = H / 2 + (Math.random() - 0.5) * H * 0.5; g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 4; k++) { x += (Math.random() - 0.5) * 70; y += (Math.random() - 0.5) * 70; g.lineTo(x, y); } g.stroke(); }
-      g.strokeStyle = 'rgba(70,150,215,0.55)'; g.lineWidth = 4; g.beginPath(); g.arc(W / 2, H / 2, W * 0.42, 0, 6.3); g.stroke();
-    });
+    const deepTex = canvasTex(256, 256, paintDrift), iceTex = canvasTex(256, 256, paintIce);
     this.deepMesh = mk(flat(), decal({ map: deepTex }), NDEEP, false); this.deepMesh.position.y = 0.1; this.deepMesh.renderOrder = 1;
     this.iceMesh = mk(flat(), decal({ map: iceTex }), NICE, false); this.iceMesh.position.y = 0.14; this.iceMesh.renderOrder = 2;
     this.rampMesh = mk(new THREE.SphereGeometry(1, 14, 8, 0, 6.2832, 0, 1.5708), new THREE.MeshLambertMaterial({ color: 0xe9f4ff }), NRAMP, false);
@@ -376,12 +358,17 @@ export class AgarMode {
     this.qLv = -1; this.qEma = 16; this.qLast = 0; this.qBad = 0; this.qGood = 0; this.fmask = 0;
     // start on the main governor's rung (0 full, 1 trimmed, 2+ low); without one, touch devices start trimmed
     this.setQuality(Number.isFinite(this.qLevel0) ? Math.min(2, Math.max(0, this.qLevel0 | 0)) : typeof window !== 'undefined' && ('ontouchstart' in window || (navigator.maxTouchPoints | 0) > 0) ? 1 : 0);
+    // the player's rim: a slightly bigger shell drawn from the inside, so only its outline shows round every piece
+    this.rimMesh = mk(new THREE.SphereGeometry(1, 20, 14), new THREE.MeshBasicMaterial({ color: MY_RIM, side: THREE.BackSide, fog: false }), 16, false);
+    // HIZLAN wake: snow puffs left behind a boosting ball
+    this.wakeMesh = mk(new THREE.RingGeometry(0.45, 1, 14).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, depthWrite: false, fog: false }), WAKE, false);
+    this.wakeMesh.renderOrder = 4; this.wk = new Float32Array(WAKE * 4); this.wkN = 0; // x, z, size, age
     // cells (+ soft blob shadows)
     const shTex = canvasTex(64, 64, (g, W, H) => { const gr = g.createRadialGradient(W / 2, H / 2, 2, W / 2, H / 2, W / 2); gr.addColorStop(0, 'rgba(25,55,100,0.55)'); gr.addColorStop(0.6, 'rgba(25,55,100,0.28)'); gr.addColorStop(1, 'rgba(25,55,100,0)'); g.fillStyle = gr; g.fillRect(0, 0, W, H); });
     this.shadowMesh = mk(flat(), decal({ map: shTex }), CAP, false);
     this.shadowMesh.position.y = 0.22; this.shadowMesh.renderOrder = 4;
     this.skinPool = new Map(); this.skinList = []; this.botPool = ['classic'];
-    this.foodMesh = mk(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshLambertMaterial({ color: 0xffffff }), FT, true);
+    this.foodMesh = mk(crystalGeometry(), new THREE.MeshBasicMaterial({ vertexColors: true }), FT, true); // (shading baked into the crystal)
     this.ejMesh = mk(new THREE.SphereGeometry(1, 9, 7), new THREE.MeshLambertMaterial({ color: 0xffffff }), 160, true);
     this.virMesh = mk(spikyGeometry(), new THREE.MeshLambertMaterial({ color: 0x9fe8ff, flatShading: true, emissive: 0x1a6a8a }), NVIR, false);
     this.pupMesh = mk(new THREE.OctahedronGeometry(1.3, 0), new THREE.MeshBasicMaterial({ color: 0xffffff }), NPUP, true);
@@ -430,7 +417,7 @@ export class AgarMode {
     this.shk = [];
     { const sg = new THREE.RingGeometry(0.9, 1, 48).rotateX(-Math.PI / 2);
       for (let i = 0; i < 3; i++) { const m = new THREE.Mesh(sg, new THREE.MeshBasicMaterial({ color: 0xbff4ff, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, fog: false })); m.visible = false; m.frustumCulled = false; m.renderOrder = 8; sc.add(m); this.shk.push({ m, t: -1, r: 10 }); } }
-    this.meRing = new THREE.Mesh(new THREE.RingGeometry(0.8, 1, 56).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, fog: false }));
+    this.meRing = new THREE.Mesh(new THREE.RingGeometry(0.82, 1, 56).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: MY_RIM, transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, fog: false }));
     this.meRing.visible = false; this.meRing.frustumCulled = false; this.meRing.renderOrder = 6; sc.add(this.meRing);
     this.meShadow = new THREE.Mesh(new THREE.CircleGeometry(1, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x0a2a4a, transparent: true, opacity: 0.28, depthWrite: false, fog: false }));
     this.meShadow.visible = false; this.meShadow.frustumCulled = false; this.meShadow.renderOrder = 5; sc.add(this.meShadow);
@@ -443,6 +430,7 @@ export class AgarMode {
       const cg = new THREE.Mesh(mergeGeometries(parts), new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, fog: false })); // crown: one draw (was 11 meshes)
       for (const g of parts) g.dispose();
       cg.visible = false; cg.frustumCulled = false; cg.renderOrder = 11; sc.add(cg); this.crown = cg; this.king = null; this.kingId = -1;
+      const rc = this.rivalCrowns = mk(cg.geometry, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, fog: false, color: 0xb8e4ff }), 3, false); rc.visible = false;
       const bm = new THREE.Mesh(new THREE.CylinderGeometry(1, 1.6, 1, 12, 1, true), new THREE.MeshBasicMaterial({ color: 0xffd23a, transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, blending: THREE.AdditiveBlending, fog: false }));
       bm.visible = false; bm.frustumCulled = false; bm.renderOrder = 9; sc.add(bm); this.beam = bm;
     }
@@ -464,11 +452,25 @@ export class AgarMode {
     } else {
       g.font = '800 30px "Trebuchet MS", system-ui, sans-serif'; // (rival names: readable on the bright snow at phone size, still quieter than your own)
       g.lineWidth = 7; g.strokeStyle = 'rgba(10,30,60,0.7)';
-      g.strokeText(name, 128, 34, 246); g.fillStyle = 'rgba(240,248,255,0.92)'; g.fillText(name, 128, 34, 246);
+      const tag = this.icon(o) + name;
+      g.strokeText(tag, 128, 34, 246); g.fillStyle = 'rgba(240,248,255,0.92)'; g.fillText(tag, 128, 34, 246);
     }
     g.restore();
     this.tagDirty = true;
   }
+
+  /** 0..1 for the music's intensity: calm at the start, up with rank and mass, full in the last minute */
+  musicK() {
+    if (this.match && this.match.t <= MATCH_T - RING_AT) return 1;
+    const me = this.owners[this.me];
+    if (!me.alive) return 0.35;
+    let above = 0; for (let k = 0; k < NOWN; k++) { const q = this.owners[k]; if (q !== me && q.alive && q.mass > me.mass) above++; }
+    return Math.min(0.95, 0.35 + 0.3 * Math.max(0, 1 - above / 20) + 0.3 * Math.min(1, me.mass / 3000));
+  }
+  /** bots are marked as what they are */
+  icon(o) { return !o.bot || o.human || o.id === this.me || o.boss ? '' : RIVALS[o.id] && !this.mp ? '👑 ' : '🤖 '; }
+  /** people other than me in the game? Chat, join and leave lines are only told then */
+  peers() { return this.mp === 'client' || (this.mp === 'host' && !!this.net && this.net.clients.size > 0); }
 
   // ---- per-player skins: one shared InstancedMesh per skin id
   validSkin(id) { return VALID_SKIN.has(id) ? id : 'classic'; }
@@ -492,7 +494,11 @@ export class AgarMode {
     o.skin = this.validSkin(sk); o.trail = this.validTrail(tr);
     this.setColor(o, SKIN_COL.get(o.skin) || 0xffffff);
   }
-  botLook(o) { const P = this.botPool; this.setSkin(o, P[(Math.random() * P.length) | 0], Math.random() < 0.5 ? 'classic' : TRAILS[(Math.random() * TRAILS.length) | 0].id); }
+  botLook(o) {
+    const P = this.botPool, rv = !this.mp && RIVALS[o.id];
+    this.setSkin(o, rv ? 'classic' : P[(Math.random() * P.length) | 0], Math.random() < 0.5 ? 'classic' : TRAILS[(Math.random() * TRAILS.length) | 0].id);
+    if (o.skin === 'classic') this.setColor(o, rv ? rv.col : BOT_TINTS[o.id % BOT_TINTS.length]);
+  }
 
   setColor(o, hex) {
     o.col = hex;
@@ -516,11 +522,11 @@ export class AgarMode {
     if (n !== -1) this.fprev[n] = p;
     this.fin[i] = 0;
   }
-  foodSize(v) { return (v >= 5 ? 1.35 : v >= 2 ? 0.85 : 0.62) * this.fs; }
+  foodSize(v) { return (v >= 5 ? 1.05 : v >= 2 ? 0.76 : 0.62) * this.fs; }
   writeFood() { /* pellets are drawn compactly from the grid every frame (see render) */ }
   setFoodColor(i, hex) {
     this.fcol[i] = hex;
-    this.tmpC.setHex(hex);
+    this.tmpC.setHex(hex); if (hex !== 0xffc400) this.tmpC.lerp(WHITE, 0.2); // pastel crystals
     this.fcr[i] = this.tmpC.r; this.fcg[i] = this.tmpC.g; this.fcb[i] = this.tmpC.b;
   }
   foodMark(i) { if (this.mp === 'host' && !this.fd[i]) { this.fd[i] = 1; this.fdl[this.fdn++] = i; } }
@@ -594,7 +600,7 @@ export class AgarMode {
     if (!early && this.time - me.t0 > 60 && (this.bigT = (this.bigT || 0) + 2.5) >= 30) { // büyük lokma: rare big pellet cluster near the player
       this.bigT = 0; const ca = Math.random() * 6.2832, cd = 30 + Math.random() * 40, qx = me.lx + Math.cos(ca) * cd, qz = me.lz + Math.sin(ca) * cd, n = 5 + ((Math.random() * 3) | 0);
       for (let k = 0; k < n; k++) { const a2 = Math.random() * 6.2832, d2 = Math.random() * 9, px = qx + Math.cos(a2) * d2, pz = qz + Math.sin(a2) * d2; if (px * px + pz * pz < (R - 4) * (R - 4)) this.spawnPellet(px, pz, 20 + ((Math.random() * 21) | 0), 0xffd24a); }
-      this.toast('BÜYÜK LOKMA! 🍖', 1800);
+      this.toast('BÜYÜK LOKMA! 🍖', 1800, P_MINOR);
     }
     if (me.mass < 500) { const nb = Math.min(6, 1 + ((me.mass / 50) | 0)), hx = FOOD_PAL[(Math.random() * FOOD_PAL.length) | 0]; for (let k = 0; k < nb; k++) { const a1 = Math.random() * 6.2832, d1 = 8 + Math.random() * 50, px = me.lx + Math.cos(a1) * d1, pz = me.lz + Math.sin(a1) * d1; if (px * px + pz * pz < (R - 4) * (R - 4)) this.spawnPellet(px, pz, 1, hx); } } // density scales with player mass
     let near = 0, far = null, pn = 0;
@@ -633,6 +639,7 @@ export class AgarMode {
     this.trails.clear();
     for (let i = 0; i < FT; i++) { this.gRemove(i); this.fv[i] = 0; }
     this.ghead.fill(-1); this.fin.fill(0);
+    this.town.reset();
     for (let i = 0; i < FOOD; i++) {
       this.randPos(p, 2);
       const gold = i % 60 === 0;
@@ -653,7 +660,7 @@ export class AgarMode {
       if (i === 0) { this.setSkin(o, this.mySkin(), this.myTrail()); this.setName(o, this.nick || 'Sen', true); } else {
         this.tmpC.setHSL((i * 0.6180339) % 1, 0.72, 0.56);
         this.setColor(o, this.tmpC.getHex()); this.botLook(o);
-        this.setName(o, names[i], false);
+        this.setName(o, !this.mp && RIVALS[i] ? RIVALS[i].name : names[i], false);
         o.isMeTag = false;
       }
     }
@@ -667,7 +674,7 @@ export class AgarMode {
       this.popTarget = this.popCenter(); this.popT = rnd(4, 9);
       const want = Math.round(this.popTarget);
       const cand = [];
-      for (let i = 4; i < NOWN; i++) cand.push(i);
+      for (let i = 4; i < NOWN; i++) if (this.mp || !RIVALS[i]) cand.push(i);
       for (let n = NOWN - want; n > 0 && cand.length; n--) { const j = (Math.random() * cand.length) | 0; this.removeBot(this.owners[cand[j]], false); cand.splice(j, 1); }
     }
   }
@@ -754,7 +761,7 @@ export class AgarMode {
     o.tx = p.x; o.tz = p.z; o.wanderT = 0; o.mag = 0;
     o.dx = Math.cos(Math.random() * 6.28); o.dz = Math.sin(Math.random() * 6.28);
     if (!o.bot && this.state !== 'title') this.seedAround(p.x, p.z, m);
-    if (o.id === this.me && this.mp !== 'client' && this.state !== 'title') { this.sessT = this.time; for (let k = 4; k < NOWN; k++) { const b = this.owners[k]; const ap = this.match && capK(b.id) > APEX_K; if (!b.alive || !b.bot || b.human || b.cellN !== 1 || (!ap && (b.mass < 60 || Math.random() < 0.4))) continue; const nm = ap ? Math.max(b.mass, APEX_M0) : 14 * Math.exp(Math.random() * 3.2); for (let i = 0; i < CAP; i++) { const c = this.cells[i]; if (c.on && c.o === b.id) { c.m = nm; c.r = KR * Math.sqrt(nm); } } b.mass = nm; } }
+    if (o.id === this.me && this.mp !== 'client' && this.state !== 'title') { this.sessT = this.time; for (let k = this.match ? 1 : 4; k < NOWN; k++) { const b = this.owners[k]; const ap = this.match && capK(b.id) > APEX_K; if (!b.alive || !b.bot || b.human || b.cellN !== 1 || (!ap && (b.mass < 60 || Math.random() < 0.4))) continue; const nm = ap ? APEX_M0 * (RIVALS[b.id]?.k || 1) : 14 * Math.exp(Math.random() * 3.2); for (let i = 0; i < CAP; i++) { const c = this.cells[i]; if (c.on && c.o === b.id) { c.m = nm; c.r = KR * Math.sqrt(nm); } } b.mass = nm; } }
     if (o.id === this.me && this.mp !== 'client' && this.state !== 'title') this.spawnPrey(o);
     if (o.id === this.me) { this.earlyEats = 0; this.firstEat = false; this.lastRankToast = 0; this.msDone = null; this.bigT = 0; this.rankBest = 99; }
   }
@@ -790,10 +797,11 @@ export class AgarMode {
   startMatch() {
     this.match = this.mp ? null : { t: MATCH_T, w1: 0, s: 0 };
     this.matchDone = false;
+    this.town.reset(); this.clearBanner();
     this.rival = -1; this.rivalT = 0;
     this.bty = null; if (this.match) { const n = parseInt(lsGet(BTY_KEY, '0'), 10) || 0; lsSet(BTY_KEY, n + 1); this.bty = { k: n % BTY.length, v: 0, done: false }; } // seeded by the match index: rotates every match
     if (this.match) { this.zn.st = 0; this.zn.r = R; this.zn.next = 1e9; } // online rooms keep their ring; the ring of a solo match belongs to the last minute only
-    if (this.match) { this.rain.st = 0; this.rain.next = RAIN_FIRST + Math.random() * 6; this.toast("4 dakikada ilk 3'e gir!", 3500); }
+    if (this.match) { this.rain.st = 0; this.rain.next = RAIN_FIRST + Math.random() * 6; this.toast("4 dakikada ilk 3'e gir!", 3500, P_EVENT); }
   }
   /** one named rival: a bit heavier than you, it hunts you (think) and is marked on the leaderboard; eating it pays a bonus */
   rivalTick(dt) {
@@ -806,7 +814,7 @@ export class AgarMode {
     const id = pickRival(this.owners, this.me, me.mass);
     if (id < 0 || id === this.rival) return;
     this.rival = id;
-    this.toast('RAKİP: ' + this.owners[id].name, 2200);
+    this.toast('RAKİP: ' + this.owners[id].name, 2200, P_EVENT);
   }
   /** KRAL AVI progress (solo match only): goal k gets n more; completing pays once */
   bountyAdd(k, n) {
@@ -824,9 +832,9 @@ export class AgarMode {
     if (M.t > 0) {
       this.rivalTick(dt);
       if (this.kingId === this.me && this.state === 'play') this.bountyAdd(1, dt);
-      if (!M.w1 && M.t < RING_AT) { M.w1 = 1; this.toast('BUZ ÇEMBERİ! Dövüş zamanı', 2200); this.audio?.milestone?.(2); this.zoneBegin(); }
+      if (!M.w1 && M.t < RING_AT) { M.w1 = 1; this.toast('BUZ ÇEMBERİ! Dövüş zamanı', 2200, P_DANGER); this.audio?.milestone?.(2); this.zoneBegin(); }
       const s = Math.ceil(M.t);
-      if (M.t < 6 && s !== M.s) { M.s = s; this.toast(String(s), 700); this.snd('tick'); }
+      if (M.t < 6 && s !== M.s) { M.s = s; this.toast(String(s), 700, P_DANGER); this.snd('tick'); }
       return;
     }
     this.matchEnd();
@@ -834,6 +842,7 @@ export class AgarMode {
   matchEnd() {
     const o = this.owners[this.me];
     this.matchDone = true;
+    this.town.report();
     if (this.ghost) this.ghostClean(this.ghost);
     let rank = NOWN; // dead at the final bell = unranked (bestRank would reward a ghost)
     if (o.alive) {
@@ -842,7 +851,7 @@ export class AgarMode {
       this.matchRank = rank; this.bank(o); o.shield = 1e9; o.mag = 0; // frozen and untouchable under the result card
     }
     this.inp.mag = 0; this.stickId = null; this.hud.stick.style.display = 'none';
-    this.matchRank = rank;
+    this.matchRank = rank; this.endMass = o.alive ? o.mass : 0;
     this.podium = this.owners.filter((q) => q.alive && !q.boss).sort((a, b) => b.mass - a.mass).slice(0, 3).map((q) => ({ n: q.name, m: q.mass, me: q === o }));
     const bonus = rank === 1 ? 100 : rank <= 3 ? 50 : rank <= 10 ? 25 : 0;
     this.matchBonus = bonus;
@@ -1056,6 +1065,7 @@ export class AgarMode {
     for (let i = 0; i < CAP; i++) { const c = this.cells[i]; if (c.on && c.o === o.id) c.m = Math.max(15, c.m * 0.97); }
     const B = boostFor(o.mass); o.boostT = B.t; o.boostMul = B.mul; o.boostCd = o.boostCdMax = B.cd * (o.bot ? 1.5 : 1); o.trailT = 0; // big balls charge longer/harder/more often; bots recover slower (no endless counter-boosting)
     if (o.id === this.me || o.human === 'host') this.audio?.whoosh?.();
+    if (o.id === this.me) this.camKick = Math.max(this.camKick, 0.05);
     return true;
   }
 
@@ -1155,11 +1165,11 @@ export class AgarMode {
   simulate(dt) {
     const owners = this.owners;
     if (this.mp !== 'client') this.dirTick(dt);
-    this.stormTick(dt); this.rainTick(dt);
+    this.stormTick(dt); this.rainTick(dt); this.town.tick(dt);
     this.props.tick(dt);
     this.padTick(dt);
     this.nearTick(dt);
-    { const me0 = this.owners[this.me]; this.botCap = Math.max(220, 3 * (me0 && me0.alive && !me0.bot ? me0.mass : 0), 3 * (this.medHuman || 0)); this.apexM = this.match ? Math.max(APEX_M0, (me0 && me0.alive ? me0.mass : 0) * apexLead(MATCH_T - this.match.t)) : 0; }
+    { const me0 = this.owners[this.me]; this.botCap = Math.max(220, 3 * (me0 && me0.alive && !me0.bot ? me0.mass : 0), 3 * (this.medHuman || 0)); const el = this.match ? MATCH_T - this.match.t : 0; this.apexM = this.match ? Math.max(Math.min(APEX_MAX, APEX_M0 + APEX_STEP * Math.floor(el / APEX_STEP_S)), (me0 && me0.alive ? me0.mass : 0) * apexLead(el)) : 0; }
     this.botChatTick(dt);
     if (this.mp !== 'client') { this.fortTick(dt); this.zoneTick(dt); this.duelTick(dt); }
     if (this.mp !== 'client' && this.state === 'play') this.popTick(dt);
@@ -1195,7 +1205,7 @@ export class AgarMode {
       }
       if (o.burCd > 0) o.burCd -= dt;
       if (!o.alive) {
-        if (o.bot && !o.human && !o.away) { o.respawnT -= dt; if (o.respawnT <= 0 && o.wasAlive === false) this.spawnOwner(o, rnd(20, 45)); }
+        if (o.bot && !o.human && !o.away) { o.respawnT -= dt; if (o.respawnT <= 0 && o.wasAlive === false) this.spawnOwner(o, this.match && RIVALS[o.id] ? APEX_M0 * RIVALS[o.id].k : rnd(20, 45)); }
         continue;
       }
       if (o.boss) this.bossThink(o); else if (o.preyT > this.time && o.bot && !o.human) this.preyThink(o); else if (o.bot) { o.aiT -= dt; if (o.aiT <= 0) { o.aiT = 0.18 + Math.random() * 0.1; if (this.qLv > 0 && !o.human) { const fd = Math.abs(o.lx - this.camX) + Math.abs(o.lz - this.camZ); if (fd > this.camH * 1.8 + 60) o.aiT *= 3; } this.think(o); } }
@@ -1253,7 +1263,7 @@ export class AgarMode {
       const d2 = c.x * c.x + c.z * c.z, lim = R - 1;
       if (d2 > lim * lim) { const k = lim / Math.sqrt(d2); c.x *= k; c.z *= k; }
       if (o.burCd <= 0 && c.m < BUR_M && o.cellN === 1 && this.mp !== 'client' && (!o.bot || o.fleeT > 0)) { for (let b = 0; b < NBUR; b++) { const bx = BUR[b].x - c.x, bz = BUR[b].z - c.z; if (bx * bx + bz * bz < BUR_IN * BUR_IN) { this.burIn(o, c, b); break; } } }
-      const ap = o.bot && this.apexM > 0 && capK(o.id) > APEX_K, cap = ap ? this.apexM : this.botCap * capK(o.id); // apex bots: their cap follows the player (ahead early, level late)
+      const ap = o.bot && this.apexM > 0 && capK(o.id) > APEX_K, cap = ap ? this.apexM * (RIVALS[o.id]?.k || 1) : this.botCap * capK(o.id); // apex bots: their cap follows the player (ahead early, level late)
       if (o.bot && c.m > cap) c.m -= c.m * 0.012 * dt;
       else if (ap && o.mass < cap) c.m += c.m * Math.min(1, cap / o.mass - 1) * APEX_G * dt; // ...and they are pulled up to it, so #1 has to be earned
       if (c.m > 400) c.m -= c.m * 0.0006 * dt; // big balls slowly shrink: growth stays gradual (halved: a big ball is not punished for being big)
@@ -1367,6 +1377,7 @@ export class AgarMode {
       const o = owners[c.o];
       this.simEat(c, o, dt);
       this.props.interact(c, this.act[a], o, dt);
+      this.town.hit(c, o);
       this.simHazards(c, o);
     }
   }
@@ -1375,7 +1386,7 @@ export class AgarMode {
   burIn(o, c, b) {
     o.hideT = BUR_T; o.bur = b; o.boostT = 0; o.fleeT = 0;
     c.x = BUR[b].x; c.z = BUR[b].z; c.mvx = c.mvz = c.vx = c.vz = 0; o.cx = o.lx = c.x; o.cz = o.lz = c.z; o.bc = this.cells.indexOf(c);
-    if (o.id === this.me) { this.toast('YUVADASIN! HIZLAN ile çık'); this.snd('slide', undefined, undefined, 0.8); } else this.snd('slide', c.x, c.z, 0.5);
+    if (o.id === this.me) { this.toast('YUVADASIN! HIZLAN ile çık', 0, P_EVENT); this.snd('slide', undefined, undefined, 0.8); } else this.snd('slide', c.x, c.z, 0.5);
   }
   burOut(o) {
     const B = BUR[o.bur >= 0 ? o.bur : 0], a = Math.random() * 6.2832, ca = Math.cos(a), sa = Math.sin(a);
@@ -1454,7 +1465,7 @@ export class AgarMode {
     o.dx = 0; o.dz = 1; o.mag = 0; o.tx = p.x; o.tz = p.z; o.wanderT = 0; o.aiT = 0;
     b.id = o.id; b.t = 0; b.hitCd = 0; b.max = b.hp = 12 + 4 * (this.net ? this.net.clients.size : 0);
     this.dirCalm = 40;
-    this.toast('BOSS TOPU GELİYOR!'); this.pushFeed('BOSS TOPU geldi! HIZLAN ile çarp, küçükleri yutar'); this.audio?.milestone?.(5);
+    this.toast('BOSS TOPU GELİYOR!', 0, P_EVENT); this.pushFeed('BOSS TOPU geldi! HIZLAN ile çarp, küçükleri yutar'); this.audio?.milestone?.(5);
     if (this.net) this.net.broadcast({ t: 'own', i: o.id, n: o.name, c: o.col, h: 0, sk: o.skin, tr: o.trail });
   }
   endBoss() {
@@ -1478,7 +1489,7 @@ export class AgarMode {
       if (b.hitCd > 0) return;
       b.hitCd = 0.7; b.hp--; ox.boostT = 0; X.vx += nx * 75; X.vz += nz * 75; ox.xpRun += 4;
       this.sfxTo(X.o, 'crash', 0.9, X.x, X.z);
-      if (X.o === this.me) this.toast('VURDUN! ' + Math.max(0, b.hp) + ' kaldı');
+      if (X.o === this.me) this.toast('VURDUN! ' + Math.max(0, b.hp) + ' kaldı', 0, P_SWALLOW);
       if (b.hp <= 0) this.defeatBoss(B, ox);
       return;
     }
@@ -1491,7 +1502,7 @@ export class AgarMode {
     for (let k = 0; k < 260; k++) { const a = Math.random() * 6.2832, d = Math.sqrt(Math.random()) * (B.r * 1.5 + 14); this.spawnPellet(B.x + Math.cos(a) * d, B.z + Math.sin(a) * d, 6, cols[k % cols.length]); }
     killer.kills++; killer.xpRun += 120;
     this.pushFeed('BOSS DÜŞTÜ! ' + killer.name + ' son vuruşu yaptı - peletler herkese!');
-    if (killer.id === this.me) { this.toast('BOSS DÜŞTÜ! Peletleri topla'); this.audio?.milestone?.(6); } else this.sfxTo(killer.id, 'chime', 1);
+    if (killer.id === this.me) { this.toast('BOSS DÜŞTÜ! Peletleri topla', 0, P_EVENT); this.audio?.milestone?.(6); } else this.sfxTo(killer.id, 'chime', 1);
     this.endBoss();
   }
   bossHud() {
@@ -1504,8 +1515,8 @@ export class AgarMode {
   }
 
   // ------------------------------------------------------------------ event director: one big event at a time, >= 40 s calm between them
-  evBusy() { return this.boss.id >= 0 || this.av.st > 0 || this.rain.st > 0 || this.zn.st > 0 || this.storm.on || this.wo.st > 0; }
-  dirOk() { return this.dirCalm <= 0 && !this.evBusy(); }
+  evBusy() { return this.town.busy() || this.boss.id >= 0 || this.av.st > 0 || this.rain.st > 0 || this.zn.st > 0 || this.storm.on || this.wo.st > 0; }
+  dirOk() { return this.dirCalm <= 0 && !this.evBusy() && !this.town.hold(); }
   dirTick(dt) { if (this.state !== 'play') return; if (this.evBusy()) this.dirCalm = 40; else if (this.dirCalm > 0) this.dirCalm -= dt; }
   // ------------------------------------------------------------------ GORUS FIRTINASI (whiteout blizzard; host-authoritative state, local fog)
   woTick(dt) {
@@ -1514,7 +1525,7 @@ export class AgarMode {
     else if (this.state === 'play') {
       if (w.st === 0) {
         w.next -= dt;
-        if (w.next <= 0 && this.dirOk()) { w.st = 1; w.t = 5; this.dirCalm = 40; this.toast('BEYAZ FIRTINA GELİYOR!'); this.pushFeed('Beyaz fırtına geliyor! Görüş düşecek, pusuya dikkat'); this.audio?.arena?.('storm', 0.8); }
+        if (w.next <= 0 && this.dirOk()) { w.st = 1; w.t = 5; this.dirCalm = 40; this.toast('BEYAZ FIRTINA GELİYOR!', 0, P_EVENT); this.pushFeed('Beyaz fırtına geliyor! Görüş düşecek, pusuya dikkat'); this.audio?.arena?.('storm', 0.8); }
       } else {
         w.t -= dt;
         if (w.st === 1 && w.t <= 0) { w.st = 2; w.t = 25; this.audio?.arena?.('storm', 1); }
@@ -1543,14 +1554,14 @@ export class AgarMode {
     if (this.mp === 'client' || this.state !== 'play') return;
     if (r.st === 0) {
       r.next -= dt;
-      if (r.next <= 0 && (this.match ? this.boss.id < 0 && this.av.st === 0 && this.wo.st === 0 : this.dirOk())) { const a = Math.random() * 6.2832, me = this.owners[this.me];
+      if (r.next <= 0 && (this.match ? !this.town.busy() && !this.town.hold() && this.boss.id < 0 && this.av.st === 0 && this.wo.st === 0 : this.dirOk())) { const a = Math.random() * 6.2832, me = this.owners[this.me];
         if (this.match && me.alive) { const d = RAIN_NEAR[0] + Math.random() * (RAIN_NEAR[1] - RAIN_NEAR[0]); r.x = me.lx + Math.cos(a) * d; r.z = me.lz + Math.sin(a) * d; } else { const d = Math.sqrt(Math.random()) * (R - 140); r.x = Math.cos(a) * d; r.z = Math.sin(a) * d; } // match: it lands near you, so the crowd meets you there
         const lim = this.zn.st === 2 ? this.zn.r - 70 : R - 140, ex = r.x - (this.zn.st === 2 ? this.zn.cx : 0), ez = r.z - (this.zn.st === 2 ? this.zn.cz : 0), el = hyp(ex, ez); if (el > lim) { const k = lim / el, ox = this.zn.st === 2 ? this.zn.cx : 0, oz = this.zn.st === 2 ? this.zn.cz : 0; r.x = ox + ex * k; r.z = oz + ez * k; }
-        r.st = 1; r.t = 5; this.toast('PELET YAĞMURU GELİYOR!'); this.pushFeed('Pelet yağmuru geliyor! Haritadaki işarete koş'); this.audio?.milestone?.(2); }
+        r.st = 1; r.t = 5; this.toast('PELET YAĞMURU GELİYOR!', 0, P_EVENT); this.pushFeed('Pelet yağmuru geliyor! Haritadaki işarete koş'); this.audio?.milestone?.(2); }
       return;
     }
     r.t -= dt;
-    if (r.st === 1) { if (r.t <= 0) { r.st = 2; r.t = 8; r.acc = 0; this.toast('PELETLER YAĞIYOR!'); } return; }
+    if (r.st === 1) { if (r.t <= 0) { r.st = 2; r.t = 8; r.acc = 0; this.toast('PELETLER YAĞIYOR!', 0, P_EVENT); } return; }
     r.acc += dt * 45;
     while (r.acc >= 1) { r.acc--; const a = Math.random() * 6.2832, d = Math.sqrt(Math.random()) * 65; this.spawnPellet(r.x + Math.cos(a) * d, r.z + Math.sin(a) * d, 6, RAIN_PAL[(Math.random() * 5) | 0]); }
     if (r.t <= 0) { r.st = 0; r.next = this.match ? RAIN_GAP[0] + Math.random() * (RAIN_GAP[1] - RAIN_GAP[0]) : 150 + Math.random() * 60; }
@@ -1605,6 +1616,7 @@ export class AgarMode {
     const z = this.zn;
     if (z.st !== 0) return;
     z.st = 1; z.t = RING_WARN; z.rt = R * RING_K; const a = Math.random() * 6.2832, d = Math.random() * R * 0.3; z.cx = Math.cos(a) * d; z.cz = Math.sin(a) * d; z.r = R;
+    if (this.town.ring) { z.cx = this.town.ringX; z.cz = this.town.ringZ; } // the ring cuts through the town: half of it lies outside
     this.pushFeed('❄ BUZ ÇEMBERİ! Çember daralıyor'); this.audio?.milestone?.(3);
   }
 
@@ -1665,7 +1677,7 @@ export class AgarMode {
         const lost = c.m * 0.35; c.m -= lost;
         const o = this.owners[c.o], k = Math.min(10, Math.ceil(lost / 5));
         for (let q = 0; q < k; q++) this.spawnPellet(c.x + rnd(-c.r, c.r) * 1.5, c.z + rnd(-c.r, c.r) * 1.5, lost / k, o ? o.col : 0xffffff);
-        if (c.o === this.me) { v.meHit = true; this.snd('crash'); this.toast('ÇIĞ vurdu! -%35'); } else if (o && !o.bot) this.sfxTo(c.o, 'crash', 1);
+        if (c.o === this.me) { v.meHit = true; this.snd('crash'); this.toast('ÇIĞ vurdu! -%35', 0, P_DANGER); } else if (o && !o.bot) this.sfxTo(c.o, 'crash', 1);
       }
     }
     if (v.t <= 0) {
@@ -1703,7 +1715,7 @@ export class AgarMode {
     if (this.net) this.net.broadcast({ t: 'chat', n: o.name, c: o.col, x: text });
   }
   botChatTick(dt) {
-    if (this.state !== 'play') return;
+    if (this.state !== 'play' || !this.peers()) return; // alone with bots: no fake chat
     this.botChatT -= dt;
     if (this.botChatT > 0) return;
     this.botChatT = 14 + Math.random() * 30;
@@ -1731,7 +1743,7 @@ export class AgarMode {
     D.cx = (ca.x + cb.x) / 2; D.cz = (ca.z + cb.z) / 2; D.nx = nx; D.nz = nz; D.r = (ca.r + cb.r) * 1.15 + 7; D.s = 0; D.t = 6; D.bt[0] = D.bt[1] = 0;
     ca.mvx = ca.mvz = ca.vx = ca.vz = cb.mvx = cb.mvz = cb.vx = cb.vz = 0;
     this.sfxTo(ca.o, 'merge', 0.8); this.sfxTo(cb.o, 'merge', 0.8);
-    if (ca.o === this.me || cb.o === this.me) this.toast('GÜREŞ! Rakibe doğru it, HIZLAN ile patlat');
+    if (ca.o === this.me || cb.o === this.me) this.toast('GÜREŞ! Rakibe doğru it, HIZLAN ile patlat', 0, P_EVENT);
     return true;
   }
   duelPush(o, sg, k, dt) {
@@ -1762,7 +1774,7 @@ export class AgarMode {
         const win = w ? cb : ca, los = w ? ca : cb, wo = this.owners[win.o], lo = this.owners[los.o];
         const take = los.m * 0.3; los.m -= take; win.m = Math.min(MAXM, win.m + take);
         this.pushFeed(wo.name + ', ' + lo.name + accSuffix(lo.name) + ' güreşte yendi!');
-        if (win.o === this.me) { this.toast('GÜREŞİ KAZANDIN! +kütle'); this.audio?.milestone?.(2); }
+        if (win.o === this.me) { this.toast('GÜREŞİ KAZANDIN! +kütle', 0, P_SWALLOW); this.audio?.milestone?.(2); }
       } else this.pushFeed(oa.name + ' ve ' + ob.name + ' güreşte berabere kaldı');
       for (const c of [ca, cb]) { const k = c === ca ? -1 : 1; c.vx = D.nx * k * 22; c.vz = D.nz * k * 22; }
       oa.shield = Math.max(oa.shield, 1.2); ob.shield = Math.max(ob.shield, 1.2);
@@ -1773,17 +1785,18 @@ export class AgarMode {
     const po = this.owners[prey.o];
     if (po.shield > 0) return;
     let kb = 0;
-    if (this.kingId === prey.o && pred.o !== prey.o && prey.m > po.mass * 0.4) { kb = prey.m * 0.25; this.pushFeed('KRAL DÜŞTÜ! ' + this.owners[pred.o].name + ', ' + po.name + accSuffix(po.name) + ' devirdi'); if (pred.o === this.me) { this.toast('LİDERİ DEVİRDİN! +%25 kütle', 2400); this.audio?.milestone?.(4); this.pulseT = 0; this.camKick = Math.max(this.camKick, 0.2); } this.kingId = -1; this.king = null; }
+    if (this.kingId === prey.o && pred.o !== prey.o && prey.m > po.mass * 0.4) { kb = prey.m * 0.25; this.pushFeed('KRAL DÜŞTÜ! ' + this.owners[pred.o].name + ', ' + po.name + accSuffix(po.name) + ' devirdi'); if (pred.o === this.me) { this.toast('LİDERİ DEVİRDİN! +%25 kütle', 2400, P_SWALLOW); this.audio?.milestone?.(4); this.pulseT = 0; this.camKick = Math.max(this.camKick, 0.2); } this.kingId = -1; this.king = null; }
     if (pred.o === this.me && prey.o !== this.me && (this.earlyEats | 0) < 4) { this.earlyEats = (this.earlyEats | 0) + 1; kb += 5; } // first swallows give a bit extra
-    if (pred.o === this.me && prey.o === this.rival && this.match) { kb += prey.m * 0.5; this.rival = -1; this.rivalT = 0; this.toast('RAKİBİNİ YUTTUN! +bonus', 2200); this.bountyAdd(0, 1); this.audio?.milestone?.(4); }
+    if (pred.o === this.me && prey.o === this.rival && this.match) { kb += prey.m * 0.5; this.rival = -1; this.rivalT = 0; this.toast('RAKİBİNİ YUTTUN! +bonus', 2200, P_SWALLOW); this.bountyAdd(0, 1); this.audio?.milestone?.(4); }
     pred.m = Math.min(MAXM, pred.m + prey.m + kb);
     if (pred.o === this.me && prey.o !== this.me && prey.m >= 6 && prey.m < 12) this.floatTxt('+' + Math.round(prey.m + kb), prey.x, prey.z, '#7dffb0');
     { const pw = this.owners[pred.o]; if (pw.prot && pw.shield > 0) { pw.shield = 0; pw.prot = false; if (pred.o === this.me) this.toast('KORUMA BİTTİ'); } }
     this.owners[pred.o].xpRun += prey.m;
     prey.on = false;
+    if (Math.abs(prey.x - this.camX) < this.camH && Math.abs(prey.z - this.camZ) < this.camH) for (let k = 0; k < 8; k++) { const G = this.gulps[k]; if (G.t < 0) { G.t = 0; G.x = prey.x; G.z = prey.z; G.r = prey.r; G.c = this.cells.indexOf(pred); G.o = prey.o; break; } }
     po.killer = pred.o;
     if (prey.o === this.me && pred.o !== this.me) { this.revId = pred.o; this.revT = this.time + 20; }
-    else if (pred.o === this.me && prey.o === this.revId && this.time < (this.revT || 0)) { pred.m = Math.min(MAXM, pred.m + prey.m * 0.25); this.revT = 0; this.revId = -1; this.toast('İNTİKAM ALINDI! +bonus'); this.audio?.milestone?.(3); }
+    else if (pred.o === this.me && prey.o === this.revId && this.time < (this.revT || 0)) { pred.m = Math.min(MAXM, pred.m + prey.m * 0.25); this.revT = 0; this.revId = -1; this.toast('İNTİKAM ALINDI! +bonus', 0, P_SWALLOW); this.audio?.milestone?.(3); }
     if (pred.o === this.me && prey.o !== this.me && prey.m >= 12) this.swallowJuice(pred, prey.m + kb, po);
     else this.sfxTo(pred.o, 'gulp', 1, pred.x, pred.z);
   }
@@ -1800,24 +1813,6 @@ export class AgarMode {
     this.platform?.haptic?.('light');
     this._sf = this.floatTxt('+' + Math.round(gain), pred.x, pred.z - pred.r, '#7dffb0'); this._sfT = this.time; // meKill appends the chain to this one float
     if (po) this.pushFeed('Sen ➜ ' + po.name + accSuffix(po.name) + ' yuttun!', true);
-  }
-
-  /** big centre-top call-out ('YUTTUN: Mert' + chain line); one reused element and animation */
-  callOut(text, sub) {
-    let el = this.hud.call;
-    if (!el) { el = this.hud.call = document.createElement('div'); el.className = 'ag-call'; el.innerHTML = '<b></b><small></small>'; this.hud.root.appendChild(el); }
-    hudText(el.firstChild, text); hudText(el.lastChild, sub || '');
-    // Replay agCall without flushing layout between class changes.
-    if (el._anim) { el._anim.currentTime = 0; el._anim.play(); }
-    else if (el.animate) el._anim = el.animate([
-      { opacity: 0, transform: 'scale(0.6)', easing: 'ease-out' },
-      { offset: 0.1, opacity: 1, transform: 'scale(1.2)', easing: 'ease-out' },
-      { offset: 0.22, transform: 'scale(1)', easing: 'ease-out' },
-      { offset: 0.78, opacity: 1, easing: 'ease-out' },
-      { opacity: 0, transform: 'translateY(-16px)' }
-    ], 1600);
-    else el.classList.add('on');
-    this.callUntil = this.time + 1.6; this.hud.root.classList.add('ag-calling'); // one centre message at a time: ring banner + goal pill + own name step aside
   }
 
   /** big prop swallowed (called by props.js) */
@@ -1939,6 +1934,8 @@ export class AgarMode {
     } else if (lurk) {
       mode = 2; const ld = hyp(lurk.x - cx, lurk.z - cz) + 0.01, st = lurk.r * 2.2 + orr * 1.6 + 14;
       tx = lurk.x + (-(lurk.z - cz) / ld) * st; tz = lurk.z + ((lurk.x - cx) / ld) * st; // circle the big one at a safe distance, wait for a split
+    } else if (this.town.goal(o, this.tmpF)) {
+      mode = 3; tx = this.tmpF.x; tz = this.tmpF.z;
     } else if (this.king && this.king.alive && this.king !== o && o.id % 4 === 1 && om > this.king.mass * 0.5 && hyp(this.king.lx - cx, this.king.lz - cz) < 240 && !nearPeer(peer, orr, keep, this.king.lx, this.king.lz)) {
       mode = 2; tx = this.king.lx; tz = this.king.lz;
     } else if (this.rain.st > 0 && o.id % 2 === 0 && hyp(this.rain.x - cx, this.rain.z - cz) < 650 && !nearPeer(peer, orr, keep, this.rain.x, this.rain.z)) {
@@ -2102,9 +2099,9 @@ export class AgarMode {
       const killer = o.killer >= 0 ? this.owners[o.killer] : null;
       if (killer && killer !== o && killer.id === this.me && this.mp !== 'client') this.meKill(o);
       if (killer && killer !== o) { killer.kills++; this.pushFeed(killer.name + ', ' + o.name + accSuffix(o.name) + ' yuttu!');
-        if (killer.bot && this.time > (this._quipT || 0) && Math.random() < 0.4) { this._quipT = this.time + 9 + Math.random() * 8; const Q = ['yummy 😋', 'kaç kaç!', 'bu benim kalem!', 'ez gg', 'bir tane daha 😎', 'kar tanesi gibi eridin', 'sıradaki kim?', 'oha büyüdüm 🤩']; this.pushFeed(killer.name + ': ' + Q[(Math.random() * Q.length) | 0]); } }
+        if (this.peers() && killer.bot && this.time > (this._quipT || 0) && Math.random() < 0.4) { this._quipT = this.time + 9 + Math.random() * 8; const Q = ['yummy 😋', 'kaç kaç!', 'bu benim kalem!', 'ez gg', 'bir tane daha 😎', 'kar tanesi gibi eridin', 'sıradaki kim?', 'oha büyüdüm 🤩']; this.pushFeed(killer.name + ': ' + Q[(Math.random() * Q.length) | 0]); } }
       if (o.bot && !o.human) { o.respawnT = 3 + Math.random() * 3; if (killer) { if (Math.random() < 0.5) this.emote(o, '😭'); else if (killer.bot && Math.random() < 0.3) this.emote(killer, 'gg'); } }
-      else if (k === this.me) { this.onMeDead(killer); if (killer && killer !== o) { this.slowT = 0.9; this.toast(killer.name + ' seni yuttu', 2200); } }
+      else if (k === this.me) { this.onMeDead(killer); if (killer && killer !== o) { this.slowT = 0.9; this.toast(killer.name + ' seni yuttu', 2200, P_DANGER); } }
       else if (o.human && o.human !== 'host') this.net && this.net.sendTo(o.human, { t: 'dead', k: killer ? killer.name : '' });
       o.killer = -1;
     }
@@ -2124,7 +2121,7 @@ export class AgarMode {
       if (c.on && c.o === o.id) { c.on = false; for (let k = 0; k < Math.min(8, c.m / 8); k++) this.spawnPellet(c.x + rnd(-c.r, c.r), c.z + rnd(-c.r, c.r), 1, o.col); }
     }
     o.alive = false; o.wasAlive = false; o.away = true; o.cellN = 0; o.mass = 0; o.respawnT = 0;
-    if (announce) this.pushFeed(o.name + ' oyundan ayrıldı');
+    if (announce && this.peers()) this.pushFeed(o.name + ' oyundan ayrıldı');
   }
   joinBot() {
     const free = [];
@@ -2137,14 +2134,14 @@ export class AgarMode {
     this.setColor(o, this.tmpC.getHex()); this.botLook(o);
     this.setName(o, nm, false);
     this.spawnOwner(o, rnd(18, 32));
-    this.pushFeed(nm + ' oyuna katıldı');
+    if (this.peers()) this.pushFeed(nm + ' oyuna katıldı');
     if (this.net) this.net.broadcast({ t: 'own', i: o.id, n: o.name, c: o.col, h: 0, sk: o.skin, tr: o.trail });
   }
   leaveBot() {
     let best = null, bs = 1e18;
     for (let i = 4; i < NOWN; i++) {
       const o = this.owners[i];
-      if (o.away || !o.bot || o.human || o.boss || i === this.me) continue;
+      if (o.away || !o.bot || o.human || o.boss || i === this.me || (!this.mp && RIVALS[i])) continue;
       const sc = (o.alive ? o.mass : 0) * (0.6 + Math.random() * 0.8); // dead / small ones go first
       if (sc < bs) { bs = sc; best = o; }
     }
@@ -2179,7 +2176,7 @@ export class AgarMode {
     if (!me || !me.alive) return;
     const n = this.kStreak = this.time - (this.kLastT ?? -99) < 6 ? (this.kStreak || 0) + 1 : 1;
     this.kLastT = this.time; this.chainPts = (this.chainPts | 0) + 5 * n; this.hitT = Math.max(this.hitT, 0.09);
-    if (v) this.callOut('YUTTUN: ' + v.name, n > 1 ? '🔥 x' + n : '');
+    if (v) this.toast('YUTTUN: ' + v.name, BANNER_MS, P_SWALLOW, n > 1 ? '🔥 x' + n : '');
     this.platform?.haptic?.(n > 1 ? 'success' : 'medium');
     this.camKick = Math.max(this.camKick, n > 1 ? 0.12 + 0.04 * Math.min(4, n) : 0.07);
     if (n < 2) return;
@@ -2315,13 +2312,19 @@ export class AgarMode {
     const md = this.matchDone;
     const elim = md && this.matchRank >= NOWN; // dead at the final bell: no placement
     const pod = md && !elim && this.podium;
-    clearTimeout(this._tt); this.hud.toast.classList.remove('on');
+    this.clearBanner();
     card.innerHTML = (md ? '<div class="ag-logo sm">MAÇ BİTTİ!</div>' + (pod ? '<div class="pod-slot"></div>' : '') + '<div class="ag-earn" style="margin-bottom:4px' + (pod ? ';display:none' : '') + '"><small>' + (elim ? 'durum' : 'sıran') + '</small>' + (elim ? '<b>ELENDİN</b>' : '<b>#' + this.matchRank + (this.matchRank === 1 ? ' 🥇' : this.matchRank === 2 ? ' 🥈' : this.matchRank === 3 ? ' 🥉' : this.matchRank <= 10 ? ' 🏅' : '') + '</b>') + '</div>' : '<div class="ag-logo sm">YENDİN: <span class="kn"></span></div>') +
       `<div class="ag-earn"><small>kazanılan</small><b>+${this.earned || 0} ❄️</b></div>` + this.xpBarHtml() +
-      row('SÜRE', fmtT(this.time - o.t0)) + row('MAX KÜTLE', fmtM(o.maxMass) + (this.newBest ? t(' 🏆 REKOR') : '')) + row('EN İYİ SIRA', rk ? '#' + rk : '-') + row('YEDİĞİN', o.kills) + (md && this.bty ? row('KRAL AVI', this.bty.done ? '✔ +' + BTY_PAY + ' ❄️' : Math.floor(this.bty.v) + '/' + BTY[this.bty.k][1]) : '') + (this.bestStreak >= 2 ? row('EN İYİ SERİ', '🔥 x' + this.bestStreak) : '') +
-      '<div class="ag-sub" style="margin:8px 0;font-weight:800;color:#ffd23a"></div>';
+      (md && !elim ? '<div class="ag-near"></div>' : '') +
+      '<button type="button" class="ag-more">Detaylar ▾</button><div class="ag-stats">' +
+      row('SÜRE', fmtT(this.time - o.t0)) + row('MAX KÜTLE', fmtM(o.maxMass) + (this.newBest ? t(' 🏆 REKOR') : '')) + row('EN İYİ SIRA', rk ? '#' + rk : '-') + row('YEDİĞİN', o.kills) + (md && this.bty ? row('KRAL AVI', this.bty.done ? '✔ +' + BTY_PAY + ' ❄️' : Math.floor(this.bty.v) + '/' + BTY[this.bty.k][1]) : '') + (this.bestStreak >= 2 ? row('EN İYİ SERİ', '🔥 x' + this.bestStreak) : '') + (md && this.town.fired ? row('KASABA', this.town.mine + ' bina') : '') +
+      '</div><div class="ag-sub" style="margin:0;font-weight:800;color:#ffd23a"></div>';
     if (pod) card.querySelector('.pod-slot').replaceWith(this.podiumEl());
-    if (md) { let pg = null; try { pg = meta.progress('ch_podium3'); } catch (e) { /* ignore */ } if (pg) card.querySelector('.ag-sub').insertAdjacentHTML('beforebegin', row('KÜRSÜ ÖDÜLÜ', pg.claimed || pg.done ? '✔ Kara Delik açıldı' : 'Kara Delik ' + pg.value + '/' + pg.goal)); }
+    if (md) { let pg = null; try { pg = meta.progress('ch_podium3'); } catch (e) { /* ignore */ } if (pg) card.querySelector('.ag-stats').insertAdjacentHTML('beforeend', row('KÜRSÜ ÖDÜLÜ', pg.claimed || pg.done ? '✔ Kara Delik açıldı' : 'Kara Delik ' + pg.value + '/' + pg.goal)); }
+    const near = card.querySelector('.ag-near'); // the next target: one more match
+    if (near) { const need = this.podium[2] ? Math.ceil(this.podium[2].m - this.endMass) + 1 : 0; near.textContent = this.matchRank === 1 ? 'Şampiyon! Tacını koru 👑' : this.matchRank <= 3 ? 'Kürsüdesin! Şimdi birinci ol' : 'İlk 3\'e ' + Math.max(1, need) + ' kütle kalmıştı!'; }
+    const more = card.querySelector('.ag-more');
+    more.addEventListener('click', () => { this.audio?.ui?.('click'); more.textContent = card.querySelector('.ag-stats').classList.toggle('on') ? 'Detaylar ▴' : 'Detaylar ▾'; });
     const kn = card.querySelector('.kn'); if (kn) kn.textContent = this.deadKiller || 'Kar Fırtınası';
     card.querySelector('.ag-sub').textContent = md ? (elim ? 'Süre dolmadan elendin.' : this.matchRank <= 10 ? 'Madalya bonusu: +' + this.matchBonus + ' ❄️' : "İlk 10'a girersen bonus kazanırsın.") : hook;
     const b1 = document.createElement('button'); b1.type = 'button'; b1.className = 'ag-btn go'; b1.textContent = md ? 'YENİ MAÇ' : 'TEKRAR DOĞ';
@@ -2424,7 +2427,7 @@ export class AgarMode {
       const sk = sid ? SKINS.find((k) => k.id === sid) : null;
       if (sk && sk.preview && sk.preview.a) { hex = sk.preview.b || sk.preview.a; ball.style.setProperty('--ba', sk.preview.a); }
     } catch { /* ignore */ }
-    ball.style.setProperty('--bc', hex); c.appendChild(ball);
+    ball.style.setProperty('--bc', hex); ball.innerHTML = '<i class="l"></i><i class="r"></i><s class="l"></s><s class="r"></s><u></u>'; c.appendChild(ball);
     const s = document.createElement('div'); s.className = 'ag-sub'; s.textContent = this.best > 0 ? 'Büyü, yut, hayatta kal! Rekor kütle: ' + fmtM(this.best) + ' · Seviye ' + lvlOf(this.xp) : '4:00 içinde en büyük ol'; c.appendChild(s);   // (no dead 'best mass 0': the goal instead)
     this.btn(c, '▶ OYNA', () => { this.ensureNick(); this.playSolo(); }, 'go'); // offline vs bots: the one obvious action
     if (!NET_LOCAL) this.btn(c, '🌐 ÇEVRİMİÇİ', () => this.onlineGate(() => this.onlineScreen()), 'blue');
@@ -2731,12 +2734,29 @@ export class AgarMode {
     } catch (e) { /* cosmetic */ }
     return null;
   }
-  toast(t, ms) {
-    const el = this.hud.toast;
-    el.textContent = t; el.classList.add('on');
-    clearTimeout(this._tt);
-    this._tt = setTimeout(() => el.classList.remove('on'), ms || 1800);
+  /** one banner at a time; a more urgent message takes the slot, the rest wait (and are dropped when stale) */
+  toast(text, ms, pri = P_MINOR, sub = '') {
+    const m = { text, sub, pri, s: (ms && ms < 1200 ? ms : BANNER_MS) / 1000, born: this.time, until: 0 };
+    if (!this.cur || pri > this.cur.pri || (pri === this.cur.pri && m.s < 1.2)) { this.showBanner(m); return; }
+    const q = this.bq;
+    let i = q.length; while (i > 0 && q[i - 1].pri < pri) i--;
+    q.splice(i, 0, m); if (q.length > 3) q.pop();
   }
+  showBanner(m) {
+    const el = this.hud.toast;
+    this.cur = m;
+    if (!m) { el.classList.remove('on'); return; }
+    m.until = this.time + m.s;
+    el.firstChild.textContent = m.text; el.lastChild.textContent = m.sub;
+    el.className = 'ag-banner on p' + m.pri;
+  }
+  bannerTick() {
+    if (!this.cur || this.time < this.cur.until) return;
+    let m = this.bq.shift();
+    while (m && this.time - m.born > 4) m = this.bq.shift();
+    this.showBanner(m || null);
+  }
+  clearBanner() { this.bq.length = 0; this.showBanner(null); for (const f of this.feed) f.until = 0; this.feedDirty = true; }
 
   // ------------------------------------------------------------------ multiplayer: host
   hostStart() {
@@ -2906,8 +2926,8 @@ export class AgarMode {
     if (m.pn) this.presentN = m.pn;
     { const b = m.bs, bb = this.boss; for (const q of this.owners) q.boss = false; if (b) { bb.id = b[0]; bb.hp = b[1]; bb.max = b[2]; if (this.owners[b[0]]) this.owners[b[0]].boss = true; } else bb.id = -1; }
     { const u = m.du, D = this.duel; if (u) { D.on = true; D.a = u[0]; D.b = u[1]; D.cx = u[2]; D.cz = u[3]; D.r = u[4]; D.s = u[5]; D.t = u[6]; } else D.on = false; D.ia = D.ib = -1; }
-    if (m.wo) { const ow = this.wo.st; this.wo.st = m.wo[0] | 0; this.wo.t = +m.wo[1] || 0; if (this.wo.st === 1 && ow !== 1) this.toast('BEYAZ FIRTINA GELİYOR!'); }
-    if (m.pr) { const pw = this.rain.st; this.rain.st = m.pr[0]; this.rain.x = m.pr[1]; this.rain.z = m.pr[2]; if (this.rain.st === 1 && pw !== 1) this.toast('PELET YAĞMURU GELİYOR!'); }
+    if (m.wo) { const ow = this.wo.st; this.wo.st = m.wo[0] | 0; this.wo.t = +m.wo[1] || 0; if (this.wo.st === 1 && ow !== 1) this.toast('BEYAZ FIRTINA GELİYOR!', 0, P_EVENT); }
+    if (m.pr) { const pw = this.rain.st; this.rain.st = m.pr[0]; this.rain.x = m.pr[1]; this.rain.z = m.pr[2]; if (this.rain.st === 1 && pw !== 1) this.toast('PELET YAĞMURU GELİYOR!', 0, P_EVENT); }
     if (m.st) { const sw = this.storm.on; this.storm.on = !!m.st[0]; this.storm.x = m.st[1]; this.storm.z = m.st[2]; if (this.storm.on && !sw) { this.pushFeed('❄ Kar fırtınası başladı!'); this.stormSndT = 0; } }
     if (m.zn) { const z = this.zn, was = z.st; z.st = m.zn[0]; z.cx = m.zn[1]; z.cz = m.zn[2]; z.r = m.zn[3]; z.rt = m.zn[4]; z.t = m.zn[5]; if (z.st === 1 && was !== 1) this.pushFeed('❄ BUZ ÇEMBERİ! Çember daralıyor'); }
     if (m.fk) this.forts.forEach((f, i) => { const ow = m.fk[i * 2]; if (ow !== f.own && ow >= 0) this.fortTaken(ow); f.own = ow; f.prog = m.fk[i * 2 + 1] / 100; });
@@ -2959,7 +2979,7 @@ export class AgarMode {
   pushFeed(text, localOnly) {
     const f = this.feed;
     for (let i = 0; i < 3; i++) { f[i].t = f[i + 1].t; f[i].until = f[i + 1].until; }
-    f[3].t = text; f[3].until = this.time + 5;
+    f[3].t = text; f[3].until = this.time + FEED_S;
     this.feedDirty = true;
     if (!localOnly && this.mp === 'host' && this.net && !text.startsWith('Oda açıldı')) this.net.broadcast({ t: 'k', x: text });
   }
@@ -3037,11 +3057,14 @@ export class AgarMode {
     }
     if (this.camKick > 0) { this.camKick = Math.max(0, this.camKick - dt * 0.12); ht *= 1 + this.camKick; }
     ht = Math.min(ht, 1500);
+    this.push += ((me.alive && me.boostT > 0 ? 1 : 0) - this.push) * Math.min(1, dt * 8); // HIZLAN: the camera drops in and runs ahead
     this.camH += (ht - this.camH) * Math.min(1, dt * 1.4);
     const cdist = hyp(this.camX, this.camZ), clim = R * 0.97;
     if (cdist > clim) { this.camX *= clim / cdist; this.camZ *= clim / cdist; }
-    this._camera.position.set(this.camX, this.camH, this.camZ + this.camH * 0.6);
-    this._camera.lookAt(this.camX, 0, this.camZ);
+    const pk = 1 - 0.09 * this.push, px = me.ldx * this.push * this.camH * 0.05, pz = me.ldz * this.push * this.camH * 0.05;
+    this._camera.position.set(this.camX + px, this.camH * pk, this.camZ + pz + this.camH * pk * 0.6);
+    this._camera.lookAt(this.camX + px, 0, this.camZ + pz);
+    this.wakeTick(dt, me);
     // visible ground rectangle (everything outside is skipped: pellets are drawn compactly from the grid)
     const H = this.camH, hx = H * (0.85 * asp + 0.12) * 1.15 + 25, zmin = this.camZ - 0.95 * H - 25, zmax = this.camZ + 0.62 * H + 25;
     this.renderFood(me, H, hx, zmin, zmax);
@@ -3051,6 +3074,7 @@ export class AgarMode {
     this.faceEnd(dt);
     this.trails.build(this.time, cells, this.camX, this.camZ, hx, zmin, zmax);
     this.props.render(this.camX, this.camH, hx, zmin, zmax, cells, owners, me, this.camZ);
+    this.town.render(dt);
     {
       const st0 = this.storm; let heavy = 0;
       if (st0.on) { const d = hyp(this.camX - st0.x, this.camZ - st0.z); heavy = clampN(1.4 - d / (st0.r * 1.2), 0, 1); }
@@ -3070,7 +3094,9 @@ export class AgarMode {
     this.pupMesh.instanceMatrix.needsUpdate = true;
     this.renderEvents(dt, owners);
     // auras (local player)
-    if (me.alive && me.shield > 0) { this.aura.visible = true; this.aura.position.set(me.lx, me.maxR, me.lz); this.aura.scale.setScalar(me.maxR * 1.18 + 0.4); } else this.aura.visible = false;
+    const gold = this.town.glowT > 0;
+    this.aura.material.color.setHex(gold ? 0xffc400 : 0x66bbff);
+    if (me.alive && (me.shield > 0 || gold)) { this.aura.visible = true; this.aura.position.set(me.lx, me.maxR, me.lz); this.aura.scale.setScalar(me.maxR * 1.18 + 0.4); } else this.aura.visible = false;
     if (me.alive && me.magnet > 0) { this.ring.visible = true; this.ring.position.set(me.lx, 0.3, me.lz); this.ring.scale.setScalar(me.maxR + 14); } else this.ring.visible = false;
     const camH = this.camH, camX = this.camX, camZ = this.camZ, king = this.king;
     this.renderTags(owners, me, camH, king);
@@ -3079,10 +3105,13 @@ export class AgarMode {
     if (me.alive) { mr.visible = true; mr.position.set(me.lx, 0.6, me.lz); mr.scale.setScalar(me.maxR * (1.12 + 0.08 * pls) + 0.8); mr.material.opacity = 0.85 + 0.15 * pls; } else mr.visible = false;
     { const sh = this.meShadow; if (me.alive) { sh.visible = true; sh.position.set(me.lx + me.maxR * 0.08, 0.4, me.lz + me.maxR * 0.14); sh.scale.setScalar(me.maxR * 1.32 + 1); } else sh.visible = false;
       const pr = this.pulseRing; if (this.pulseT >= 0 && me.alive) { this.pulseT += 0.016; const q = this.pulseT / 1.1; if (q >= 1) { this.pulseT = -1; pr.visible = false; } else { pr.visible = true; pr.position.set(me.lx, 0.7, me.lz); pr.scale.setScalar(me.maxR * (1.2 + q * 3.5) + 2); pr.material.opacity = 0.9 * (1 - q); } } else pr.visible = false; }
+    { const rc = this.rivalCrowns, a = rc.instanceMatrix.array; let n = 0;
+      if (!this.mp) for (const id in RIVALS) { const o = owners[id]; if (!o.alive || o === king || o.hideT > 0) continue; const q = Math.max(o.maxR * 0.7, camH * 0.028); wm(a, n * 16, o.lx, o.maxR * 1.9 + q * 0.2, o.lz - o.maxR * 0.25, q); n++; }
+      rc.count = n; rc.visible = n > 0; if (n) rc.instanceMatrix.needsUpdate = true; }
     const cr = this.crown;
     if (king && king.alive) { const cs = king === me ? Math.min(Math.max(king.maxR * 1.1, camH * 0.06), king.maxR * 0.55) : Math.max(king.maxR * 1.1, camH * 0.06); { const bm = this.beam, bh = camH * 1.6, bw = Math.max(king.maxR * 0.5, camH * 0.012); bm.visible = true; bm.position.set(king.lx, bh * 0.5, king.lz); bm.scale.set(bw, bh, bw); const kd = me.alive ? hyp(king.lx - me.lx, king.lz - me.lz) / (camH * 0.9) : 1; bm.material.opacity = (0.26 + 0.1 * Math.sin(this.time * 4)) * Math.min(1, Math.max(0.15, kd * kd)); } cr.visible = true; cr.position.set(king.lx, king.maxR * 2 + cs * 0.5, king.lz); cr.scale.setScalar(cs); if (this.qLv < 2) cr.rotation.y = this.time * 1.6; } else { cr.visible = false; if (this.beam) this.beam.visible = false; }
     this.burRingM.opacity = 0.45 + 0.25 * Math.sin(this.time * 3);
-    if (me.alive) mr.material.color.setHex(king === me ? 0xffd23a : 0xffffff); // the king of the arena is ringed in gold under its crown
+    if (me.alive) mr.material.color.setHex(king === me ? 0xffd23a : MY_RIM); // the king of the arena is ringed in gold under its crown
     { const v = this.vacRing; if (this.vacT > 0) { const q = (this.time * 2.4) % 1; v.visible = true; v.position.x = this.vacX; v.position.z = this.vacZ; v.scale.setScalar(this.vacR * (1.12 - 0.3 * q)); v.material.opacity = 0.7 * (1 - q * q); } else v.visible = false; }
     { const rn = this.rain, b = this.rainBeam, g = this.rainRing; if (rn.st > 0) { const bh = camH * 1.6, bw = Math.max(camH * 0.012, 2.5); b.visible = g.visible = true; b.position.set(rn.x, bh * 0.5, rn.z); b.scale.set(bw, bh, bw); b.material.opacity = (rn.st === 1 ? 0.2 : 0.38) + 0.12 * Math.sin(this.time * 6); g.position.x = rn.x; g.position.z = rn.z; g.scale.setScalar(rn.st === 1 ? 65 * (0.7 + 0.3 * pls) : 65); g.material.opacity = rn.st === 1 ? 0.5 : 0.85; } else b.visible = g.visible = false; }
     this.discover(me, king, camH);
@@ -3119,12 +3148,13 @@ export class AgarMode {
     this.fs = fs;
     const fa = this.foodMesh.instanceMatrix.array, fcc = this.foodMesh.instanceColor.array;
     let fn = 0, m0 = FT, m1 = 0, c0 = FT, c1 = 0;
+    const thin = this.fmask | (H > 320 ? 3 : H > 150 ? 1 : 0);
     const fmx = me.lx, fmz = me.lz, fr2 = me.alive ? Math.pow(me.maxR * 1.5 + 6, 2) : 0;
     for (let gx = gx0; gx <= gx1; gx++) {
       for (let gz = gz0; gz <= gz1; gz++) {
         for (let i = this.ghead[gx * GN + gz]; i !== -1; i = this.fnext[i]) {
           const v = this.fv[i];
-          if (v <= 0 || this.fej[i] || (this.fmask && (i & this.fmask) !== 0 && v < 2)) continue;
+          if (v <= 0 || this.fej[i] || (v < 2 && (i & thin) !== 0)) continue; // thinned on screen only (quality rung / far camera); the simulation keeps them all
           let sz = this.foodSize(v);
           if (fr2 > 0) { const ddx = this.fx[i] - fmx, ddz = this.fz[i] - fmz, d2 = ddx * ddx + ddz * ddz; if (d2 < fr2) sz *= 0.4 + 0.6 * d2 / fr2; } // calmer ground right around the player
           // Compare packed slots at GPU precision: nearby pellets resize without recolouring.
@@ -3176,7 +3206,8 @@ export class AgarMode {
     // snowballs: roll in the movement direction, squash on boost, belt/cap carry the player colour; grooves behind them
     const sa = this.shadowMesh.instanceMatrix.array;
     for (let k = 0; k < this.skinList.length; k++) this.skinList[k].n = 0;
-    let n = 0;
+    let n = 0, rim = 0;
+    const ra = this.rimMesh.instanceMatrix.array;
     for (let i = 0; i < CAP; i++) {
       const c = cells[i];
       if (!c.on) continue;
@@ -3204,10 +3235,22 @@ export class AgarMode {
       const se = this.skinEntry(o.boss ? 'classic' : o.skin), k16 = se.n++;
       wmq(se.mesh.instanceMatrix.array, k16 * 16, c.x, sy, c.z, sx, sy, sx, c.qx, c.qy, c.qz, c.qw);
       wm(sa, n * 16, c.x + r * 0.12, 0, c.z + r * 0.18, r * 1.6);
-      if (se.mesh.instanceColor) { const ic = se.mesh.instanceColor.array, bb = o.boss; ic[k16 * 3] = bb ? o.cr : 1; ic[k16 * 3 + 1] = bb ? o.cg : 1; ic[k16 * 3 + 2] = bb ? o.cb : 1; }
+      const mine = c.o === this.me;
+      if (mine && rim < 16) { wm(ra, rim * 16, c.x, sy, c.z, sx * 1.085); ra[rim * 16 + 5] = sy * 1.085; rim++; }
+      if (se.mesh.instanceColor) { const ic = se.mesh.instanceColor.array; ic[k16 * 3] = mine ? 1.14 : o.cr; ic[k16 * 3 + 1] = mine ? 1.14 : o.cg; ic[k16 * 3 + 2] = mine ? 1.14 : o.cb; } // mine: brighter snow; classic bots: their tint
       n++;
       if (o.hideT <= 0 && Math.abs(c.x - this.camX) < hx + 60 && c.z > zmin - 60 && c.z < zmax + 60) this.trails.sample(i, c.o, c.x, c.z, r, this.time);
     }
+    for (let k = 0; k < 8; k++) { // swallowed balls: pulled into the mouth of their eater over 120 ms
+      const G = this.gulps[k];
+      if (G.t < 0) continue;
+      G.t += dt; const u = G.t / 0.12, p = cells[G.c], o = owners[G.o];
+      if (u >= 1 || !p.on) { G.t = -1; continue; }
+      const q = G.r * (1 - 0.75 * u), se = this.skinEntry(o.skin), k16 = se.n++;
+      wm(se.mesh.instanceMatrix.array, k16 * 16, G.x + (p.x - G.x) * u * u, q, G.z + (p.z - G.z) * u * u, q);
+      if (se.mesh.instanceColor) { const ic = se.mesh.instanceColor.array; ic[k16 * 3] = o.cr; ic[k16 * 3 + 1] = o.cg; ic[k16 * 3 + 2] = o.cb; }
+    }
+    this.rimMesh.count = rim; this.rimMesh.visible = rim > 0; if (rim) this.rimMesh.instanceMatrix.needsUpdate = true;
     this.shadowMesh.count = n; this.shadowMesh.instanceMatrix.needsUpdate = true;
     for (let k = 0; k < this.skinList.length; k++) { const e = this.skinList[k]; // one update() per skin id per frame
       e.mesh.count = e.n; e.mesh.visible = e.n > 0;
@@ -3259,6 +3302,26 @@ export class AgarMode {
     }
   }
 
+  wakeTick(dt, me) {
+    const W = this.wk;
+    this.wakeT -= dt;
+    if (me.alive && me.boostT > 0 && this.wakeT <= 0) {
+      this.wakeT = 0.035;
+      const k = (this.wkN = (this.wkN + 1) % WAKE) * 4, side = (this.wkN % 3 - 1) * me.maxR * 0.5;
+      W[k] = me.lx - me.ldx * me.maxR * 1.1 - me.ldz * side; W[k + 1] = me.lz - me.ldz * me.maxR * 1.1 + me.ldx * side; W[k + 2] = me.maxR * 0.55; W[k + 3] = WAKE_S;
+    }
+    const a = this.wakeMesh.instanceMatrix.array;
+    let n = 0;
+    for (let i = 0; i < WAKE; i++) {
+      const k = i * 4;
+      if (!(W[k + 3] > 0)) continue;
+      W[k + 3] -= dt;
+      const u = 1 - Math.max(0, W[k + 3]) / WAKE_S, q = W[k + 2] * (0.5 + 1.3 * u) * (1 - u * u);
+      wm(a, n * 16, W[k], 0.45, W[k + 1], q); n++;
+    }
+    this.wakeMesh.count = n; this.wakeMesh.visible = n > 0; if (n) this.wakeMesh.instanceMatrix.needsUpdate = true;
+  }
+
   renderEvents(dt, owners) {
     // storm
     const st = this.storm;
@@ -3278,9 +3341,8 @@ export class AgarMode {
         this.avBand.material.opacity = v.st === 1 ? 0.18 + 0.2 * Math.abs(Math.sin(this.time * 6)) : 0.12;
         if (v.st === 2) { const s = v.s || 0; this.avWave.position.set(Math.cos(v.a) * s - Math.sin(v.a) * v.off, 12, Math.sin(v.a) * s + Math.cos(v.a) * v.off); this.avWave.rotation.y = -v.a; this.avWave.scale.set(46, 26, v.w * 2); }
       }
-      const el = this.hud.av;
       const at = v.st === 1 ? 'ÇIĞ GELİYOR! ' + Math.max(1, Math.ceil(v.t)) : '';
-      if (at !== el._t) { el._t = at; if (at) el.textContent = at; el.style.opacity = at ? '1' : '0'; }
+      if (at !== this._avT) { this._avT = at; if (at) this.toast(at, 1100, P_DANGER); }
     }
     for (const f of this.forts) {
       const ho = f.own >= 0 ? owners[f.own] : null, col = ho ? ho.col : 0xffffff, k = Math.max(0.01, f.prog);
@@ -3318,7 +3380,6 @@ export class AgarMode {
         const o = owners[i]; if (!o) continue;
         if (!o.alive || (o.hideT > 0 && i !== this.me)) continue;
         const isM = i === this.me;
-        if (isM && this.callUntil > this.time) continue; // the call-out owns that spot
         if (!isM && woR && (o.lx - me.lx) * (o.lx - me.lx) + (o.lz - me.lz) * (o.lz - me.lz) > woR * woR) continue;
         const w = Math.max(o.maxR * 2.2, camH * 0.1) * (isM ? 1.3 : 0.9);
         P.set(o.lx, o.maxR + 0.3 + w * 0.1 + (isM ? w * 0.08 : 0) + (o === king ? w * 0.35 : 0), o.lz + (isM ? -o.maxR * 1.9 : o.maxR * 0.2));      // (own tag sits above the ball on screen, not over its face)
@@ -3333,7 +3394,7 @@ export class AgarMode {
   discover(me, king, camH) {
     const hud = this.hud, cam = this._camera, W = this.sz.x || 1, H = this.sz.y || 1;
     if (!cam) return;
-    let L = this._lbls; if (!L) { L = this._lbls = []; try { this._seen = JSON.parse(localStorage.getItem('patpat.agar.seen') || '{}') || {}; } catch (e) { this._seen = {}; } this._dT = 0; }
+    if (!this._seen) { try { this._seen = JSON.parse(localStorage.getItem('patpat.agar.seen') || '{}') || {}; } catch (e) { this._seen = {}; } this._dT = 0; }
     const v = this._pv3, play = this.state === 'play';
     let ar = this._kArrow;
     if (!ar) { ar = this._kArrow = document.createElement('div'); ar.textContent = '➤'; ar.style.cssText = 'position:absolute;left:0;top:0;font-size:26px;color:#ffd23a;text-shadow:0 2px 0 #3a2a00,0 0 8px #ffb400;pointer-events:none;opacity:0;font-weight:900;z-index:3'; hud.root.appendChild(ar); }
@@ -3351,7 +3412,7 @@ export class AgarMode {
     // threat / prey cues
     { let TR = this._thr;
       if (!TR) { TR = this._thr = { rings: [], ars: [], gm: new THREE.RingGeometry(0.9, 1, 40).rotateX(-Math.PI / 2) }; }
-      let ri = 0, ai = 0;
+      let ri = 0, ai = 0, near = 1;
       if (play && me.alive) {
         const mm = me.maxM, dg = Math.max(60, me.maxR * 7);
         for (let k = 0; k < NOWN; k++) {
@@ -3360,6 +3421,7 @@ export class AgarMode {
           const thr = o.maxM > mm * EAT_K, prey = !thr && !o.boss && mm > o.maxM * EAT_K;
           if (!thr && !prey) continue;
           if (d > (thr ? dg : dg * 0.5)) continue;
+          if (thr) near = Math.min(near, Math.max(0, d) / dg);
           if (ri < 10) {
             let r = TR.rings[ri];
             if (!r) { r = TR.rings[ri] = new THREE.Mesh(TR.gm, new THREE.MeshBasicMaterial({ color: 0xff3a3a, transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true })); this._scene.add(r); }
@@ -3377,20 +3439,17 @@ export class AgarMode {
           }
         }
       }
+      if (near < 1 && me.shield <= 0 && this.time >= this.hbAt) { this.hbAt = this.time + 0.3 + 0.7 * near; this.audio?.bump?.(0.25 + 0.55 * (1 - near)); } // a hunter is heard: a heartbeat that quickens as it closes in
       for (let q = ri; q < TR.rings.length; q++) TR.rings[q].visible = false;
       for (let q = ai; q < TR.ars.length; q++) TR.ars[q].style.display = 'none';
     }
-    for (let i = L.length - 1; i >= 0; i--) { const l = L[i]; if (this.time > l.until || !play) { l.el.remove(); L.splice(i, 1); continue; }
-      if (l.s) continue;
-      v.set(l.x, l.y, l.z).project(cam); const vis = v.z < 1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.05;
-      l.el.style.opacity = vis ? '1' : '0'; if (vis) l.el.style.transform = 'translate(' + ((v.x * 0.5 + 0.5) * W) + 'px,' + ((-v.y * 0.5 + 0.5) * H) + 'px) translate(-50%,-100%)'; }
     if (!play || this.time < this._dT) return;
     this._dT = this.time + 0.3;
     const seen = this._seen;
-    if (!seen.king && king && king.alive && king.id !== this.me && this.hintVisible(king.lx, 0, king.lz)) this.addHint('king', 'KRAL ♛', king.lx, king.maxR * 2 + camH * 0.12, king.lz);
-    if (!seen.bur) for (let b = 0; b < NBUR; b++) if (this.hintVisible(BUR[b].x, 0, BUR[b].z)) { this.addHint('bur', 'YUVA: saklan!', BUR[b].x, BUR_R * 1.2, BUR[b].z); break; }
-    if (!seen.fort) for (const f of this.forts) if (this.hintVisible(f.x, 0, f.z)) { this.addHint('fort', 'KALE: ele geçir', f.x, 14, f.z); break; }
-    if (!seen.crys) for (let q = 0; q < NVIR; q++) if (this.von[q] && this.hintVisible(this.vx[q], 0, this.vz[q])) { this.addHint('crys', 'KRİSTAL: büyükleri patlatır', this.vx[q], 5, this.vz[q]); break; }
+    if (!seen.king && king && king.alive && king.id !== this.me && this.hintVisible(king.lx, 0, king.lz)) this.addHint('king', 'KRAL ♛');
+    if (!seen.bur) for (let b = 0; b < NBUR; b++) if (this.hintVisible(BUR[b].x, 0, BUR[b].z)) { this.addHint('bur', 'YUVA: saklan!'); break; }
+    if (!seen.fort) for (const f of this.forts) if (this.hintVisible(f.x, 0, f.z)) { this.addHint('fort', 'KALE: ele geçir'); break; }
+    if (!seen.crys) for (let q = 0; q < NVIR; q++) if (this.von[q] && this.hintVisible(this.vx[q], 0, this.vz[q])) { this.addHint('crys', 'KRİSTAL: büyükleri patlatır'); break; }
   }
 
   hintVisible(x, y, z) {
@@ -3398,10 +3457,9 @@ export class AgarMode {
     return v.z < 1 && Math.abs(v.x) < 0.8 && Math.abs(v.y) < 0.8;
   }
 
-  addHint(key, txt, x, y, z) {
+  addHint(key, txt) {
     this._seen[key] = 1; try { localStorage.setItem('patpat.agar.seen', JSON.stringify(this._seen)); } catch (e) { /* ignore */ }
-    const el = document.createElement('div'); el.className = 'ag-hint';
-    el.textContent = txt; this.hud.side.appendChild(el); this._lbls.push({ el, x, y, z, until: this.time + 3, s: 1 });
+    this.toast(txt, BANNER_MS, P_MINOR);
   }
 
   tierBanner(t) {
@@ -3426,7 +3484,7 @@ export class AgarMode {
           const ux = me.cx, uz = me.cz, hex = FOOD_PAL[(Math.random() * FOOD_PAL.length) | 0];
           for (let k = 0; k < 14; k++) { const a = Math.random() * 6.2832, d = 8 + Math.random() * 10, px = ux + Math.cos(a) * d, pz = uz + Math.sin(a) * d; if (px * px + pz * pz < (R - 4) * (R - 4)) this.spawnPellet(px, pz, 2, hex); }
         }
-        this.toast('TOPARLAN! 🛡️', 2000);
+        this.toast('TOPARLAN! 🛡️', BANNER_MS, P_EVENT);
       }
       this._pm = me.mass;
       while (this.msIdx < MS.length && me.mass >= MS[this.msIdx]) { this.toast('KÜTLE ' + MS[this.msIdx] + '! 🔥', 2000); this.pulseT = 0; this.camKick = Math.max(this.camKick, 0.28); this.audio?.milestone?.(Math.min(6, 2 + this.msIdx)); this.msIdx++; }
@@ -3454,18 +3512,13 @@ export class AgarMode {
     root.className = 'ag-root';
     root.innerHTML =
       '<div class="ag-tl"><div class="ag-mass"><div class="r1"><b class="m">0</b><span class="ag-rank"><b>-</b></span></div><small class="tt"></small><div class="rg"><i></i></div><div class="ag-lvl"><span class="lv">Sv 1</span><div class="bar"><i></i></div></div></div>' +
-      '<div class="ag-room"></div><div class="ag-bty"></div><div class="ag-feed"></div><div class="ag-chips"></div></div>' +
-      '<div class="ag-goal">EN BÜYÜK OL</div>' +
-      '<div class="ag-tr"><div class="ag-lb"><div class="t"><span>LİDERLER</span><span class="ag-online"><span class="oi">🟢</span><span class="on">0</span></span><span class="tg">▾</span></div><div class="rows"></div></div><canvas class="ag-map" width="84" height="84"></canvas></div><div class="ag-zn"></div>' +
-      '<div class="ag-stick"><i></i></div><div class="ag-side"><div class="ag-toast"></div></div><div class="ag-avw" style="position:absolute;left:0;right:0;top:12%;text-align:center;font-size:34px;font-weight:900;color:#ff5a4d;text-shadow:0 3px 0 #3a0a0a,2px 2px 0 #3a0a0a,-2px 2px 0 #3a0a0a;pointer-events:none;opacity:0;transition:opacity .2s"></div><div class="ag-tip" style="position:absolute;left:14px;right:14px;top:calc(var(--sat,0px) + 196px);text-align:center;font-size:15px;font-weight:900;text-shadow:0 2px 0 #0a2a4a;color:#fff;background:rgba(10,42,74,.9);border-radius:14px;padding:5px 12px;pointer-events:none;z-index:8;opacity:0;transition:opacity .4s"></div><div class="ag-arrow" style="position:absolute;left:50%;top:50%;width:0;height:0;pointer-events:none;opacity:0;transition:opacity .4s"><div style="position:absolute;left:-14px;top:-150px;font-size:34px;color:#ffe066;opacity:.7">▲</div></div>' +
+      '<div class="ag-room"></div><div class="ag-bty"></div><div class="ag-chips"></div></div>' +
+      '<div class="ag-tr"><div class="ag-lb"><div class="t"><span>LİDERLER</span><span class="ag-online"><span class="oi">🟢</span><span class="on">0</span></span><span class="tg">▾</span></div><div class="rows"></div></div><canvas class="ag-map" width="84" height="84"></canvas></div>' +
+      '<div class="ag-mid"><div class="ag-goal">EN BÜYÜK OL</div><div class="ag-zn"></div><div class="ag-banner"><b></b><small></small></div><div class="ag-feed"></div></div>' +
+      '<div class="ag-stick"><i></i></div><div class="ag-arrow" style="position:absolute;left:50%;top:50%;width:0;height:0;pointer-events:none;opacity:0;transition:opacity .4s"><div style="position:absolute;left:-14px;top:-150px;font-size:34px;color:#ffe066;opacity:.7">▲</div></div>' +
       '<div class="ag-btns"><button type="button" class="ag-act split"><span>✂️</span><small>BÖL</small></button>' +
       '<button type="button" class="ag-act eject"><span>❄️</span><small>FIRLAT</small></button>' +
       '<button type="button" class="ag-act boost"><span>🚀</span><small>HIZLAN</small><i class="cd"></i></button></div>';
-    const st = document.createElement('style');
-    st.textContent = '#ag-root .ag-btns{position:absolute;right:0;bottom:calc(var(--sab,0px) + 18px);width:min(240px,64vw);height:190px;display:block;pointer-events:none;transform:scale(.85);transform-origin:100% 100%}#ag-root .ag-act{position:absolute;margin:0;width:80px;height:80px;font-weight:900}#ag-root .ag-act span{font-size:28px}#ag-root .ag-act small{font-size:12px;letter-spacing:.03em;margin-top:3px}#ag-root .ag-act.boost{right:12px;bottom:0;width:100px;height:100px}#ag-root .ag-act.boost span{font-size:36px}#ag-root .ag-act.boost small{font-size:13px}#ag-root .ag-act.split{right:96px;bottom:104px;background:linear-gradient(180deg,#d28bff,#8a3fe0);box-shadow:0 6px 0 #4a1c8a,inset 0 3px 0 rgba(255,255,255,.4)}#ag-root .ag-act.eject{right:126px;bottom:6px;width:76px;height:76px;background:linear-gradient(180deg,#9fe9ff,#2fa6e8);box-shadow:0 6px 0 #165f93,inset 0 3px 0 rgba(255,255,255,.45)}#ag-root .ag-tl{width:130px;left:62px}#ag-root.ag-menu .ag-pz{display:none}#ag-root .ag-mass{padding:4px 9px 5px}#ag-root .ag-mass .r1{display:flex;align-items:baseline;justify-content:space-between;gap:6px}#ag-root .ag-mass b.m{font-size:26px}#ag-root .ag-rank{background:none;border:0;box-shadow:none;padding:0;font-size:13px;font-weight:900;color:#bfe6ff}#ag-root .ag-rank b{font-size:14px;color:#bfe6ff}#ag-root .ag-mass .tt,#ag-root .ag-lvl{display:none!important}#ag-root .rg{height:6px;margin-top:3px;border-radius:3px;background:rgba(255,255,255,.2);overflow:hidden}#ag-root .rg i{display:block;height:100%;width:0;background:linear-gradient(90deg,#ffe9a8,#ffb21e)}#ag-root .ag-lvl{background:none;border:0;box-shadow:none;padding:0;margin-top:2px;font-size:10px}#ag-root .ag-lb{width:126px;padding:3px 6px}#ag-root .ag-lb .t{display:flex;justify-content:space-between;align-items:center;cursor:pointer;pointer-events:auto;font-size:10px}#ag-root .ag-online{background:none;border:0;box-shadow:none;padding:0;font-size:8px;opacity:.75;letter-spacing:0}#ag-root .ag-lb.col .rows{display:none}#ag-root .ag-map{width:62px;height:62px}#ag-root .ag-zn{position:absolute;left:0;right:0;top:calc(var(--sat,0px) + 140px);text-align:center;font:900 16px inherit;font-family:inherit;color:#8ff4ff;text-shadow:0 2px 0 #0a2a4a,1px 1px 0 #0a2a4a,-1px 1px 0 #0a2a4a;pointer-events:none;opacity:0;transition:opacity .3s}' +
-      // small phones: fewer HUD layers (no level bar, online count, extra feed lines; bot chatter only while a room is on)
-      '@media (max-height:640px),(max-width:380px){#ag-root .ag-lvl,#ag-root .ag-online,#ag-root .ag-feed .f:nth-child(n+3){display:none}#ag-root.ag-solo .ag-clog{display:none}}';
-    root.appendChild(st);
     this.app.appendChild(root);
     const q = (s) => root.querySelector(s);
     const rows = [];
@@ -3474,13 +3527,9 @@ export class AgarMode {
     const chips = [];
     for (let i = 0; i < 3; i++) { const d = document.createElement('div'); d.className = 'chip'; q('.ag-chips').appendChild(d); chips.push(d); }
     const feeds = [];
-    for (let i = 0; i < 4; i++) { const d = document.createElement('div'); d.className = 'f'; q('.ag-feed').appendChild(d); feeds.push(d); }
-    const tier = document.createElement('div');
-    tier.style.cssText = 'position:absolute;left:0;right:0;top:20%;text-align:center;pointer-events:none;opacity:0;transform:scale(.6);transition:opacity .35s,transform .45s cubic-bezier(.2,1.6,.4,1);text-shadow:0 3px 0 #0a2a4a,2px 2px 0 #0a2a4a,-2px 2px 0 #0a2a4a;';
-    tier.innerHTML = '<div style="font-size:20px;color:#ffe066">YENİ BÖLGE!</div><div style="font-size:48px;font-weight:900"></div><div style="font-size:15px;color:#cfe8ff"></div>';
-    root.appendChild(tier);
+    for (let i = 0; i < 2; i++) { const d = document.createElement('div'); d.className = 'f'; q('.ag-feed').appendChild(d); feeds.push(d); }
     this.hud = {
-      tier, root, rows, chips, feeds, mass: q('.m'), tt: q('.tt'), rg: q('.rg'), rgBar: q('.rg i'), lv: q('.lv'), bar: q('.bar i'), online: q('.on'), room: q('.ag-room'), rank: q('.ag-rank b'), stick: q('.ag-stick'), knob: q('.ag-stick i'), toast: q('.ag-toast'), side: q('.ag-side'), bty: q('.ag-bty'), oi: q('.ag-online .oi'), av: q('.ag-avw'), zn: q('.ag-zn'), lbBox: q('.ag-lb'), tip: q('.ag-tip'), arrow: q('.ag-arrow'),
+      root, rows, chips, feeds, mass: q('.m'), tt: q('.tt'), rg: q('.rg'), rgBar: q('.rg i'), lv: q('.lv'), bar: q('.bar i'), online: q('.on'), room: q('.ag-room'), rank: q('.ag-rank b'), stick: q('.ag-stick'), knob: q('.ag-stick i'), toast: q('.ag-banner'), bty: q('.ag-bty'), oi: q('.ag-online .oi'), zn: q('.ag-zn'), lbBox: q('.ag-lb'), arrow: q('.ag-arrow'),
       map: q('.ag-map'), mctx: q('.ag-map').getContext('2d'), boost: q('.boost'), cd: q('.cd'), bsplit: q('.split'), beject: q('.eject'), btns: q('.ag-btns'),
     };
     { const w = document.createElement('div'); w.style.cssText = 'position:absolute;inset:0;pointer-events:none;opacity:0;z-index:3;will-change:opacity'; root.appendChild(w); this.hud.wo = w; }
@@ -3548,18 +3597,9 @@ export class AgarMode {
     if (this.state === 'play' && !this.tipDone) {
       if (this.tipT === 0 && (parseInt(lsGet(TIP_KEY, '0'), 10) || 0) >= 2) this.tipDone = true;
       else {
-        if (this.tipT === 0) { h.tip.textContent = 'Sürükle: yön · küçüğü ye, büyükten kaç'; lsSet(TIP_KEY, String((parseInt(lsGet(TIP_KEY, '0'), 10) || 0) + 1)); if (lsGet(TIP_KEY + '.v', '') !== '1') { lsSet(TIP_KEY + '.v', '1'); this.toast('❄ Buz dikeni büyükleri böler', 3000); } }
+        if (this.tipT === 0) { this.toast('Sürükle: yön · küçüğü ye, büyükten kaç', BANNER_MS, P_EVENT); lsSet(TIP_KEY, String((parseInt(lsGet(TIP_KEY, '0'), 10) || 0) + 1)); if (lsGet(TIP_KEY + '.v', '') !== '1') { lsSet(TIP_KEY + '.v', '1'); this.toast('❄ Buz dikeni büyükleri böler', BANNER_MS, P_MINOR); } }
         this.tipT += dt;
-        h.tip.style.opacity = this.tipT < 3 ? '1' : '0';
-        if (false) {
-          if (this.arrT === undefined || this.time - this.arrT > 0.4) {
-            this.arrT = this.time; let sx = 0, sz = 0, n = 0;
-            for (let k = 0; k < 160; k++) { const i = (Math.random() * FOOD) | 0; if (this.fv[i] <= 0) continue; const d = hyp(this.fx[i] - me.cx, this.fz[i] - me.cz); if (d < 40 || d > 320) continue; sx += this.fx[i] - me.cx; sz += this.fz[i] - me.cz; n++; }
-            if (n) this.arrAng = Math.atan2(sx, -sz);
-            this.arrOn = n > 0;
-          }
-          h.arrow.style.opacity = this.arrOn ? '1' : '0'; h.arrow.style.transform = 'rotate(' + (this.arrAng || 0) + 'rad)';
-        } else { h.arrow.style.opacity = '0'; if (this.tipT >= 30) this.tipDone = true; }
+        if (this.tipT >= 30) this.tipDone = true;
       }
     }
     if (this.state === 'play' && me.alive && this.time - me.t0 < 60) {
@@ -3572,9 +3612,10 @@ export class AgarMode {
       }
       h.arrow.style.opacity = this.arrOn ? '0.9' : '0'; h.arrow.style.transform = 'rotate(' + (this.arrAng || 0) + 'rad)';
     } else if (this.arrOn) { this.arrOn = false; h.arrow.style.opacity = '0'; }
+    this.bannerTick();
     if (this.feedDirty || this.hudT <= 0) {
       // first 10 s of a run: no chat / kill feed, only the steer hint
-      for (let i = 0; i < 4; i++) { const f = this.feed[i], e = h.feeds[i]; const on = f.until > this.time && this.time - me.t0 >= 10; if (e._t !== f.t || e._on !== on) { e.textContent = on ? f.t : ''; e.style.opacity = on ? '1' : '0'; e._t = f.t; e._on = on; } }
+      for (let i = 0; i < 2; i++) { const f = this.feed[i + 2], e = h.feeds[i]; const on = f.until > this.time && this.time - me.t0 >= 10; if (e._t !== f.t || e._on !== on) { e.textContent = on ? f.t : ''; e.style.opacity = on ? '1' : '0'; e._t = f.t; e._on = on; } }
       this.feedDirty = false;
     }
     if (this.lbT <= 0) {
@@ -3584,7 +3625,7 @@ export class AgarMode {
       this.lbN = n; this.lb.length = n;
       this.lb.sort(this._lbCmp);
       { const k0 = this.lb[0]; this.king = k0 && n >= 3 && k0.mass > 60 ? k0 : null; this.kingId = this.king ? this.king.id : -1;
-        if (this.kingId !== this.prevKing) { if (this.state === 'play' && me.alive) { if (this.kingId === this.me) { this.callOut('TAHTA OTURDUN ♛', 'Herkes seni avlıyor'); this.audio?.milestone?.(4); this.pulseT = 0; } else if (this.prevKing === this.me) this.pushFeed('Tahtı kaybettin ♛', true); } this.prevKing = this.kingId; }
+        if (this.kingId !== this.prevKing) { if (this.state === 'play' && me.alive) { if (this.kingId === this.me) { this.toast('TAHTA OTURDUN ♛', BANNER_MS, P_SWALLOW, 'Herkes seni avlıyor'); this.audio?.milestone?.(4); this.pulseT = 0; } else if (this.prevKing === this.me) this.pushFeed('Tahtı kaybettin ♛', true); } this.prevKing = this.kingId; }
         const un = !!(this.king && me.alive && this.state === 'play' && this.king !== me && me.mass < this.king.mass * 0.3); // comeback help for small players
         if (un && !this.under) this.pushFeed('TOPARLANMA: yem +%35, hız +%5', true);
         this.under = un; }
@@ -3593,7 +3634,7 @@ export class AgarMode {
       const cut = this.lbMini ? 2 : 5;
       for (let i = 0; i < 5; i++) {
         const r = h.rows[i], o = i < cut ? this.lb[i] : null;
-        if (o) { r.style.display = 'flex'; r.classList.toggle('me', o === me); hudText(r.children[0], (i + 1) + '. ' + (o.id === this.rival ? '⚔ ' : '') + o.name); hudText(r.children[1], fmtM(o.mass)); } else r.style.display = 'none';
+        if (o) { r.style.display = 'flex'; r.classList.toggle('me', o === me); hudText(r.children[0], (i + 1) + '. ' + (o.id === this.rival ? '⚔ ' : '') + this.icon(o) + o.name); hudText(r.children[1], fmtM(o.mass)); } else r.style.display = 'none';
       }
       const yr = h.rows[5];
       if (myRank >= cut) { yr.style.display = 'flex'; yr.classList.add('me'); hudText(yr.children[0], (myRank + 1) + '. ' + me.name); hudText(yr.children[1], fmtM(me.mass)); } else yr.style.display = 'none';
@@ -3656,13 +3697,11 @@ export class AgarMode {
       const cd = me.boostCd > 0 ? me.boostCd / (me.boostCdMax || 2.4) : 0;
       if (cd !== this._cd) { this._cd = cd; h.cd.style.height = (cd * 100).toFixed(0) + '%'; }
     }
-    if (this.callUntil && this.time > this.callUntil) { this.callUntil = 0; h.root.classList.remove('ag-calling'); }
     {
-      const z = this.zn; let txt = '', col = '#8ff4ff';
+      const z = this.zn; let txt = '', out = false;
       if (z.st === 1) txt = '❄ BUZ ÇEMBERİ! Çember ' + Math.ceil(z.t) + ' sn sonra daralıyor';
-      else if (z.st === 2) { const out = me.alive && hyp(me.cx - z.cx, me.cz - z.cz) > z.r; if (out) { txt = '⚠ ÇEMBERİN DIŞINDASIN! Kütle eriyor'; col = '#ff6b5e'; } else txt = '❄ Çemberin içinde kal · ' + Math.max(1, Math.ceil(this.match ? this.match.t : 60 - z.t)) + ' sn'; }
-      if (txt !== h.zn._t) { h.zn._t = txt; h.zn.textContent = txt; h.zn.style.opacity = txt ? '1' : '0'; }
-      if (txt && h.zn._c !== col) { h.zn._c = col; h.zn.style.color = col; }
+      else if (z.st === 2) { out = me.alive && hyp(me.cx - z.cx, me.cz - z.cz) > z.r; if (out) txt = '⚠ ÇEMBERİN DIŞINDASIN! Kütle eriyor'; else txt = '❄ Çemberin içinde kal · ' + Math.max(1, Math.ceil(this.match ? this.match.t : 60 - z.t)) + ' sn'; }
+      if (txt !== h.zn._t) { h.zn._t = txt; h.zn.textContent = txt; h.zn.classList.toggle('out', out); }
     }
     if (this.mapT <= 0) { this.mapT = 0.2; this.drawMap(); }
   }
@@ -3699,6 +3738,7 @@ export class AgarMode {
       g.fillStyle = fo ? '#' + ('000000' + fo.col.toString(16)).slice(-6) : 'rgba(255,255,255,0.5)'; g.strokeStyle = '#fff'; g.lineWidth = 1;
       g.beginPath(); g.rect(c0 + f.x * sc - 4, c0 + f.z * sc - 4, 8, 8); g.fill(); g.stroke(); g.strokeStyle = 'rgba(255,255,255,0.45)'; g.beginPath(); g.arc(c0 + f.x * sc, c0 + f.z * sc, 7, 0, 6.2832); g.stroke();
     }
+    if (this.town.busy()) { const x = c0 + this.town.x * sc, y = c0 + this.town.z * sc; g.fillStyle = '#ffc84a'; g.strokeStyle = '#17345c'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(x, y - 7); g.lineTo(x + 6, y - 1); g.lineTo(x + 4, y - 1); g.lineTo(x + 4, y + 5); g.lineTo(x - 4, y + 5); g.lineTo(x - 4, y - 1); g.lineTo(x - 6, y - 1); g.closePath(); g.fill(); g.stroke(); }
     for (let i = 0; i < NOWN; i++) {
       const o = this.owners[i];
       if (!o.alive || o === me || o.hideT > 0) continue;
