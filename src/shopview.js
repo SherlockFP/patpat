@@ -259,6 +259,7 @@ export function createView(host, skinId) {
     const out = document.createElement('canvas'); out.width = out.height = S * pr;
     out.getContext('2d').drawImage(cv, 0, cv.height - S * pr, S * pr, S * pr, 0, 0, S * pr, S * pr);
     renderer.setScissorTest(false); renderer.setViewport(0, 0, W, H);
+    renderer.render(scene, cam);   // (the still must not stay on screen: it was drawn over the preview)
     r.dispose(); disposeSkin(s);
     const url = out.toDataURL(); THUMBS.set(id, url);
     return url;
