@@ -1135,7 +1135,7 @@ function clamp0(x) { return Math.max(0, Math.min(1, x)); }
         org: kinds.has('organ') && ev.some(want.org) })[id]);
   }
   for (const k of ['dam', 'balon', 'dolap']) ok(`section ${k} is laid out in an endless plan`, (() => { for (let seed = 1; seed <= 12; seed++) { const h = make({ seed, forks: false }), r = h.runner; for (let e = 400; e < 7000; e += 300) { r.track.ensure(e); if (r.track.pieces.some((p) => p.secK === k)) return true; r.obstacles.trim(e - 700); r.track.trim(e - 700); } } return false; })() && !!SECS[k]);
-  for (const id of [13, 27, 37, 45, 67, 85]) {
+  for (const id of [13, 28, 37, 45, 67, 85]) {
     const L = levelById(id), h = make({ level: L }), r = h.runner; goLive(h);
     const kinds = new Set();
     for (let k = 0; k < 900; k++) { step(h); if (k % 20 === 0) for (const o of r.obstacles.obs) kinds.add(o.kind); }

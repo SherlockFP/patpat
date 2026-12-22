@@ -19,6 +19,8 @@
 export const CAMPAIGN_SIZE = 100;
 export const RULE_FROM = 3, THEN_FROM = 7;      // an act's own rule starts at its 3rd level (levels 1-2 teach the place)
 export const LEVELS_PER_ACT = 10;
+// levels that keep the plain road: the act's rule would crowd out their own third goal or the new piece they teach (check-levels counts both)
+const PLAIN = new Set([16, 17, 24, 27, 46, 76, 105]);
 
 // colors.a -> b -> c is the header gradient (sky -> horizon -> ground); accent is the node / path tint.
 export const ACTS = [
@@ -181,7 +183,8 @@ function build() {
     const startTier = id <= 20 ? 1 : act >= 3 && idx === 7 ? 2 : 0;
 
     const features = FEATURE_ORDER.filter((f) => FEATURE_INTRO[f] <= id);
-    const A = ACTS[act - 1], T = A.then && idx >= THEN_FROM ? A.then : A, rule = T.rule && idx >= RULE_FROM ? T.rule : null;
+    const A = ACTS[act - 1], T = A.then && idx >= THEN_FROM ? A.then : A;
+    const rule = T.rule && idx >= RULE_FROM && !PLAIN.has(id) ? T.rule : null;
     const intro = INTROS[id] ? { ...INTROS[id] } : rule && (idx === RULE_FROM || A.then && idx === THEN_FROM) ? { icon: A.icon, text: T.say, feature: null } : null;
 
     // Forks, coin rain and the outer halfpipe lanes offer mutually exclusive
@@ -218,7 +221,7 @@ export const BONUS = BONUS_BASE.map((baseId, i) => {
   return {
     ...b, id, bonus: true, bonusN: i + 1, after: baseId, name: `Gizli Rota ${i + 1}`, boss: false, seed: seedFor(id * 7 + 13),
     length: Math.round((b.length * 1.15) / 10) * 10, hardness: Math.round(Math.min(2.2, b.hardness * 1.3 + 0.1) * 100) / 100, startTier: 0,
-    course: COURSES[id], intro: null, goals, type, goal: levelGoal(type, goals),
+    course: COURSES[id], rule: PLAIN.has(id) ? null : b.rule, intro: null, goals, type, goal: levelGoal(type, goals),
   };
 });
 export const bonusReward = (n) => ({ coins: 150 + 100 * n, crystals: 1 + Math.floor(n / 2) });
