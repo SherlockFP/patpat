@@ -1384,7 +1384,7 @@ function shakeFrame(dt) {
   if (shake) return !shake.done;
   G.endReal = (G.endReal || 0) + dt;
   const win = G.cause === 'win';
-  if (window.__cigCalib || !shakeMod || (G.lv && !win) || G.endReal < (win ? 0.2 : 1.25)) return false;
+  if (window.__cigCalib || !shakeMod || (G.lv && !win) || G.endReal < (win ? 0.2 : 1.25) || game?.tx?.busyT > 0) return false;   // (a town finale plays out first)
   const eaten = game.stats.eaten || G.eaten;
   if (!win) { ball.setRadius(Math.max(ball.r, Math.min(G.peakR || ball.r, 40))); clearWaveVis(); }   // an endless run ends melted / buried: the ball comes back for its heap
   try { shake = shakeMod.Shakeout.make({ scene, ball, world, lib, material: propMat, eaten, camera, reduced: calmMotion(), scenery, sfx: (k) => cigHost.sfx(k, 0.7, 3) }); }
@@ -1583,7 +1583,7 @@ function cigFrame(dt) {
       if (shake) { if (shake.done) { finishCig(); dressCard(); } }
       else {
         game.updateEnd(gdt);
-        if (!shakeFrame(dt) && !shake && G.endT > (G.cause === 'win' ? (G.crushDone ? 2.6 : 2.0) : 1.25)) finishCig();
+        if (!shakeFrame(dt) && !shake && !(game?.tx?.busyT > 0) && G.endT > (G.cause === 'win' ? (G.crushDone ? 2.6 : 2.0) : 1.25)) finishCig();
       }
     } else if (G.state === 'result' && !shake) game.updateEnd(gdt * 0.5);
     if (plus) {
@@ -1790,7 +1790,7 @@ function updateCamera(dt, snap = false) {
   }
   ball.rim.visible = menu && !skin?.ride;   // (an upright toy is not a sphere: no rim shell)
   if (skin?.ride) { const k = menu && scenery ? Math.min(2.2, Math.max(1, 4.4 / (scenery.hemi.intensity + scenery.sun.intensity))) : 1; skin.ride.mesh.material.color.setRGB(k * (1 + 0.3 * (k - 1)), k, k * (1 - 0.18 * (k - 1))); }   // (the toy on show is lit like a shop window: the evening village alone leaves it dark and blue)
-  const ending = G.state === 'end' || G.state === 'result';
+  const ending = (G.state === 'end' && !(game?.tx?.busyT > 0)) || G.state === 'result';   // (a town finale keeps the chase view)
   if (ending) {
     const et = Math.min(G.endT, 6);
     const a = et * 0.25;
@@ -2151,6 +2151,7 @@ if (DEBUG) {
       post.render(scene, camera);
       return cigSummary();
     },
+    step(n = 1) { for (let i = 0; i < n; i++) cigFrame(1 / 60); post.render(scene, camera); },   // (screenshots: exact frames)
     get shake() { return shake; },
     get music() { return music; },
     start: (a = false) => startCigEndless(typeof a === 'number' ? { seed: a } : { daily: !!a }),

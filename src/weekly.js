@@ -180,14 +180,14 @@ export const history = () => Object.entries(readAll()).sort((a, b) => (a[0] < b[
 export function card(open, onPlay) {
   const key = weekKey(), m = weekMeta(key), e = readWeek(key), left = Math.max(0, TRIES - e.tries);
   const h = (tag, css, text) => { const x = document.createElement(tag); if (css) x.style.cssText = css; if (text !== undefined) x.textContent = text; return x; };
-  const b = h('button', 'display:flex;align-items:center;gap:10px;width:100%;margin-top:6px;padding:8px 10px;border:2px solid #17345c;border-radius:16px;background:linear-gradient(90deg,#fff3c4,#ffd27a);color:#17345c;font-family:inherit;text-align:left;box-shadow:0 3px 0 #a85a00' + (open ? '' : ';filter:grayscale(1);opacity:.75'));
+  const b = h('button', 'display:flex;align-items:center;gap:10px;width:100%;margin-top:6px;padding:8px 10px;border:2px solid #17345c;border-radius:16px;background:linear-gradient(90deg,#fff3c4,#ffd27a);color:#17345c;font-family:inherit;text-align:left;text-shadow:none;-webkit-text-stroke:0;box-shadow:0 3px 0 #a85a00' + (open ? '' : ';filter:grayscale(1);opacity:.75'));
   b.type = 'button';
   b.className = 'wk-card';
   const tx = h('span', 'flex:1;min-width:0;line-height:1.2');
   tx.append(
-    h('small', 'display:block;font-size:11px;font-weight:900;color:#8a4a00', 'HAFTANIN KASABASI'),
-    h('b', 'display:block;font-size:15px', m.rule.name),
-    h('small', 'display:block;font-size:12px;font-weight:700', open ? m.rule.line : "DAĞ 3'ü bitirince açılır"),
+    h('small', 'display:block;font-size:11px;font-weight:900;color:#8a4a00;opacity:1', 'HAFTANIN KASABASI'),
+    h('b', 'display:block;font-size:16px;color:#17345c', m.rule.name),
+    h('small', 'display:block;font-size:12px;font-weight:800;color:#17345c;opacity:1', open ? m.rule.line : "DAĞ 3'ü bitirince açılır"),
   );
   const side = h('span', 'display:flex;flex-direction:column;align-items:center;font-weight:900;font-size:12px;white-space:nowrap');
   side.append(

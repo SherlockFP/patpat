@@ -3509,7 +3509,7 @@ export class CigGame {
       b.speed = Math.max(0, b.speed - 25 * dt);
       this.wave.d += Math.max(this.wave.v, 8) * dt;
     } else if (G.cause === 'win') {
-      b.speed = Math.max(0, b.speed - 22 * dt);
+      b.speed = Math.max(0, b.speed - (this.tx?.busyT > 0 ? 160 : 22) * dt);   // (a finale: stop at the KALE, the monument stands right behind it)
     } else if (G.cause === 'boss' || G.cause === 'crash') {
       // shattered on the PATRON: the ball bursts into snow and is gone
       b.speed = 0;

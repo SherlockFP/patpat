@@ -56,6 +56,13 @@ const turretGeo = () => (GEO.turret ||= merge([
   [new THREE.BoxGeometry(0.07, 0.11, 0.04).translate(0, 0.48, 0.17), 0x2c2440],
   [new THREE.BoxGeometry(0.07, 0.11, 0.04).translate(0, 0.22, 0.18), 0x2c2440],
 ]));
+// a domino tower: height 1, standing on the origin; white with red pips, nothing else in a town looks like it
+const towerGeo = () => (GEO.tower ||= merge([
+  [new THREE.BoxGeometry(0.34, 0.96, 0.15).translate(0, 0.48, 0), 0xfff6e4],
+  [new THREE.BoxGeometry(0.38, 0.05, 0.19).translate(0, 0.975, 0), 0xe23b4e],
+  [new THREE.BoxGeometry(0.36, 0.03, 0.17).translate(0, 0.5, 0), 0x2c2440],
+  ...[[-0.08, 0.84], [0.08, 0.66], [0, 0.75], [-0.08, 0.34], [0.08, 0.34], [-0.08, 0.16], [0.08, 0.16]].map(([x, y]) => [new THREE.SphereGeometry(0.043, 8, 6).translate(x, y, 0.085), 0xe23b4e]),
+]));
 
 export class Town {
   constructor(game) {
@@ -64,6 +71,7 @@ export class Town {
     this.cur = 0;                     // the link of the effect whose demolition is running right now
     this.maxLink = 0; this.maxTargets = 0; this.finales = 0; this.finGain = 0;
     this.seen = {}; this.tip = null;
+    this.busyT = 0;                   // the finale still on screen: main.js holds the shake-out and the result card
     this.boost = 0; this.slow = 0; this.toyN = 0;
     this.wave = { t: 0, x: 0, d: 0, link: 0, n: 0 };
     this.arc = { t: 0, n: 0, x: new Float32Array(5), y: new Float32Array(5), d: new Float32Array(5) };
@@ -83,7 +91,7 @@ export class Town {
     for (const s of this.q) { s.on = false; s.q = null; }
     this._drop('show'); this._drop('dig');
     this.lap = null; this.lastB = null;
-    this.wave.t = this.arc.t = this.mill.t = this.wheel.t = this.ship.t = this.rock.t = this.slow = this.boost = 0;
+    this.wave.t = this.arc.t = this.mill.t = this.wheel.t = this.ship.t = this.rock.t = this.slow = this.boost = this.busyT = 0;
     this.cur = 0;
   }
 
@@ -239,11 +247,12 @@ export class Town {
     this.finales++;
     g.stats.finale = F ? F[0] : '';
     this.slow = 1.2;
+    this.busyT = F ? 2 : 0;
     if (G.townEnd > 0) G.townEnd = Math.max(G.townEnd, 2.6);
     g._h('photoFlash'); g._h('dust', p.x, p.y, p.d, p.r * 2.2); g._h('shake', 0.7); g._h('hitStop', 0.09);
     g._h('sfx', 'crash', 1); g._h('sfx', 'milestone', 3); g._h('haptic', 'heavy');
     for (let k = 0; k < 8; k++) g._h('burst', p.x + Math.cos(k * TAU / 8) * p.r, p.y + p.h * 0.6, p.d + Math.sin(k * TAU / 8) * p.r, 8, COLS[k % COLS.length], 10 + p.r, 0.25 + p.r * 0.06, 9);
-    g._msg(3, F ? F[1] : '💥 KASABA ÇÖKÜYOR!');
+    g._msg(4, F ? F[1] : '💥 KASABA ÇÖKÜYOR!');   // (4: read now; the run ends before a queued line would show)
     g._h('track', 'town_finale', { theme, id: F ? F[0] : 'collapse' });
     if (!F) return;
     if (F[0] === 'wheel') {
@@ -273,22 +282,20 @@ export class Town {
 
   // gondolas / turrets / dominoes, set up round where the ball will come to rest (the KALE ends the course)
   _stage(kind, p) {
-    const g = this.game, b = g.ball, r = b.r, v = Math.max(0, b.speed), stop = b.d + Math.min(60, (v * v) / 44), S = { kind, t: 0, meshes: [], p: [] };
+    const g = this.game, b = g.ball, r = b.r, S = { kind, t: 0, meshes: [], p: [] };
     if (kind === 'gondola') {
       const D = kit('gondola_cabin'), def = D || p.def;
       if (!def.geometry.boundingBox) def.geometry.computeBoundingBox();
-      const bb = def.geometry.boundingBox, s = (1.9 * r) / (bb.max.y - bb.min.y);
+      const bb = def.geometry.boundingBox, s = (2.4 * r) / (bb.max.y - bb.min.y);
       S.meshes.push(this._inst(def.geometry, !!(D || def.kit || def.town), 5));
-      for (let i = 0; i < 5; i++) S.p.push({ x: (i % 2 ? 1 : -1) * 1.2 * r, d: b.d + (3.5 + 2.2 * i) * r, h: 4 * r, at: 0.1 + 0.14 * i, s, lift: -bb.min.y * s, got: false, down: false });
+      for (let i = 0; i < 5; i++) S.p.push({ x: (i % 2 ? 1 : -1) * (i % 4 < 2 ? 2.3 : 0.9) * r, d: b.d + (2.5 + 1.3 * i) * r, h: 5 * r, at: 0.1 + 0.14 * i, s, lift: -bb.min.y * s, got: false, down: false });
     } else if (kind === 'turrets') {
       S.meshes.push(this._inst(turretGeo(), false, 4));
-      for (let i = 0; i < 4; i++) { const side = i % 2 ? 1 : -1; S.p.push({ side, x: side * 2 * r, d: stop + (i < 2 ? 4 : 9) * r, H: 4.2 * r, at: 0.3 + 0.15 * i, down: false }); }
+      for (let i = 0; i < 4; i++) { const side = i % 2 ? 1 : -1; S.p.push({ side, x: side * 2.4 * r, off: (i < 2 ? 2.2 : 4.8) * r, d: 0, H: 4.8 * r, at: 0.2 + 0.14 * (3 - i), down: false }); }
     } else {
-      const def = g.world.lib.skyscraper || p.def, side = b.x > 0 ? -1 : 1;
-      if (!def.geometry.boundingBox) def.geometry.computeBoundingBox();
-      const H = 3.4 * r, s = H / (def.geometry.boundingBox.max.y || def.height);
-      S.meshes.push(this._inst(def.geometry, !!(def.kit || def.town), 6));
-      for (let i = 0; i < 6; i++) S.p.push({ x: side * (1.3 + 0.28 * i) * r, d: stop + (14 - 2.2 * i) * r, H, s, at: 0.3 + 0.19 * i, down: false });
+      const side = b.x > 0 ? -1 : 1, H = 3.4 * r;
+      S.meshes.push(this._inst(towerGeo(), false, 6));
+      for (let i = 0; i < 6; i++) S.p.push({ x: b.x + side * (2.5 - 0.95 * i) * r, off: (7.6 - 1.25 * i) * r, d: 0, H, s: H, at: 0.2 + 0.13 * i, down: false });
     }
     this.show = S;
   }
@@ -306,9 +313,9 @@ export class Town {
       const o = S.p[i], u = S.t - o.at;
       if (S.kind === 'gondola') {
         if (o.got) continue;
-        const y = w.groundY(o.x, o.d), h = u < 0 ? o.h : Math.max(0, o.h - 40 * r * u * u);
+        const y = w.groundY(o.x, o.d), h = u < 0 ? o.h : Math.max(0, o.h - 18 * r * u * u);
         if (!o.down && h <= 0) { o.down = true; this._boom(o.x, o.d, r); }
-        if (o.down) { o.d += 0.6 * b.speed * dt; this._sweep(o.x, o.d, r, r, true); }
+        if (o.down) { o.d += (0.6 * b.speed + 0.7 * r) * dt; this._sweep(o.x, o.d, r, r, true); }
         this._put(m, i, o.x, y + h + o.lift, o.d, o.s, 0, 0.5 * Math.sin(i * 2.4), o.down ? 0.18 * Math.sin(S.t * 8 + i) : 0.35 * Math.sin(i + S.t * 3));
         if (o.down && Math.hypot(o.x - b.x, o.d - b.d) < 1.7 * r) {
           o.got = true; this._put(m, i, 0, 0, 0, 0);
@@ -318,7 +325,8 @@ export class Town {
           g._h('burst', o.x, y + r, o.d, 14, COLS[i], 8 + r, 0.25 * r, 8);
         }
       } else {
-        const k = clamp(u / (S.kind === 'turrets' ? 0.55 : 0.42), 0, 1), a = k * k * (Math.PI / 2 - 0.05), y = w.groundY(o.x, o.d);
+        if (!o.down) o.d = b.d + o.off;   // they stay framed ahead of the ball until they hit the ground
+        const k = clamp(u / (S.kind === 'turrets' ? 0.55 : 0.4), 0, 1), a = k * k * (Math.PI / 2 - 0.05), y = w.groundY(o.x, o.d);
         const grow = clamp(S.t / 0.18, 0.01, 1);
         if (S.kind === 'turrets') this._put(m, i, o.x, y, o.d, o.H, 0, 0, -o.side * a, o.H * grow);
         else this._put(m, i, o.x, y, o.d, o.s, a, 0, 0, o.s * grow);
@@ -416,6 +424,7 @@ export class Town {
     const g = this.game, G = g.G, b = g.ball, w = g.world, U = this.U;
     if (this.tip && !(G.crushT > 0)) { g._msg(3, this.tip); this.tip = null; }
     if (this.boost > 0) this.boost -= dt;
+    if (this.busyT > 0) this.busyT -= dt;
     if (this.slow > 0) { this.slow -= dt / Math.max(0.3, G.timeScale); G.timeScale = Math.min(G.timeScale, 0.35); }
     for (let i = 0; i < this.q.length; i++) {
       const s = this.q[i];
@@ -559,7 +568,7 @@ export class Town {
     }
     const Sh = this.show;
     if (Sh && Sh.kind === 'gondola') {   // the snapped cable, from cabin to cabin
-      const top = 1.95 * g.ball.r;
+      const top = 2.45 * g.ball.r;
       for (let i = 1; i < Sh.p.length; i++) {
         const a = Sh.p[i - 1], c = Sh.p[i];
         if (a.got || c.got) continue;
