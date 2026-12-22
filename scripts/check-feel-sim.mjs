@@ -1116,5 +1116,32 @@ function clamp0(x) { return Math.max(0, Math.min(1, x)); }
 // resume safety (SHELL's 3-2-1)
 { const h = make({ seed: 5 }), r = h.runner; goLive(h); const s0 = r.b.s, l0 = r.lane; r.holdFor(1); swipe(h, 40); step(h, 30); ok('holdFor: the world waits and a swipe made meanwhile is dropped', r.b.s === s0 && r.lane === l0); step(h, 40); ok('holdFor: then it rolls on, still in its lane', r.b.s > s0 && r.lane === l0); }
 
+// ---------- RUSH WORLDS: the region chapters, the running sections, the Macera acts that borrow them, the surprise ----------
+{
+  const G = await import('../src/runner/goals.js'), { SECS } = await import('../src/runner/track.js');
+  const only = (id, len = 900) => { const p = new G.ChapterPlan(1, 0, () => 20), def = G.CHAPTER_BY_ID[id]; p.segs = [{ n: 1, id, def, s0: 0, s1: len, bonus: false, i: 0 }, { n: 2, id, def, s0: len, s1: len * 2, bonus: false, i: 1 }]; return p; };
+  const want = { tente: (e) => e.type === 'pad' && e.kind === 'awning', ikiz: null, kapi: null, org: (e) => e.kind === 'note' };
+  for (const id of G.REGION_IDS) {
+    const h = make({ seed: 3 }), r = h.runner; r.start(3, null, { chapterPlan: only(id) }); goLive(h);
+    const ev = [], orig = r.handle.bind(r); r.handle = (e) => { ev.push({ type: e.type, kind: e.kind }); return orig(e); };
+    let kinds = new Set(), twin = false;
+    const log = r.obstacles.rowsLog.slice(), push = r.obstacles.rowsLog.push.bind(r.obstacles.rowsLog); r.obstacles.rowsLog.push = (x) => { log.push(x); return push(x); };
+    for (let k = 0; k < 2400 && r.b.s < 650; k++) { step(h); if (k % 20 === 0) for (const o of r.obstacles.obs) kinds.add(o.kind); if (r.twin?.mesh.visible) twin = true;
+      if (id === 'tente' && k % 6 === 0) { const a = r.obstacles.obs.find((o) => o.kind === 'awning' && o.s > r.b.s + 4); if (a) { const d = a.u - r.b.u; if (Math.abs(d) > 1) swipe(h, d > 0 ? 40 : -40); } } if (id === 'ikiz' && k % 90 === 0) swipe(h, k % 180 ? 60 : -60); }
+    // (650 m: the first corner after it needs a turn swipe this driver does not make)
+    const rows = log.filter((x) => x.s > 200 && x.s < 650).sort((a, b) => a.s - b.s), shut = rows.filter((x) => x.free === 0 && !x.jump).length, gap = rows.slice(1).map((x, i) => (x.s - rows[i].s) / r.spd(x.s)).sort((a, b) => a - b), mid = gap[gap.length >> 1];
+    ok(`${id}: 650 m run, no shut row (${rows.length} rows, ${shut} shut, median gap ${mid?.toFixed(2)} s), rule seen (${[...kinds].filter((k) => ['awning', 'organ', 'door', 'burrow'].includes(k)).join() || (twin ? 'twin' : 'no packs')})`,
+      r.b.s >= 650 && shut === 0 && mid < 1.6 && ({ tente: kinds.has('awning') && ev.some(want.tente), ikiz: twin, kapi: rows.some((x) => x.pat === 'world'),      // (no packs in node: a crate stands where each door is)
+        org: kinds.has('organ') && ev.some(want.org) })[id]);
+  }
+  for (const k of ['dam', 'balon', 'dolap']) ok(`section ${k} is laid out in an endless plan`, (() => { for (let seed = 1; seed <= 12; seed++) { const h = make({ seed, forks: false }), r = h.runner; for (let e = 400; e < 7000; e += 300) { r.track.ensure(e); if (r.track.pieces.some((p) => p.secK === k)) return true; r.obstacles.trim(e - 700); r.track.trim(e - 700); } } return false; })() && !!SECS[k]);
+  for (const id of [27, 37, 45, 67, 85]) {
+    const L = levelById(id), h = make({ level: L }), r = h.runner; goLive(h);
+    for (let k = 0; k < 900; k++) step(h);
+    ok(`Macera ${id} (${Object.keys(L.rule || {}).join()}) plays 15 s`, L.rule && r.b.s > 150);
+  }
+  { const h = make({ seed: 9 }), r = h.runner; goLive(h); const n0 = r.obstacles.obs.length, sorted = () => r.obstacles.obs.every((x, i, o) => !i || o[i - 1].s <= x.s + 1e-9), was = sorted(), p0 = r.obstacles.picks.length; r.obstacles.surprise('golem', r.b.s + 60); r.obstacles.surprise(null, r.b.s + 120); const P = r.obstacles.picks; ok(`surprise: the visitor's gift and the flake shower are on the road (${P.length - p0} pickups, obstacles sorted ${was} -> ${sorted()})`, P.length - p0 > 40 && P.some((k) => k.kind === 'visit') && (!was || sorted())); }
+}
+
 console.log(`${n} checks: ${fails ? fails + ' failed' : 'ok'}`);
 process.exit(fails ? 1 : 0);

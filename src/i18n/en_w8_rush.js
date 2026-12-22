@@ -3,11 +3,9 @@ export const words = {
   'Çam kapıları: bayrakların arasından sağa sola kay!': 'Pine gates: weave left and right between the flags!',
   'Hız pedleri ve sekme yayları: zincirle, hiç yavaşlama!': 'Boost pads and springs: chain them, never slow down!',
   'Kaya yağıyor: kırmızı daireden kaç!': 'Rocks are falling: stay out of the red circle!',
-  'Yaylar her yerde: ikinci kattan git!': 'Springs everywhere: take the upper floor!',
   'Dev kaya arkandan geliyor: durma!': 'A giant boulder is behind you: don\'t stop!',
   'Buz zemin: şeridini erken seç!': 'Icy floor: pick your lane early!',
   'Yaratıkları topla: topa yapışırlar, büyürsün!': 'Gather the critters: they stick to you and you grow!',
-  'Neon hız zinciri: şeritlerden hiç ayrılma!': 'Neon speed chain: hold your line!',
   'Lav çatlakları ve kor yağmuru: son sınav!': 'Lava cracks and falling embers: the final test!',
   'TENTE PAZARI': 'AWNING BAZAAR',
   'AYNA GÖLÜ': 'MIRROR LAKE',
@@ -38,5 +36,8 @@ export const words = {
   'KAR KÜREME ARACI!': 'SNOWPLOUGH!',
   'POSTACI PAKET GETİRDİ!': 'THE POSTMAN HAS A PARCEL!',
   'NADİR ZİYARETÇİ: KUTUP TİLKİSİ!': 'RARE VISITOR: AN ARCTIC FOX!',
+  'Tentelere bas: birinden ötekine sek!': 'Hit the awnings: bounce from one to the next!',
+  'Taş kapılar yuvarlanıyor: açık şeridi seç!': 'Stone doors roll in: take the open lane!',
+  'Neon aynası: ikizin de topluyor, iki tarafı da kolla!': 'Neon mirror: your twin collects too, watch both sides!',
 };
 export const patterns = [];

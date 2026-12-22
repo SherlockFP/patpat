@@ -17,7 +17,7 @@
 // Goal evaluation uses a stats object the runner fills at the end of a level (see evalGoals).
 
 export const CAMPAIGN_SIZE = 100;
-export const RULE_FROM = 3;      // an act's own rule starts at its 3rd level (levels 1-2 teach the place)
+export const RULE_FROM = 3, THEN_FROM = 7;      // an act's own rule starts at its 3rd level (levels 1-2 teach the place)
 export const LEVELS_PER_ACT = 10;
 
 // colors.a -> b -> c is the header gradient (sky -> horizon -> ground); accent is the node / path tint.
@@ -25,12 +25,12 @@ export const ACTS = [
   { id: 1, name: 'Karlı Zirve', biome: 'snow', icon: '❄️', colors: { a: '#3b8de6', b: '#86c6f4', c: '#dcefff' }, accent: '#7fc4ff' },
   { id: 2, name: 'Çam Ormanı', biome: 'forest', rule: { slalom: 1, gates: 0.95 }, say: 'Çam kapıları: bayrakların arasından sağa sola kay!', icon: '🌲', colors: { a: '#4a9be0', b: '#a2d3ee', c: '#7cc95a' }, accent: '#3f8a3a' },
   { id: 3, name: 'Yeşil Tepe', biome: 'greenhill', rule: { dash: 1, hops: 1, pads: 0.3, boost: 0.6, spd: 1.06 }, say: 'Hız pedleri ve sekme yayları: zincirle, hiç yavaşlama!', icon: '🌿', colors: { a: '#5bb8f0', b: '#a8e6a1', c: '#58c24c' }, accent: '#58c24c' },
-  { id: 4, name: 'Kapadokya', biome: 'kapadokya', rule: { rain: 1, dens: 0.7 }, say: 'Kaya yağıyor: kırmızı daireden kaç!', icon: '🎈', colors: { a: '#ff9f6b', b: '#f6d9b0', c: '#d98b5c' }, accent: '#e8895a' },
-  { id: 5, name: 'Kasaba', biome: 'town', rule: { pads: 0.7 }, say: 'Yaylar her yerde: ikinci kattan git!', icon: '🏘️', colors: { a: '#4d9fee', b: '#98d2f6', c: '#e2a76a' }, accent: '#e0873f' },
+  { id: 4, name: 'Kapadokya', biome: 'kapadokya', rule: { rain: 1, dens: 0.7 }, say: 'Kaya yağıyor: kırmızı daireden kaç!', then: { rule: { doors: 1, dress: 'kapi', dens: 0.6 }, say: 'Taş kapılar yuvarlanıyor: açık şeridi seç!' }, icon: '🎈', colors: { a: '#ff9f6b', b: '#f6d9b0', c: '#d98b5c' }, accent: '#e8895a' },
+  { id: 5, name: 'Kasaba', biome: 'town', rule: { pads: 0.7, awn: 1, dress: 'tente' }, say: 'Tentelere bas: birinden ötekine sek!', icon: '🏘️', colors: { a: '#4d9fee', b: '#98d2f6', c: '#e2a76a' }, accent: '#e0873f' },
   { id: 6, name: 'Çöl Kanyonu', biome: 'desert', rule: { chase: 1, dens: 0.85 }, say: 'Dev kaya arkandan geliyor: durma!', icon: '🏜️', colors: { a: '#f2b24d', b: '#f7dd9a', c: '#d9964a' }, accent: '#e39a2d' },
-  { id: 7, name: 'Buz Mağarası', biome: 'icecave', rule: { slide: 1 }, say: 'Buz zemin: şeridini erken seç!', icon: '🧊', colors: { a: '#1d4a8a', b: '#58b8e8', c: '#bff0ff' }, accent: '#58d0ff' },
+  { id: 7, name: 'Buz Mağarası', biome: 'icecave', rule: { slide: 1 }, say: 'Buz zemin: şeridini erken seç!', then: { rule: { organ: 1, dress: 'org', dens: 0.6 }, say: 'Borular ritimle yükseliyor: halkası yanan şeritten kaç!' }, icon: '🧊', colors: { a: '#1d4a8a', b: '#58b8e8', c: '#bff0ff' }, accent: '#58d0ff' },
   { id: 8, name: 'Şeker Diyarı', biome: 'candy', rule: { crowd: 1 }, say: 'Yaratıkları topla: topa yapışırlar, büyürsün!', icon: '🍭', colors: { a: '#ff8fc8', b: '#ffd0ea', c: '#c7a6ff' }, accent: '#ff6fb5' },
-  { id: 9, name: 'Neon Gece', biome: 'neon', rule: { boost: 0.9, pads: 0.3, spd: 1.1, lights: 1 }, say: 'Neon hız zinciri: şeritlerden hiç ayrılma!', icon: '🌃', colors: { a: '#1a0f3d', b: '#5a1fa8', c: '#00b8d4' }, accent: '#00e5ff' },
+  { id: 9, name: 'Neon Gece', biome: 'neon', rule: { boost: 0.9, pads: 0.3, spd: 1.1, lights: 1, mirror: 1 }, say: 'Neon aynası: ikizin de topluyor, iki tarafı da kolla!', icon: '🌃', colors: { a: '#1a0f3d', b: '#5a1fa8', c: '#00b8d4' }, accent: '#00e5ff' },
   { id: 10, name: 'Volkan', biome: 'volcano', rule: { gap: 0.25, rain: 1 }, say: 'Lav çatlakları ve kor yağmuru: son sınav!', icon: '🌋', colors: { a: '#3a0f10', b: '#a3260f', c: '#ff8a1f' }, accent: '#ff7a1a' },
 ];
 
@@ -181,8 +181,8 @@ function build() {
     const startTier = id <= 20 ? 1 : act >= 3 && idx === 7 ? 2 : 0;
 
     const features = FEATURE_ORDER.filter((f) => FEATURE_INTRO[f] <= id);
-    const A = ACTS[act - 1], rule = A.rule && idx >= RULE_FROM ? A.rule : null;
-    const intro = INTROS[id] ? { ...INTROS[id] } : rule && idx === RULE_FROM ? { icon: A.icon, text: A.say, feature: null } : null;
+    const A = ACTS[act - 1], T = A.then && idx >= THEN_FROM ? A.then : A, rule = T.rule && idx >= RULE_FROM ? T.rule : null;
+    const intro = INTROS[id] ? { ...INTROS[id] } : rule && (idx === RULE_FROM || A.then && idx === THEN_FROM) ? { icon: A.icon, text: T.say, feature: null } : null;
 
     // Forks, coin rain and the outer halfpipe lanes offer mutually exclusive
     // lines. Leave room to miss some flakes even on a clean, unboosted run.
