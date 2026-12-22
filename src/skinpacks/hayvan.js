@@ -168,7 +168,7 @@ function atesbocegi() {
   }, {
     trail: { color: 0xf4ff5a, color2: 0xd4ff7a, glow: true },
     snd: { stage: ['ui_pick', 1.6, 0.25] },
-  }, { geometry: ball.geometry, material: toy({ shine: 10 }), face: true });
+  }, { geometry: ball.geometry, material: toy({ shine: 10 }), face: false });
 }
 
 // ---------- Gece Bekçisi: a feathered ball with the owl's face, wings that spread in the air and a lantern that brightens with the combo ----------
@@ -246,7 +246,7 @@ function tirtil() {
   }, {
     trail: { color: 0x8ae03a, color2: 0xff7a59, rainbow: true, palette: [0x8ae03a, 0xffd23a, 0xff7a59, 0xff5ca8, 0x5e35b1, 0x6cc04a] },
     snd: { stage: ['ui_toggle', 1.5, 0.35] },
-  }, { geometry: ball.geometry, material: toy({ shine: 15 }), face: true });
+  }, { geometry: ball.geometry, material: toy({ shine: 15 }), face: false });
 }
 
 // ---------- Dost Konvoyu (showpiece): the six friends walk a ring on top of a flowering meadow ball; one more joins per size step ----------
@@ -284,7 +284,7 @@ function dostKonvoyu() {
     trail: { color: 0x8fd36a, color2: 0xffd23a, rainbow: true, palette: [0xffffff, 0xffd23a, 0xff5ca8, 0x9a7aff, 0xff7a3a, 0x8fd36a] },
     rig: [{ m: 'out', s: 'petal', n: 8, rate: 3, cols: [0xffffff, 0xff5ca8, 0xffd23a], size: 0.24, up: 0.6, sp: 1.2, life: 0.8, R: 0.95, add: 0, spin: 1 }],
     snd: { stage: ['ui_pick', 0.8, 0.5], land: ['impact_soft', 1.4, 0.4] },
-  }, { geometry: ball.geometry, material: toy({ shine: 15 }), face: true });
+  }, { geometry: ball.geometry, material: toy({ shine: 15 }), face: false });
 }
 
 export const BUILD = { kaplumbaga, salyangoz, balon_baligi: balonBaligi, atesbocegi, baykus, tirtil, dost_konvoyu: dostKonvoyu };
