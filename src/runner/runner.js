@@ -154,6 +154,9 @@ const TAG_KF = [
 const PLUS_KF = [{ transform: 'scale(.4)', opacity: 0 }, { transform: 'scale(1.35)', opacity: 1, offset: 0.25 }, { transform: 'translateY(-34px) scale(1)', opacity: 0 }];
 const PLUS_OPT = { duration: 520, easing: 'ease-out', fill: 'forwards' };
 let _penMesh = null;      // (module singleton: a retry builds nothing and links nothing)
+// head and shoulders of yeti.glb in model units: height, half width, the height of their middle
+const PEEK_H = 1.8, PEEK_W = 1.45, PEEK_Y = 2.55;
+const YETI_FACE = '<svg viewBox="0 0 48 48" width="34" height="34" aria-hidden="true"><path d="M13 17 2 5q-2 14 7 18zM35 17 46 5q2 14-7 18z" fill="#e0a458"/><circle cx="24" cy="27" r="18" fill="#f3f0e8"/><ellipse cx="24" cy="30" rx="13" ry="12" fill="#3466c4"/><circle cx="18" cy="25" r="4.5" fill="#fff"/><circle cx="30" cy="25" r="4.5" fill="#fff"/><circle cx="19" cy="26" r="2.3" fill="#17345c"/><circle cx="29" cy="26" r="2.3" fill="#17345c"/><path d="M15 34q9 9 18 0z" fill="#17345c"/><path d="m18 34 2 4 2-3zM26 35l2 3 2-4z" fill="#fff"/></svg>';
 const TAG_OPT = { duration: 900, easing: 'ease-out', fill: 'forwards' };
 
 const TIERS = RCFG.tierR.length;
@@ -844,6 +847,7 @@ export class Runner {
     this.updateYeti(this.countT > 0 ? rdt : dt);      // (the opening shot: the Yeti roars and runs in real time while the world waits)
     this.ctx.fx.update(dt, this.ctx.ball);
     this.updateCamera(rdt);
+    this.yetiPeek(rdt);
   }
 
   // lane count of the piece under the ball (3 -> 4 -> 5 as the track widens); lane = signed lane offset (half lanes when even)
@@ -3590,9 +3594,9 @@ export class Runner {
       const sf = tr.surfaceAt(ps, pu), hop = Math.abs(Math.sin(t * 9 + i * 1.3));
       tr.toWorld(ps, pu, Math.max(0, sf === -Infinity ? 0 : sf) + hop * 0.22, _v2);
       tr.frame(ps, _f2);
-      _q.setFromAxisAngle(WORLD_UP, Math.atan2(_f2.tan.x, _f2.tan.z) - side * 2.2);
+      _q.setFromAxisAngle(WORLD_UP, Math.atan2(_f2.tan.x, _f2.tan.z) - side * 2.65);
       _q2.setFromAxisAngle(Z_AXIS, 0.16 * Math.sin(t * 9 + i * 1.3));
-      m.setMatrixAt(k++, _m.compose(_v2, _q.multiply(_q2), _s.setScalar(0.72)));
+      m.setMatrixAt(k++, _m.compose(_v2, _q.multiply(_q2), _s.setScalar(0.85)));
     }
     m.count = k; m.instanceMatrix.needsUpdate = true;
   }
@@ -5296,7 +5300,7 @@ export class Runner {
   // front shot: the camera starts ahead of the ball looking back at the whole Yeti (hold), then swings round the ball into the chase rig (swing). introK = how front-facing (1 -> 0)
   introTick(rdt) {
     this.introE = this.introPin ?? this.introE + rdt;       // (real time, from the first frame: the world is frozen during the hold; introPin = a bench hook that holds the shot still)
-    const quick = this.introK0 < 1, hold = quick ? 0.2 : 0.6, q = clamp((this.introE - hold) / (quick ? 0.3 : 0.9), 0, 1);
+    const quick = this.introK0 < 1, hold = quick ? 0.2 : 1.0, q = clamp((this.introE - hold) / (quick ? 0.3 : 0.9), 0, 1);
     this.introK = 1 - q * q * (3 - 2 * q);
     if (q >= 1) { this.introK0 = 0; this.introK = 0; }
   }
@@ -5322,6 +5326,50 @@ export class Runner {
     this.trauma = Math.min(1, this.trauma + (soft ? 0.06 : quiet ? 0.15 : 0.3));
   }
 
+  // RUSH chase: the Yeti is never a cropped scrap of fur. Far (gap > 9 m) he is not drawn and a face badge says how far; close, on a lunge,
+  // a sprint of his or a stumble he rises head and shoulders into the bottom corner away from the ball, in front of the lens, looking at it.
+  yetiClose() { return this.gap <= 9 || this.lungeT > 0 || this.stumbleT > 0 || this.pulseT > 0; }
+
+  yetiPeeks() { return !this.level && !this.boss && !this.ride?.busy && this.introK <= 0 && this.state === 'play' && !(this.chaseK > 0.01) && !(this.baitT > 0); }
+
+  /** after the camera: stand the Yeti in camera space (all scalars and scratch vectors: nothing allocated) */
+  yetiPeek(dt) {
+    const y = this.yeti, peeks = y && this.yetiPeeks(), close = peeks && this.yetiClose();
+    if (peeks) {
+      const want = this.b.u > 0.6 ? -1 : this.b.u < -0.6 ? 1 : y.side || 1;
+      if (want !== y.side) { if (y.side && y.peek > 0.05) y.peek = 0; y.side = want; }      // (changing corner: he ducks and comes up on the other side, never across the lane)
+      y.peek += ((close ? 1 : 0) - y.peek) * Math.min(1, dt * (close ? 9 : 5));
+      y.group.visible = y.peek > 0.03;
+    } else if (y) y.peek = 0;
+    this.yetiBadge(peeks && !close && y.peek < 0.05 && this.countT <= 0 && !this.tut && !this.hintOn);
+    if (!peeks || !y.group.visible) return;
+    const cam = this.ctx.camera, D = 2.4, vh = 2 * D * Math.tan(cam.fov * DEG / 2), vw = vh * cam.aspect, lk = this.lungeT > 0 ? Math.sin(Math.PI * (1 - this.lungeT / 0.9)) : 0;
+    const share = 0.15 + 0.025 * lk, sc = (share * vh) / PEEK_H, sd = y.side;
+    const cy = -1 + share + 0.075 - (1 - y.peek) * (2 * share + 0.1) + 0.012 * Math.sin(y.t * 9);
+    const cx = sd * Math.max(0.3, 1 - (PEEK_W * sc) / (vw / 2) - 0.02);
+    cam.updateMatrixWorld();
+    const e = cam.matrixWorld.elements;
+    _x.set(e[0], e[1], e[2]); _ax.set(e[4], e[5], e[6]); _v2.set(e[8], e[9], e[10]);      // the lens's right, up and backwards
+    _v.copy(cam.position).addScaledVector(_v2, -D).addScaledVector(_x, cx * vw / 2).addScaledVector(_ax, cy * vh / 2);
+    _q.setFromRotationMatrix(cam.matrixWorld);
+    _q2.setFromAxisAngle(_s.set(0, 1, 0), -sd * 0.38);      // turned in toward the ball, eyes still on the player
+    _q.multiply(_q2);
+    _q2.setFromAxisAngle(_s.set(0, 0, 1), sd * 0.1);
+    y.mesh.quaternion.copy(_q).multiply(_q2);
+    y.mesh.scale.setScalar(sc * (1 + y.roar * 0.05));
+    y.mesh.position.copy(_v).sub(_s.set(0, PEEK_Y, 0.5).multiplyScalar(sc).applyQuaternion(y.mesh.quaternion));
+  }
+
+  yetiBadge(on) {
+    if (typeof document === 'undefined') return;
+    let el = this._ybEl;
+    if (!on) { if (el && this._ybOn) { this._ybOn = false; el.style.display = 'none'; } return; }
+    if (!el) { el = this._ybEl = document.createElement('div'); el.className = 'rn-yeti'; el.innerHTML = YETI_FACE + '<b></b>'; document.body.appendChild(el); this._ybM = -1; }
+    if (!this._ybOn) { this._ybOn = true; el.style.display = ''; }
+    const m = Math.round(this.gap);
+    if (m !== this._ybM && el.lastChild) { this._ybM = m; el.lastChild.textContent = m + ' m'; }
+  }
+
   updateYeti(dt) {
     const y = this.yeti;
     const b = this.b;
@@ -5345,10 +5393,12 @@ export class Runner {
     }
     this.gapV = gapV;
     const ik = this.boss || this.level ? 0 : this.introK;
+    y.rim.value = Math.max(ik, this.yetiPeeks() ? 0.45 : 0);
+    const peeks = this.yetiPeeks();
     const show = ik > 0 || this.state !== 'idle' && (this.boss ? this.b.s + this.boss.off > 1 : this.b.s - gapV > 1 || (gapV < 12 && this.b.s < 40));
-    y.group.visible = show;
-    this.avalanche.group.visible = show && ik <= 0;
-    if (!show) return;
+    y.group.visible = show && !peeks;      // (peeking: yetiPeek decides, after the camera)
+    this.avalanche.group.visible = show && !peeks && ik <= 0;
+    if (!show && !peeks) return;
     y.t += dt;
     if (y.lit !== ik) { y.lit = ik; y.mat.color.copy(y.tint).multiplyScalar(1 + 1.4 * ik); }   // (the opening shot faces him with the sun behind: a fill light, or the first thing a player sees is a dark lump)
     // life: the sprint (YETİ KOŞUSU) / a roar / a close chase make it run harder, pulse and glow (all scalars: no allocation, the glow is one emissive colour)
@@ -5358,6 +5408,7 @@ export class Runner {
     if (Math.abs(heat - y.heat) > 0.01) { y.heat = heat; y.mat.emissive.setRGB(0.03 + 0.2 * heat, 0.035, 0.06); }
     if (this.gap < 7 && this.state === 'play') this.ctx.ball.emote('scared', 0.35, 3);   // the Yeti is close
     if (this.boss) this.avalanche.group.visible = false;
+    if (peeks) { if (y.mixer) { y.runA.timeScale = 1 + 0.5 * y.spr; y.mixer.update(dt); } return; }
     const gs = this.boss ? b.s + this.boss.off : b.s - Math.max(-0.5, gapV);
     const eat = this.baitT > 0 ? Math.min(1, (3 - this.baitT) * 5, this.baitT * 5) : 0;
     const tr = this.track;
@@ -5732,6 +5783,7 @@ export class Runner {
     this.keepPrograms();
     this.endChase(false);
     if (_penMesh) { _penMesh.count = 0; this.ctx.scene.remove(_penMesh); }
+    this._ybEl?.remove(); this._ybEl = null; this._ybOn = false;
     this._plusA?.cancel(); this._plusEl?.remove(); this._plusEl = this._plusA = null;
     this._fkCards(null); { const m = signMesh(); if (m) { m.visible = false; m.parent?.remove(m); } }
     this._tagA?.cancel(); clearTimeout(this._tagTm); this._tagEl?.remove(); this._tagEl = this._tagM = this._tagS = this._tagA = null;
@@ -5800,6 +5852,10 @@ function makeYeti(scene, lib, save) {
   // the GLB bakes its cream fur: no tint. The old fallback keeps its dark cool tint (warm vertex colours x navy read as a shadowy snow monster).
   // nearFade: any fragment on the ball's line of sight dissolves (wide radius), so the Yeti never covers the ball.
   const mat = nearFade(new THREE.MeshLambertMaterial({ vertexColors: !!(gl || def), color: gl ? 0xffffff : 0x30508c, emissive: 0x0a1630, flatShading: true, side: THREE.DoubleSide }), 0.6, 1.4, { r: 0.12, w: 0.08, a: 1 });   // (near fade only when it is nearly inside the lens: no screen-door ghost on the Yeti)
+  // a cool rim round him for the backlit opening shot and the corner peek (a uniform on the one material: no second light, no relink)
+  const rim = { value: 0 };
+  mat.onBeforeCompile = (sh) => { sh.uniforms.uYr = rim; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uYr;').replace('#include <opaque_fragment>', 'outgoingLight += uYr * pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 2.0) * vec3(0.55, 0.8, 1.0);\n#include <opaque_fragment>'); };
+  mat.customProgramCacheKey = () => 'yeti-rim';
   let mesh, mixer = null, runA = null, roarA = null, eg = null, em = null, eyes = null;
   if (gl) {
     { const y = fxOf(save, 'yeti'); mat.color.setRGB(y.tint[0], y.tint[1], y.tint[2]); if (y.em) mat.emissive.setHex(y.em); mat.userData.pulse = y.pulse || 0; mat.userData.em0 = mat.emissive.getHex(); }
@@ -5833,7 +5889,7 @@ function makeYeti(scene, lib, save) {
   scene.add(group);
   // ~3.3 m tall: big next to the ball, but it must not wall off the chase camera.
   const scale = gl ? RCFG.yetiH / 3.34 : def ? RCFG.yetiH / Math.max(0.5, def.height) : RCFG.yetiH / 3.2;
-  return { group, mesh, mat, tint: mat.color.clone(), lit: 0, mixer, runA, roarA, scale, t: 0, u: 0, spr: 0, roar: 0, heat: -1, fit: 1, dispose: () => { mat.dispose(); acc?.dispose(); mixer?.stopAllAction(); if (gl) mesh.traverse((o) => o.isSkinnedMesh && o.skeleton.dispose());      /* (the clone's bone texture: one 8x8 float texture leaked per run) */ if (eyes) { em.dispose(); eg.dispose(); eyes.dispose(); } if (!gl && !def) geo.dispose(); } };
+  return { group, mesh, mat, rim, side: 0, peek: 0, tint: mat.color.clone(), lit: 0, mixer, runA, roarA, scale, t: 0, u: 0, spr: 0, roar: 0, heat: -1, fit: 1, dispose: () => { mat.dispose(); acc?.dispose(); mixer?.stopAllAction(); if (gl) mesh.traverse((o) => o.isSkinnedMesh && o.skeleton.dispose());      /* (the clone's bone texture: one 8x8 float texture leaked per run) */ if (eyes) { em.dispose(); eg.dispose(); eyes.dispose(); } if (!gl && !def) geo.dispose(); } };
 }
 
 function makeAvalanche(scene) {

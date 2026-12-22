@@ -39,8 +39,8 @@ function rimLit(mat) {
   const prev = mat.onBeforeCompile;
   mat.onBeforeCompile = (sh, r) => {
     if (prev) prev.call(mat, sh, r);
-    sh.uniforms.uRim = rimK;
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uRim;').replace('#include <opaque_fragment>', 'outgoingLight += uRim * (diffuseColor.rgb * 0.3 + pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 2.0) * vec3(1.0, 0.45, 0.2));\n#include <opaque_fragment>');
+    sh.uniforms.uHzRim = rimK;
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uHzRim;').replace('#include <opaque_fragment>', 'outgoingLight += uHzRim * (diffuseColor.rgb * 0.3 + pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 2.0) * vec3(1.0, 0.45, 0.2));\n#include <opaque_fragment>');
   };
   mat.customProgramCacheKey = () => 'obs-rim';
   return mat;
