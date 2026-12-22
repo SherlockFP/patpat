@@ -105,3 +105,4 @@
 #ag-root .ag-map small { position: relative; display: block; padding: 0 1px; font-weight: 900; font-size: 11px; line-height: 1.1; text-align: center; color: #fff; text-shadow: 0 1px 2px var(--ink), 0 0 4px var(--ink); }
 #ag-root .ag-mapname { margin-top: -2px; font-size: 16px; font-weight: 900; }
 #ag-root .ag-mapname em { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 8px; background: #ff7a2f; font-style: normal; font-size: 11px; vertical-align: 2px; }
+@media (pointer: fine) { .ag-act::after { content: attr(data-key); position: absolute; top: 3px; left: 50%; transform: translateX(-50%); min-width: 20px; padding: 0 5px; box-sizing: border-box; border-radius: 6px; background: #fff; color: #1b2a4a; font: 800 12px/15px system-ui, sans-serif; text-align: center; } }

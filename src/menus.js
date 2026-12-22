@@ -27,7 +27,7 @@ import { TOTAL, FEAST_AT, CHAPTERS, lanternFacts, lanterns, pickNext, srcOfLast,
 import { lanternLine } from './lanternui.js';
 import { exportCode, importCode } from './backup.js';
 import { setIcon, uiImg } from './uiicons.js';
-import { getLang, setLang, t as tr } from './i18n.js';
+import { getLang, setLang, keyText, t as tr } from './i18n.js';
 import { hasArenaInvite } from './agar/invite.js';
 import { UPGRADES as PERKS } from './runner/perks.js';
 
@@ -1814,7 +1814,7 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
       goals.appendChild(add(el('div', `fm-lgoal${got ? ' got' : ''}`), el('span', 'gs', '★'), el('span', '', g.text)));
     });
     card.appendChild(goals);
-    if (lv.intro) card.appendChild(add(el('div', 'fm-lintro'), el('span', 'ii', lv.intro.icon), el('span', '', lv.intro.text)));
+    if (lv.intro) card.appendChild(add(el('div', 'fm-lintro'), el('span', 'ii', lv.intro.icon), el('span', '', keyText(lv.intro.text))));
     if (best) card.appendChild(el('div', 'fm-lbest', `REKOR ${'⭐'.repeat(best.stars)}${'☆'.repeat(3 - best.stars)} · %${best.flakesPct} kar tanesi${best.time ? ` · ${Math.floor(best.time / 60)}:${String(best.time % 60).padStart(2, '0')}` : ''}`));
     if (locked) {
       card.appendChild(el('div', 'fm-llock', lv.bonus ? `🔒 ${lv.bonusN * camp.bonusStep} ⭐ topla (${camp.unlockStars == null ? camp.totalStars : camp.unlockStars}/${lv.bonusN * camp.bonusStep})` : `🔒 Önce ${camp.unlocked}. bölümü bitir`));
@@ -2095,7 +2095,7 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
       closeModal();
       if (onDone) { try { onDone(); } catch { /* ignore */ } }
     });
-    add(card, el('div', 'big', lv.intro.icon), el('div', 'mt', lv.boss ? 'BOSS!' : 'YENİ!'), el('div', 'mm', lv.intro.text), ok);
+    add(card, el('div', 'big', lv.intro.icon), el('div', 'mt', lv.boss ? 'BOSS!' : 'YENİ!'), el('div', 'mm', keyText(lv.intro.text)), ok);
     m.appendChild(card);
     host.appendChild(m);
     modalEl = m;
@@ -2106,7 +2106,7 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
   const TIPS = [
     'Kar yığınları seni büyütür. Büyük top daha çok dayanır.',
     'Yeti yaklaşırsa çarpmamaya bak, hızını koru.',
-    'Havadayken aşağı kaydırırsan yere çakılırsın.',
+    keyText('Havadayken aşağı kaydırırsan yere çakılırsın.'),
     'Mıknatıs kar tanelerini sana çeker.',
     'Kızak bir çarpışmayı affeder. Çift dokun!',
     'Ritmi dinle: PERFECT bonus verir.',

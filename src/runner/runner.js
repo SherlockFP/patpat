@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { t, getLang } from '../i18n.js';
+import { t, getLang, KEYS } from '../i18n.js';
 const UP = (s) => { const x = t(s); return x.toLocaleUpperCase(getLang() === 'en' ? 'en-US' : 'tr-TR'); };
 const UPL = (s) => s.toLocaleUpperCase(getLang() === 'en' ? 'en-US' : 'tr-TR');
 const NUM = (n) => Math.round(n).toLocaleString(getLang() === 'en' ? 'en-US' : 'tr-TR');
@@ -184,7 +184,7 @@ const snowy = (o) => {
 };
 const groundPal = (base, d) => { let m = _gp.get(d); if (!m) _gp.set(d, m = new Map()); let o = m.get(base); if (!o) { m.set(base, o = Object.assign({}, base, d.ground, d.ground && { checker: false })); snowy(o); } return o; };
 const NO_DEF = {};
-const KEYS = typeof matchMedia === 'function' && matchMedia('(pointer: fine)').matches;
+
 const LOOP_IN = 1.2, LOOP_OUT = 0.9, LOOP_TURN = 3 * 60 * Math.PI / 180;      // seconds into and out of the ring view; rad/s the view may turn while it blends
 const softLimit = (v, knee, max) => Math.abs(v) <= knee ? v : Math.sign(v) * (knee + (max - knee) * Math.tanh((Math.abs(v) - knee) / (max - knee)));
 const lerp = (a, b, k) => a + (b - a) * k;

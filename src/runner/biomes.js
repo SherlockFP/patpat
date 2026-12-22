@@ -2270,10 +2270,10 @@ export class Environment {
   // request, dither-faded in / out (opaque, so no sort / overdraw issues); the procedural dome stays underneath and is the fallback. While a backdrop shows,
   // the fog + horizon colour lean toward its horizon tint so the terrain melts into the picture's mountains.
   _buildBackdrop() {
-    const ROWS = [-90, -55, -34, -22, -15, -8, 0, 5, 10, 15, 20, 28, 38, 50, 90], SEG = 36, REP = 3, D2R = Math.PI / 180, pos = [], uv = [], idx = [];
+    const ROWS = [-90, -55, -34, -22, -15, -8, 0, 5, 10, 15, 20, 28, 38, 50, 90], SEG = 36, REP = 4, D2R = Math.PI / 180, pos = [], uv = [], idx = [];
     for (let j = 0; j < ROWS.length; j++) {
       const e = ROWS[j] * D2R, ce = Math.cos(e), v = clamp(0.39 + ROWS[j] / 56, 0, 1); // peaks near the downhill horizon, no exposed lower edge on steep banks
-      for (let i = 0; i <= SEG; i++) { const a = (i / SEG) * Math.PI * 2; pos.push(Math.sin(a) * ce, Math.sin(e), Math.cos(a) * ce); uv.push((i * REP) / SEG, v); }
+      for (let i = 0; i <= SEG; i++) { const a = (i / SEG) * Math.PI * 2; pos.push(Math.sin(a) * ce, Math.sin(e), Math.cos(a) * ce); uv.push((i * REP) / SEG + 0.5, v); }
     }
     for (let j = 0; j < ROWS.length - 1; j++) for (let i = 0; i < SEG; i++) { const a = j * (SEG + 1) + i, b = a + SEG + 1; idx.push(a, a + 1, b, a + 1, b + 1, b); }
     const geo = new THREE.BufferGeometry();
@@ -2309,7 +2309,7 @@ export class Environment {
       try {      // (no DOM image loader, e.g. the node sims: the procedural sky simply stays)
         new THREE.TextureLoader().load(`./sky/${id}.jpg`, (tx) => {
           if (this._disposed) { tx.dispose(); return; }
-          tx.colorSpace = THREE.SRGBColorSpace; tx.wrapS = THREE.RepeatWrapping; tx.wrapT = THREE.ClampToEdgeWrapping; tx.anisotropy = 1;
+          tx.colorSpace = THREE.SRGBColorSpace; tx.wrapS = THREE.MirroredRepeatWrapping; tx.wrapT = THREE.ClampToEdgeWrapping; tx.anisotropy = 1;      // (the pictures do not tile: mirrored, even count, a picture's middle straight ahead: no seam)
           rec.tex = tx;
           try { const cv = document.createElement('canvas'), x = cv.getContext('2d', { willReadFrequently: true }), im = tx.image, h = Math.max(1, im.height * 0.08 | 0); cv.width = cv.height = 8; x.drawImage(im, 0, im.height - h, im.width, h, 0, 0, 8, 8); const d = x.getImageData(0, 0, 8, 8).data; let r = 0, g = 0, bl = 0; for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i + 1]; bl += d[i + 2]; } rec.tint = new THREE.Color().setRGB(r / 64 / 255, g / 64 / 255, bl / 64 / 255, THREE.SRGBColorSpace); } catch (e) { /* keep the fixed tint */ }      // fog + horizon take the sky texture's bottom colour
         }, undefined, () => { rec.tex = null; rec.failed = true; });

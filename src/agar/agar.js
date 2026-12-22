@@ -3708,9 +3708,9 @@ export class AgarMode {
       '<div class="ag-tr"><div class="ag-lb"><div class="t"><span>LİDERLER</span><span class="ag-online"><span class="oi">🟢</span><span class="on">0</span></span><span class="tg">▾</span></div><div class="rows"></div></div><canvas class="ag-map" width="84" height="84"></canvas></div>' +
       '<div class="ag-mid"><div class="ag-goal">EN BÜYÜK OL</div><div class="ag-zn"></div><div class="ag-banner"><b></b><small></small></div><div class="ag-feed"></div></div>' +
       '<div class="ag-stick"><i></i></div><div class="ag-arrow" style="position:absolute;left:50%;top:50%;width:0;height:0;pointer-events:none;opacity:0;transition:opacity .4s"><div style="position:absolute;left:-14px;top:-150px;font-size:34px;color:#ffe066;opacity:.7">▲</div></div>' +
-      '<div class="ag-btns"><button type="button" class="ag-act split"><span>✂️</span><small>BÖL</small></button>' +
-      '<button type="button" class="ag-act eject"><span>❄️</span><small>FIRLAT</small></button>' +
-      '<button type="button" class="ag-act boost"><span>🚀</span><small>HIZLAN</small><i class="cd"></i></button></div>';
+      '<div class="ag-btns"><button type="button" class="ag-act split" data-key="SPACE"><span>✂️</span><small>BÖL</small></button>' +
+      '<button type="button" class="ag-act eject" data-key="Q"><span>❄️</span><small>FIRLAT</small></button>' +
+      '<button type="button" class="ag-act boost" data-key="E"><span>🚀</span><small>HIZLAN</small><i class="cd"></i></button></div>';
     this.app.appendChild(root);
     const q = (s) => root.querySelector(s);
     const rows = [];

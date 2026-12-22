@@ -14,6 +14,7 @@
 import * as THREE from 'three';
 import { CFG, tierOf, bandRel, LABEL, LADDER } from './config.js';
 import { makeRng } from './rng.js';
+import { keyText } from './i18n.js';
 import { patchMaterial } from './shaders.js';
 
 // input activity clock for the AFK melt (any pointer/touch/key event counts)
@@ -1606,7 +1607,7 @@ export class CigGame {
     if (this.charge === PULSE_COST) {
       this._h('sfx', 'milestone', 1);
       this._h('haptic', 'light');
-      if (!this.pulses) this._msg(2, 'KAR DARBESİ HAZIR! ↑ Kaydır');
+      if (!this.pulses) this._msg(2, keyText('KAR DARBESİ HAZIR! ↑ Kaydır'));
     }
   }
   get chargeFrac() { return this.charge / PULSE_COST; }

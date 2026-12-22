@@ -6,7 +6,7 @@
 //   cigHud({tons, dist, tierName, frac, best}) · cigTier(name) · toastSoft(text)
 // Everything lives at the top / bottom edge of the screen: the middle strip (the reaction zone) stays empty.
 import { meta } from './meta.js';
-import { t as tr, getLang } from './i18n.js';
+import { t as tr, getLang, keyText } from './i18n.js';
 import { save } from './save.js';
 import { fxOf } from './cosmetics.js';
 import { isScoreRecord } from './runner/ladder.js';
@@ -141,7 +141,7 @@ const KILL_TIP = {
 };
 export function runnerDeathText(cause, killKind) {
   const d = DEATH[cause] || { icon: '❄️', title: 'OLMADI!', tip: '' };
-  return { icon: d.icon, title: d.title, tip: (killKind && KILL_TIP[killKind]) || d.tip };
+  return { icon: d.icon, title: d.title, tip: (killKind && KILL_TIP[killKind]) || keyText(d.tip) };
 }
 
 // buff colours (ring); unknown ids get a stable hue
@@ -1265,6 +1265,7 @@ export class UI {
   }
 
   hint(on, text = 'sürükle', ms = 2000) {
+    text = keyText(text);
     this.el.hint.classList.toggle('hidden', !on);
     if (on) this.el.hint.lastElementChild.textContent = text;
     if (on && this.el.hint.firstElementChild) this.el.hint.firstElementChild.hidden = !/KAYDIR|kaydır|sürükle|swipe|drag/i.test(text);      // (the hand only for a gesture: over a message it just muddied the words)
@@ -1696,8 +1697,8 @@ export class UI {
     }[key];
     el.className = 'coach ' + key;
     el.firstChild.textContent = icon;
-    el.children[1].firstChild.textContent = tr(label);
-    el.children[1].lastChild.textContent = tr(detail);
+    el.children[1].firstChild.textContent = tr(keyText(label));
+    el.children[1].lastChild.textContent = tr(keyText(detail));
     Array.from(el.lastChild.children).forEach((pip, i) => {
       pip.className = (passed & (1 << i)) ? 'done' : i === step && key !== 'miss' ? 'now' : '';
     });

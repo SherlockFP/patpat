@@ -2,6 +2,7 @@
 // (enemy.homeD) and the size rule decides as always. It fills plus.bossFx (drawn by CigPlus._drawBoss). Every attack shows for >= WARN s;
 // a hit takes HIT of the ball, at most MAX_HITS a fight, none in the last 1.2 s before contact.
 import * as THREE from 'three';
+import { keyText } from './i18n.js';
 
 export const WARN = 1.15, HIT = 0.08, MAX_HITS = 3;
 const TAU = Math.PI * 2;
@@ -122,7 +123,7 @@ export class Fight {
       if (kind === 'shield' && !this.n) {
         F.shield = DUR.shield;
         g.chargePulse(100);
-        g._msg(3, '🛡 KALKAN! ↑ Kaydır: KAR DARBESİ kırar');
+        g._msg(3, keyText('🛡 KALKAN! ↑ Kaydır: KAR DARBESİ kırar'));
       }
       const gapT = kind === 'shield' ? 1.6 : 0.7, max = kind === 'shield' ? 4 : 3;
       while (this.n < max && this.t >= this.n * gapT / this.k) {

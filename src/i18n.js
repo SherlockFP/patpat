@@ -82,6 +82,27 @@ function translate(s) {
   return r === null ? s : lead + r + trail;
 }
 
+// Mouse and keyboard: the swipe lessons name the keys instead (Turkish source -> Turkish source, translated like any other text).
+export const KEYS = typeof matchMedia === 'function' && matchMedia('(pointer: fine)').matches;
+export const KEY_TEXT = {
+  'Sağa ya da sola kaydır: şerit değiştir!': '← → ya da A D: şerit değiştir!',
+  'Yukarı kaydır: zıpla!': 'Boşluk ya da ↑: zıpla!',
+  'Havadayken aşağı kaydır: yere çak!': 'Havadayken ↓: yere çak!',
+  'Aşağı kaydır: eğil! Alçak engellerin altından geç.': '↓ ile eğil! Alçak engellerin altından geç.',
+  'Kavşak! Sarı oklar yönü gösterir: o yöne kaydır ve dön. Kaçırırsan bariyere çarparsın.': 'Kavşak! Sarı oklar yönü gösterir: o yönün tuşuna bas ve dön. Kaçırırsan bariyere çarparsın.',
+  'Rampaya hızla gir. Uçurumu geçene kadar aşağı kaydırma!': 'Rampaya hızla gir. Uçurumu geçene kadar ↓ basma!',
+  'Rüzgâr seni yana iter. Direnme, kaydır!': 'Rüzgâr seni yana iter. Direnme, şerit değiştir!',
+  'Havadayken aşağı kaydırırsan yere çakılırsın.': 'Havadayken ↓ basarsan yere çakılırsın.',
+  'Kavşakta okun gösterdiği yöne kaydır.': 'Kavşakta okun gösterdiği yönün tuşuna bas.',
+  'kaydır · yukarı: zıpla': '← → şerit · Boşluk: zıpla · ↓ eğil',
+  'sürükle · küçükleri ye, büyüklerden kaç': 'fareyi sürükle ya da ← → · küçükleri ye, büyüklerden kaç',
+  'sürükle · küçükleri ye, kapıyı kır': 'fareyi sürükle ya da ← → · küçükleri ye, kapıyı kır',
+  'Kızak: çift dokun, bir çarpışmayı affeder.': 'Kızak: çift tıkla, bir çarpışmayı affeder.',
+  'SOLA KAYDIR': 'SOLA GEÇ', 'SAĞA KAYDIR': 'SAĞA GEÇ', 'Yukarı kaydır': 'Boşluk ya da ↑', 'Aşağı kaydır': '↓ tuşu',
+  'KAR DARBESİ HAZIR! ↑ Kaydır': 'KAR DARBESİ HAZIR! Boşluk', '🛡 KALKAN! ↑ Kaydır: KAR DARBESİ kırar': '🛡 KALKAN! Boşluk: KAR DARBESİ kırar',
+};
+export const keyText = (s) => (KEYS && KEY_TEXT[s]) || s;
+
 export function t(s) {
   if (lang !== 'en' || !ready || typeof s !== 'string' || !s || !HAS_LETTER.test(s)) return s;
   let r = MEMO.get(s);
