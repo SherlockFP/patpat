@@ -38,7 +38,7 @@ const SETS = {
     ['dort_mevsim', 'Dört Mevsim', 'mythic']],
   masal: [['dogan_kazan', 'Doğuran Kazan', 'epic', lamp(15), '#c86a2a', '#3a2a20'], ['tepegoz', 'Tepegöz', 'epic', lamp(30), '#8a9a6a', '#3a4a2a'], ['golge_feneri', 'Gölge Feneri', 'legendary', lamp(45), '#ffd98a', '#4a2a1a'],
     ['ucan_hali', 'Uçan Kilim', 'legendary', lamp(60), '#c1272d', '#1f2f66'], ['yada_tasi', 'Yada Taşı', 'legendary', lamp(75), '#5ac8ff', '#1a3a5a'], ['senlik_atesi', 'Şenlik Ateşi', 'mythic', lamp(90), '#ffb000', '#ff3a10'],
-    ['yeti_masali', 'Masal Kitabı', 'mythic', { t: 'set', also: lamp(100) }]],
+    ['yeti_masali', 'Masal Kitabı', 'mythic', lamp(100)]],
   makine: [['saat', 'Kurmalı Saat', 'legendary', kabus(1), '#ffd23a', '#7a4a00'], ['pusula', 'Kâşif Pusulası', 'rare', kabus(5), '#d89a1a', '#fff3c8'], ['gramofon', 'Gramofon', 'epic', kabus(10), '#d8940c', '#5a2a14'],
     ['dolmus', 'Dolmuş', 'epic', kabus(15), '#ffd23a', '#2a6fb8'], ['dalgic', 'Dalgıç Başlığı', 'epic', kabus(20), '#d89a1a', '#1fb5b0'], ['lokomotif', 'Buharlı Loko', 'legendary', kabus(30), '#d8343a', '#2a2a36'],
     ['kabus_makinesi', 'Rüya Makinesi', 'mythic', { t: 'set', also: kabus(40) }]],

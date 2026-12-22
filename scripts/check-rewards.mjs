@@ -42,7 +42,8 @@ const rich = () => {
   db.set('patpat.secretZones', JSON.stringify(zones));
   db.set('patpat.agar.best', '5000');
   db.set('freemon.meta.v1', JSON.stringify({ v: 1, xp: 1e12, lp: 200, uv: 2, mastery: { kabus: fill(40, 1), acts: fill(10, 1) }, c: { stars: fill(100, 3), unlocked: 100 }, village: { levels: Array(8).fill(5) },
-    sets: { cards: ['pirate', 'istanbul', 'candy', 'town', 'kapadokya', 'volcano'] }, eggs: fill(0, 1) }));
+    a: Object.fromEntries(['ch_streak5', 'ch_arenaLead', 'ch_podium3', 'flatten', 'act_perfect', 'lg_cig'].map((id) => [id, { v: 1e9, d: 1 }])),
+    sets: { cards: ['pirate', 'istanbul', 'candy', 'town', 'kapadokya', 'volcano', ...Array.from({ length: 12 }, (_, i) => 'c' + i)] }, eggs: fill(0, 1) }));
   meta.init(wallet);
   ['logo', 'konami', 'sneeze', 'goldball', 'typed', 'holiday', 'nasreddin', 'ufo', 'duck'].forEach((id) => meta.egg(id));
   meta.refresh();

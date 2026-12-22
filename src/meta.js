@@ -9,6 +9,7 @@
 // Everything lives in its own localStorage key (`freemon.meta.v1`); every storage access is wrapped in try/catch and a
 // corrupted blob falls back to a fresh state. The backup mirror is recovered before either wallet loads.
 // Rewards that touch the shop economy (❄️, skins, trails) go through the `save` object handed to init().
+import { lanterns, lanternFacts } from './lantern.js';
 import { getLang } from './i18n.js';
 import { bindBackup, queueBackup, guard } from './backup.js';
 import { makeRng, dailySeed } from './rng.js';
@@ -719,6 +720,7 @@ export function earnProgress(item) {
   else if (e.t === 'arena') have = Math.floor(nz(lsJson('patpat.agar.best', 0)));
   else if (e.t === 'act') { need = e.n * LEVELS_PER_ACT; have = campCleared(S); if (S.c.stars[need] > 0) have = need; else have = Math.min(have, need - 1); }
   else if (e.t === 'kabus') have = Object.keys(S.mastery.kabus).length;
+  else if (e.t === 'lantern') have = lanterns(lanternFacts(meta, wallet())).n;
   else if (e.t === 'zones') have = lsJson('patpat.secretZones', []).length | 0;
   else if (e.t === 'eggs') have = Object.keys(S.eggs).length;
   else if (e.t === 'set') {
