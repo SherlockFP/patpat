@@ -335,7 +335,7 @@ function build(n, daily, assist, opts) {
   const length = base + townLen;
   const dF = base - L.finalPad;
   // (DAĞ 36+: +0.02 a mountain past the 1.2 cap, the bot cleared DAĞ 38 / 40 gates at 1.44-1.51x; KABUS already has its +0.05)
-  const gateK = (n === 1 ? 0.72 : n < 6 ? 0.78 + 0.0028 * (n - 2) : Math.min(1.2, 1.0 + 0.006 * (e - 6)) + (kabus ? 0 : 0.02 * Math.max(0, e - 35))) - (assist ? 0.04 : 0) + (kabus ? 0.05 : 0) + (!daily && !kabus && regionOf(n).rule === 'twin' ? 0.08 : 0);   // (the twin eats for you: its gates ask for more)
+  const gateK = (n === 1 ? 0.72 : n < 6 ? 0.78 + 0.0028 * (n - 2) : Math.min(1.2, 1.0 + 0.006 * (e - 6)) + (kabus ? 0 : 0.02 * Math.max(0, e - 35))) - (assist ? 0.04 : 0) + (kabus ? 0.05 : 0) + (!daily && !kabus && regionOf(n).rule === 'twin' ? 0.11 : 0);   // (the twin eats for you: its gates ask for more)
   const star2K = 1 + 0.005 * (e - 1);
   const hw0 = hwFor(r0);
 
