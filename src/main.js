@@ -483,6 +483,7 @@ const cigHost = {
   shake(v) { G.shake += v; },
   debris(x, y, d, n) { fx.debris?.({ x, y, z: -d }, 0xb08a5a, n); },
   dust(x, y, d, r) { fx.dust?.({ x, y, z: -d }, r); },
+  rubble(x, y, d, r, h, wall, roof, night) { fx.rubble?.(x, y, -d, r, h, wall, roof, night); },
   photoFlash() { fx.photoFlash?.(); },
   hitStop(s) { if (G.hitStopCd <= 0) { G.hitStop = Math.max(G.hitStop, s); G.hitStopCd = 0.15; } },
   flash(kind) { ui.flash?.(kind); },
@@ -1264,7 +1265,7 @@ function finishCigLevel() {
     menus.showLevelComplete({
       level: planAsLevel(plan), stars, goalsMet, rewards: { coins, crystals }, hasNext,
       labels: { banner: townOk ? 'KASABA %' + townPct + ' YIKILDI' : 'DAĞ TAMAM!', bossBanner: 'PATRON YENİLDİ!', next: 'SONRAKİ KASABA ▶', map: 'KASABALAR', retry: '↻ TEKRAR' },
-      chips: (townPct >= 0 ? [!daily && !firstClear ? '🏘️ %' + townPct + ' · rekor %' + Math.max(townPct, prevBest) : '🏘️ ' + townPct + '%' + (townOk ? '' : ' / ' + Math.round(100 * plan.town.need) + '%')] : []).concat(newBest ? ['YENİ REKOR! +' + newBest + ' ❄️'] : [], townPct >= 100 ? ['KASABA DÜMDÜZ!'] : []).concat(['⚪ ' + fmtD(2 * G.finalR) + ' m', '⚖️ ' + tonsCompact(r.tons), '⏱ ' + clock(st.time)]).concat(comboC ? ['🔥 +' + comboC] : [], plan.bigBoss && firstClear ? ['👑 PATRON ÖDÜLÜ'] : [], lootChip ? [lootChip] : [], trophy ? ['🏆 KUPA KÖYÜNDE!'] : [], seasonT && meta.unlocked('season') ? ['🧣 +' + seasonT] : []),
+      chips: (st.near ? [st.near.text] : []).concat(townPct >= 0 ? [!daily && !firstClear ? '🏘️ %' + townPct + ' · rekor %' + Math.max(townPct, prevBest) : '🏘️ ' + townPct + '%' + (townOk ? '' : ' / ' + Math.round(100 * plan.town.need) + '%')] : []).concat(newBest ? ['YENİ REKOR! +' + newBest + ' ❄️'] : [], townPct >= 100 ? ['KASABA DÜMDÜZ!'] : []).concat(['⚪ ' + fmtD(2 * G.finalR) + ' m', '⚖️ ' + tonsCompact(r.tons), '⏱ ' + clock(st.time)]).concat(comboC ? ['🔥 +' + comboC] : [], plan.bigBoss && firstClear ? ['👑 PATRON ÖDÜLÜ'] : [], lootChip ? [lootChip] : [], trophy ? ['🏆 KUPA KÖYÜNDE!'] : [], seasonT && meta.unlocked('season') ? ['🧣 +' + seasonT] : []),
       special: !daily && firstClear && n === 10 ? '∞ ÇIĞ SONSUZ AÇILDI!' : !daily && firstClear && n === MAX_DAG ? '🏆 TÜM DAĞLAR TAMAM!' : null,
     }, {
       onNext: () => playCigLevel(n + 1),
@@ -1286,7 +1287,7 @@ function finishCigLevel() {
       : crash ? 'Kırmızı işaretlere dikkat: engellerin etrafından dolan.' : wave ? 'Durma: çığ arkandan geliyor.' : 'Küçükleri ye, durursan kar erir.';
     menus.showLevelFailed({
       level: planAsLevel(plan), cause: G.cause, title: bossF ? 'PATRONA ÇARPTIN — daha büyük gel!' : crash ? 'ÇARPTIN!' : wave ? 'ÇIĞ SENİ YAKALADI!' : 'ERİDİN!', icon: bossF || crash ? '💥' : wave ? '🌨️' : '💧', tip,
-      distance: peakD, stats: { distance: peakD }, labels: { retry: '↻ TEKRAR DENE', map: 'KASABALAR' },
+      distance: peakD, stats: { distance: peakD }, labels: { retry: '↻ TEKRAR DENE', map: 'KASABALAR' }, ...(st.near && st.near.frac < 0.25 ? { tip: st.near.text } : {}),
     }, {
       onRetry: () => startCigLevel(daily ? { daily: true } : n, { retry: true, kabus: plan.kabus }),
       onMap: () => { toMenu(); menus.openCigLevels?.(n); },

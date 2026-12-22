@@ -22,10 +22,11 @@ const { CFG } = await import('../src/config.js');
 const { buildPropLibrary } = await import('../src/props.js');
 const { World } = await import('../src/world.js');
 const { Ball } = await import('../src/ball.js');
-const { CigPlus, CigGame } = await import('../src/cigplus.js');
+const { CigPlus, CigGame, loadCigExtras } = await import('../src/cigplus.js');
 const { dagPlan } = await import('../src/cigplan.js');
 const { resetObsSeen } = await import('../src/cigobs.js');
 
+await loadCigExtras();
 const lib = buildPropLibrary();
 const noUi = new Proxy({}, { get: () => () => {} });
 
@@ -97,7 +98,7 @@ export function simMountain(n, opts = {}) {
     }
   }
   const end = G.state === 'play' ? 'timeout' : G.cause;
-  const out = { n: plan.n, end, win: G.cause === 'win' || !!G.win, t: +game.stats.time.toFixed(1), par: plan.par, d: Math.round(ball.d), length: plan.length, hits: game.stats.hits, bounces: game.stats.bounces, gates: game.stats.gatesBroken, firstHud, rolled, eaten: game.stats.rolls, need: plan.stars[2].kind === 'rolls' ? plan.stars[2].count : 0, minGap: +minGap.toFixed(0), r: +ball.r.toFixed(2), near2, near6, maxVis: +maxVis.toFixed(2), townPct: game.stats.townPct || 0, finalR: G.finalR || ball.r, obs: plus.obs.list.length, obsHits: game.stats.obsHits, hk: game.stats.hk, near: game.stats.near, revived: !!G.revived, hitLog, src, gateLog, gapFinal, rCapAt: rCapD ? +(rCapD / plan.length).toFixed(2) : 0, rEnd: plan.rEnd, rCap: plan.rCap, finalBroken: !!G.finalBroken };
+  const out = { n: plan.n, end, win: G.cause === 'win' || !!G.win, t: +game.stats.time.toFixed(1), par: plan.par, d: Math.round(ball.d), length: plan.length, hits: game.stats.hits, bounces: game.stats.bounces, gates: game.stats.gatesBroken, firstHud, rolled, eaten: game.stats.rolls, need: plan.stars[2].kind === 'rolls' ? plan.stars[2].count : 0, minGap: +minGap.toFixed(0), r: +ball.r.toFixed(2), near2, near6, maxVis: +maxVis.toFixed(2), townPct: game.stats.townPct || 0, finalR: G.finalR || ball.r, obs: plus.obs.list.length, obsHits: game.stats.obsHits, hk: game.stats.hk, near: game.stats.nearN, revived: !!G.revived, hitLog, src, gateLog, gapFinal, rCapAt: rCapD ? +(rCapD / plan.length).toFixed(2) : 0, rEnd: plan.rEnd, rCap: plan.rCap, finalBroken: !!G.finalBroken };
   game.dispose?.(); plus.dispose(); world.dispose();
   return out;
 }

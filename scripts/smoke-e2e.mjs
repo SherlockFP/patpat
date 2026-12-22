@@ -734,7 +734,7 @@ async function cigObstacles(ctx) {
     o = await toObs(2, 'rock', 60);
     if (o) {
       await ev('(()=>{cig.game.G.combo=0;cig.game.G.comboT=0;cig.G.cmTier=0})()');
-      const near = await ev(`(()=>{const b=cig.ball;for(let i=0;i<160&&cig.game.stats.near<1&&cig.G.state==="play";i++){const x=${o.x}+${o.rx}+0.82*b.r+0.35*b.r;b.x=x;b.vx=0;cig.game.G.targetX=x;__simF(0.05)}return {n:cig.game.stats.near,h:cig.game.stats.obsHits}})()`);
+      const near = await ev(`(()=>{const b=cig.ball;for(let i=0;i<160&&cig.game.stats.nearN<1&&cig.G.state==="play";i++){const x=${o.x}+${o.rx}+0.82*b.r+0.35*b.r;b.x=x;b.vx=0;cig.game.G.targetX=x;__simF(0.05)}return {n:cig.game.stats.nearN,h:cig.game.stats.obsHits}})()`);
       await ev('__simF(0.1)'); await sleep(2400); await shot('obs_near' + sfx, ctx);
       if (near.n >= 1) ctx.pass(`${lang} near miss: ${JSON.stringify(near)}`); else ctx.fail(`${lang} near miss not seen: ${JSON.stringify(near)}`);
     }

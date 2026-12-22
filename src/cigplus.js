@@ -26,6 +26,14 @@ import { save } from './save.js';
 import { CigObs, obsItem, obsLen, OBS_AT } from './cigobs.js';
 import { sfx } from './sfx.js';
 
+// the town effects and the boss fight are a lazy chunk: asked at the first game, first needed half a minute in; without it the mountain plays as before
+let TOWN = null, BOSS = null, extrasP = null;
+export function loadCigExtras() {
+  return (extrasP ||= Promise.all([import('./cigtown.js'), import('./cigboss.js')]).then(([a, b]) => { TOWN = a; BOSS = b; }).catch(() => { extrasP = null; }));
+}
+// (module singletons: a retry must not relink programs)
+let SOLID_MAT = null, GLOW_MAT = null;
+
 const TAU = Math.PI * 2;
 const MOM_T = 7;   // seconds of clean rolling for full momentum (+35% top speed)
 const sm01 = (t) => { t = t < 0 ? 0 : t > 1 ? 1 : t; return t * t * (3 - 2 * t); };
@@ -317,7 +325,7 @@ class DynMesh {
     this.pa.clearUpdateRanges(); this.pa.addUpdateRange(0, Math.max(1, n) * 3); this.pa.needsUpdate = true;
     this.ca.clearUpdateRanges(); this.ca.addUpdateRange(0, Math.max(1, n) * this.cs); this.ca.needsUpdate = true;
   }
-  dispose() { this.geo.dispose(); this.mesh.material.dispose(); }
+  dispose() { this.geo.dispose(); }   // (the materials are module singletons)
 }
 
 const _fw = new THREE.Vector3(), _rt = new THREE.Vector3(), _u0 = new THREE.Vector3();
@@ -382,9 +390,10 @@ export class CigPlus {
     this.nPicked = 0;
 
     this.TPL = buildTemplates();
-    const solidMat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide }));
-    this.solid = new DynMesh(14000, 3, solidMat);
-    this.glow = new DynMesh(9000, 4, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, fog: false }));
+    SOLID_MAT ||= patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide }));
+    GLOW_MAT ||= new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, fog: false });
+    this.solid = new DynMesh(14000, 3, SOLID_MAT);
+    this.glow = new DynMesh(9000, 4, GLOW_MAT);
     this.group = new THREE.Group();
     this.group.add(this.solid.mesh, this.glow.mesh);
     scene.add(this.group);
@@ -1240,6 +1249,8 @@ export class CigPlus {
       }
     }
     this.obs.draw(S, Gl, TP, t, b);
+    this.game?.tx?.draw(S, Gl, TP, t, dt);
+    this.game?.bx?.draw(S, TP, t);
     S.end(); Gl.end();
   }
 
@@ -1252,8 +1263,13 @@ export class CigPlus {
     for (const m of B.marks) {
       const k = clamp(m.t / m.dur, 0, 1), gy = w.groundY(m.x, m.d);
       const pu = 0.5 + 0.5 * Math.sin(t * 18), rr = m.r * (1.2 - 0.2 * k);
-      Gl.emit(TP.ring, m.x, gy + 0.25, -m.d, 0, rr, rr, rr, Math.PI / 2, 0, 1, 0.3, 0.2, 0.3 + 0.4 * k + 0.25 * pu * k);
-      Gl.emit(TP.lane, m.x, gy + 0.22, -m.d, 0, m.r * 1.6 * k, 1, m.r * 1.6 * k, 0, 0, 0.1, 0.05, 0.1, 0.5 * k);
+      if (m.food) {   // the white ones are food: a teal ring, no shadow
+        Gl.emit(TP.ring, m.x, gy + 0.25, -m.d, 0, rr, rr, rr, Math.PI / 2, 0, 0.07, 0.65, 0.58, 0.9);
+      } else {
+        Gl.emit(TP.ring, m.x, gy + 0.25, -m.d, 0, rr, rr, rr, Math.PI / 2, 0, 1, 0.3, 0.2, 0.6 + 0.3 * pu);
+        Gl.emit(TP.ring, m.x, gy + 0.27, -m.d, 0, rr * 0.8, rr * 0.8, rr * 0.8, Math.PI / 2, 0, 1, 0.42, 0.29, 0.9);
+        Gl.emit(TP.lane, m.x, gy + 0.22, -m.d, 0, m.r * 1.6 * k, 1, m.r * 1.6 * k, 0, 0, 0.7, 0.1, 0.06, 0.35 + 0.3 * k);
+      }
       const h = (1 - k) * (1 - k) * 34 + m.s, sc = m.boulder ? m.s * 1.4 : m.s;
       if (!m.ghost) S.emit(m.boulder ? TP.ice : TP.shot, m.x, gy + h, -m.d, t * 4, sc, sc, sc, 0, 0, 1, 1, 1, 1);
     }
@@ -1295,13 +1311,15 @@ export class CigPlus {
       seg(L.g0, L.g1, 0.3, 1, 0.5, 0.35 + 0.15 * Math.sin(t * 10), 0.7);
     }
     for (const R of B.rings) {
-      const n = 22;
+      const n = 26, q = Math.max(0.9, R.R * 0.045);
       for (let i = 0; i < n; i++) {
         const an = R.a0 + ((i + 0.5) / n - 0.5) * 2.6;
         if (Math.abs(an - R.gapA) < R.gapH) continue;
         const x = R.cx + Math.sin(an) * R.R, d = R.cd - Math.cos(an) * R.R;
         if (Math.abs(x) > w.halfWidth(d) + 3) continue;
-        Gl.emit(TP.ring, x, w.groundY(x, d) + 0.5, -d, 0, 0.9, 0.9, 0.9, Math.PI / 2, 0, 0.7, 0.9, 1, 0.85);
+        const gy = w.groundY(x, d);
+        S.emit(TP.shot, x, gy + 0.5 * q, -d, t * 6 + i, q * 0.75, q * 0.75, q * 0.75, 0, 0, 1, 0.55, 0.45, 1);
+        Gl.emit(TP.ring, x, gy + 0.3, -d, 0, q * 1.2, q * 1.2, q * 1.2, Math.PI / 2, 0, 1, 0.3, 0.2, 0.95);
       }
     }
     const C = B.lane;
@@ -1427,6 +1445,8 @@ export class CigGame {
     this.pullBudget = 0;
     this.wave = { on: false, d: 0, v: 0, t: 0, warned: false, mesh: null, calm: 0, n: 0 };
     this.stats = newStats();
+    this.tx = null; this.bx = null;   // town effects / boss fight of this run
+    loadCigExtras();
     this.world.onArrive = (q) => this._arrive(q);
     this.world.onTopple = (t) => this._dominoFell(t);
     this._wireHooks();
@@ -1438,6 +1458,7 @@ export class CigGame {
     this._growMsg = 0; this._kgT = 0;
     const G = this.G, b = this.ball, w = this.world;
     this._clearLoot();
+    this._dropExtras();
     let r0 = this.L ? this.L.r0 : cigEndlessStartR(this.ctx?.save || save);   // (endless: a cleared player starts at half the r0 of their highest band)
     if (!this.L) { w.setEndlessStart(r0); this._bandI = Math.floor(w.dOff / ENDLESS_BAND); }
     // GÜÇ upgrades (meta.upgradeValue): topSize = tiers added at the start (0..0.75, same unit as the Rush), topMelt = fraction of the melt removed, topMagnet = metres on an active magnet
@@ -1465,7 +1486,7 @@ export class CigGame {
     G.crushT = 0; G.crushDone = 0; G.crushTons = 0;
     G.hitIFr = 0; G.smallHits = 0; G.hurt = 0; G.revived = false; G.lakeT = 0; G.reGrabT = 0;   // ÇIĞ ENGELLERİ
     this.stats = newStats();
-    this.powerT = 0; this.feverT = 0; this.fevAt = 40; this.fevCd = 0;
+    this.powerT = 0; this.feverT = 0; this.fevAt = 40; this.fevCd = 0; this._hsT = -9;
     this.bot.queue.length = 0; this.bot.tick = 0;
     this.melting = 0;
     this.hudT = 0;
@@ -1493,6 +1514,7 @@ export class CigGame {
       v *= 1 + 0.2 * clamp(1 - G.t / 20, 0, 1);   // brisk first 20 s
       if (!plan && G.finalBroken && this.L.town) v *= this.L.town.pace || 1;
       v *= 1.15 * (1 + 0.35 * (plan ? 0.5 : G.mom));   // ÇIĞ DAĞLAR: +15% top speed, momentum up to +35%
+      if (!plan) v *= (this.tx && this.tx.boost > 0 && this.tx.wave.t <= 0 ? 1.15 : 1) * (this.bx && this.bx.active ? this.bx.pace : 1);   // after the water wave; a boss fight takes its time
     }
     return v;
   }
@@ -1683,6 +1705,8 @@ export class CigGame {
     if (G.gateSlow <= 0 && b.speed < target * CFG.minSpeedFrac) b.speed = target * CFG.minSpeedFrac;
 
     this._melt(dt);
+    this.tx?.tick(dt);
+    this.bx?.tick(dt);
     if (this.camStepR && b.r < this.camStepR * 0.9) { this.camStepR = b.r; this._stepR = b.r * 1.22; }   // shrank (melt / hit): the camera step follows down
     this._wave(dt, target);
     this._loot(dt);
@@ -1738,7 +1762,7 @@ export class CigGame {
       if (Math.abs(p.x - b.x) > b.r + p.r * CFG.contactK + 4) continue;
       if (dd < bestD) { bestD = dd; best = p; }
     }
-    if (best) { this.labelsShown++; w.tagObstacle(best, `⛔ ${fmtD(best.r / CFG.eatRatio * 2)} m gerekli`); }
+    if (best && this._tagOk(best)) { this.labelsShown++; w.tagObstacle(best, `⛔ ${fmtD(best.r / CFG.eatRatio * 2)} m gerekli`); }
   }
 
   // ---- one physics substep
@@ -1851,7 +1875,10 @@ export class CigGame {
     const b = this.ball;
     const u = clamp((dist - b.r) / Math.max(0.5, Rs - b.r), 0, 1);
     const dur = CFG.pullMin + (CFG.pullMax - CFG.pullMin) * u + 0.05 * Math.min(1, p.r / Math.max(0.2, b.r));
-    if (this.world.pull(p, b, Math.min(CFG.pullMax, dur))) this.pullBudget--;
+    if (!this.world.pull(p, b, Math.min(CFG.pullMax, dur))) return;
+    this.pullBudget--;
+    const q = this.world.pulls[this.world.pulls.length - 1];
+    q.hot = p.hot; q.kule = p.kule; q.kale = p.kale;   // (the proxy is pooled: always written; a special or a landmark swallowed whole counts too)
   }
 
   // The prop reached the ball: it sticks, the ball grows, points and a pop.
@@ -1880,13 +1907,13 @@ export class CigGame {
     if (!chunk && /snowman/i.test(q.type)) this._crew(); // a long chain is worth up to double
     if (G.combo > this.stats.maxCombo) this.stats.maxCombo = G.combo;
     this.stats.eats++;
-    if (!chunk) this.chargePulse(1);
+    if (!chunk) { this.chargePulse(1); this.stats.eaten[q.type] = (this.stats.eaten[q.type] || 0) + 1; }
     this._comboUi(G.combo);
     const nowT = G.t;
     if (!this.L && !chunk && q.r > b.r * 0.3 && nowT - (this._kgT || 0) > 0.4) { this._kgT = nowT; this._h('text', '+' + Math.max(1, Math.round(q.mass * M.tonMul * 1000)) + ' kg', q, ''); }   // endless: the weight you just gained pops at the bite
     if (nowT - this.lastPopT > 0.03) {
       this.lastPopT = nowT;
-      this._h('sfx', 'pop', clamp(q.r / Math.max(0.3, b.r) * 0.9, 0, 1), Math.round(8 * clamp(Math.log(b.r / (this._stepR / 1.22)) / Math.log(1.22), 0, 1)));   // (pitch climbs toward the next size pop)
+      this._h('sfx', 'pop', clamp(q.r / Math.max(0.3, b.r) * 0.9, 0, 1), Math.min(14, G.combo - 1));   // (a rhythm: the pitch climbs with the chain and falls back when it breaks)
       if (q.r > b.r * 0.35) this._h('puff', b.x, b.y + b.r * 0.55, -(b.d - b.r * 0.3), (Math.random() - 0.5) * 2, 1.6, 0, 0.4 + q.r * 0.5, 0.6, 0xf4f8ff, 0.5);
     }
     if (nowT - this.lastPopHapT > 0.09) {
@@ -1929,13 +1956,15 @@ export class CigGame {
     G.crushTons += p.mass * this.plus.mods.tonMul * this._cm();
     if (!G.crushDone) { G.crushDone = 1; G.crushT = 2.6; }   // the town-crush shot: slow-mo, a low camera, a big ton counter (main.js)
     const rel = Math.min(1, p.r / b.r), lm = p.kule || p.kale;
-    if (G.t - (this._debT || 0) > 0.08 && p.r > 0.15 * b.r) {   // bricks and a roof, in the building's own colours (not grey rock)
+    if (G.t - (this._debT || 0) > 0.08 && p.r > 0.15 * b.r) {   // roof slabs, planks and snow in the building's own colours (not grey rock)
       this._debT = G.t;
-      this._h('burst', p.x, p.y + p.h * 0.4, p.d, 6 + Math.round(12 * rel), this.world.colorOf(p.type), 5 + p.r * 2, 0.15 + p.r * 0.12, 5 + p.h * 0.3);
-      this._h('burst', p.x, p.y + p.h * 0.8, p.d, 3 + Math.round(5 * rel), ROOF[(p.type.charCodeAt(p.type.length - 1) + (p.id | 0)) % ROOF.length], 4 + p.r * 1.5, 0.2 + p.r * 0.14, 6 + p.h * 0.4);
+      const roof = ROOF[(p.type.charCodeAt(p.type.length - 1) + (p.id | 0)) % ROOF.length];
+      this._h('rubble', p.x, p.y, p.d, p.r, p.h, this.world.colorOf(p.type), roof, !!this.world.townLook?.night);
     }
+    // weight by size: a building that is big for the ball stops the world for a beat (spaced, or a street of houses would stutter)
+    if (!lm && rel > 0.55 && G.t - this._hsT > 0.6) { this._hsT = G.t; this._h('hitStop', 0.02 + 0.05 * rel); this._h('shake', 0.2 * rel); }
     if (G.t - (this._crashT || -1) > 0.08) { this._crashT = G.t; sfx.crash(rel); }   // one crash per building (pitch: its size against the ball; 80 ms apart)
-    if (lm) { this._h('dust', p.x, p.y, p.d, p.r * 1.6); this._h('hitStop', 0.06); this._h('kick', 0.5, 10); this._h('shake', 0.35); }   // the KULE / KALE: a dust ring and a beat of weight
+    if (lm) { this._h('dust', p.x, p.y, p.d, p.r * 1.6); this._h('hitStop', 0.06 + 0.04 * rel); this._h('kick', 0.5, 10); this._h('shake', 0.35); }   // the KULE / KALE: a dust ring and a beat of weight
     const pct = this.stats.townPct = Math.min(1, G.townGot / tv);
     G.townPct = 100 * pct;   // 0..100, the town gauge (only changes when a town prop is swallowed / smashed, so it is always current)
     if (!G.town70 && pct >= L.town.need) {
@@ -1944,6 +1973,7 @@ export class CigGame {
       this._h('sfx', 'milestone', 3); this._h('flash', 'gold'); this._h('haptic', 'success');
       this._h('debris', b.x, b.y, b.d, 14); this._h('dust', b.x, b.y, b.d, 4 + b.r); this._h('shake', 0.5); this._h('photoFlash');
     }
+    if (TOWN) (this.tx ||= new TOWN.Town(this)).hit(p);
   }
 
   // DOMİNO: a smashed corner building knocks over the 2-3 nearest houses of its block (world.topple with a delay); each counts as smashed
@@ -2004,6 +2034,7 @@ export class CigGame {
     b.emote('laugh', 0.5, 2);
     if (p.twn) this._townHit(p);
     this.stats.smashes++;
+    this.stats.eaten[p.type] = (this.stats.eaten[p.type] || 0) + 1;
     G.townTons += p.mass * this.plus.mods.tonMul * 0.5 * this._cm();
     if (this.L && grow) this._chainHit(1);
     if (grow) {
@@ -2018,7 +2049,8 @@ export class CigGame {
     if (G.t - (this._smashSfxT || -9) > 0.08) { this._smashSfxT = G.t; this._h('sfx', 'crash', 0.3); this._h('haptic', 'medium'); }
     G.shake += 0.12;
     if (grow && p.r > b.r * 1.0 && LABEL[p.type] && !p.domino) { const seen = this._seen || (this._seen = new Set()); if (!seen.has('s' + p.type)) { seen.add('s' + p.type); this._text(LABEL[p.type] + ' EZİLDİ!', p, ''); } }
-    this._h('track', 'smash', {});
+    this._h('track', 'smash', { type: p.type });
+    if (!p.twn && p.r > 0.8 * b.r && G.t - this._hsT > 0.6) { this._hsT = G.t; this._h('hitStop', 0.04); }
     if (p.statue) this._statueBroken(p);
     if (p.domino) this._dominoStart(p);
     if (p.throne) this._throneStart(p);
@@ -2137,7 +2169,7 @@ export class CigGame {
     G.shake += 0.25;
     b.squash(0.1);
     this._h('burst', b.x + (p.x - b.x) * 0.5, b.y, b.d, 6, 0xffffff, 5, 0.18 + b.r * 0.06, 4);
-    if (this.labelsShown < 6 && !p.tag && !p.crate && !this._bossNear()) { this.labelsShown++; w.tagObstacle(p, '⛔ ' + fmtD(p.r / CFG.eatRatio * 2) + ' m gerekli'); }
+    if (this.labelsShown < 6 && !p.tag && !p.crate && !this._bossNear() && this._tagOk(p)) { this.labelsShown++; w.tagObstacle(p, '⛔ ' + fmtD(p.r / CFG.eatRatio * 2) + ' m gerekli'); }
     this._h('track', 'crash', {});
   }
 
@@ -2323,6 +2355,8 @@ export class CigGame {
   // ---- PATRON (boss levels): one readable rule. The boss has a fixed size (plan.bossNeedR, shown as 'DEV YETİ · 7,2 m'),
   // stands anchored on the track before the finish and always slides in front of the ball, so it cannot be passed.
   // Touch it: ball >= boss size -> you SWALLOW it (the finish opens); smaller -> you CRASH and shatter (level failed).
+  // no "⛔ X m" tags on the first mountains, nor for a size this mountain never reaches
+  _tagOk(p) { const L = this.L; return !L || (L.n > 3 && (p.r / CFG.eatRatio) * 2 <= 3 * L.rEnd); }
   _bossNear() { const L = this.L; return !!(L && L.boss && this.ball.d > L.dF - 300); }   // (no '⛔ X m' obstacle tags near the PATRON)
   _bossNeed() { return this.L ? this.L.bossNeedR || 1 : 1; }
   _bossCanEat() { return this._eff() >= this._bossNeed() * 0.995; }
@@ -2331,7 +2365,7 @@ export class CigGame {
     const e = p.enemy, G = this.G;
     if (e.done) return;
     // anchored in d; slides sideways to stay in front of the ball (a goalkeeper, never a fight)
-    p.d = e.homeD;
+    p.d = this.bx?.active ? this.bx.bossD : e.homeD;   // (the fight: it runs ahead of the ball, then stops at its spot)
     const lim = Math.max(0, hw - p.r * 0.4);
     p.x = clamp(p.x + clamp(b.x - p.x, -9 * dt, 9 * dt), -lim, lim);
     p.y = this.world.groundY(p.x, p.d);
@@ -2362,6 +2396,7 @@ export class CigGame {
 
   _bossEat(p) {
     const G = this.G, b = this.ball;
+    this.bx?.result(true);
     this.plus.bossFx = null;
     if (p.tag) p.tag.visible = false;
     this._killEnemy(p);          // growth + XP + _bossDown (the hidden finish barrier is gone, G.finalBroken)
@@ -2376,6 +2411,7 @@ export class CigGame {
 
   _bossCrash(p) {
     const G = this.G, b = this.ball;
+    this.bx?.result(false);
     this.plus.bossFx = null;
     b.speed = 0;
     G.shake += 2; G.timeScale = 0.4;
@@ -2478,7 +2514,7 @@ export class CigGame {
     G.hitIFr = 0.8;
     if (this.plus.consumeShield()) return false;
     if (L) frac *= Math.min(1, 0.5 + 0.17 * L.n);   // (mountains 1-3 teach: softer)
-    const soft = what === 'prop';   // (a prop is the world's, not a trap: it takes snow but never breaks the ball by itself: some are as wide as the track)
+    const soft = what === 'prop' || what === 'boss';   // (a prop is the world's, not a trap: it takes snow but never breaks the ball by itself: some are as wide as the track; nor does the PATRON's attack)
     const small = b.r <= this.dieR() * 1.3, crack = !soft && G.hurt >= 1.5;   // (hits pile up: a third one inside ~20 s breaks the ball like a second one at the smallest size)
     G.hurt += soft ? 0.34 : 1;
     G.shake += 1.3; G.hitPending = true; G.combo = 0; this._comboUi(0); this._chainBreak();
@@ -2506,7 +2542,7 @@ export class CigGame {
   // passed a hazard with less than half a ball of room: a near miss pays (combo, chain, tons)
   _nearMiss() {
     const G = this.G, b = this.ball;
-    this.stats.near++;
+    this.stats.nearN++;
     b.emote('smug', 1, 3);
     this.chargePulse(10);
     G.combo += 3; G.comboT = Math.max(G.comboT, 1.4); this._comboUi(G.combo);
@@ -2878,8 +2914,9 @@ export class CigGame {
     const bp = this.world.bossProp;
     if (this.L.boss && !G.finalBroken && bp && !bp.enemy.done && (!bp.alive || !this.world.enemies.includes(bp)) && this.ball.d + this.ball.r >= bp.enemy.homeD - bp.r * 0.6) {
       bp.enemy.done = true;
-      if (this._bossCanEat()) { this.plus.bossFx = null; this._bossDown(); this._bossFinale(bp); this._msg(3, '👹 PATRON YUTULDU!'); } else this._bossCrash(bp);
+      if (this._bossCanEat()) { this.bx?.result(true); this.plus.bossFx = null; this._bossDown(); this._bossFinale(bp); this._msg(3, '👹 PATRON YUTULDU!'); } else this._bossCrash(bp);
     }
+    if (BOSS && !this.bx && this.L.boss && !G.finalBroken && bp && bp.alive && !bp.enemy.done && this.ball.d >= this.L.dF - BOSS.fightAt(this) && this.ball.d < this.L.dF - 80) this.bx = new BOSS.Fight(this, bp);
     this.stats.time = G.t;
   }
 
@@ -2896,7 +2933,7 @@ export class CigGame {
       return;
     }
     if ((G.townT -= dt) > 0) return;
-    G.townT = 0; G.townEnd = 1.2;
+    G.townT = 0; G.townEnd = this.tx?.finales ? 2.6 : 1.2;   // (a finale gets its time)
     if (this.L.chase) { W.on = true; W.d = b.d - 25; W.v = 1.4 * b.speed; W.vis = 1; this._h('sfx', 'rumble'); this._h('haptic', 'warning'); G.shake += 0.6; this._msg(4, 'ÇIĞ KASABAYA ULAŞTI!'); }   // (no avalanche on DAĞ 1-2: the run just ends)
   }
 
@@ -2944,14 +2981,14 @@ export class CigGame {
     const geo = new THREE.IcosahedronGeometry(1, 1);
     const core = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0xfff0a0 }));
     const halo = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0x9fe8ff, transparent: true, opacity: 0.4, depthWrite: false }));
-    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.8, 1, 12, 1, true), new THREE.MeshBasicMaterial({ color: 0xfff2a0, transparent: true, opacity: 0.45, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, blending: THREE.AdditiveBlending }));
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.8, 1, 12, 1, true), new THREE.MeshBasicMaterial({ color: 0xfff2a0, transparent: true, opacity: 0.2, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, blending: THREE.AdditiveBlending }));
     const grp = new THREE.Group(); grp.add(core); halo.scale.setScalar(1.9); grp.add(halo);
     beam.scale.set(1, 60, 1); beam.position.y = 30; grp.add(beam);
     grp.frustumCulled = false; beam.frustumCulled = false;
     this.plus.group.add(grp);
     let hud = null;
     try { hud = document.createElement('div'); hud.style.cssText = 'position:fixed;left:50%;top:22%;transform:translateX(-50%);z-index:30;pointer-events:none;padding:6px 14px;border-radius:18px;background:rgba(255,226,122,.92);color:#3a2a00;font:900 18px system-ui,sans-serif;box-shadow:0 3px 0 #8a6a00;white-space:nowrap'; document.body.appendChild(hud); } catch { hud = null; }
-    this.loot = { grp, halo, hud, d: b.d + 30, x: b.x, v: Math.max(9, b.speed * 0.8), t: 0, got: false, lost: false, boss: L.bossId };
+    this.loot = { grp, halo, beam, hud, d: b.d + 30, x: b.x, v: Math.max(9, b.speed * 0.8), t: 0, got: false, lost: false, boss: L.bossId };
     this._msg(3, '✨ GANİMET!');
   }
   // remove the loot orb (mesh + its geometries / materials) and its DOM chip; safe to call twice
@@ -2965,7 +3002,8 @@ export class CigGame {
   }
   _clearLoot() { this._dropLootGfx(this.loot); this.loot = null; }
   // called by the page before this game is replaced (retry / quit mid-loot): no DOM chip or GPU buffers left behind
-  dispose() { this._clearLoot(); }
+  dispose() { this._clearLoot(); this._dropExtras(); }
+  _dropExtras() { this.tx?.dispose(); this.bx?.dispose(); this.tx = this.bx = null; }
   _lootHud(o, on) {
     if (!o.hud) return;
     if (!on) { try { o.hud.remove(); } catch { /* optional */ } o.hud = null; return; }
@@ -2983,6 +3021,8 @@ export class CigGame {
     const r = 1.8 + b.r * 0.4, y = w.groundY(o.x, o.d) + r + 0.6 + Math.sin(o.t * 4) * 0.2;
     o.grp.position.set(o.x, y, -o.d); o.grp.scale.setScalar(r); o.grp.rotation.y = o.t * 2;
     o.halo.scale.setScalar(1.9 + Math.sin(o.t * 6) * 0.25);
+    o.beam.scale.x = o.beam.scale.z = 1.2 / r;   // (a thin beacon whatever the orb's size, gone as you reach it)
+    o.beam.material.opacity = 0.2 * clamp((o.d - b.d) / 40, 0, 1);
     this._lootHud(o, true);
     if (Math.abs(o.d - b.d) < b.r + r + 1.2 && Math.abs(o.x - b.x) < b.r + r + 1.6) {
       o.got = true; this.G.lootGot = o.boss; this._dropLootGfx(o);
@@ -3429,6 +3469,9 @@ export class CigGame {
     G.state = 'end';
     G.endT = 0;
     G.cause = cause;
+    this.bx?.stop();
+    this.plus.bossFx = null;
+    this.stats.near = this._nearest(cause);
     this.ball.emote(cause === 'win' ? 'victory' : cause === 'wave' ? 'ko' : 'defeated', 5, 6);
     G.timeScale = 1;
     this.wave.on = cause === 'wave';
@@ -3450,6 +3493,7 @@ export class CigGame {
   updateEnd(dt) {
     const G = this.G, b = this.ball, w = this.world;
     G.endT += dt;
+    this.bx?.tick(dt);
     const pd = b.d;
     if (G.cause === 'melt') {
       b.speed = Math.max(0, b.speed - 18 * dt);
@@ -3473,6 +3517,37 @@ export class CigGame {
     b.d += b.speed * dt;
     b.y = w.groundY(b.x, b.d) + b.r * 0.92;
     b.roll(0, b.d - pd);
+    this.tx?.tick(dt);   // (a finale runs on past the finish line)
+  }
+
+  // the one thing that was SO close: the smallest missing share among town / size / record / boss / finish -> { kind, missing, frac, text } or null
+  _nearest(cause) {
+    const L = this.L, G = this.G, b = this.ball;
+    let best = null;
+    const add = (kind, missing, frac, text) => { if (frac > 0 && frac < 1 && (!best || frac < best.frac)) best = { kind, missing, frac, text }; };
+    if (!L) {
+      const t = this.totalTons(), rec = this.bestTons || 0;
+      if (rec > t) add('record', rec - t, (rec - t) / rec, '🎯 Rekora ' + fmtTonsShort(rec - t) + ' kaldı');
+      return best;
+    }
+    if (cause === 'win') {
+      if (L.town) {
+        const pct = this.stats.townPct, need = L.town.need;
+        if (pct < need) add('town', Math.ceil(100 * (need - pct)), (need - pct) / need, '🎯 %' + Math.ceil(100 * (need - pct)) + ' daha yıkarsan +1 yıldız');
+        const rec = ((this.ctx?.save || save).cigTownPct?.(L.n) || 0) / 100;
+        if (rec > pct) add('record', Math.ceil(100 * (rec - pct)), (rec - pct) / rec, '🎯 Rekora %' + Math.ceil(100 * (rec - pct)) + ' kaldı');
+      } else {
+        const r = Math.max(G.finalR || 0, b.r);
+        if (r < L.r2) add('size', 2 * (L.r2 - r), (L.r2 - r) / L.r2, '🎯 ' + fmtD(2 * (L.r2 - r)) + ' m daha büyük olsan +1 yıldız');
+      }
+    } else if (cause === 'boss' && G.bossFail) {
+      const m = 2 * (G.bossFail.need - G.bossFail.have);
+      add('boss', m, m / (2 * G.bossFail.need), '🎯 PATRON için ' + fmtD(m) + ' m eksikti');
+    } else {
+      const m = L.length - b.d;
+      add('dist', m, m / L.length, '🎯 Finişe ' + Math.round(m) + ' m kalmıştı');
+    }
+    return best;
   }
 
   // ===================================================================== bot (debug AUTO + balance sims)
@@ -3548,6 +3623,7 @@ export class CigGame {
         if (dd > -pt.rd && dd < look && Math.abs(x - pt.x) < pt.rx + b.r) s -= 6;
       }
       s += this.plus.obs.lane(x, b.r, Math.max(look, 30 + 1.6 * b.speed + 3 * b.r), b.speed, b);   // ÇIĞ ENGELLERİ
+      if (this.bx && !bot.careless) s += this.bx.lane(x);   // PATRON attacks (bot.careless: the check's ball that does not dodge)
       if (this.L) {
         // shrink pads: warm puddles cost more than salt; speed strips pull a little
         for (const h of this.plus.hazards) {
@@ -3573,11 +3649,12 @@ export class CigGame {
     bot.last = bestX;
     const careful = bestS < -20 || this.plus.obs.list.some((o) => !o.gone && o.d > b.d - 2 * b.r && o.d - b.d < look);   // (a hazard ahead: a decent player steers cleanly, the wobble is for the food chase)
     // boss arena: go for the boss
-    if (this.L && this.L.finale.kind === 'boss' && !this.G.finalBroken && w.bossProp && w.bossProp.alive) {
+    if (this.L && this.L.finale.kind === 'boss' && !this.G.finalBroken && w.bossProp && w.bossProp.alive && !(this.bx?.active && !bot.careless)) {
       const bp = w.bossProp, dd = bp.d - b.d;
       if (dd > -b.r * 2 && dd < 90) bestX = clamp(bp.x, -lim, lim);
     }
     // human sloppiness
+    if (this.bx?.fx.shield > 0 && this.bx.fx.shield < 4.5 && !bot.careless) this.firePulse();
     if (bot.noise > 0) bestX += (Math.random() - 0.5) * bot.noise * (2 + b.r) * (careful ? 0.25 : 1);
     return bestX;
   }
@@ -3591,7 +3668,7 @@ function stuckTypes(b) { let n = 0; for (const k in b.stuck) n++; return n; }
 
 function newStats() {
   return { eats: 0, bumps: 0, gates: 0, gatesBroken: 0, maxCombo: 0, goldens: 0, waves: 0, tierT: [], stalls: 0, chunksEaten: 0, kills: 0, bosses: 0, smashes: 0,
-    bounces: 0, hits: 0, obsHits: 0, near: 0, hk: {}, crates: 0, gold: 0, maxChain: 0, maxMul: 1, rivalEaten: 0, time: 0, statues: 0, secret: 0, throne: 0, rolls: 0, townPct: 0 };
+    bounces: 0, hits: 0, obsHits: 0, nearN: 0, near: null, eaten: {}, townChain: 0, finale: '', hk: {}, crates: 0, gold: 0, maxChain: 0, maxMul: 1, rivalEaten: 0, time: 0, statues: 0, secret: 0, throne: 0, rolls: 0, townPct: 0 };
 }
 
 const _stickPos = new THREE.Vector3();

@@ -144,7 +144,10 @@ export class Ball {
     fc.step(0, dt, base, gaze, 0);
     fc.place(0, 0, 0, 0, 1, 1, 1, null);
     e.position.copy(_v); e.up.set(0, 1, 0).applyQuaternion(cam.quaternion); e.lookAt(cam.position);   // (the billboard rides the object matrix: instance data would reach the GPU a frame late)
-    e.scale.copy(ss).multiply(gs); e.updateMatrixWorld();
+    // drawn a ball radius nearer the camera and scaled to match: the same picture on screen, but a swallowed house stuck on the front never covers the face
+    const near = 1 - Math.min(0.5, (ss.x * gs.x) / Math.max(1e-3, cam.position.distanceTo(_v)));
+    e.position.lerpVectors(cam.position, _v, near);
+    e.scale.copy(ss).multiply(gs).multiplyScalar(near); e.updateMatrixWorld();
   }
 
   // Growth punch: a quick springy overshoot of the snowball's scale (peak about 0.9 * a, settles in ~0.25 s).

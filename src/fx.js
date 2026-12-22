@@ -127,6 +127,7 @@ export class Fx {
     this.maxLife = new Float32Array(MAX_PARTS);
     this.size = new Float32Array(MAX_PARTS);
     this.spinA = new Float32Array(MAX_PARTS);
+    this.asp = new Float32Array(MAX_PARTS * 3).fill(1);   // per chunk x/y/z stretch: roof slabs and planks from the same mesh
     this.n = 0;
     this.axis = new THREE.Vector3(0.3, 1, 0.5).normalize();
     this._shk = 0; this._st = 0; this.shakeOff = { x: 0, y: 0 };   // screen-shake hook (see shake())
@@ -405,6 +406,7 @@ export class Fx {
       this.maxLife[i] = this.life[i] = 0.4 + Math.random() * 0.4;
       this.size[i] = size * (0.5 + Math.random());
       this.spinA[i] = Math.random() * 6;
+      this.asp[i * 3] = this.asp[i * 3 + 1] = this.asp[i * 3 + 2] = 1;
       this.parts.setColorAt(i, c);
     }
     this.parts.instanceColor.needsUpdate = true;
@@ -448,7 +450,8 @@ export class Fx {
       const t = this.life[i] / this.maxLife[i];
       _p.set(this.px[o], this.px[o + 1], this.px[o + 2]);
       _q.setFromAxisAngle(this.axis, this.spinA[i]);
-      _s.setScalar(this.size[i] * Math.min(1, t * 3));
+      const sz = this.size[i] * Math.min(1, t * 3), a = this.asp;
+      _s.set(sz * a[o], sz * a[o + 1], sz * a[o + 2]);
       _m.compose(_p, _q, _s);
       this.parts.setMatrixAt(i, _m);
     }
@@ -561,9 +564,35 @@ export class Fx {
       this.maxLife[i] = this.life[i] = 0.8 + Math.random() * 0.7;
       this.size[i] = sz;
       this.spinA[i] = Math.random() * 6;
+      this.asp[i * 3] = this.asp[i * 3 + 1] = this.asp[i * 3 + 2] = 1;
       this.parts.setColorAt(i, c);
     }
     this.parts.instanceColor.needsUpdate = true;
+  }
+
+  // A building coming down (ÇIĞ towns): roof slabs, planks and wall blocks in its own colours from the same instanced chunk mesh, snow puffs off the roof,
+  // lamp sparks from the windows at night. (x, y, z) = its base, r / h = its size; wall = THREE.Color or hex. The caller spaces the calls (80 ms).
+  rubble(x, y, z, r, h, wall, roof, night = false) {
+    if (SU.uLite.value) return;
+    _c2.set(wall);
+    for (let k = 0; k < 14; k++) {
+      const i = this.n < MAX_PARTS ? this.n++ : (Math.random() * MAX_PARTS) | 0;
+      const kind = k < 4 ? 0 : k < 8 ? 1 : 2, a = Math.random() * TAU2, sp = r * (1 + Math.random() * 1.6);
+      this.px[i * 3] = x + Math.cos(a) * r * 0.4; this.px[i * 3 + 1] = y + h * (kind === 0 ? 0.8 : 0.25 + 0.5 * Math.random()); this.px[i * 3 + 2] = z + Math.sin(a) * r * 0.4;
+      this.pv[i * 3] = Math.cos(a) * sp + (x < 0 ? -1 : 1) * r * 0.6; this.pv[i * 3 + 1] = 5 + Math.random() * (5 + h * 0.9); this.pv[i * 3 + 2] = -Math.abs(Math.sin(a)) * sp;   // (away from the street and the camera: never over the way ahead)
+      this.maxLife[i] = this.life[i] = 0.8 + Math.random() * 0.6;
+      this.size[i] = r * (0.11 + Math.random() * 0.08);
+      this.spinA[i] = Math.random() * 6;
+      const o = i * 3;
+      this.asp[o] = kind === 0 ? 2.2 : kind === 1 ? 2.8 : 1; this.asp[o + 1] = kind === 0 ? 0.35 : kind === 1 ? 0.3 : 0.9; this.asp[o + 2] = kind === 0 ? 1.5 : kind === 1 ? 0.4 : 1;
+      this.parts.setColorAt(i, kind === 0 ? _c.setHex(roof) : kind === 1 ? _c.setHex(0x9a6a40) : _c2);
+    }
+    this.parts.instanceColor.needsUpdate = true;
+    for (let k = 0; k < 4; k++) {
+      const a = k * 1.5708 + Math.random();
+      this.puff(x + Math.cos(a) * r * 0.6, y + (k < 2 ? h * 0.85 : r * 0.3), z + Math.sin(a) * r * 0.6, Math.cos(a) * r, 0.6 + r * 0.3, Math.sin(a) * r, r * 0.55, 0.8, k < 3 ? 0xf6faff : _c2, 0.55);
+    }
+    if (night) for (let k = 0; k < 6; k++) this.puff(x + (Math.random() - 0.5) * r, y + h * (0.2 + 0.5 * Math.random()), z + (Math.random() - 0.5) * r, (Math.random() - 0.5) * r * 5, 2 + Math.random() * r * 2, (Math.random() - 0.5) * r * 3, r * 0.12 + 0.2, 0.55, 0xffc84a, 0.95, 1);
   }
 
   // Expanding dust ring of r metres (soft puffs from the shared mist pool, 8 + 3 rising).
@@ -665,6 +694,7 @@ export class Fx {
     this.maxLife[to] = this.maxLife[from];
     this.size[to] = this.size[from];
     this.spinA[to] = this.spinA[from];
+    for (let k = 0; k < 3; k++) this.asp[to * 3 + k] = this.asp[from * 3 + k];
     this.parts.getColorAt(from, _c);
     this.parts.setColorAt(to, _c);
     this.parts.instanceColor.needsUpdate = true;
