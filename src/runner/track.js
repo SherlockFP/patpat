@@ -316,7 +316,7 @@ export class Track {
   setLevel(cfg) {
     for (const p of this.pieces) this._drop(p);
     this.pieces.length = 0;
-    this.level = cfg ? { length: Math.max(120, Math.round(cfg.length || 1000)), boss: !!cfg.boss, id: cfg.id ?? cfg.levelId ?? null } : null;
+    this.level = cfg ? { length: Math.max(120, Math.round(cfg.length || 1000)), boss: !!cfg.boss, id: cfg.id ?? cfg.levelId ?? null, rule: cfg.rule || null } : null;
     this.levelFeatures = cfg && cfg.features ? new Set(cfg.features) : null;
     if (cfg && cfg.hardness != null) this.setHardness(cfg.hardness);
     else if (!cfg) this.setHardness(1);

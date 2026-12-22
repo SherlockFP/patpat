@@ -693,7 +693,7 @@ export class Obstacles {
       if (k.s > ball.s + rr) break;
       if (!k.alive) continue;
       if (!main && k.kind !== 'flake' && k.kind !== 'snow') continue;     // clones only collect flakes and snow
-      if (main && (k.kind === 'dletter' || k.kind === 'mbox') && k.s < ball.s - 1.2) { k.alive = false; this._freePick(k); continue; }      // a big missed glyph / box never hangs between the camera and the ball
+      if (main && (k.kind === 'dletter' || k.kind === 'mbox' || k.kind === 'visit') && k.s < ball.s - 1.2) { k.alive = false; this._freePick(k); continue; }      // a big missed glyph / box never hangs between the camera and the ball
       const ds = cb.s - k.s, du = cb.u - k.u, dh = cb.h - k.h;
       const rad = cb.r + k.rad + (k.kind === 'flake' ? mag : k.kind === 'snow' ? mag * 0.4 : 0);
       if (ds * ds + du * du + dh * dh > rad * rad) continue;

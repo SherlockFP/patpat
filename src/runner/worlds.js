@@ -22,7 +22,7 @@ const DRESS = {
     { m: 'lantern_string', every: 16, x: [1.0, 1.4], sc: [1, 1], y: 0.4, yaw: 'along', both: true },
   ],
   ikiz: [
-    { m: 'flamingo', every: 7, x: [0.8, 5], sc: [1.4, 2], y: -0.1, both: true },
+    { m: 'flamingo', cap: 64, every: 7, x: [0.8, 5], sc: [1.4, 2], y: -0.1, both: true },
     { m: 'salt_cone', every: 15, x: [3, 9], sc: [1.6, 2.8], y: -0.2 },
     { m: 'wood_pier', every: 34, x: [2.6, 3], sc: [1, 1], y: -0.3 },
   ],
@@ -32,7 +32,7 @@ const DRESS = {
     { m: 'torch_niche', every: 12, x: [0.5, 0.7], sc: [1.6, 1.6], y: 0.2, yaw: 'in', both: true },
   ],
   org: [
-    { m: 'organ_pipe', every: 5, x: [1.4, 6], sc: [1.1, 1.9], y: -0.3, both: true, tall: 1.4 },
+    { m: 'organ_pipe', cap: 96, every: 5, x: [1.4, 6], sc: [1.1, 1.9], y: -0.3, both: true, tall: 1.4 },
   ],
   dam: [
     { m: 'house_cottage', every: 14, x: [3.4, 4.4], sc: [0.75, 0.85], y: null, y0: 1.6, yaw: 'in', both: true },
@@ -114,7 +114,8 @@ export function install(Obstacles, KIND, { ev, lanes }) {
         ob.k = k;
         ob.pipes.forEach((p, l) => { if ((ob.up >> l) & 1) this._repart(p, p.u, -0.05, 0, 0, 1.35, 0.12 + 0.62 * k, 1.35); });
       }
-      if (lit) ob.rims.forEach((p, l) => { if (!((ob.up >> l) & 1)) return; const q = 0.9 + 0.22 * this.pulse; this._repart(p, p.u, 0.07 + 2.25 * ob.k, 0, 0, q, 0.6, q); });
+      // (a rim behind the ball would sweep past the lens and fill the screen: gone)
+      if (lit) ob.rims.forEach((p, l) => { if (!((ob.up >> l) & 1)) return; const q = tau < 0 ? 0 : 0.9 + 0.22 * this.pulse; this._repart(p, p.u, 0.07 + 2.25 * ob.k, 0, 0, q, 0.6 * Math.sign(q), q); });
     },
     hit(ob, ball, events, t) {
       const L = lanes();
@@ -182,8 +183,8 @@ export function install(Obstacles, KIND, { ev, lanes }) {
 
   Object.assign(Obstacles.prototype, {
     /** the instance pool of a kit model (made on first use), or null while its pack is not in */
-    _kitPool(name, cap = 40, part = 'geometry') {
-      const key = 'k_' + name + (part === 'spin' ? '_spin' : '');
+    _kitPool(name, cap = 40, part = 'geometry', tag = '') {      // (tag: the roadside keeps its own pool, it must never take the rows' instances)
+      const key = 'k_' + tag + name + (part === 'spin' ? '_spin' : '');
       if (this.pool[key]) return key;
       const K = kit(name), g = K && K[part];
       if (!g) return null;

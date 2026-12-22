@@ -11,6 +11,8 @@ export const SURPRISES = [
 const SEC_KEY = 'patpat.secSeen';
 const secList = () => { try { return JSON.parse(localStorage.getItem(SEC_KEY) || '[]') || []; } catch (e) { return []; } };
 const _v = new THREE.Vector3();
+// the twin leads: abreast of the ball it would be off a phone screen (half width there is ~2 m, the twin 3.5 m to the side)
+const TWIN_LEAD = 11;
 
 export function install(Runner, { RCFG }) {
   Object.assign(Runner.prototype, {
@@ -79,21 +81,24 @@ export function install(Runner, { RCFG }) {
       let W = this.twin;
       if (!on) { if (W) W.mesh.visible = false; return; }
       if (!W) {
-        const mesh = new THREE.Mesh(this.ctx.ball.snow.geometry, new THREE.MeshLambertMaterial({ color: 0xbfe4ff, emissive: 0x2a4a80, transparent: true, opacity: 0.7, depthWrite: false }));
+        const mesh = new THREE.Mesh(this.ctx.ball.snow.geometry, new THREE.MeshLambertMaterial({ color: 0x58b8ff, emissive: 0x1c5aa8 }));
+        // two eyes: at 13 m a plain blue ball read as a pickup, not as you
+        const eg = new THREE.SphereGeometry(0.16, 8, 6), em = new THREE.MeshBasicMaterial({ color: 0x102040 });
+        for (const sx of [-0.34, 0.34]) { const eye = new THREE.Mesh(eg, em); eye.position.set(sx, 0.2, 0.92); mesh.add(eye); }
         mesh.frustumCulled = false; mesh.name = 'twin';
         this.ctx.scene.add(mesh);
         W = this.twin = { mesh, off: 0, events: [], ball: { id: 'twin', s: 0, u: 0, h: 0, r: 0, vs: 0, size: 1 } };
       }
       if (W.off > 0) { W.off -= dt; W.mesh.visible = false; return; }
       const cb = W.ball;
-      cb.s = b.s; cb.u = -b.u; cb.h = b.h; cb.r = b.r; cb.vs = b.vs; cb.size = b.size; cb.duck = b.duck;
+      cb.s = b.s + TWIN_LEAD; cb.u = -b.u; cb.h = b.h; cb.r = b.r; cb.vs = b.vs; cb.size = b.size; cb.duck = b.duck;
       W.events.length = 0;
-      this.obstacles.collide(cb, W.events);
+      if (Math.abs(b.u) > 0.8) this.obstacles.collide(cb, W.events);      // (in the middle lane there is no twin: it must not eat your own line ahead of you)
       for (const e of W.events) {
         if (e.type === 'hit' && !(this.sizeNow() >= (e.toughness ?? 5) + RCFG.smashMargin)) {
           const p = W.mesh.position;
           this.ctx.fx.burst(p.x, p.y, -p.z, 24, 0xbfe4ff, 6, 0.2, 5);
-          W.off = 5; this.float('İKİZ PATLADI!', 'bad'); this.ctx.audio.crash(0.3);
+          W.off = 2.5; this.float('İKİZ PATLADI!', 'bad'); this.ctx.audio.crash(0.3);
           return;
         }
         if (e.type === 'pickup' && (e.kind === 'flake' || e.kind === 'snow')) {
@@ -101,17 +106,17 @@ export function install(Runner, { RCFG }) {
           this.handle(e);
         }
       }
-      this.track.toWorld(b.s, -b.u, b.h + b.r * 0.96, _v);
+      this.track.toWorld(cb.s, -b.u, b.h + b.r * 0.96, _v);
       W.mesh.position.copy(_v);
-      W.mesh.quaternion.copy(this.ctx.ball.spin.quaternion);
-      W.mesh.scale.setScalar(this.rShown);
-      W.mesh.visible = Math.abs(b.u) > 0.5;      // (in the middle lane both are one ball)
+      W.mesh.lookAt(this.ctx.camera.position);
+      W.mesh.scale.setScalar(this.rShown * 1.3);
+      W.mesh.visible = Math.abs(b.u) > 0.8;
     },
 
     disposeTwin() {
       const W = this.twin;
       if (!W) return;
-      this.ctx.scene.remove(W.mesh); W.mesh.material.dispose(); this.twin = null;
+      this.ctx.scene.remove(W.mesh); W.mesh.material.dispose(); const e = W.mesh.children[0]; e?.geometry.dispose(); e?.material.dispose(); this.twin = null;
     },
   });
 }

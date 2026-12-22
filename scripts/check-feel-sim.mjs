@@ -1135,10 +1135,12 @@ function clamp0(x) { return Math.max(0, Math.min(1, x)); }
         org: kinds.has('organ') && ev.some(want.org) })[id]);
   }
   for (const k of ['dam', 'balon', 'dolap']) ok(`section ${k} is laid out in an endless plan`, (() => { for (let seed = 1; seed <= 12; seed++) { const h = make({ seed, forks: false }), r = h.runner; for (let e = 400; e < 7000; e += 300) { r.track.ensure(e); if (r.track.pieces.some((p) => p.secK === k)) return true; r.obstacles.trim(e - 700); r.track.trim(e - 700); } } return false; })() && !!SECS[k]);
-  for (const id of [27, 37, 45, 67, 85]) {
+  for (const id of [13, 27, 37, 45, 67, 85]) {
     const L = levelById(id), h = make({ level: L }), r = h.runner; goLive(h);
-    for (let k = 0; k < 900; k++) step(h);
-    ok(`Macera ${id} (${Object.keys(L.rule || {}).join()}) plays 15 s`, L.rule && r.b.s > 150);
+    const kinds = new Set();
+    for (let k = 0; k < 900; k++) { step(h); if (k % 20 === 0) for (const o of r.obstacles.obs) kinds.add(o.kind); }
+    const rl = rowsTo(r, 900), seen = L.rule?.awn ? kinds.has('awning') : L.rule?.organ ? kinds.has('organ') : L.rule?.doors ? rl.some((x) => x.pat === 'world') : true;      // (the track must carry the rule, not only the runner)
+    ok(`Macera ${id} (${Object.keys(L.rule || {}).join()}) plays 15 s by its rule`, L.rule && r.track.ruleAt(500) === L.rule && seen && r.b.s > 150);
   }
   { const h = make({ seed: 9 }), r = h.runner; goLive(h); const n0 = r.obstacles.obs.length, sorted = () => r.obstacles.obs.every((x, i, o) => !i || o[i - 1].s <= x.s + 1e-9), was = sorted(), p0 = r.obstacles.picks.length; r.obstacles.surprise('golem', r.b.s + 60); r.obstacles.surprise(null, r.b.s + 120); const P = r.obstacles.picks; ok(`surprise: the visitor's gift and the flake shower are on the road (${P.length - p0} pickups, obstacles sorted ${was} -> ${sorted()})`, P.length - p0 > 40 && P.some((k) => k.kind === 'visit') && (!was || sorted())); }
 }
