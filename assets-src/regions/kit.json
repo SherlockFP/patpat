@@ -103,9 +103,9 @@
  },
  {
   "key": "wagon_coal",
-  "height_m": 2.97,
-  "radius_m": 2.04,
-  "tris": null,
+  "height_m": 2.14,
+  "radius_m": 2.14,
+  "tris": 280,
   "region": "bozkir",
   "src": "wagon_cargo",
   "drop": [
@@ -116,9 +116,9 @@
  },
  {
   "key": "wagon_wood",
-  "height_m": 2.97,
-  "radius_m": 2.04,
-  "tris": null,
+  "height_m": 2.08,
+  "radius_m": 2.13,
+  "tris": 280,
   "region": "bozkir",
   "src": "wagon_cargo",
   "drop": [
@@ -129,9 +129,9 @@
  },
  {
   "key": "wagon_gifts",
-  "height_m": 2.97,
-  "radius_m": 2.04,
-  "tris": null,
+  "height_m": 2.13,
+  "radius_m": 2.14,
+  "tris": 304,
   "region": "bozkir",
   "src": "wagon_cargo",
   "drop": [
@@ -143,8 +143,8 @@
  {
   "key": "wagon_tank",
   "height_m": 2.97,
-  "radius_m": 2.04,
-  "tris": null,
+  "radius_m": 2.3,
+  "tris": 276,
   "region": "bozkir",
   "src": "wagon_cargo",
   "drop": [

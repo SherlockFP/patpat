@@ -779,7 +779,7 @@ function buildKit(name) {
   for (const { key, kind, theme, tris, src = key, drop } of JSON.parse(fs.readFileSync(path.join(dir, 'kit.json'), 'utf8'))) {
     const file = path.join(dir, src + '.glb'), { json } = parseGlb(fs.readFileSync(file), file);
     const { pos, col } = bakeGlb(file, { dropNodes: drop });   // (src + drop: a variant of one GLB, e.g. a wagon with one of its loads)
-    if (tris && pos.length !== tris * 9) throw new Error(`${file}: ${pos.length / 9} tris, kit.json says ${tris}`);
+    if (pos.length !== tris * 9) throw new Error(`${file}: ${pos.length / 9} tris, kit.json says ${tris}`);
     const nodes = !!json.skins || json.nodes.some((n) => n.name === 'spin');
     const { posOffset, colOffset, scale, ...size } = appendModel(nodes ? { chunks: [], offset: 0 } : out, { pos, col });
     // same tiers as the Kenney set, by size (0 tiny .. 4 huge)

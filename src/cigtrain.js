@@ -24,7 +24,7 @@ export class CigTrain {
     this.finale = L.n === 60;
     this.cars = (this.finale ? CARS_END : CARS).concat('loco');
     this.side = L.seed & 1 ? 1 : -1;
-    this.from = 0.3 * L.dF;
+    this.from = (this.finale ? 0.22 : 0.3) * L.dF;
     this.d = 0;      // rear end of wagon 0 (wagon i stands at d + i * pitch)
     this.k = 0;      // the next wagon to eat
     this.on = false;
@@ -68,7 +68,7 @@ export class CigTrain {
     if (gap < -pitch - b.r) this.catchUp = true; else if (gap > 6 + b.r) this.catchUp = false;
     let v = 0.97 * g.targetSpeed(planAt(g.L, b.d), true);
     if (this.catchUp) v = Math.max(v, 1.3 * b.speed);
-    else if (gap > 10 + 2 * b.r) v = Math.min(v, 0.75 * b.speed);
+    else if (gap > 10 + 2 * b.r) v = Math.min(v, 0.55 * b.speed);   // (a wagon every 2-3 s for a hunter)
     this.d += v * dt;
     rear = this.d + this.k * pitch;
 
