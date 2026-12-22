@@ -93,14 +93,14 @@
 
 /* the four maps on the title and room cards */
 #ag-root .ag-maps { display: flex; gap: 8px; justify-content: center; flex: none; }
-#ag-root .ag-map { position: relative; flex: 1 1 0; max-width: 64px; height: 52px; padding: 0; overflow: hidden; border: 3px solid var(--ink); border-radius: 14px; box-shadow: 0 4px 0 var(--ink); cursor: pointer; pointer-events: auto; }
+#ag-root .ag-map { position: relative; flex: 1 1 0; max-width: 64px; height: 62px; padding: 0; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; border: 3px solid var(--ink); border-radius: 14px; box-shadow: 0 4px 0 var(--ink); cursor: pointer; pointer-events: auto; }
 #ag-root .ag-map i { position: absolute; inset: 0; }
 #ag-root .ag-map.m-classic i { background: radial-gradient(circle at 30% 35%, #ff9cc0 0 9px, transparent 10px), radial-gradient(circle at 72% 45%, #8ccfff 0 9px, transparent 10px), radial-gradient(circle at 48% 78%, #96e6a8 0 9px, transparent 10px), #eef7ff; }
 #ag-root .ag-map.m-carsi i { background: radial-gradient(circle at 25% 30%, #ffd35a 0 4px, transparent 5px), radial-gradient(circle at 75% 30%, #ff8a4a 0 4px, transparent 5px), linear-gradient(transparent 55%, #d8603f 55% 72%, #9a7b86 72%), #232b60; }
 #ag-root .ag-map.m-bogaz i { background: linear-gradient(transparent 38%, #e8bd90 38% 60%, transparent 60%), linear-gradient(105deg, #eef7ff 0 26%, #3fa6d4 26% 74%, #eef7ff 74%); }
 #ag-root .ag-map.m-kure i { background: radial-gradient(circle at 36% 30%, rgba(255,255,255,.95) 0 5px, transparent 7px), radial-gradient(circle at 50% 46%, #cbb8ff 0 17px, #ffd878 18px 20px, transparent 21px), linear-gradient(transparent 76%, #8a5a34 76%), #3a2440; }
 #ag-root .ag-map.on { border-color: #ffe066; box-shadow: 0 4px 0 var(--ink), 0 0 0 3px #ffe066; transform: translateY(-2px); }
-#ag-root .ag-map.locked i { filter: grayscale(.85) brightness(.55); }
-#ag-root .ag-map small { position: relative; display: block; font-weight: 900; font-size: 12px; color: #fff; text-shadow: 0 2px 0 var(--ink); }
+#ag-root .ag-map.locked i { filter: saturate(.6) brightness(.68); }
+#ag-root .ag-map small { position: relative; display: block; padding: 0 1px; font-weight: 900; font-size: 11px; line-height: 1.1; text-align: center; color: #fff; text-shadow: 0 1px 2px var(--ink), 0 0 4px var(--ink); }
 #ag-root .ag-mapname { margin-top: -2px; font-size: 16px; font-weight: 900; }
 #ag-root .ag-mapname em { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 8px; background: #ff7a2f; font-style: normal; font-size: 11px; vertical-align: 2px; }

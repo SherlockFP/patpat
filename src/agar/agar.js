@@ -2579,7 +2579,9 @@ export class AgarMode {
     for (const m of MAPS) {
       const ok = open.includes(m), b = document.createElement('button'); b.type = 'button'; b.className = 'ag-map m-' + m.id + (ok ? '' : ' locked'); b.dataset.map = m.id;
       b.setAttribute('aria-label', t(m.name)); b.innerHTML = '<i></i>';
-      if (!ok) { const lv = document.createElement('small'); lv.textContent = 'Sv ' + m.unlock; b.appendChild(lv); }
+      if (!ok) { // a locked map shows what is waiting: its name over its own colours, and the level
+        for (const [tag, txt] of [['small', t(m.name)], ['small', '🔒 Sv ' + m.unlock]]) { const e = document.createElement(tag); e.textContent = txt; b.appendChild(e); }
+      }
       b.addEventListener('click', () => {
         this.audio?.init?.(); this.audio?.ui?.('click');
         if (!ok) { this.toast(t(m.name) + ' · Sv ' + m.unlock); return; }
