@@ -8,31 +8,34 @@ const hash = (x, y, z) => { const v = Math.sin(x * 127.1 + y * 311.7 + z * 74.7)
 const speckle = (a, b, k = 9, p = 0.2) => (x, y, z) => (hash(Math.round(x * k), Math.round(y * k), Math.round(z * k)) < p ? b : a);
 const bit = (geo, col, p, r, s) => P(geo, col, p, r, s);
 
-// ---------- Midye Dolma: a mussel that rolls, opens in the air to show its rice and claps shut on landing ----------
+// ---------- Midye Dolma: a stuffed mussel on a lemon-slice wheel; the shell gapes in the air and claps shut on landing ----------
 function midye() {
   // a mussel half: broad rounded back (-z), pointed front (+z), radial ribs
   const shell = (up) => {
     const g = new THREE.SphereGeometry(1, 28, 10, 0, TAU, up ? 0 : Math.PI / 2, Math.PI / 2);
     warp(g, (x, y, z) => 1 + 0.035 * Math.cos(Math.atan2(x, z + 1.2) * 34));
     const a = g.attributes.position;
-    for (let i = 0; i < a.count; i++) { const z = a.getZ(i), k = 1 - 0.34 * Math.max(0, z) ** 2; a.setXYZ(i, a.getX(i) * k * 0.98, a.getY(i) * 0.8 * (1 - 0.2 * Math.max(0, z)), z * 1.2); }
-    return P(g, (x, y) => (Math.abs(y) < 0.13 ? 0xd9d4e8 : Math.abs(Math.sin(Math.atan2(x, 1.4) * 17)) > 0.8 ? 0x5a6a9a : 0x25304f));
+    for (let i = 0; i < a.count; i++) { const z = a.getZ(i), k = 1 - 0.38 * Math.max(0, z) ** 2; a.setXYZ(i, a.getX(i) * k, a.getY(i) * 0.56 * (1 - 0.2 * Math.max(0, z)) + 0.02, z * 1.22); }
+    return P(g, (x, y) => (Math.abs(y - 0.02) < 0.1 ? 0xf2eefc : Math.abs(Math.sin(Math.atan2(x, 1.4) * 17)) > 0.8 ? 0x6a7ab0 : 0x26305a));
   };
-  const rice = [bit(warp(ico(0.8, 3), (x, y, z) => 1 + (hash(x * 9 | 0, y * 9 | 0, z * 9 | 0) - 0.5) * 0.12), speckle(0xfff0c8, 0x8a5a2a, 8, 0.16), [0, 0, -0.05], null, [1, 0.62, 1.15]),
-    bit(new THREE.SphereGeometry(0.42, 10, 6, 0, Math.PI), 0xffe14a, [0.1, 0.45, 0.45], [-1.2, 0, 0.3], [1, 1, 0.5]),
-    bit(ico(0.1, 0), 0x3f9a3a, [-0.35, 0.5, 0.35]), bit(ico(0.08, 0), 0x3f9a3a, [-0.15, 0.52, 0.6])];
-  const b = build([['roll', null], ['rice', rice, [0, 0, 0], 'roll'], ['low', shell(false), [0, 0, -1.2], 'roll'], ['top', shell(true), [0, 0, -1.2], 'roll']]);
-  const st = { o: 0 };
+  const rice = [bit(warp(ico(0.88, 3), (x, y, z) => 1 + (hash(x * 9 | 0, y * 9 | 0, z * 9 | 0) - 0.5) * 0.14), speckle(0xfff3d0, 0x9a6a2a, 8, 0.14), [0, 0.05, -0.05], null, [1, 0.5, 1.18]),
+    bit(new THREE.CylinderGeometry(0.36, 0.36, 0.14, 10, 1, false, 0, Math.PI), 0xffdc2a, [0.1, 0.52, 0.45], [0, 0.5, -0.25]),
+    bit(ico(0.11, 0), 0x3f9a3a, [-0.35, 0.46, 0.35]), bit(ico(0.09, 0), 0x3f9a3a, [-0.12, 0.47, 0.66])];
+  // a whole lemon is the wheel
+  const lemon = [bit(ico(0.44, 2), (x, y, z) => (Math.sin(Math.atan2(y + 0.54, z) * 5) > 0.55 ? 0xfff29a : 0xffd21a), [0, -0.54, 0], null, [1.3, 1, 1]), bit(ico(0.1, 0), 0xd8a800, [0.58, -0.54, 0]), bit(ico(0.1, 0), 0xd8a800, [-0.58, -0.54, 0])];
+  const hinge = [0, 0.14, -1.2];
+  const b = build([['wheel', lemon, [0, -0.54, 0]], ['body', null, [0, 0.14, 0]], ['low', shell(false), [0, 0, 0], 'body'], ['rice', rice, [0, 0, 0], 'body'], ['top', shell(true), hinge, 'body']]);
+  const st = { o: 0.5 };
   return ride(b, toy({ shine: 90, spec: 0x8090c0 }), (p, dt, t, rx) => {
-    const air = rx.air > 0.02, open = air ? 0.66 : rx.combo >= 10 ? 0.2 + 0.08 * Math.sin(t * 26) : rx.speed < 0.1 ? 0.34 + 0.05 * Math.sin(t * 2) : 0;
+    const open = rx.air > 0.02 ? 0.95 : rx.combo >= 10 ? 0.55 + 0.16 * Math.sin(t * 26) : 0.5 + 0.04 * Math.sin(t * 2);
     spring(st, 'o', open, dt, 180, 13);
-    p.top.r.x = -Math.max(0, st.o) - rx.land * 0.12 * Math.abs(Math.sin(rx.land * 12));
-    p.low.r.x = Math.max(0, st.o) * 0.12;
-    const full = Math.PI * 2, cur = p.roll.r.x % full;
-    p.roll.r.x = air || rx.speed < 0.1 ? cur + ((cur > Math.PI ? full : 0) - cur) * Math.min(1, dt * 12) : (rx.dist / 1.0) % full;
+    p.top.r.x = -Math.max(0, st.o - rx.land * 0.8 * Math.abs(Math.cos(rx.land * 5)));
+    p.wheel.r.x = (rx.dist / 0.46) % TAU;
+    p.body.r.set(Math.sin(t * 11) * 0.05 * rx.speed, 0, rx.turn * 0.18);
+    p.body.p.y = p.body.rest.y + Math.min(0.3, rx.air * 0.7) - rx.land * 0.08;
   }, {
     trail: { color: 0xf6e2b0, color2: 0xffffff },
-    rig: [{ m: 'out', s: 'dot', n: 8, rate: 7, cols: [0xfff0c8, 0xffe14a], size: 0.16, up: 0.6, sp: 1.2, life: 0.5, R: 0.95 }],
+    rig: [{ m: 'out', s: 'dot', n: 6, rate: 5, cols: [0xfff0c8, 0xffffff], size: 0.07, up: 0.6, sp: 1.2, life: 0.5, R: 0.95 }],
     snd: { land: ['crash_wood', 1.9, 0.35] },
   });
 }
@@ -41,7 +44,7 @@ function midye() {
 function kumpir() {
   const potato = warp(ico(1, 4), (x, y, z) => 1 + (hash(x * 4 | 0, y * 4 | 0, z * 4 | 0) - 0.5) * 0.05);
   potato.scale(1, 0.92, 1.08);
-  const b = build([['body', P(potato, (x, y, z) => (y < -0.12 + 0.12 * Math.sin(Math.atan2(z, x) * 7) ? [0xc9d2de, 0xf2f6fc, 0x9aa8bc, 0xe2e9f4][hash(x * 7 | 0, y * 7 | 0, z * 7 | 0) * 4 | 0] : speckle(0x9a6434, 0x6a421f, 7, 0.18)(x, y, z)))]]);
+  const b = build([['body', P(potato, (x, y, z) => (Math.abs(x) > 0.66 + 0.07 * Math.sin(Math.atan2(z, y) * 7) ? [0xc9d2de, 0xf2f6fc, 0x9aa8bc, 0xe2e9f4][hash(x * 7 | 0, y * 7 | 0, z * 7 | 0) * 4 | 0] : speckle(0x9a6434, 0x6a421f, 7, 0.18)(x, y, z)))]]);
   const heap = (col, n, a0, rad, y, shape) => Array.from({ length: n }, (_, i) => {
     const a = a0 + (i / n) * 2.4, r = rad * (0.6 + 0.4 * hash(i, a0, 1));
     return bit(shape(), Array.isArray(col) ? col[i % col.length] : col, [Math.cos(a) * r, y + 0.1 * hash(i, 2, a0), Math.sin(a) * r], [hash(i, 1, 1) * 3, hash(i, 2, 2) * 3, 0]);
@@ -144,14 +147,14 @@ function tursu() {
   const cloth = (x, y, z) => ((Math.floor(x * 5) + Math.floor(z * 5)) & 1 ? 0xd8343a : 0xffffff);
   const b = build([
     ...veg.map((g, i) => [`v${i}`, g()]),
-    ['cap', [bit(cyl(0.68, 0.72, 0.2, 16), 0xd8343a, [0, 0.96, 0]), bit(new THREE.CircleGeometry(0.7, 16, 0, TAU).toNonIndexed(), cloth, [0, 1.065, 0], [-Math.PI / 2, 0, 0]), bit(torus(0.7, 0.05, 4, 20), 0xc9a36a, [0, 0.9, 0], [Math.PI / 2, 0, 0])]],
-    ['jar', P(jar, [0xcdeecb, 0.26])],
+    ['cap', [bit(cyl(0.68, 0.72, 0.2, 16), 0xd8343a, [0, 0.96, 0]), bit(new THREE.PlaneGeometry(0.92, 0.92, 5, 5), cloth, [0, 1.065, 0], [-Math.PI / 2, 0, 0]), bit(torus(0.7, 0.05, 4, 20), 0xc9a36a, [0, 0.9, 0], [Math.PI / 2, 0, 0])]],
+    ['jar', P(jar, [0xbfe8b4, 0.32])],
   ]);
   const N = veg.length, pos = new Float32Array(N * 3), vel = new Float32Array(N * 3);
   for (let i = 0; i < N; i++) { const a = i * 2.4; pos.set([Math.cos(a) * 0.45, -0.3 + 0.1 * i, Math.sin(a) * 0.45], i * 3); b.part[`v${i}`].r.set(i, i * 2, i * 0.7); }
   let wasHit = 0;
   return core(b, toy({ alpha: true, shine: 140, spec: 0xffffff }), (p, dt, t, mesh, rx) => {
-    const up = localUp(mesh), n = Math.min(N, 3 + rx.stage), h = Math.min(dt, 0.04), kick = rx.hit > wasHit ? 1 : 0;
+    const up = localUp(mesh), n = Math.min(N, 5 + rx.stage), h = Math.min(dt, 0.04), kick = rx.hit > wasHit ? 1 : 0;
     wasHit = rx.hit;
     for (let i = 0; i < N; i++) {
       const x = p[`v${i}`], j = i * 3;
@@ -184,9 +187,9 @@ function kestane() {
   for (const [i, d] of [[0, 0, 1], [1, 0, 0], [0, 0, -1], [-1, 0, 0]].entries()) {
     const yaw = Math.atan2(d[0], d[2]);
     // a glowing wound and the flap of shell that lifts off it, on four sides so one always faces you
-    cuts.push(bit(ico(0.46, 2), [0xffc040, 0.02], [d[0] * 0.66, 0.34, d[2] * 0.66], [0, yaw, 0], [1, 0.82, 0.78]));
-    const flap = bit(new THREE.SphereGeometry(1.04, 10, 6, -0.5 + Math.PI / 2, 1.0, 0.72, 0.85), skin, [0, 0, 0], [0, yaw, 0]);
-    flaps.push([`f${i}`, flap, [d[0] * 0.62, 0.82, d[2] * 0.62]]);
+    cuts.push(bit(ico(0.58, 2), [0xffc040, 0.02], [d[0] * 0.62, 0.34, d[2] * 0.62], [0, yaw, 0], [0.9, 0.95, 0.82]));
+    const flap = bit(new THREE.SphereGeometry(1.04, 10, 6, -0.5 + Math.PI / 2, 1.0, 0.55, 0.9), skin, [0, 0, 0], [0, yaw, 0]);
+    flaps.push([`f${i}`, flap, [d[0] * 1.03, 0.12, d[2] * 1.03]]);   // hinged at the lower edge: the tip curls out
   }
   const b = build([['body', [P(body, skin), ...cuts]], ...flaps]);
   const material = toy({ glow: 0.4, shine: 110, spec: 0xc8906a });
@@ -196,8 +199,8 @@ function kestane() {
     const heat = spring(st, 'h', Math.min(1, Math.max(rx.speed * 0.7, rx.combo / 12, rx.stage / 4)), dt, 12, 7);
     material.userData.glow.value = 0.35 + heat * 1.3 + 0.12 * Math.sin(t * 9) * heat;
     for (let i = 0; i < 4; i++) {
-      const a = Math.max(0, heat) * 0.75 + 0.1, x = p[`f${i}`];
-      x.r.set(i === 0 ? -a : i === 2 ? a : 0, 0, i === 1 ? a : i === 3 ? -a : 0);
+      const a = Math.max(0, heat) * 0.55 + 0.04, x = p[`f${i}`];
+      x.r.set(i === 0 ? a : i === 2 ? -a : 0, 0, i === 1 ? -a : i === 3 ? a : 0);
     }
     rig[0].rate = heat > 0.5 ? heat * 14 : 0;
   }, { rig, trail: { color: 0xff7a1a, color2: 0xffd25a, glow: true }, snd: { combo: ['snow_crunch', 2.2, 0.5], stage: ['snow_crunch', 2.0, 0.35] } });

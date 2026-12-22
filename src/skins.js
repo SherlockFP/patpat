@@ -11,6 +11,8 @@
 // uv and sample a procedurally painted DataTexture instead (material.map, freed by disposeSkin).
 // Materials are flat-shaded Lambert/Phong; none of them uses a custom onBeforeCompile except 'lav'.
 // Animated skins touch their buffers at <= ~30 Hz and never allocate per frame.
+import { newRx } from './ballreact.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as THREE from 'three';
 import { EFFECT_BALLS, buildEffectBall } from './effectballs.js';
 import { SKIN_SETS, SET_ROWS, BUILT_ROWS } from './skinpacks/catalog.js';
@@ -2778,7 +2780,9 @@ export function loadSkin(id) {
 }
 // Arena draws one InstancedMesh per skin: an upright toy becomes its rest pose (the caller must not spin it: skin.upright)
 function flatten(skin) {
-  const g = skin.ride.mesh.geometry.clone(), material = skin.ride.mesh.material.clone();
+  skin.ride.update(0.1, 0, newRx());   // the resting pose (unreached size stages are tucked away)
+  const g = mergeGeometries([skin.geometry, skin.ride.mesh.geometry]), material = skin.ride.mesh.material.clone();
+  if (skin.face) material.userData.face = true;
   skin.ride.dispose(); skin.geometry.dispose(); skin.material.dispose();
   Object.assign(skin, { geometry: g, material, ride: null, update: undefined, upright: true });
 }

@@ -91,7 +91,7 @@ function yayliKutu() {
 
 // ---------- Banyo Ördeği: bobs on a beach-ball wheel, looks into the turn, puts its sunglasses on at combo 10 ----------
 function ordek() {
-  const S = 1.2, at = [0, -0.12, 0];
+  const S = 1.5, at = [0, -0.16, 0];
   const body = node('ordek', 'body', S, at) || { geo: P(ico(0.75, 2), 0xffd23f, [0, 0.45, 0], null, [1, 0.75, 1.1]), pivot: at };
   const head = node('ordek', 'head', S, at) || { geo: P(ico(0.45, 2), 0xffd23f, [0, 1.2, 0.25]), pivot: [0, 0.75, 0.2] };
   const glasses = node('ordek', 'glasses', S, at) || { geo: P(box(0.8, 0.18, 0.06), 0x14141c, [0, 1.3, 0.72]), pivot: [0, 1.3, 0.72] };
@@ -99,7 +99,7 @@ function ordek() {
     ['wheel', wheel(0.44, 0x4fc3f7, 0xffffff), [0, -0.56, 0]],
     ['duck', null, at],
     ['body', [body.geo], body.pivot, 'duck'], ['head', head.geo, head.pivot, 'duck'], ['glasses', glasses.geo, glasses.pivot, 'head'],
-    ['foam', Array.from({ length: 9 }, (_, i) => { const a = (i / 9) * TAU; return bit(ico(0.17 + 0.07 * hash(i, 1, 2), 1), 0xeaf8ff, [Math.cos(a) * 0.72, -0.16, Math.sin(a) * 0.82]); }), [0, -0.16, 0]],
+    ['foam', Array.from({ length: 9 }, (_, i) => { const a = (i / 9) * TAU; return bit(ico(0.17 + 0.07 * hash(i, 1, 2), 1), 0xeaf8ff, [Math.cos(a) * 0.86, -0.18, Math.sin(a) * 0.98]); }), [0, -0.16, 0]],
   ]);
   const st = { y: 0, q: 1, g: 0 };
   return ride(b, toy({ shine: 90, spec: 0x888888 }), (p, dt, t, rx) => {
@@ -150,7 +150,7 @@ function misket() {
 
 // ---------- İç İçe Bebek: a bigger doll closes round you at every size stage; a hit knocks the top off and the next doll peeks out ----------
 function icIce() {
-  const S = 1.08, at = [0, -0.45, 0];
+  const S = 1.2, at = [0, -0.45, 0];
   const bottom = node('ic_ice', 'bottom', S, at) || { geo: P(lathe([[0.01, 0], [0.7, 0.05], [0.82, 0.5], [0.68, 0.97]], 14), 0x2e7d5b, at), pivot: at };
   const top = node('ic_ice', 'top', S, at) || { geo: P(lathe([[0.68, 0.97], [0.45, 1.35], [0.5, 1.65], [0.01, 2.0]], 14), 0xd8343a, at), pivot: [0, at[1] + 0.97, 0] };
   const inB = node('ic_ice', 'bottom', S * 0.7, [0, -0.3, 0]) || { geo: P(ico(0.4, 1), 0x3a8cff, [0, 0.1, 0]), pivot: [0, -0.3, 0] };

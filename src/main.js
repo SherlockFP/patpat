@@ -1866,7 +1866,7 @@ function hideEnemyBars() {
 // dark rim around the white ball: strengthens with the storm / fog around it so it never melts into the white-blue
 let rimMesh = null;
 function updateBallRim() {
-  if (G.mode !== 'cig' && G.mode !== 'runner') { if (rimMesh) rimMesh.visible = false; return; }
+  if (G.mode !== 'cig' && G.mode !== 'runner' || skin?.ride) { if (rimMesh) rimMesh.visible = false; return; }   // (an upright toy is not a sphere)
   if (!rimMesh) {
     rimMesh = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), new THREE.MeshBasicMaterial({ color: 0x1d3c68, side: THREE.BackSide, transparent: true, opacity: 0, depthWrite: false, fog: false }));
     rimMesh.renderOrder = 2; rimMesh.frustumCulled = false;
