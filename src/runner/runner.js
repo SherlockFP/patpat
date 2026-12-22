@@ -788,7 +788,7 @@ export class Runner {
   /** SHELL's 3-2-1 after a resume: the world waits sec seconds (silently: the caller draws the numbers), nothing swiped meanwhile counts */
   holdFor(sec) {
     if (this.state !== 'play') return;
-    this.countT = Math.max(this.countT, sec); this.countQuiet = true;
+    this.countT = Math.max(this.countT, sec); this.countQuiet = true; this.holding = true;
     this.jumpBufT = 0; this.turnBufT = 0; this.laneBuf = 0; this.laneBufT = 0;
     const i = this.ctx.input;
     if (i.clear) i.clear(); else { i.consumeDx?.(); i.consumeLane?.(); i.consumeJump?.(); i.consumeDive?.(); i.consumeDoubleTap?.(); }
@@ -924,6 +924,7 @@ export class Runner {
     }
     let lane = input.consumeLane();
     if (this.mutInv) lane = -lane;      // TERS DÜNYA
+    if (!counting) this.holding = false; else if (this.holding) lane = 0;
     if (lane && this._fkOpen && !counting) { this.chooseRoad(lane > 0 ? 1 : 0, false); input.endGesture?.(); lane = 0; }      // YOL AYRIMI: here a swipe picks the road
     if (this.wallRun) {
       // a missed turn is already a crash: nothing you do now counts
