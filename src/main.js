@@ -227,6 +227,7 @@ function showVillage(on) {
   if (on) refreshVillage();
   if (!village) return;
   village.group.visible = on;
+  if (scenery?.clouds) scenery.clouds.visible = !on;   // (bright white blocks do not belong to the lobby's evening sky)
   if (on) village.group.position.set(0, ball.y - ball.r * 0.92, -ball.d);
 }
 let menuHot = 0;   // the lobby draws at 15 fps; 30 for 2 s after a touch (a hop, a swipe) so motion stays smooth
@@ -1759,7 +1760,7 @@ let camBank = 0;
 let camZoom = 0;   // extra zoom-out after a tier-up (decays)
 // what cigFraming (cigcam.js, the ÇIĞ camera) and village.framing (the lobby camera) are told; one reused object each
 const camS = { r: 0, rc: 0, d: 0, x: 0, speed: 0, dt: 0, state: '', crushT: 0, finalBroken: false, plan: null, town: null, boss: null, fx: null, aspect: 1 };
-const menuS = { r: 0, gapTop: 0, gapH: 0, H: 0, W: 0, fov: 0, t: 0, dt: 0 };
+const menuS = { r: 0, gapTop: 0, gapH: 0, gapX: 0, H: 0, W: 0, fov: 0, t: 0, dt: 0 };
 function updateCamera(dt, snap = false) {
   if (shake) { shake.step(dt, camera); return; }
   const b = ball;
@@ -1780,7 +1781,7 @@ function updateCamera(dt, snap = false) {
   let L = null;   // the village's own lobby camera: ox / up / back and aimX / aimY / aimZ are offsets from the ball, dy is the view offset
   if (menu && village?.framing) {
     menuS.r = r; menuS.H = window.innerHeight; menuS.W = window.innerWidth; menuS.fov = camera.fov; menuS.t = performance.now() / 1000; menuS.dt = dt;
-    menuS.gapTop = lobbyGap ? lobbyGap.top : 0; menuS.gapH = lobbyGap ? lobbyGap.height : menuS.H;
+    menuS.gapTop = lobbyGap ? lobbyGap.top : 0; menuS.gapH = lobbyGap ? lobbyGap.height : menuS.H; menuS.gapX = lobbyGap ? lobbyGap.left + lobbyGap.width / 2 : 0;
     L = village.framing(menuS);
   }
   if (L) {
@@ -1821,7 +1822,7 @@ function updateCamera(dt, snap = false) {
   // look down the slope: the look-at point follows the slope's drop, so the pitch stays steep over the ball
   const ahead = (8 + r * 2.6) * (F ? F.aheadK : 1);
   _v.set(b.x * 0.92, b.y - (world.baseY(b.d) - world.baseY(b.d + ahead)), -(b.d + ahead));
-  if (L) { _v.set(b.x + L.aimX, b.y + L.aimY, -b.d + L.aimZ); lobbyDy = L.dy; camera.setViewOffset(menuS.W, menuS.H, 0, L.dy, menuS.W, menuS.H); }
+  if (L) { _v.set(b.x + L.aimX, b.y + L.aimY, -b.d + L.aimZ); lobbyDy = L.dy; const z = L.zoom; camera.setViewOffset(menuS.W * z, menuS.H * z, (menuS.W * (z - 1)) / 2 + L.dx, (menuS.H * (z - 1)) / 2 + L.dy, menuS.W, menuS.H); }
   else if (menu) { _v.set(b.x, b.y, -b.d); frameLobbyBall(k); } else if (camera.view) camera.clearViewOffset();
   if (ending) _v.set(b.x, b.y, -b.d);
   if (F) { _v.x += F.aimX; _v.y += F.aimUp; _v.z -= F.aimD; }

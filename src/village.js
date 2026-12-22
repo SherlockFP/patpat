@@ -46,7 +46,7 @@ export class Village {
     this.popId = -1; this.popT = 0; this.popGroup = null; this.ghost = null; this.ghostMat = null;
     this.focusId = null; this.focusK = 0; this.focusAt = null;
     this.ballTop = 0; this.gapTop = 0;
-    this._frame = { back: 8, up: 1.5, ox: 0, aimX: 0, aimY: 1.5, aimZ: -30, dy: 0, fogNear: 70, fogFar: 520 };
+    this._frame = { back: 8, up: 1.5, ox: 0, aimX: 0, aimY: 1.5, aimZ: -30, dy: 0, fogNear: 70, fogFar: 520, dx: 0, zoom: 1 };
     this._t = 0;
     this.litN = 0; this.queue = 0; this.aurora = 0; this.lamps = null; this.show = null; this.sky = null; this.scenery = null;
   }
@@ -92,12 +92,15 @@ export class Village {
   feast() {
     return import('./feast.js').then((m) => { if (this.dead) return null; this.show?.stop(); return (this.show = new m.Feast(this)); });
   }
-  /** The lobby camera (I7): a low level look, the horizon with its peaks ~29 % down, the ball in menus' free strip at 24-32 % of the width. */
+  /** The lobby camera (I7): a low level look, the horizon with its peaks ~29 % down, the ball in menus' free strip at 24-32 % of the width.
+   *  A wide screen (menus.css: two columns) zooms in, looks down from higher and stands a smaller ball in front of the village. */
   framing(s) {
-    const tan = 2 * Math.tan((s.fov * Math.PI) / 360), aspect = s.W / s.H, F = this._frame;
-    const gapH = s.gapH || s.H * 0.3, gapC = s.gapTop ? s.gapTop + gapH * 0.55 : s.H * 0.46;
-    const dist = Math.max(5.2, Math.min(30, Math.max((2 * s.r) / (0.28 * tan * aspect), (2 * s.r * s.H) / (0.86 * gapH * tan))));
-    const k = Math.max(0.07, Math.min(0.2, gapC / s.H - 0.28));
+    const wide = s.W >= s.H * 1.25 && s.H >= 600, zoom = wide ? Math.max(1, Math.min(1.4, s.W / s.H * 0.7)) : 1;   // (the same test as the @media in menus.css)
+    const tan = (2 * Math.tan((s.fov * Math.PI) / 360)) / zoom, aspect = s.W / s.H, F = this._frame;
+    const gapH = s.gapH || s.H * 0.3, gapC = wide ? s.H * 0.75 : s.gapTop ? s.gapTop + gapH * 0.55 : s.H * 0.46;
+    const dist = wide ? Math.max(4, Math.min(30, (2 * s.r) / (0.22 * tan)))   // (the ball is about a fifth of the height)
+      : Math.max(5.2, Math.min(30, Math.max((2 * s.r) / (0.28 * tan * aspect), (2 * s.r * s.H) / (0.86 * gapH * tan))));
+    const k = wide ? 0.32 : Math.max(0.07, Math.min(0.2, gapC / s.H - 0.28));
     this.ballTop = gapC - (s.r * s.H) / (dist * tan);
     this.gapTop = s.gapTop;
     const sway = calmMotion() ? 0 : Math.sin(s.t * 0.23) * 0.3;
@@ -105,17 +108,17 @@ export class Village {
     const want = this.focusId !== null ? 1 : 0;
     this.focusK += (want - this.focusK) * Math.min(1, 1 - Math.exp(-s.dt * 4));
     if (!want && this.focusK < 0.002) this.focusK = 0;
-    let back = dist, up = k * tan * dist, ox = sway, aimX = sway * 0.6, aimY = up, aimZ = -34, dy = s.H / 2 + k * s.H - gapC;
+    let back = dist, up = k * tan * dist, ox = sway, aimX = sway * 0.6, aimY = up, aimZ = -34, dy = s.H / 2 + k * s.H - gapC, dx = wide && s.gapX ? s.W / 2 - s.gapX : 0;
     const q = this.focusAt;
     if (q && this.focusK > 0) {
       const f = this.focusK, h = q.w * 0.9, far = Math.max(12, q.w * 3.6), base = -s.r * 0.92;   // (the ball's centre is 0.92 r above the group)
       back += (far + q.z - back) * f;
       up += (q.y + base + h * 0.5 + far * 0.32 - up) * f;
       ox += (q.x * 0.7 - ox) * f; aimX += (q.x - aimX) * f; aimY += (q.y + base + h * 0.4 - aimY) * f; aimZ += (q.z - aimZ) * f;
-      dy += (s.H * 0.33 - dy) * f;
+      dy += (s.H * 0.33 - dy) * f; dx *= 1 - f;
     }
-    if (this.show) { up += this.show.up; back += this.show.back; ox += this.show.ox; dy -= Math.max(0, s.H * 0.64 - gapC) * this.show.k; }   // (no menu under the village now: it takes the middle)
-    F.back = back; F.up = up; F.ox = ox; F.aimX = aimX; F.aimY = aimY; F.aimZ = aimZ; F.dy = dy;
+    if (this.show) { up += this.show.up; back += this.show.back; ox += this.show.ox; dy -= Math.max(0, s.H * 0.64 - gapC) * this.show.k; dx *= 1 - this.show.k; }   // (no menu under the village now: it takes the middle)
+    F.back = back; F.up = up; F.ox = ox; F.aimX = aimX; F.aimY = aimY; F.aimZ = aimZ; F.dy = dy; F.dx = dx; F.zoom = zoom;
     return F;
   }
   focus(id) {

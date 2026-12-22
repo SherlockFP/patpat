@@ -1272,3 +1272,22 @@ html .fm-main .fm-modes .fm-mode.first.fm-new::after { display: none; }
 .fm-flyer::after { top: auto; bottom: -6px; }
 .fm-lline.new b { white-space: nowrap; flex: none; }
 .fm-lline.new span { flex: 1; text-align: right; }
+
+/* ---- wide screens: the village and its ball on the left, the menu in a column on the right (village.framing has the same test) ---- */
+@media (min-aspect-ratio: 5/4) and (min-height: 600px) {
+  .fm-main { display: grid; grid-template-columns: minmax(0, 1fr) clamp(380px, 30vw, 480px); grid-template-rows: auto auto 1fr auto auto 1fr; padding-right: max(2vw, 16px);
+    background: linear-gradient(90deg, rgba(18, 30, 90, 0) 55%, rgba(18, 30, 90, 0.55) 78%, rgba(18, 30, 90, 0.7) 100%), linear-gradient(180deg, rgba(24, 52, 130, 0.35) 0%, rgba(24, 52, 130, 0) 24%, rgba(18, 36, 104, 0) 80%, rgba(18, 36, 104, 0.4) 100%); }
+  .fm-main.fm-hide { display: none; }
+  .fm-main > .fm-logorow { grid-area: 1 / 1; margin-top: 2vh; }
+  .fm-main > .fm-best { grid-area: 2 / 1; justify-self: center; }
+  .fm-main > .fm-mid { grid-area: 3 / 1 / 7 / 2; }
+  .fm-main > .fm-top { grid-area: 1 / 2; align-self: start; padding-top: 4px; }
+  .fm-main > .fm-info { grid-area: 4 / 2; justify-self: center; width: 100%; max-width: 420px; }
+  .fm-main > .fm-bot { grid-area: 5 / 2; }
+  .fm-main > .fm-aura { grid-area: 3 / 1; }
+  .fm-main .fm-logo { font-size: 84px; }
+  .fm-main .fm-wm { width: clamp(220px, 20vw, 320px); }
+  .fm-main .fm-rail { top: 62%; }
+  .fm-main .fm-rail.l { left: max(16px, calc(50% - 340px)); }
+  .fm-main .fm-rail.r { right: max(16px, calc(50% - 340px)); }
+}
