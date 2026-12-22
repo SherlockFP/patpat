@@ -198,6 +198,7 @@ const snowy = (o) => {
   }
 };
 const groundPal = (base, d) => { let m = _gp.get(d); if (!m) _gp.set(d, m = new Map()); let o = m.get(base); if (!o) { m.set(base, o = Object.assign({}, base, d.ground, d.ground && { checker: false })); snowy(o); } return o; };
+const NO_DEF = {};
 const CH_SKY = { orman: 'dawn', ray: 'canyon', rampa: 'canyon', duello: 'night', kaydirak: 'night' };      // chapter -> sky backdrop (biomes.js setBackdrop); the rest keep the procedural sky
 const SP_RMAX = 0.05;      // set-piece camera: the ball's largest on-screen radius, as a share of the screen height
 const ROUND_KINDS = new Set(['helix', 'halfpipe', 'tube', 'loop', 'corkscrew']);
@@ -308,7 +309,7 @@ export class Runner {
       seed,
       chapterAt: chp ? (s) => chp.at(s) : null,
       gravityAt: chp ? (s) => (chp.at(s).def.lowg ? RCFG.gravity * 0.5 : RCFG.gravity) : null,      // AY ZIPLAMASI: pad / spring arcs and flake arcs match the floaty jump
-      palette: chp ? (s) => { const q = this.track?.secAt?.(s), d = q && SECS[q.k].ground ? SECS[q.k] : chp.at(s).def; return groundPal(trackPalette(s), d); } : trackPalette,      // (a running section may repaint the road)
+      palette: chp ? (s) => { const q = this.track?.secAt?.(s), d = q && SECS[q.k].ground ? SECS[q.k] : chp.at(s).def; return groundPal(trackPalette(s), d); } : (s) => groundPal(trackPalette(s), NO_DEF),      // (a running section may repaint the road)
       forkPalette: (d) => { const b = (Biomes.BIOMES[BIO_IX[d.biome]] || Biomes.BIOMES[0]).track; return groundPal(b, d); },
       plainTo: fast ? 400 : 300, lenK: fast ? 1.2 : 1,
       speedAt: pace,

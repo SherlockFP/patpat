@@ -52,11 +52,11 @@ function gear() {
   return G;
 }
 
-const CSS = `.rn-boss{position:fixed;left:0;right:0;top:calc(env(safe-area-inset-top,0px) + 94px);z-index:4;display:flex;flex-direction:column;align-items:center;gap:5px;pointer-events:none;font-weight:900;color:#fff;text-shadow:0 2px 0 #14264d}
+const CSS = `.rn-boss{position:fixed;left:0;right:0;top:calc(env(safe-area-inset-top,0px) + 74px);z-index:4;display:flex;flex-direction:column;align-items:center;gap:3px;pointer-events:none;font-weight:900;color:#fff;text-shadow:0 2px 0 #14264d}
 .rn-boss[hidden]{display:none}
-.rn-boss b{font-size:17px;letter-spacing:.04em}
-.rn-boss .hp{display:flex;gap:4px;width:min(62vw,300px)}.rn-boss .hp i{flex:1;height:11px;border-radius:6px;background:#ff5a4d;box-shadow:0 0 0 2px #14264d}.rn-boss .hp i.off{background:#3b4a72}
-.rn-boss .me{font-size:19px;letter-spacing:3px}
+.rn-boss b{font-size:14px;letter-spacing:.04em;padding:2px 12px;border-radius:12px;background:rgba(13,31,60,.82);text-shadow:none}
+.rn-boss .hp{display:flex;gap:4px;width:min(50vw,240px)}.rn-boss .hp i{flex:1;height:11px;border-radius:6px;background:#ff5a4d;box-shadow:0 0 0 2px #14264d}.rn-boss .hp i.off{background:#3b4a72}
+.rn-boss .me{position:absolute;right:10px;top:26px;font-size:15px;letter-spacing:1px}
 .rn-boss em{position:fixed;left:0;right:0;top:60%;font-style:normal;font-size:23px;color:#ffe45c;min-height:28px;text-align:center;padding:0 10px}`;
 function panel(name, hp) {
   if (typeof document === 'undefined') return null;

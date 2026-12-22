@@ -23,7 +23,8 @@ const bad = [], miss = [];
 const ok = (c, m) => { if (!c) bad.push(m); }, aim = (c, m) => { if (!c) miss.push(m); };
 for (const n of NS) {
   const I = R.idle[n], Gr = R.greedy[n];
-  if (n <= 3) ok(I.every((r) => r.win && r.end !== 'crash' && r.end !== 'wave'), `dag${n}: idle must win every run (${I.map((r) => r.end)})`);
+  if (n <= 2) ok(I.every((r) => r.win && r.end !== 'crash' && r.end !== 'wave'), `dag${n}: idle must win every run (${I.map((r) => r.end)})`);
+  if (n === 3) ok(Gr.every((r) => r.win) && I.some((r) => !r.win), `dag3: from here on steering decides: the steering ball wins (${Gr.map((r) => r.end)}), a hands-off ball does not always (${I.map((r) => r.end)})`);   // (was: idle wins dag3 too; the playtest found that nobody learned to steer)
   const ip = avg(I.filter((r) => r.win).map((r) => r.pct));
   for (const r of I.concat(Gr)) ok(r.win || !r.fb, `dag${n}: a run was lost in the town (${r.end})`);
   if (n >= 3) aim(ip >= 40 && ip <= 75, `dag${n}: idle town ${fmt(ip)}${w0(ip)} (want 40-75)`);

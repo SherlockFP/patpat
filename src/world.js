@@ -1689,6 +1689,7 @@ export class World {
       spr.scale.set(lw, lw * 0.3, 1);
       spr.position.set(0, this.groundY(0, d) + 7 + tier * 3.2 + lw * 0.2, -d);
       this.group.add(spr);
+      this.finTag = spr; this.finD = d;
     }
   }
 
@@ -2346,6 +2347,7 @@ export class World {
     // gate / fork / statue label sprites: one draw call each, so only the ones in a readable range
     const gs = this.gates, lb = this.labels;
     for (let i = 0; i < gs.length; i++) { const g = gs[i]; if (g.label && !g.broken) g.label.visible = g.d - ballD < LABEL_D && g.d - ballD > -25; }
+    if (this.finTag) this.finTag.visible = this.finD - ballD > 2.5 * this.ballR;
     for (let i = 0; i < lb.length; i++) { const p = lb[i]; if (p.tag) p.tag.visible = p.d - ballD < LABEL_D && p.d - ballD > 1.8 * this.ballR; }   // (gone before it slides over the ball's face)
   }
 
