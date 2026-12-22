@@ -199,10 +199,9 @@
 .fm-mr .mb i { display: block; height: 100%; background: linear-gradient(90deg, #8dff9a, #2fc13f); }
 .fm-mr .mn { flex: none; min-width: 34px; text-align: right; font-size: 11px; color: #cfe2ff; }
 .fm-mr.done { background: rgba(255, 207, 58, 0.22); }
-.fm-mr.claim { background: rgba(255, 207, 58, 0.34); animation: fmGlowPulse 1.4s ease-in-out infinite; }
+.fm-mr.claim { background: rgba(255, 207, 58, 0.34); }
 .fm-mr.got { opacity: 0.6; }
-.fm-ichip.hot { background: linear-gradient(180deg, #ff9a52, var(--orange)); animation: fmGlowPulse 1.4s ease-in-out infinite; cursor: pointer; }
-@keyframes fmGlowPulse { 0%, 100% { filter: brightness(1); } 50% { filter: brightness(1.25); } }
+.fm-ichip.hot { background: linear-gradient(180deg, #ff9a52, var(--orange)); cursor: pointer; }
 @keyframes fmIdleBob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
 .fm-main .fm-play { animation: fmIdleBob 2.6s ease-in-out infinite; }
 .fm-main .fm-arena .ico { display: inline-block; animation: fmIdleBob 3.1s ease-in-out infinite; }
@@ -247,7 +246,7 @@
 }
 .fm-play small { display: block; margin-top: 4px; font-size: 20px; letter-spacing: 0.16em; color: #1f4a0d; text-shadow: none; opacity: 0.9; }
 .fm-play::after { content: ""; position: absolute; top: -20%; bottom: -20%; left: -60%; width: 34%; background: linear-gradient(100deg, rgba(255, 255, 255, 0), rgba(255, 255, 255, 0.7), rgba(255, 255, 255, 0)); transform: skewX(-20deg); animation: fmShine 3.8s ease-in-out infinite; pointer-events: none; }
-@keyframes fmShine { 0%, 55% { left: -60%; } 80%, 100% { left: 130%; } }
+@keyframes fmShine { 0%, 55% { transform: translateX(0) skewX(-20deg); } 80%, 100% { transform: translateX(560%) skewX(-20deg); } }   /* (transform, not 'left': no layout each frame) */
 .fm-play:active { transform: translateY(6px); box-shadow: 0 2px 0 #2f7a14, 0 4px 8px rgba(10, 30, 60, 0.3), inset 0 4px 0 rgba(255, 255, 255, 0.6); }
 .fm-secrow { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; width: min(100%, 400px); align-items: start; }
 .fm-sb { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; width: 100%; min-width: 0; margin: 0; gap: 3px; padding: 0; border: 0; background: none; cursor: pointer; --c1: #ffb347; --c2: #ff7a2f; --sh: #a8400f; }
@@ -552,7 +551,6 @@
 .fm-info.cmp { padding: 6px 12px; gap: 0; margin-bottom: 14px; }
 .fm-info.cmp .fm-mrows, .fm-info.cmp .fm-hgoal, .fm-info.cmp .fm-ihead { display: none; }
 .fm-info.cmp .fm-sum { display: flex; }
-.fm-info.cmp.hot { animation: fmGlowPulse 1.4s ease-in-out infinite; }
 .fm-bot, .fm-secrow { z-index: 3; }
 .fm-sb, .fm-play, .fm-arena { touch-action: manipulation; }
 .fm-titles:has(.fm-diarybtn) { display: flex; flex-wrap: wrap; align-items: center; column-gap: 10px; }
@@ -1017,7 +1015,7 @@
 .fm-rbtns .row .fm-btn { font-size: 15px; padding-left: 6px; padding-right: 6px; white-space: nowrap; letter-spacing: 0.02em; }
 .fm-rgoal .gs { font-size: 16px; }
 .fm-rgoal.miss .gs { color: rgba(255, 255, 255, 0.3); }
-@keyframes fmClaim { 0%, 100% { transform: scale(1) translateY(0); box-shadow: 0 0 6px 1px rgba(255, 154, 58, 0.6); } 12% { transform: scale(1.12) translateY(-3px); box-shadow: 0 0 16px 5px rgba(255, 207, 58, 0.95); } 24% { transform: scale(1) translateY(0); } 40% { box-shadow: 0 0 14px 4px rgba(255, 207, 58, 0.8); } 70% { box-shadow: 0 0 6px 1px rgba(255, 154, 58, 0.6); } }
+@keyframes fmClaim { 0%, 24%, 100% { transform: scale(1) translateY(0); } 12% { transform: scale(1.12) translateY(-3px); } }
 .fm-sum .sr.rdy { animation: fmClaim 2s ease-in-out infinite; border: 2px solid #fff3b0; }
 
 /* ---- compact centre: GÜNLÜK summary + SIRADAKİ HEDEF in ONE card; BUGÜN chips live in side rails ---- */
@@ -1197,8 +1195,7 @@ html .fm-main .fm-modes .fm-mode.first.fm-new::after { display: none; }
 
 /* =============================================================== KÖYÜ IŞIT (lantern.js): the strip, the result line, the book, the chapter card, the feast */
 .fm-lstrip { display: flex; align-items: stretch; gap: 6px; width: min(100%, 380px); flex: none; padding: 4px 5px; border-radius: 17px; border: 3px solid var(--ink); background: linear-gradient(180deg, #2c3f7e, #1b2a5c); box-shadow: 0 4px 0 var(--ink2), 0 0 14px rgba(255, 176, 70, 0.35); }
-.fm-lstrip.lit { animation: fmLantern 0.8s ease-in-out infinite; }
-@keyframes fmLantern { 50% { box-shadow: 0 4px 0 var(--ink2), 0 0 26px 6px rgba(255, 190, 80, 0.8); } }
+.fm-lstrip.lit { box-shadow: 0 4px 0 var(--ink2), 0 0 18px 4px rgba(255, 190, 80, 0.8); }   /* (a steady glow: no repaint loop over the canvas) */
 .fm-lstrip .lbk { flex: 1; min-width: 0; min-height: 40px; display: flex; align-items: center; gap: 8px; padding: 0 2px; border: 0; background: none; cursor: pointer; text-align: left; color: #fff; }
 /* the lantern icon is drawn, not an emoji: it reads the same on every phone */
 .fm-lstrip .lic, .fm-lline i { position: relative; flex: none; width: 22px; height: 28px; border-radius: 9px; border: 2.5px solid var(--ink); background: radial-gradient(circle at 50% 55%, #fff3b0 0 18%, #ffc04a 45%, #f2731c 100%); box-shadow: 0 0 12px 3px rgba(255, 170, 60, 0.7); }
@@ -1293,4 +1290,9 @@ html .fm-main .fm-modes .fm-mode.first.fm-new::after { display: none; }
 }
 @media (min-aspect-ratio: 5/4) and (min-height: 600px) {
   .fm-ov.fm-p-village { top: 0; left: auto; width: clamp(400px, 32vw, 520px); border-radius: 0; border-top: 0; border-left: 3px solid var(--ink); }
+}
+
+/* wide screens: a panel is a sheet over the dimmed village, not a pale full-screen phone column (the village builder keeps its own side sheet) */
+@media (min-width: 900px) and (min-height: 600px) {
+  .fm-ov:not(.fm-p-village) { left: max(0px, 50% - 340px); right: max(0px, 50% - 340px); box-shadow: 0 0 0 100vmax rgba(8, 20, 45, 0.55); border-left: 3px solid var(--ink); border-right: 3px solid var(--ink); }
 }

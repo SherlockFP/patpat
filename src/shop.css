@@ -649,3 +649,9 @@
   .cs-filt .cs-chip { flex: 1 0 auto; padding-left: 7px; padding-right: 7px; }
 }
 .cs-tabs { max-width: 520px; margin-left: auto; margin-right: auto; }
+
+/* wide screens: the wardrobe is a sheet over the dimmed village, 4-5 cards a row */
+@media (min-width: 1000px) and (min-height: 600px) {
+  .cs-root { left: max(0px, 50% - 470px); right: max(0px, 50% - 470px); box-shadow: 0 0 0 100vmax rgba(8, 20, 45, 0.55); border-left: 3px solid var(--ink); border-right: 3px solid var(--ink); }
+  .cs-grid { grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); max-width: 900px; }
+}

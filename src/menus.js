@@ -2223,6 +2223,7 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
     host.appendChild(ov);
     if (ov.scrollHeight > ov.clientHeight + 1) ov.classList.add('tight');   // the tallest cards (3 stars + chest + perfect + unlock lines) shrink to one screen instead of clipping RETRY
     resultEl = ov;
+    ov.dataset.t = performance.now();
     if (stars === 0) sfx('back');
     return { close: closeResult };
   }
@@ -2265,6 +2266,7 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
     ov.appendChild(btns);
     host.appendChild(ov);
     resultEl = ov;
+    ov.dataset.t = performance.now();
     sfx('back');
     return { close: closeResult };
   }

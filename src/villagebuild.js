@@ -421,12 +421,13 @@ export const builder = {
     this.paint();
     const woke = this.plan?.houses.filter((h) => h.at > before && h.at <= n).pop();
     if (woke && single) this.life?.cheer(woke);
-    if (this.st && this.plan.houses.some((h) => h.at > before && h.at <= n)) this.rebuild(this.st);
+    // a single lantern lights its house at once; the old-save wave only repaints and rebuilds once at its end (a re-merge per lamp stuttered)
+    if (this.st && (single ? woke : n >= this.queue)) this.rebuild(this.st);
     this.light(this.scenery);
     this.onStep?.(n, n >= this.queue);
   },
   _lampStep(dt, camera) {
-    if (!this.lamps || !this.queue || this.litN >= this.queue) return;
+    if (this.hold || !this.lamps || !this.queue || this.litN >= this.queue) return;
     if (!this.wave) return this._fly(camera, dt);
     this.waveK += Math.min(dt, 0.1) * this.wave;   // (an old save: the whole village lights in ~5 s)
     const n = Math.min(this.queue, Math.floor(this.waveK));
