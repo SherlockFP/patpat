@@ -2,6 +2,7 @@
 // bosses.js runs the fight; an entry here adds hooks (`f` = the BossFight): build(f, mesh, gear) / start(f) / tired(f, dt) -> 'hit' | 'miss' /
 // end(f) / anim(f, hazard) / pose(f, dt) / finale(f, dt) -> true when over / dispose(f). aim(f) = where the ball has to be (check-bosses' bot).
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { LANES } from './track.js';
 import { kit } from '../assets.js';
 import { cloneYeti } from '../glb.js';
@@ -19,11 +20,12 @@ const model = (key, mat) => { const m = new THREE.Mesh(kit(key).geometry, mat); 
 let G = null;      // built once: a retry links nothing
 function gear() {
   return G ||= {
-    ghost: flat(0x22e6ff, 0.5), eye: new THREE.MeshBasicMaterial({ color: 0x14264d, fog: false }),
+    ghost: flat(0x7ff6ff, 0.85), eye: new THREE.MeshBasicMaterial({ color: 0x14264d, fog: false }),
     ball: new THREE.IcosahedronGeometry(1, 2), dot: new THREE.SphereGeometry(0.14, 8, 6),
     pad: new THREE.TorusGeometry(1.15, 0.16, 6, 32).rotateX(Math.PI / 2), padMat: new THREE.MeshBasicMaterial({ color: 0x22e6ff, fog: false }),
     arrow: new THREE.CircleGeometry(0.8, 3).rotateX(-Math.PI / 2).rotateY(Math.PI / 2),      // points up the road
-    print: new THREE.CircleGeometry(0.62, 12).rotateX(-Math.PI / 2), printMat: flat(0x8ff0ff, 0.85),
+    printMat: flat(0x8ff0ff, 0.9),
+    print: mergeGeometries([[0, 0.12, 0.36], [-0.34, -0.36, 0.13], [0, -0.48, 0.14], [0.34, -0.36, 0.13]].map(([x, z, r]) => new THREE.CircleGeometry(r, 8).rotateX(-Math.PI / 2).translate(x, 0, z))),      // a paw: pad + three toes (toes up the road)
   };
 }
 
@@ -49,7 +51,7 @@ const sweets = {
       if (w.got || f.t < w.at) continue;
       if (w.rel === 99) { w.rel = 14; f.arm = 1; f.r.ctx.audio.bump?.(0.5); }
       w.rel -= 11 * dt;
-      m.visible = true;
+      m.visible = true; m.scale.setScalar(1.3);
       place(f.r.track, m, b.s + w.rel, LANES[w.lane], Math.abs(Math.sin(w.rel * 0.8)) * 0.7);
       if (w.rel < 0.9 && w.rel > -0.6 && Math.abs(b.u - LANES[w.lane]) < 1.35 && b.h < 1.8) {
         const r = f.r;
@@ -72,22 +74,24 @@ const sweets = {
 };
 
 // ---------- 9) BAS BABA: the act's neon mirror. Your twin comes back: steer so that the TWIN runs into him ----------
+const TW = 13;     // the twin rolls this far ahead: only that far do both side lanes fit a phone screen
+const IN = 0.65;   // ... and he and the twin stand a little inside the outer lanes, or the camera cuts them off
 const mirror = {
   start(f) { f.lane = f.rand(2) ? 0 : 2; },
   tired(f, dt) {
     const b = f.r.b, k = Math.min(1, f.t / 3);
-    f.rel = f.t < 3 ? 15 * (1 - k) + 1.2 * k : 1.2 - (f.t - 3) * 5;
-    f.u += (LANES[f.lane] - f.u) * Math.min(1, dt * 6);
-    if (Math.abs(-b.u - f.u) < 1.2 && f.rel < 2.2 && f.rel > -2) return 'hit';
-    return f.rel < -2.5 ? 'miss' : undefined;
+    f.rel = f.t < 3 ? 22 * (1 - k) + (TW + 2) * k : TW + 2 - (f.t - 3) * 5;
+    f.u += (LANES[f.lane] * IN - f.u) * Math.min(1, dt * 6);
+    if (Math.abs(-b.u * IN - f.u) < 0.8 && f.rel < TW + 1.2 && f.rel > TW - 2) return 'hit';
+    return f.rel < TW - 3 ? 'miss' : undefined;
   },
   pose(f) {
     const on = f.state === 'tired', r = f.r, b = r.b, tr = r.track;
     f.twin.visible = f.pad.visible = f.arrows.visible = on;
     if (!on) return;
     const R = r.rShown || 1, u = -LANES[f.lane], pulse = 1 + 0.12 * Math.sin(f.time * 12);
-    place(tr, f.twin, b.s, -b.u, R + b.h);
-    f.twin.scale.setScalar(R);
+    place(tr, f.twin, b.s + TW, -b.u * IN, R + b.h);
+    f.twin.scale.setScalar(R * 1.7);
     place(tr, f.pad, b.s + 3.2, u, 0.14);      // where YOU have to be
     f.pad.scale.setScalar(pulse);
     for (let i = 0; i < 3; i++) {
@@ -109,7 +113,7 @@ const follow = {
     f.u += (LANES[f.lane] - f.u) * Math.min(1, dt * 7);
     const inPrints = Math.abs(b.u - f.u) < 1.25;
     f.p = clamp(f.p + (inPrints ? dt : -dt), 0, NEED);
-    f.rel += (9 - 7.6 * (f.p / NEED) - f.rel) * Math.min(1, dt * 6);
+    f.rel += (9 - 5.8 * (f.p / NEED) - f.rel) * Math.min(1, dt * 6);
     if (f.p > NEED / 2 && !f.half) { f.half = true; f.say('YAKLAŞIYORSUN!', 1); }
     if (f.p >= NEED) return 'hit';
     return f.t > 8 ? 'miss' : undefined;
@@ -119,9 +123,11 @@ const follow = {
 
 /** the Yeti's own body: the game's skinned model (the one that chased you all along), a satchel on his hip */
 function buildYeti(f, mesh) {
+  // shortcut: with yeti.glb missing only his satchel shows (the file ships with the app and loads before the menu); add a stand-in if it ever becomes lazy
   const gl = cloneYeti(), g = gear(), r = f.r;
+  r.rainT = Infinity;      // (the act's kor rain is the Yeti's own attack here: the road rule stays quiet)
   const mat = f.ymat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, emissive: 0x0a1630 });
-  mat.color.copy(r.yeti?.tint || mat.color.setRGB(2, 1.95, 2));
+  mat.color.copy(r.yeti?.tint || mat.color.setRGB(2, 1.95, 2)).multiply(new THREE.Color(0.82, 1.08, 1.45));      // (icy: the lava light turned his cream fur pink)
   if (gl) {
     gl.model.traverse((o) => { if (o.isMesh) { o.material = mat; o.frustumCulled = false; } });
     gl.model.scale.setScalar(5.4 / 3.34);
@@ -141,7 +147,7 @@ function yetiPose(f, dt = 0) {
   const sit = f.state === 'die', tired = f.state === 'tired';
   if (f.run) f.run.timeScale = sit ? 0 : tired ? 0.55 : f.shake ? 2.4 : 1.2;
   f.mixer?.update(dt);
-  f.ymat.emissive.setRGB(0.04 + f.flash * 0.7, 0.085 * (1 - f.flash) + f.flash * 0.7, 0.19 * (1 - f.flash) + f.flash * 0.7);
+  f.ymat.emissive.setRGB(0.1 + f.flash * 0.6, 0.2 + f.flash * 0.5, 0.34 + f.flash * 0.4);      // (icy fill: under lava light he went mauve)
   // footprints: the trail he leaves while you chase it
   const b = f.r.b, tr = f.r.track;
   let n = 0;
@@ -151,8 +157,8 @@ function yetiPose(f, dt = 0) {
     for (let d = 1.4; d < f.rel - 1 && n < PRINTS; d += 1.5) {
       let u = f.u;
       for (const p of f.trail) if (p[0] >= b.s + d) { u = p[1]; break; }
-      tr.frame(b.s + d, _f); tr.toWorld(b.s + d, u + (n & 1 ? 0.3 : -0.3), 0.1, _v);
-      f.prints.setMatrixAt(n++, _m.compose(_v, _q.identity(), _s.set(1, 1, 1.45)));
+      tr.frame(b.s + d, _f); tr.toWorld(b.s + d, u + (n & 1 ? 0.35 : -0.35), 0.1, _v);
+      f.prints.setMatrixAt(n++, _m.compose(_v, _q.identity(), _s.setScalar(1.35)));
     }
     f.prints.instanceMatrix.needsUpdate = true;
   }
@@ -162,7 +168,7 @@ function yetiPose(f, dt = 0) {
 /** no fall, no defeat: he stops, puffs, and (level 100) holds out the invitation */
 function yetiFinale(f, dt) {
   const r = f.r, b = r.b, tr = r.track, last = !f.hard, t = f.t, k = Math.min(1, dt * 3);
-  f.rel += (6.5 - f.rel) * k; f.u += (0 - f.u) * k; f.y += (0 - f.y) * k;
+  f.rel += (7.5 - f.rel) * k; f.u += (b.u - f.u) * k; f.y += (0 - f.y) * k;
   const say = (at, text, secs) => { if (t >= at && t - dt < at) f.say(text, secs); };
   say(0.3, 'UF... PUF... DUR BİR!', 1.5);
   if (last) {
@@ -171,8 +177,8 @@ function yetiFinale(f, dt) {
     if (t > 1.9) {
       const q = Math.min(1, (t - 1.9) / 0.8), e = 1 - (1 - q) * (1 - q);
       f.letter.visible = true;
-      place(tr, f.letter, b.s + f.rel - 3 * e, 1.4 * (1 - e), 1.2 + 1.6 * e + 0.15 * Math.sin(f.time * 3));
-      f.letter.scale.setScalar(0.3 + 1.1 * e);
+      place(tr, f.letter, b.s + f.rel - 3.6 * e, b.u + 1.4 * (1 - e), 1.6 - 0.2 * e + 0.12 * Math.sin(f.time * 3));      // (held out below his face, over the ball)
+      f.letter.scale.setScalar(0.3 + 0.6 * e);
     }
     if (t >= 3.5 && t - dt < 3.5) {
       r.ctx.menus?.confetti?.(160); r.ctx.audio.win?.(); r.ctx.platform.haptic('success'); f.burstAt(f.rel - 3, 0, 3, 30);
@@ -181,7 +187,7 @@ function yetiFinale(f, dt) {
     }
   } else {
     say(1.9, 'ZİRVEDE GÖRÜŞÜRÜZ!', 2);
-    if (t > 2.4) { const q = Math.min(1, (t - 2.4) / 1.4); f.rel = 6.5 + 40 * q * q; f.y = Math.abs(Math.sin(q * 9)) * 1.5; }
+    if (t > 2.4) { const q = Math.min(1, (t - 2.4) / 1.4); f.rel = 7.5 + 40 * q * q; f.y = Math.abs(Math.sin(q * 9)) * 1.5; }
   }
   return t > (last ? 6.6 : 4);
 }
