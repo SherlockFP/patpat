@@ -2189,7 +2189,7 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
     if (chips.length) {
       const rc = el('div', 'fm-rchips');
       // the hero (size / town) and the reward sentences (loot, trophy, boss prize) own a full row: in a third of a 390 px card they were cut off
-      const hero = /^(⚪|🏘️)/.test(chips[0]) ? 1 : 0, long = chips.filter((c, i) => i >= hero && /^(✨|🏆|👑)/.test(c)), list = chips.filter((c) => !long.includes(c));
+      const long = chips.filter((c) => /^(✨|🏆|👑|🎯)/.test(c)), list = chips.filter((c) => !long.includes(c)), hero = /^(⚪|🏘️)/.test(list[0] || '') ? 1 : 0;
       const nh = list.length - hero, cols = nh <= 3 ? Math.max(1, nh) : (nh % 2 === 0 && nh !== 6 ? 2 : 3);
       rc.style.cssText = `display:grid;grid-template-columns:repeat(${cols},minmax(0,1fr));gap:6px;justify-items:stretch;width:min(calc(100% - 24px),380px);margin-left:auto;margin-right:auto`;
       list.concat(long).forEach((c, i) => {

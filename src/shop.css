@@ -635,3 +635,16 @@
 .cs-vhow:empty { display: none; }
 .cs-mode { align-self: center; font-size: 10px; font-weight: 900; letter-spacing: 0.06em; color: #3f5a85; }
 .cs-grid:has(.cs-shelf) { grid-auto-rows: auto; }   /* (equal 1fr rows would make a shelf title as tall as a card) */
+
+/* 44 px hit areas (the chips keep their size: an ::after carries the extra) */
+.cs-tabs .cs-tab, .cs-vb { min-height: 44px; }
+.cs-chip { position: relative; }
+.cs-chip::after { content: ''; position: absolute; inset: -9px -3px; }
+.cs-filt { padding-top: 9px; padding-bottom: 9px; margin-top: -3px; margin-bottom: -5px; }   /* (the scroller clips what sticks out of it) */
+/* 320 px phones: the ability text is one full-width line under the preview (shop.js moves it there), the four filters fit or wrap */
+@media (max-width: 359px) {
+  .cs-vabil.below { max-width: 488px; width: calc(100% - 32px); box-sizing: border-box; margin: 0 auto 6px; flex: none; text-align: center; }
+  .cs-view.hidden + .cs-vabil { display: none; }
+  .cs-filt { flex-wrap: wrap; row-gap: 14px; padding-left: 12px; padding-right: 12px; }
+  .cs-filt .cs-chip { flex: 1 0 auto; padding-left: 7px; padding-right: 7px; }
+}

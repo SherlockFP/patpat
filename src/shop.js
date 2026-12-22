@@ -401,6 +401,7 @@ export function openShop({ save, onClose, onSelect, onGo } = {}) {
   root.appendChild(subBar);
   root.appendChild(goalBox);
   root.appendChild(stage);
+  if (window.matchMedia?.('(max-width: 359px)').matches) { stAbil.classList.add('below'); root.appendChild(stAbil); }   // (beside the ball it was a 7-line column on 320 px)
   root.appendChild(coll);
   root.appendChild(filtBar);
   root.appendChild(scroll);
