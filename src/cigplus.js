@@ -2525,7 +2525,8 @@ export class CigGame {
     G.shake += 1.3; G.hitPending = true; G.combo = 0; this._comboUi(0); this._chainBreak();
     b.speed *= 0.55; G.gateSlow = 0.45; b.squash(0.22);
     b.emote('hurt', 1.1, 5);
-    this.stats.obsHits++; this.stats.hk[what] = (this.stats.hk[what] || 0) + 1;
+    if (what !== 'boss') this.stats.obsHits++;   // (the no-hit star is about the slope's hazards; a fight has its own KUSURSUZ)
+    this.stats.hk[what] = (this.stats.hk[what] || 0) + 1;
     if (this.wave.on) this.wave.d += (b.d - this.wave.d) * 0.25;   // (a stumble: the avalanche gains ground)
     for (const k of Object.keys(b.stuck).slice(0, 3)) b.dropSlot(k);
     this._dropRider();
