@@ -111,8 +111,8 @@ const SKIES = [
   { ...D, id: 'neon', name: 'Neon', skyTop: 0x140a44, skyMid: 0x6a2aa0, horizon: 0x3a62b8, fog: 0x3a62b8, hemiSky: 0xc4ccff, hemiGround: 0x3a3a86, hemiIntensity: 1.5, sunColor: 0xc8d8ff, sunIntensity: 1.2, sunDir: [-0.4, 0.8, 0.5], disc: 'moon', discColor: 0xff9aeb, discGlow: 0x30e8ff, glow: 0.6, stars: true, aurora: true, snowfall: 0.2, birds: false, clouds: 0.3, cloudColor: 0xb89aff, rock: 0x45308c, snow: 0xe4ecff, pt: [1.02, 0.98, 1.04] },
   { ...THEMES[2], id: 'space', name: 'Uzay', skyTop: 0x02030c, skyMid: 0x101a48, horizon: 0x34508c, fog: 0x34508c, hemiSky: 0xbac8f4, hemiGround: 0x32406c, hemiIntensity: 1.55, sunColor: 0xd8e2ff, disc: 'moon', discSize: 260, rock: 0x4a5c92, snow: 0xe4ecff, snowfall: 0.12, clouds: 0.1, ufo: false, pt: [1.06, 1, 0.96] },
   { ...D, id: 'liman', name: 'Buz Limanı', skyTop: 0x3a6ea8, skyMid: 0x9cc8e0, horizon: 0xe8f4f8, fog: 0xdcecf4, hemiSky: 0xeef8ff, hemiGround: 0x86a8c4, hemiIntensity: 1.8, sunColor: 0xfff0e0, sunDir: [0.7, 0.45, 0.4], discColor: 0xfff0d8, discGlow: 0xffd8b0, glow: 0.45, snowfall: 0.28, windX: 7, clouds: 0.7, cloudColor: 0xe0eef6, rock: 0x5a7890, snow: 0xeaf8ff, pt: [0.95, 1, 1.05] },
-  { ...THEMES[2], id: 'pazar', name: 'Gece Pazarı', skyTop: 0x0d1030, skyMid: 0x4a2e6a, horizon: 0xc87048, fog: 0x6a4060, hemiSky: 0xffd9b0, hemiGround: 0x5a4470, hemiIntensity: 1.75, sunColor: 0xffc98a, sunIntensity: 1.4, discColor: 0xfff0d0, discGlow: 0xffb060, glow: 0.3, snowfall: 0.14, aurora: false, ufo: false, rock: 0x54486a, snow: 0xeee6ff, pt: [1.1, 0.97, 0.94] },
-  { ...D, id: 'ayna', name: 'Ayna Gölü', skyTop: 0x6f7fd0, skyMid: 0xf0a9c4, horizon: 0xffe0d2, fog: 0xf6d4da, hemiSky: 0xfff0f4, hemiGround: 0xc890b0, hemiIntensity: 1.75, sunColor: 0xffd6c0, sunDir: [0.1, 0.35, -0.9], discDir: [0, 0.07, -1], discSize: 420, discColor: 0xffe4cc, discGlow: 0xff9ab4, glow: 0.8, snowfall: 0.06, clouds: 0.3, cloudColor: 0xffc8dc, rock: 0xb48aa8, snow: 0xffeef4, pt: [1.05, 0.96, 1.02] },
+  { ...THEMES[2], id: 'pazar', name: 'Gece Pazarı', skyTop: 0x070620, skyMid: 0x241a54, horizon: 0x6a3a86, fog: 0x3e2c68, hemiSky: 0xd8c8ff, hemiGround: 0x584478, hemiIntensity: 1.55, sunColor: 0xffc48a, sunIntensity: 1.2, discColor: 0xfff0d0, discGlow: 0xffb060, glow: 0.3, snowfall: 0.14, aurora: false, ufo: false, rock: 0x3c3060, snow: 0xd6ccf4, pt: [1.12, 0.96, 0.92] },
+  { ...D, id: 'ayna', name: 'Ayna Gölü', skyTop: 0x6f7fd0, skyMid: 0xf0a9c4, horizon: 0xffe0d2, fog: 0xf6d4da, hemiSky: 0xfff0f4, hemiGround: 0xc890b0, hemiIntensity: 1.75, sunColor: 0xffd6c0, sunDir: [0.1, 0.35, -0.9], discDir: [0, 0.07, -1], discSize: 420, discColor: 0xffe4cc, discGlow: 0xff9ab4, glow: 0.8, snowfall: 0.06, bare: true, birds: false, clouds: 0.3, cloudColor: 0xffc8dc, rock: 0xb48aa8, snow: 0xffeef4, pt: [1.05, 0.96, 1.02] },
   { ...D, id: 'saray', name: 'Buz Sarayı', skyTop: 0x123a86, skyMid: 0x4a9ad8, horizon: 0xbcecff, fog: 0xaee0fa, hemiSky: 0xd8f6ff, hemiGround: 0x5a80c0, hemiIntensity: 1.75, sunColor: 0xe0f4ff, sunDir: [-0.4, 0.6, 0.5], discColor: 0xffffff, discGlow: 0x8ae0ff, glow: 0.4, aurora: true, stars: true, snowfall: 0.3, clouds: 0.25, cloudColor: 0xd0f0ff, rock: 0x4a80c0, snow: 0xdcf4ff, birds: false, pt: [0.9, 1.02, 1.1] },
   { ...D, id: 'yayla', name: 'Bulut Denizi', skyTop: 0x3f86cf, skyMid: 0xa9d6ee, horizon: 0xf6f3e2, fog: 0xeaf2f0, hemiSky: 0xf2fbff, hemiGround: 0x7fa07a, hemiIntensity: 1.75, sunColor: 0xfff0cc, sunDir: [0.7, 0.62, 0.3], discColor: 0xfffbe8, discGlow: 0xffe8b0, glow: 0.35, snowfall: 0.04, clouds: 1, cloudColor: 0xffffff, rock: 0x5f8a5a, snow: 0xe2f4dc, pt: [0.96, 1.06, 0.94] },
   { ...D, id: 'teras', name: 'Pamuk Teraslar', skyTop: 0x2a86c8, skyMid: 0x8ed8e4, horizon: 0xfff2e0, fog: 0xf4f4ec, hemiSky: 0xffffff, hemiGround: 0x8ec4c8, hemiIntensity: 1.7, sunColor: 0xfff0d2, sunDir: [0.85, 0.55, 0.3], discColor: 0xfff6dc, discGlow: 0xffd8a0, glow: 0.45, snowfall: 0.02, clouds: 0.4, cloudColor: 0xfff6ea, rock: 0xd9cdb8, snow: 0xfff6e6, pt: [1.05, 1.02, 0.96] },
@@ -453,7 +453,7 @@ export class Scenery {
     // a DAĞ has a known length: it gets the bank groves, rock walls and landmarks.
     // shortcut: ÇIĞ SONSUZ (no length) has no bank dressing of its own; build it per chunk when it needs one.
     if (W && W.lvl && this.planBank(W.lvl.length)) this.planSetPieces();
-    if (W && W.lvl) this.planDress(W.lvl);
+    if (W && W.lvl) this.dressTodo = !this.planDress(W.lvl);
     this.computeInfo();
   }
 
@@ -1091,7 +1091,7 @@ export class Scenery {
       add(type, x, dd, s, rng.range(0, TAU), 0.3 * s, [k, k, k]);
     };
     const step = Math.max(1, dEnd / 2200);   // (very long mountains: the same number of trees, spread a little wider)
-    for (const side of [-1, 1]) {
+    for (const side of th.bare ? [] : [-1, 1]) {   // (bare: a salt flat has no groves or rock walls)
       for (let d = -45; d < dEnd + 40; d += rng.range(9, 16) * step) {
         for (let c = rng.int(1, 2); c > 0; c--) {
           const dd = d + rng.range(-5, 5);
@@ -1139,10 +1139,10 @@ export class Scenery {
   // the region's own things along both banks (regions.js dress: [kit key, every metres, size]), one instanced draw a kind, sized up with the slope.
   // Nothing hangs over the track. A pack that is not in yet: the mountain goes without them.
   planDress(P) {
-    const W = this.world, mat = keep('bank-kit', () => kitMaterial({ glow: 0.35 }));
-    (regionOf(P.n).dress || []).forEach(([key, gap, size], k) => {
+    const W = this.world, mat = keep('bank-kit', () => kitMaterial({ glow: 0.35 })), dress = (!P.daily && regionOf(P.n).dress) || [];
+    if (dress.some(([key]) => !kitDef(key)?.geometry)) return false;
+    dress.forEach(([key, gap, size], k) => {
       const def = kitDef(key);
-      if (!def || !def.geometry || P.daily) return;
       const list = [], rng = makeRng((this.seed ^ (0x51ed + k * 977)) >>> 0);
       for (let d = 30 + k * 13, i = 0; d < P.length - 20; d += gap * rng.range(0.8, 1.2), i++) {
         const side = (i + k) & 1 ? 1 : -1, s = size * clamp(W.halfWidth(d) / 13, 1, 4) * rng.range(0.85, 1.15), half = def.radius * s;
@@ -1157,6 +1157,7 @@ export class Scenery {
       this.group.add(mesh);
       (this.bank ||= []).push({ mesh, d, m, c, i0: -1, i1: -1 });
     });
+    return true;
   }
 
   // Copy the instances inside the window to the front of each mesh (only when the window moves past one).
@@ -1260,6 +1261,7 @@ export class Scenery {
 
   update(dt, camera, ball) {
     if (this.disposed) return;
+    if (this.dressTodo) this.dressTodo = !this.planDress(this.world.lvl);   // (the regions pack may land after the mountain is built)
     if (!(dt > 0)) dt = 0;
     if (dt > 0.1) dt = 0.1;
     const b = this.ballState;
