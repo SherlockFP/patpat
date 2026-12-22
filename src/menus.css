@@ -1291,3 +1291,6 @@ html .fm-main .fm-modes .fm-mode.first.fm-new::after { display: none; }
   .fm-main .fm-rail.l { left: max(16px, calc(50% - 340px)); }
   .fm-main .fm-rail.r { right: max(16px, calc(50% - 340px)); }
 }
+@media (min-aspect-ratio: 5/4) and (min-height: 600px) {
+  .fm-ov.fm-p-village { top: 0; left: auto; width: clamp(400px, 32vw, 520px); border-radius: 0; border-top: 0; border-left: 3px solid var(--ink); }
+}

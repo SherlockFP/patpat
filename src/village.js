@@ -113,12 +113,12 @@ export class Village {
     if (q && this.focusK > 0) {
       const f = this.focusK, h = q.w * 0.9, far = Math.max(12, q.w * 3.6), base = -s.r * 0.92;   // (the ball's centre is 0.92 r above the group)
       back += (far + q.z - back) * f;
-      up += (q.y + base + h * 0.5 + far * 0.32 - up) * f;
+      up += (q.y + base + h * 0.5 + far * 0.45 - up) * f;
       ox += (q.x * 0.7 - ox) * f; aimX += (q.x - aimX) * f; aimY += (q.y + base + h * 0.4 - aimY) * f; aimZ += (q.z - aimZ) * f;
-      dy += (s.H * 0.33 - dy) * f; dx *= 1 - f;
+      dy += (s.H * (wide ? 0.06 : 0.33) - dy) * f;   // (wide: the sheet stands at the side, the slot stays left of it)
     }
     if (this.show) { up += this.show.up; back += this.show.back; ox += this.show.ox; dy -= Math.max(0, s.H * 0.64 - gapC) * this.show.k; dx *= 1 - this.show.k; }   // (no menu under the village now: it takes the middle)
-    F.back = back; F.up = up; F.ox = ox; F.aimX = aimX; F.aimY = aimY; F.aimZ = aimZ; F.dy = dy; F.dx = dx; F.zoom = zoom;
+    F.back = back; F.up = up; F.ox = ox; F.aimX = aimX; F.aimY = aimY; F.aimZ = aimZ; F.dy = dy; F.dx = dx; F.zoom = zoom + (1 - zoom) * this.focusK;
     return F;
   }
   focus(id) {
