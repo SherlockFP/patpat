@@ -1,0 +1,74 @@
+[
+ {
+  "key": "kartopcu",
+  "height_m": 5.55,
+  "radius_m": 2.01,
+  "tris": 926,
+  "kind": "prop",
+  "theme": "boss"
+ },
+ {
+  "key": "kartopcu_arm",
+  "height_m": 2.47,
+  "radius_m": 1.04,
+  "tris": 300,
+  "kind": "prop",
+  "theme": "boss"
+ },
+ {
+  "key": "bekci",
+  "height_m": 6.77,
+  "radius_m": 3.0,
+  "tris": 1112,
+  "kind": "prop",
+  "theme": "boss"
+ },
+ {
+  "key": "bekci_arm",
+  "height_m": 3.07,
+  "radius_m": 1.19,
+  "tris": 158,
+  "kind": "prop",
+  "theme": "boss"
+ },
+ {
+  "key": "kral",
+  "height_m": 3.77,
+  "radius_m": 3.02,
+  "tris": 726,
+  "kind": "prop",
+  "theme": "boss"
+ },
+ {
+  "key": "kral_head",
+  "height_m": 3.0,
+  "radius_m": 1.8,
+  "tris": 519,
+  "kind": "prop",
+  "theme": "boss"
+ },
+ {
+  "key": "boss_log",
+  "height_m": 1.38,
+  "radius_m": 3.77,
+  "tris": 276,
+  "kind": "prop",
+  "theme": "boss"
+ },
+ {
+  "key": "boss_bale",
+  "height_m": 1.97,
+  "radius_m": 1.27,
+  "tris": 260,
+  "kind": "prop",
+  "theme": "boss"
+ },
+ {
+  "key": "boss_root",
+  "height_m": 2.03,
+  "radius_m": 0.92,
+  "tris": 88,
+  "kind": "prop",
+  "theme": "boss"
+ }
+]

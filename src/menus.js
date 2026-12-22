@@ -13,7 +13,7 @@
 // Importing this module never touches `document`; everything happens inside createMenus().
 import { SKINS, TRAILS, setGoldBall } from './skins.js';
 import { POSTCARDS, ACHIEVEMENTS, EGGS, DAILY_REWARDS, UPGRADES, GUC, POWER_BRANCHES, SLED_PACK, UNLOCK_END, UNLOCK_LV, UNLOCK_LV_MAX, WELCOME, isUnlocked, welcomeGift, meta as metaApi } from './meta.js';
-import { ACTS, LEVELS, levelById, BONUS } from './campaign.js';
+import { ACTS, LEVELS, levelById, BONUS, bossOf } from './campaign.js';
 import { dagPlan, kabusPlan, DAG_COUNT, KABUS_COUNT, planBrief } from './cigplan.js';
 import { REGIONS, REGION_N } from './regions.js';
 import { KINDS, catalog } from './cosmetics.js';
@@ -2152,7 +2152,7 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
     ov.setAttribute('aria-modal', 'true');
     ov.setAttribute('aria-label', 'Bölüm tamam');
     const LB = d.labels || {};
-    add(ov, el('div', `fm-banner${boss ? ' boss' : ''}`, boss ? (LB.bossBanner || 'YETİ YENİLDİ!') : (LB.banner || 'BÖLÜM TAMAM!')));
+    add(ov, el('div', `fm-banner${boss ? ' boss' : ''}`, boss ? (LB.bossBanner || (bossOf(lv) ? 'PATRON YENİLDİ!' : 'YETİ YENİLDİ!')) : (LB.banner || 'BÖLÜM TAMAM!')));
     if (lv) add(ov, el('div', 'fm-rname', `${lv.id}. ${tr(lv.name)}`));
 
     const bs = el('div', 'fm-bigstars');

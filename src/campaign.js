@@ -36,9 +36,17 @@ export const ACTS = [
   { id: 10, name: 'Volkan', biome: 'volcano', rule: { gap: 0.25, rain: 1 }, say: 'Lav çatlakları ve kor yağmuru: son sınav!', icon: '🌋', colors: { a: '#3a0f10', b: '#a3260f', c: '#ff8a1f' }, accent: '#ff7a1a' },
 ];
 
+// ON PATRON: the act bosses that have their own fight (src/runner/bosses.js), at levels 5 and 10 of the act. Other acts keep the Yeti boulder level.
+export const BOSSES = {
+  1: { id: 'kartopcu', name: 'KARTOPÇU DEV', goal: "Kartopçu Dev'i yen!" },
+  2: { id: 'bekci', name: 'ORMAN BEKÇİSİ', goal: "Orman Bekçisi'ni yen!" },
+  3: { id: 'kral', name: 'BOYNUZ KRAL', goal: "Boynuz Kral'ı yen!" },
+};
+export const bossOf = (lv) => (lv?.boss && !lv.bonus ? BOSSES[lv.act] || null : null);
+
 // Fun names: 9 normal levels + the boss (idx 10) for each act.
 const NAMES = [
-  ['İlk Kar', 'Tipi Başlıyor', 'Kızak Keyfi', 'Buz Sarkıtları', 'Kartopu Savaşı', 'Zirve Yolu', 'Soğuk Rüzgâr', 'Beyaz Sessizlik', 'Çığ Alarmı', "YETİ'NİN İNİ"],
+  ['İlk Kar', 'Tipi Başlıyor', 'Kızak Keyfi', 'Buz Sarkıtları', 'Kartopu Savaşı', 'Zirve Yolu', 'Soğuk Rüzgâr', 'Beyaz Sessizlik', 'Çığ Alarmı', 'KARTOPÇUNUN İNİ'],
   ['Çam Kokusu', 'Mantar Yolu', 'Kütük Köprüsü', 'Geyik Geçidi', 'Ormanda Kaybol', 'Reçine Kaçışı', 'Baykuş Gecesi', 'Dere Kenarı', 'Kestane Yağmuru', 'ORMANIN BEKÇİSİ'],
   ['Yeşil Yamaç', 'Papatya Tarlası', 'Koyun Sürüsü', 'Değirmen Yolu', 'Çimen Kaydırak', 'Arı Vızıltısı', 'Piknik Bozan', 'Gökkuşağı Tepesi', 'Çoban Ateşi', 'TEPENİN KRALI'],
   ['Peribacaları', 'Balon Festivali', 'Yeraltı Şehri', 'Güvercinlik', 'Testi Kebabı', 'Vadide Yankı', 'Balonlara Dikkat', 'Kaya Oteli', 'Gün Doğumu', 'PERİ BACASI YETİSİ'],
@@ -67,7 +75,7 @@ const INTROS = {
   6: { icon: '🎿', text: 'Kayak rampası! Hızını al ve uç.', feature: 'skiJump' },
   7: { icon: '⚡', text: 'Güçlendirmeler: kask, mıknatıs, roket!', feature: null },
   8: { icon: '🙇', text: 'Aşağı kaydır: eğil! Alçak engellerin altından geç.', feature: 'duck' },
-  10: { icon: '👹', text: "Yeti'nin İni! Yeti hızlı ve sana kaya fırlatıyor. Kayalardan kaç!", feature: 'boulder' },
+  10: { icon: '👹', text: 'Patron kavgası! Saldırıdan kaç, yorulunca üstüne git.', feature: 'boulder' },
   11: { icon: '↪️', text: 'Kavşak! Sarı oklar yönü gösterir: o yöne kaydır ve dön. Kaçırırsan bariyere çarparsın.', feature: 'junction' },
   12: { icon: '🕳️', text: 'Rampaya hızla gir. Uçurumu geçene kadar aşağı kaydırma!', feature: 'chasm' },
   14: { icon: '🧊', text: 'Köprü çöküyor! Çatlayan buzdan sağlam şeride geç.', feature: 'iceBridge' },
@@ -196,10 +204,13 @@ function build() {
 
     const goals = [{ star: 1, kind: 'finish', text: 'Bölümü bitir' }, goal2, star3Goal(CHALLENGES[act - 1][idx - 1], act)];
     const type = levelType(boss, goals, id);
+    // a real boss fight asks its own three things; `roadGoals` keeps them for the bonus route copied from this level
+    const fight = boss ? BOSSES[act] : null, roadGoals = fight ? goals.slice(0, 2) : null;
+    if (fight) goals.splice(0, 3, { star: 1, kind: 'finish', text: 'Patronu yen' }, { star: 2, kind: 'flakes', pct: 0.5, text: 'Kar tanesi hedefi %50' }, { star: 3, kind: 'noloss', text: 'Hiç vurulmadan yen' });
     out.push({
       id, act, idx, name: NAMES[act - 1][idx - 1], biome: ACTS[act - 1].biome, seed: COURSES[id]?.seed ?? seedFor(id),
       length, hardness, startTier, features, intro, course: COURSES[id] || null, rule,
-      goals, type, goal: levelGoal(type, goals),
+      goals, roadGoals, type, goal: fight ? fight.goal : levelGoal(type, goals),
       boss,
     });
   }
@@ -216,7 +227,8 @@ const BONUS_CHALLENGES = ['powerups', 'stomps', 'maxsize', 'yeti', 'perfects', '
 export const BONUS = BONUS_BASE.map((baseId, i) => {
   const b = LEVELS[baseId - 1];
   const id = CAMPAIGN_SIZE + 1 + i;
-  const goals = [{ ...b.goals[0] }, { ...b.goals[1] }, star3Goal(BONUS_CHALLENGES[i], b.act)];
+  const road = b.roadGoals || b.goals;
+  const goals = [{ ...road[0] }, { ...road[1] }, star3Goal(BONUS_CHALLENGES[i], b.act)];
   const type = levelType(false, goals, id);
   return {
     ...b, id, bonus: true, bonusN: i + 1, after: baseId, name: `Gizli Rota ${i + 1}`, boss: false, seed: seedFor(id * 7 + 13),
