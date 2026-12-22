@@ -1549,7 +1549,7 @@ function cigFrame(dt) {
     updateCues();
     updateWaveVis(gdt);
     ui.cigCrush?.(G.crushDone && (G.state === 'play' || G.state === 'end') ? G.crushTons : -1);
-    if (G.crushT > 0 && ui.el.toastSoft?.firstChild) ui.el.toastSoft.querySelectorAll('.ts').forEach((e) => e.remove());   // the town-crush shot owns the screen: no leftover tip toast over it
+    if (G.crushT > 0 && ui.el.toastSoft?.firstChild) ui.el.toastSoft.querySelectorAll('.ts:not(.p3)').forEach((e) => e.remove());   // the town-crush shot owns the screen: no leftover tip toast over it
     if (ui._cc2 && !ui._cc2.top) { ui._cc2.top = 1; ui._cc2.el.style.top = '30%'; }   // the ton counter rides in the upper third: the crush (street + buildings) owns the middle
     updateCamera(dt);
     scenery.setBackdrop(G.state === 'menu' ? 'dawn' : G.lv || G.tier < 1 ? skyOfTheme(scenery.theme) || (G.lv?.n === 1 ? 'dawn' : null) : SKY_CYCLE[(G.tier - 1) % SKY_CYCLE.length]);

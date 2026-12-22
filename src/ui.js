@@ -2031,7 +2031,7 @@ export class UI {
     const box = this.el.toastSoft;
     box.querySelectorAll('.ts').forEach((e) => { e.getAnimations?.().forEach((an) => an.cancel()); e.remove(); });
     const d = document.createElement('div');
-    d.className = opts && opts.long ? 'ts long' : 'ts';
+    d.className = (opts && opts.long ? 'ts long' : 'ts') + (opts && opts.prio >= 3 ? ' p3' : '');
     const ico = opts && opts.icon;
     if (ico) { const i = document.createElement('span'); i.className = 'ti'; i.textContent = ico; d.appendChild(i); }
     const t = document.createElement('span');

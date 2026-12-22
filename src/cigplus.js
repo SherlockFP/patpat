@@ -1304,11 +1304,16 @@ export class CigPlus {
     }
     const L = B.laser;
     if (L) {
-      const gy = w.groundY(0, L.d) + 0.7, on = L.on, hw = w.halfWidth(L.d) + 2;
-      const a = on ? 0.9 : 0.25 + 0.3 * Math.sin(t * 22), th = on ? 1.5 : 0.5;
+      const sz = Math.max(1, (B.pos?.r || 4) / 3), gy = w.groundY(0, L.d) + 0.7 * sz, on = L.on, hw = w.halfWidth(L.d) + 2;
+      const a = on ? 0.95 : 0.55 + 0.3 * Math.sin(t * 22), th = (on ? 1.8 : 0.9) * sz;
+      for (let s = -1; s <= 1; s += 2) {   // two red posts mark the door: the way through is between them
+        const x = s < 0 ? L.g0 : L.g1;
+        S.emit(TP.ice, x, gy + 1.2 * sz, -L.d, 0, 0.6 * sz, 2.2 * sz, 0.6 * sz, 0, 0, 1, 0.3, 0.22, 1);
+        S.emit(TP.shot, x, gy + 3.6 * sz, -L.d, t * 4, 0.7 * sz, 0.7 * sz, 0.7 * sz, 0, 0, 1, 0.85, 0.4, 1);
+      }
       const seg = (x0, x1, r, g, bl, al, wd) => { if (x1 - x0 > 0.2) Gl.emit(TP.lane, (x0 + x1) / 2, gy, -L.d, Math.PI / 2, wd, 1, x1 - x0, 0, 0, r, g, bl, al); };
       seg(-hw, L.g0, 1, on ? 0.25 : 0.15, 0.2, a, th); seg(L.g1, hw, 1, on ? 0.25 : 0.15, 0.2, a, th);
-      seg(L.g0, L.g1, 0.3, 1, 0.5, 0.35 + 0.15 * Math.sin(t * 10), 0.7);
+      seg(L.g0, L.g1, 0.07, 0.65, 0.58, 0.75 + 0.15 * Math.sin(t * 10), 0.8 * sz);
     }
     for (const R of B.rings) {
       const n = 26, q = Math.max(0.9, R.R * 0.045);

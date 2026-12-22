@@ -134,7 +134,7 @@ export class Town {
 
   _water(p, link) {
     const W = this.wave, U = this.U;
-    W.t = 1.2; W.x = clamp(p.x, -0.5 * U, 0.5 * U); W.d = p.d; W.link = link; W.n = 0;
+    W.t = 1.2; W.x = clamp(p.x, -0.5 * U, 0.5 * U); W.d = p.d + 2 * this.game.ball.r; W.link = link; W.n = 0;
     this.boost = 3.2;   // the wave, then 2 s of +15 % speed
     this.game._h('sfx', 'whoosh');
   }
@@ -185,14 +185,15 @@ export class Town {
     g._h('track', 'town_finale', { theme, id: F ? F[0] : 'collapse' });
     if (!F) return;
     if (F[0] === 'wheel') {
-      const W = this.wheel, R = Math.min(b.r * 1.1, 2.4 * U), D = kit('ferris_wheel');
-      const geo = D?.spin || g.world.lib.ferris_wheel?.geometry || p.def.geometry;
-      W.mesh = this._mesh(geo, !!D?.spin, R, !D?.spin);
-      W.r = R; W.t = 5; W.x = p.x; W.d = Math.max(p.d, b.d + b.r * 3 + R); W.vx = 1.2 * U * (p.x > 0 ? -1 : 1);
+      const W = this.wheel, R = Math.min(b.r * 1.7, 2.4 * U), D = kit('ferris_wheel');
+      const lw = g.world.lib.ferris_wheel || p.def, geo = D?.spin || lw.geometry;
+      W.mesh = this._mesh(geo, !!(D?.spin || lw.kit || lw.town), R, !D?.spin);
+      const side = b.x > 0 ? -1 : 1;   // from the far curb, across the street in front of the ball (on screen from the start)
+      W.r = R; W.t = 5; W.x = side * 2.2 * b.r; W.d = b.d + 2 * b.r + R; W.vx = -side * 2.6 * b.r;
     } else if (F[0] === 'galleon') {
-      const W = this.ship, D = kit('galleon'), def = D || g.world.lib.ship || p.def, R = Math.min(b.r * 1.3, 2.4 * U);
-      W.mesh = this._mesh(def.geometry, !!D, R, false);
-      W.r = R; W.t = 2.4; W.x = -4 * U; W.d = b.d + b.r * 3 + 2 * R; W.vx = 8 * U / 2.4;   // (it keeps the ball's pace forward and crosses the whole street in front of it)
+      const W = this.ship, D = kit('galleon'), def = D || p.def, R = Math.min(b.r * 1.8, 2.8 * U);   // (the harbour KALE is the galleon itself)
+      W.mesh = this._mesh(def.geometry, !!(D || def.kit || def.town), R, false);   // (kit geometry needs the kit material)
+      W.r = R; W.t = 2.4; W.x = -2.4 * b.r; W.d = b.d + 2 * b.r + R; W.vx = 2.2 * b.r;   // (it keeps the ball's pace forward and crosses the whole street in front of it)
       const st = g.world.statics;   // the last two rows go with it, from the side it comes from
       for (let i = 0; i < st.length; i++) {
         const q = st[i];
@@ -259,9 +260,9 @@ export class Town {
     const F = this.wheel;
     if (F.t > 0) {
       F.t -= dt;
-      F.d += 0.7 * Math.max(6, b.speed) * dt;
+      F.d += 0.82 * Math.max(6, b.speed) * dt;   // (the ball closes in: it can be caught)
       F.x += F.vx * dt;
-      const lim = Math.max(2 * U, w.townInfo?.sh * 2.5 || 0);
+      const lim = 2.4 * b.r;
       if (Math.abs(F.x) > lim) { F.x = Math.sign(F.x) * lim; F.vx = -F.vx; g._h('dust', F.x, w.groundY(F.x, F.d), F.d, F.r * 0.6); g._h('sfx', 'bump', 0.5); }
       this._sweep(F.x, F.d, F.r * 0.8, F.r * 0.3, true);
       const gy = w.groundY(F.x, F.d);
@@ -322,18 +323,20 @@ export class Town {
         const v = u - k * 0.07;
         if (v < 0) break;
         const x = s.sx + (s.x - s.sx) * v, d = s.sd + (s.d - s.sd) * v, y = s.sy + (s.y - s.sy) * v + Math.sin(Math.PI * v) * 3 * U, a = (1 - k * 0.18);
-        const rr = U * (0.22 - k * 0.03);
+        const rr = U * (0.32 - k * 0.045);
         if (!k) S.emit(TP.shot, x, y, -d, t * 9, rr, rr, rr, 0, 0, 1, 0.35, 0.25, 1);
         Gl.emit(TP.sphere, x, y, -d, 0, rr * 1.7, rr * 1.7, rr * 1.7, 0, 0, 1, 0.75 - k * 0.1, 0.2, a);
       }
     }
     const W = this.wave;
-    if (W.t > 0) {
-      for (let k = 0; k < 3; k++) {
-        const d = W.d - k * 0.45 * U, a = 0.85 - k * 0.25;
-        Gl.emit(TP.lane, W.x, gy(W.x, d) + (0.55 - k * 0.15) * U, -d, Math.PI / 2, 0.45 * U, 1, 2.5 * U, 0, 0, 0.45, 0.8, 1, a);
-        for (let i = -2; i <= 2; i++) S.emit(TP.shot, W.x + i * 0.55 * U, gy(W.x, d) + (0.4 - k * 0.1) * U + Math.sin(t * 14 + i * 2) * 0.12 * U, -d, t * 4 + i, 0.3 * U, 0.3 * U, 0.3 * U, 0, 0, k ? 0.75 : 0.95, k ? 0.9 : 1, 1, 1);
+    if (W.t > 0) {   // a wall of water across the street: solid deep blue (additive light vanishes on snow) with white foam on top
+      const up = clamp((1.2 - W.t) * 6, 0.3, 1);
+      for (let i = -4; i <= 4; i++) {   // taller than the ball: a low wave at street level is hidden behind it
+        const x = W.x + i * 0.5 * U, h = Math.max(1.5 * U, 1.3 * g.ball.r) * (1 + 0.16 * Math.sin(t * 12 + i * 1.9)) * up, y = gy(x, W.d);
+        S.emit(TP.sphere, x, y + h * 0.7, -W.d, 0, 0.46 * U, h, 0.3 * U, 0, 0, 0.08, 0.45, 0.9, 1);
+        S.emit(TP.sphere, x, y + h * 1.65, -W.d, 0, 0.4 * U, 0.3 * U, 0.34 * U, 0, 0, 0.95, 0.98, 1, 1);
       }
+      Gl.emit(TP.lane, W.x, gy(W.x, W.d) + 0.12, -(W.d - 1.2 * U), 0, 2.5 * U, 1, 2.4 * U, 0, 0, 0.1, 0.45, 0.9, 0.55);
     }
     const A = this.arc;
     if (A.t > 0) {
@@ -343,8 +346,8 @@ export class Town {
           const f = k / 4, j = k < 4 ? Math.sin(t * 40 + k * 7 + i) * 0.35 * U : 0;
           const x = A.x[i - 1] + (A.x[i] - A.x[i - 1]) * f + j, y = A.y[i - 1] + (A.y[i] - A.y[i - 1]) * f - j * 0.6, d = A.d[i - 1] + (A.d[i] - A.d[i - 1]) * f;
           const dx = x - px, dz = -(d - pd), len = Math.hypot(dx, dz) || 0.01, rx = -Math.atan2(y - py, len), ry = Math.atan2(dx, dz);
-          Gl.emit(TP.lane, (px + x) / 2, (py + y) / 2, -(pd + d) / 2, ry, 0.34 * U, 1, len, rx, 0, 1, 0.82, 0.1, 0.9);
-          Gl.emit(TP.lane, (px + x) / 2, (py + y) / 2 + 0.04 * U, -(pd + d) / 2, ry, 0.11 * U, 1, len, rx, 0, 1, 1, 0.85, 1);
+          Gl.emit(TP.lane, (px + x) / 2, (py + y) / 2, -(pd + d) / 2, ry, 0.65 * U, 1, len, rx, 0, 1, 0.55, 0.05, 1);
+          Gl.emit(TP.lane, (px + x) / 2, (py + y) / 2 + 0.04 * U, -(pd + d) / 2, ry, 0.24 * U, 1, len, rx, 0, 1, 1, 0.85, 1);
           px = x; py = y; pd = d;
         }
         Gl.emit(TP.sphere, A.x[i], A.y[i], -A.d[i], 0, 0.4 * U, 0.4 * U, 0.4 * U, 0, 0, 1, 0.9, 0.3, 1);

@@ -581,7 +581,7 @@ export class Fx {
       this.px[i * 3] = x + Math.cos(a) * r * 0.4; this.px[i * 3 + 1] = y + h * (kind === 0 ? 0.8 : 0.25 + 0.5 * Math.random()); this.px[i * 3 + 2] = z + Math.sin(a) * r * 0.4;
       this.pv[i * 3] = Math.cos(a) * sp + (x < 0 ? -1 : 1) * r * 0.6; this.pv[i * 3 + 1] = 5 + Math.random() * (5 + h * 0.9); this.pv[i * 3 + 2] = -Math.abs(Math.sin(a)) * sp;   // (away from the street and the camera: never over the way ahead)
       this.maxLife[i] = this.life[i] = 0.8 + Math.random() * 0.6;
-      this.size[i] = r * (0.11 + Math.random() * 0.08);
+      this.size[i] = r * (0.11 + Math.random() * 0.08) * (kind ? 1 : 0.65);
       this.spinA[i] = Math.random() * 6;
       const o = i * 3;
       this.asp[o] = kind === 0 ? 2.2 : kind === 1 ? 2.8 : 1; this.asp[o + 1] = kind === 0 ? 0.35 : kind === 1 ? 0.3 : 0.9; this.asp[o + 2] = kind === 0 ? 1.5 : kind === 1 ? 0.4 : 1;
