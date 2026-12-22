@@ -252,11 +252,13 @@ export class Track {
     this._q.length = 0;
     return this.zone;
   }
+  /** the rule fields in force at s: the Rush chapter, or the Macera act's rule (campaign.js), or null */
+  ruleAt(s) { return this.level ? this.level.rule || null : this.chapterAt ? this.chapterAt(s).def : null; }
   /** zone kind covering s, or null */
   zoneAt(s) {
     const z = this.zone;
     if (z && s >= z.from && s < z.until) return z.kind;
-    const c = !this.level && this.chapterAt ? this.chapterAt(s).def : null;      // a Rush chapter can carry a whole-chapter zone rule (goals.js CHAPTERS zone)
+    const c = this.ruleAt(s);      // a Rush chapter can carry a whole-chapter zone rule (goals.js CHAPTERS zone)
     return c && c.zone && !this.secAt(s) ? c.zone : null;      // (a set-piece section pauses the chapter's zone)
   }
 
@@ -612,13 +614,13 @@ Object.assign(Track.prototype, {
       return kind;
     }
     if (s0 < (this.level ? 150 : this.plainTo)) return rng.chance(0.55) ? 'straight' : 'curve';     // endless: the first 300 m are plain pieces (teaching rows)
-    const cd = !this.level && this.chapterAt ? this.chapterAt(s0).def : null;      // chapter rule (goals.js CHAPTERS): which pieces this stretch is made of
+    const cd = this.ruleAt(s0);      // chapter / act rule: which pieces this stretch is made of
     if (cd && (cd.plain || cd.slalom || cd.gap)) {
       if (cd.gap && since >= 1 && rng.chance(cd.gap)) return 'gapRamp';
       const w = cd.slalom ? { slalom: 5, straight: 1.5, curve: 1.5 } : cd.curves ? { curve: 6, straight: 1.2, slalom: 0.6 } : cd.plain ? { straight: 2.2, curve: 4.6, slalom: cd.bonus ? 0 : 1.2 } : null;      // (plain chapters: bends outnumber straights, the track never goes dull)
       if (w) { let tot = 0; for (const k in w) tot += w[k]; let r = rng.next() * tot; for (const k in w) { r -= w[k]; if (r <= 0) return k; } return 'straight'; }
     }
-    const sk = s0 * this.hardness, rt = cd && this.chapterAt(s0).n >= 2 ? 1.6 : 1;     // hardness unlocks the hard pieces earlier (Kabus) / later (Kolay); rt: Rush chapter 2+ turns more (chapter 1 keeps its onboarding mix)
+    const sk = s0 * this.hardness, rt = cd && !this.level && this.chapterAt(s0).n >= 2 ? 1.6 : 1;     // hardness unlocks the hard pieces earlier (Kabus) / later (Kolay); rt: Rush chapter 2+ turns more (chapter 1 keeps its onboarding mix)
     const w = { straight: (5 - 3 * diff) / rt, curve: 4 * rt, slalom: 1.6 + 1.4 * diff, narrow: 0, gapRamp: 1.5 + diff, gapJump: 0, hexHoles: 0, split: 0, stairs: 0 };
     if (sk >= 220) w.narrow = 1 + 1.6 * diff;
     if (sk >= 300) { w.stairs = 0.9; w.hexHoles = 0.9 + 1.4 * diff; }
@@ -780,7 +782,7 @@ Object.assign(Track.prototype, {
     const yaw0 = p.yaw0 - this._yawOff, cn = !this.level && this.chapterAt ? this.chapterAt(s0).n : 0;     // cn: Rush chapter number (0 = campaign / tutorial)
     switch (kind) {
       case 'straight':
-        p.len = s0 === 0 ? 40 : sc && sc.k === 'gol' ? rng.int(72, 92) : !this.level && this.chapterAt && this.chapterAt(s0).def.dash && s0 > 250 ? rng.int(62, 84) : Math.round(rng.int(28, 56) * (flatten ? 1 : this.lenK));      // (a dash chapter: longer straights, room for the panel -> spring -> panel chain)
+        p.len = s0 === 0 ? 40 : sc && sc.k === 'gol' ? rng.int(72, 92) : this.ruleAt(s0)?.dash && s0 > 250 ? rng.int(62, 84) : Math.round(rng.int(28, 56) * (flatten ? 1 : this.lenK));      // (a dash chapter: longer straights, room for the panel -> spring -> panel chain)
         if (s0 > 100 && rng.chance(cn >= 2 ? 0.85 : 0.35)) p.dYaw = this._turn(yaw0, rng.range(5, cn >= 2 ? 20 : 16) * DEG);      // Rush chapter 2+: most straights drift a little (chapter 1 / campaign stay calm)
         this._pitchPlan(p);
         break;

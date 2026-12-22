@@ -1861,7 +1861,7 @@ Object.assign(Obstacles.prototype, {
       const rockNear = !!(lastR && (lastR.rock || RK_BAN[lastR.pat]) && (s - lastR.s) / vs < 2.0);
       plan.rockOk = s >= 800 && !!plan.piece && plan.piece.kind === 'straight' && s - plan.piece.s0 > Math.max(30, vs * 2) && !hardEnd && !forcedNext && !o.firstOnly && !o.noLethal && !plan.zone && free0.length >= 2 && !tightRow && !rockNear && !(lastR && lastR.hard && (s - lastR.s) / vs < 2.0)
         && (s - (this._lastRockS === undefined ? -1e9 : this._lastRockS)) / vs >= 8 && !this._forcedStretch(s - vs * 2, s + vs * 2);
-      const zone = T.level || !T.zoneAt || plan.zone === 'coinRain' ? plan.zone : T.zoneAt(s), cdf = sgC ? sgC.def : plan.chap ? plan.chap.def : null, zmap = zone ? ZONE_M[zone] : cdf && cdf.pat || null, zown = zone ? ZONE_OWN[zone] : cdf && cdf.own || null;
+      const zone = T.level || !T.zoneAt || plan.zone === 'coinRain' ? plan.zone : T.zoneAt(s), cdf = sgC ? sgC.def : plan.chap ? plan.chap.def : T.level?.rule || null, zmap = zone ? ZONE_M[zone] : cdf && cdf.pat || null, zown = zone ? ZONE_OWN[zone] : cdf && cdf.own || null;
       const onR = zown && zown.indexOf('oncoming') >= 0 ? 4 : 22;      // EKSPRES: a train may start closer to the piece end and run on into the next piece (never into a junction approach / forced piece: hardEnd, lim)
       const split2 = (tm & bit(NL >> 1)) !== 0;            // a persistent blocker in the middle lane splits the track: only jump / duck / floor patterns then
       const wantCrit = s >= this._nextCrit && !only && F.critters !== false && T.allows('critters') && this.critters && room > 30 && free0.length >= 2 && !tightRow && !zone;
@@ -2496,7 +2496,7 @@ Object.assign(Obstacles.prototype, {
       rows: [], batch: [], zone: T.zoneAt ? T.zoneAt(piece.s0 + piece.len / 2) : null, lethalOk: true, rowLethal: false, rowRock: false, rockOk: false,
       chap: !T.level && T.chapterAt ? T.chapterAt(piece.s0 + piece.len / 2) : null };      // Rush chapter (goals.js): its rule fields steer rows, fog / wind, pads, ice, coin rain
     if (plan.chap && plan.chap.def.bonus) plan.zone = 'coinRain';      // ALTIN DAMAR: the coin-rain relief zone, with no rows at all
-    const cd = plan.chap ? piece.secDef || plan.chap.def : null;      // (a set-piece section: track.js SECS merged over the chapter rule)
+    const cd = plan.chap ? piece.secDef || plan.chap.def : T.level?.rule || null;      // (a set-piece section: track.js SECS merged over the chapter rule)
     const n0 = this.picks.length;
     const kind = piece.kind, s0 = piece.s0, s1 = piece.s1, F = T.features || {};
     if (kind === 'finish') {

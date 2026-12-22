@@ -345,7 +345,7 @@ export class Runner {
       const feats = (level.features || []).slice();
       if (level.id >= 11 && !feats.includes('junction')) feats.push('junction');
       if (level.id >= 3 && !feats.includes('critters')) feats.push('critters');
-      this.track.setLevel?.({ id: level.id, length: level.length, features: feats, hardness: level.hardness, seed, boss: level.boss, course: level.course });
+      this.track.setLevel?.({ id: level.id, length: level.length, features: feats, hardness: level.hardness, seed, boss: level.boss, course: level.course, rule: level.rule });
       this.obstacles.reset?.();
       this.obstacles.setHardness?.(level.hardness);
     }
@@ -667,6 +667,9 @@ export class Runner {
     }
     this._pcId = null; this._mStuck = false; this._jnTip = false; this._mT0 = 0; this._mrow = null; this._msT = 0; this._mSkip = null; this._mPk = null; this._recV = -1; this._starK = -1;
     this.chapterInit();
+    // MACERA: the act's rule (campaign.js) plays through the chapter fields the runner reads
+    const R = level?.rule; this._lvlSeg = R?.chase ? { def: R, s0: 100, s1: level.length - 40 } : null;
+    if (R) { this.chapSpd = R.spd || 1; this.crowd = !!R.crowd; this.rainT = 0.1; this.rainN = 0; }
     this.starPips = this.starPips || [1, 1, 1];
     if (!level && !this.hintOn) this.goalIntro();
     else if (!level && !this.tut) this._mrow = this._missionNow();      // (first runs show a hint instead of the intro line: the mission pill is still there from frame one)
@@ -2671,6 +2674,7 @@ export class Runner {
     ui.chaseVig?.(this._vigK);   // (opening 3 s: a red edge even before the Yeti is close, so the chase reads from the first frame)
     this.ctx.audio.yetiNear?.(near);        // chase layer: rumble + footfalls speeding up as the Yeti closes in (fades out on its own)
     if (this.chapters && this.state === 'play' && this.countT <= 0) this.chapterTick();
+    else if (this.level?.rule && this.countT <= 0 && this.b.s > 90) this.rainTick(this.level.rule, true);
     this.updateGoal();
     const bi = biomeAt(this.b.s, _bi);
     if (!this.level) {
@@ -2839,10 +2843,15 @@ export class Runner {
       }
       this._air = 0;
     }
-    if ((this._secPc?.secDef || seg.def).rain && this.state === 'play' && !this.boss && (this.rainT -= this.stepDt || 0.016) <= 0) {      // HEYELAN: a boulder lands ~1.9 s ahead, a red disc shows where
-      const NLn = LANES.length, pl = Math.round(this.lane + (NLn - 1) / 2), lane = Math.random() < 0.55 ? pl : (Math.random() * NLn) | 0;
-      this.rainT = this.obstacles.throwBoulder(lane, b.s + b.vs * 1.9 + 9, false, { soft: true, T: 1.9, sStart: b.s + 30, nearOk: !this.rainN && !!seg.def.rain, shatter: !seg.def.rain }) < 0 ? 0.35 : (this.rainN++, 2.6 + Math.random() * 1.2);      // (the chapter's first boulder may land near a row: it is the one that names the chapter)
-    }
+    this.rainTick(this._secPc?.secDef || seg.def, !!seg.def.rain);
+  }
+
+  // HEYELAN and the Macera acts with `rain`: a boulder lands ~1.9 s ahead, a red disc shows where
+  rainTick(def, own) {
+    if (!def.rain || this.state !== 'play' || this.boss || (this.rainT -= this.stepDt || 0.016) > 0) return;
+    if (this.level && this.b.s > this.level.length - 120) return;      // (the run-in to the finish is calm)
+    const b = this.b, NLn = LANES.length, pl = Math.round(this.lane + (NLn - 1) / 2), lane = Math.random() < 0.55 ? pl : (Math.random() * NLn) | 0;
+    this.rainT = this.obstacles.throwBoulder(lane, b.s + b.vs * 1.9 + 9, false, { soft: true, T: 1.9, sStart: b.s + 30, nearOk: !this.rainN && own, shatter: !own }) < 0 ? 0.35 : (this.rainN++, 2.6 + Math.random() * 1.2);      // (the first boulder may land near a row: it is the one that names the rule)
   }
 
   // SÜRÜ SEFERİ: the HUD settles chapters after physics; a crash / death in the frame the igloo was crossed settles it first
@@ -5096,7 +5105,7 @@ export class Runner {
    *  at you, left / right are mirrored to the screen. A hit costs the gap (the crash slows you), the rock reaching you is the end (a shell / helmet forgives it once and shoves the rock back 18 m).
    *  Past the 320 m: the rock smashes into a wall, +20 flakes and BLAST. */
   chaseTick(dt) {
-    const C = this.chase, b = this.b, seg = this.chap;
+    const C = this.chase, b = this.b, seg = this.chap || this._lvlSeg;
     if (!C) {
       if (seg && seg.def.chase && !seg.bonus && this._chaseSeg !== seg && b.s >= seg.s0 + 20 && b.s < seg.s1 - 340 && this.state === 'play' && !this.boss && this.countT <= 0) this.startChase(seg);
       return;
