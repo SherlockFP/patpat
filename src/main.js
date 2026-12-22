@@ -416,7 +416,7 @@ platform.onPause(() => {
   music.suspend?.();
 });
 platform.onResume(() => { audio.resume(); music.resume?.(); });
-platform.onBack(() => {
+function onBack() {
   if (closeShop) { closeShop(); return; }
   if (menus.back()) return; // lobby panels / cards close first
   if (G.mode === 'agar') { if (agar && agar.onBack) agar.onBack(); else toMenu(); return; }
@@ -428,7 +428,29 @@ platform.onBack(() => {
   } else if (G.state === 'play') pause(!G.paused);
   else if (G.state === 'result' || G.state === 'end') toMenu();
   else if (G.state === 'menu' && platform.isNative) import('@capacitor/app').then(({ App }) => App.exitApp()).catch(() => {});
-});
+}
+platform.onBack(onBack);
+
+// Desktop keys (capture phase, so a jump press never reaches the game once a result card is up). Arena and the shop / menu panels keep their own Esc.
+window.addEventListener('keydown', (e) => {
+  if (e.repeat || e.altKey || e.ctrlKey || e.metaKey || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName) || closeShop || G.mode === 'agar') return;
+  const k = e.key.toLowerCase(), playing = G.state === 'play' || (G.state === 'runner' && runner?.state === 'play');
+  if (k === 'escape' || k === 'p') {
+    if (menus.isOpen() || !(playing || (k === 'escape' && G.state !== 'menu'))) return;
+    e.stopPropagation(); onBack(); return;
+  }
+  if (playing || (k !== 'enter' && k !== ' ' && k !== 'r')) return;
+  const focus = document.activeElement;
+  if (k !== 'r' && focus?.tagName === 'BUTTON' && focus.offsetParent) return;   // (a focused button is the browser's business)
+  const card = document.querySelector('.fm-resov') || (ui.el.result.classList.contains('hidden') ? null : ui.el.result);
+  const btn = card ? (card.classList.contains('fm-resov') ? card.querySelector('.fm-btn.big.green') : ui.el.retry.classList.contains('hidden') ? ui.el.next : ui.el.retry)
+    : k === 'enter' && G.state === 'menu' ? document.querySelector('.fm-play') : null;
+  if (!btn) return;
+  e.preventDefault(); e.stopPropagation();
+  if (card && performance.now() - (+card.dataset.t || 0) < 600) return;   // (a late jump press must not skip the result)
+  const r = btn.getBoundingClientRect(), hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+  if (btn.contains(hit)) btn.click();   // (nothing on top of it: a modal or a sheet wins)
+}, true);
 
 input.onRelease(() => audio.init());
 
@@ -1025,7 +1047,7 @@ function updateLevelHud(V) {
   if (introChip && introChip.style.display !== 'none' && (G.t > 5 || G.crushT > 0 || G.finalBroken)) introChip.style.display = 'none';   // the opening tip never lingers into the run / the town crush
   h.sz.style.display = 'none';   // the size/speed pill lives in the ETAP strip now
   const c = V.ters > 0 ? '🏔 ÇIĞ: ' + Math.round(V.ters) + ' m ↑' : V.chainMul >= 2 && !(G.crushT > 0) ? 'ZİNCİR x' + V.chainMul : '';   // (muted in the town-crush shot)
-  if (c !== h.c) { h.c = c; h.ch.textContent = c; h.ch.style.display = c ? '' : 'none'; }
+  if (c !== h.c) { h.c = c; h.ch.textContent = c; h.ch.style.display = c ? '' : 'none'; h.ch.classList.toggle('zn', c.startsWith('ZİNCİR')); }
   // the avalanche is close: red edge pulse
   const cl = ui.el.hud.classList;
   if (V.gap < CFG.lvl.chaseRed) cl.add('chase-near'); else if (V.gap > CFG.lvl.chaseRed + 10) cl.remove('chase-near');
@@ -1735,6 +1757,7 @@ const _upY = new THREE.Vector3(0, 1, 0);
 // Lobby: tiny hop physics for the bounce lives in ball.js; here only the powder when it lands.
 function lobbyUpdate(dt) {
   if (lobbyPuffT > 0) lobbyPuffT -= dt;
+  if (village) village.hold = !menus.isOpen();   // a run has been asked for: no lamp work while it loads
   village?.update?.(dt, camera);
   if (village?.busy) { menuHot = performance.now() + 500; ball._nap = 0; }   // (a lantern in flight or the feast: full frame rate, nobody dozes off)
   if ((lobbyGapT -= dt) <= 0) { lobbyGapT = 0.4; lobbyGap = menus.ballGap(); }

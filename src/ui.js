@@ -678,6 +678,7 @@ export class UI {
     if (!this._skipOn) { this._skipOn = 1; this.el.result.addEventListener('pointerdown', (e) => { if (!e.target.closest('button')) { this._fxSkip = true; this.el.result.classList.add('fast'); } }); }
     this.el.result.classList.remove('hidden');
     this.el.result.classList.add('runner', 'rr');   // rr = the Rush layout (score hero, TEKRAR first)
+    this.el.result.dataset.t = performance.now();
     this.shareCardBtn({ mode: 'YETİ RUSH', big: fmtN(distance), unit: 'metre', isRec, challenge: pg && pg.lad && pg.lad.info ? `${pg.lad.info.icon} ${lgName(pg.lad.info)}${pg.rv && pg.rv.place ? ' · #' + pg.rv.place : ''} · ${tr('Beni geçebilir misin?')}` : 'Beni geçebilir misin? 🏔️' });
     this.el.resTitle.textContent = title;
     // the record badge + gap wait until the score has counted up: next to a half-counted number ("193" + "+203 vs old record") they read as impossible maths
@@ -1299,6 +1300,7 @@ export class UI {
   // ÇIĞ: a combo call-out ('KOMBO x25!' banner / toast, '🪙 +15 KOMBO ÖDÜLÜ') is not a centre message: it lands in the combo pill
   _comboMsg(t) {
     const h = this.el.hud;
+    if (/^ZİNCİR/.test(t) && this._cmb?.classList.contains('on')) return true;   // the KOMBO badge is the one streak on screen
     if (!h || h.classList.contains('rush') || h.classList.contains('hidden') || !/KOMBO/.test(t)) return false;
     if (this._crushOn) return true;   // the town smash owns the screen
     const m = /KOMBO x(\d+)/.exec(t), b = /\+(\d+) KOMBO/.exec(t);
@@ -1522,7 +1524,7 @@ export class UI {
       this._say('c', { text, prio: cls === 'bad' ? 3 : 2, ms: 1100, drop: true, show: mk });
       return;
     }
-    if (now - this._lastFloat < 1000 || this.floatCount > 2 || (this.el.hud.classList.contains('rush') && this.annBusy())) return;   // (Rush: a plain float never stacks on a message)
+    if (now - this._lastFloat < 1000 || this.floatCount > 2 || this.annBusy()) return;   // (a plain float never stacks on a message)
     this._lastFloat = now;
     mk();
   }
@@ -1905,6 +1907,7 @@ export class UI {
     const big = c.v > 0 && v - c.v >= Math.max(200, c.v * 0.25);   // a tower / castle-sized chunk (>= 20 t and a quarter of the haul so far)
     c.v = v;
     this._crushOn = v >= 0;
+    document.body?.classList?.toggle('crush', v >= 0);   // the town finale: the ton counter alone (CSS hides KOMBO and the region title)
     c.el.classList.toggle('on', v >= 0);
     if (v < 0) return;
     odo(c.el, '+' + fmtTons(tons));
@@ -2093,6 +2096,7 @@ export class UI {
     this.el.hud.classList.add('hidden');
     this.el.result.classList.remove('hidden');
     this.el.result.classList.toggle('runner', isEndless); // hides the star row
+    this.el.result.dataset.t = performance.now();
     this.el.result.classList.remove('rr');
     this.el.next.classList.remove('revive');
     this.el.next.classList.add('next');
