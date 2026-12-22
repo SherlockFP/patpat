@@ -51,5 +51,16 @@ for (const map of [...MAPS.slice(1), MAPS[0]]) {
 }
 assert.strictEqual(g.terrain.R, 1100);
 assert.ok(g.town.at < 1e9, 'classic: the town comes back after another map');
+// a friend joins a room: the host's start message carries the map, passes validation and builds the same field on the other side
+const { vClientMsg } = await import('../src/agar/validate.js');
+const host = newGame(), guest = newGame();
+let start = null;
+host.net = { role: 'host', nick: 'A', clients: new Map([['p', { nick: 'B', sk: 'classic', tr: 'classic' }]]), sendTo: (id, m) => { if (m.t === 'start') start = m; }, broadcast() {} };
+host.setMap('bogaz', 99); host.hostStart();
+assert.ok(vClientMsg(start, { started: false }), 'join: start message rejected');
+guest.clientStart(JSON.parse(JSON.stringify(start)));
+assert.strictEqual(guest.mapId, 'bogaz');
+assert.deepStrictEqual(guest.terrain.grid, host.terrain.grid);
+assert.deepStrictEqual([...guest.props.pra.slice(0, guest.props.n)], [...host.props.pra.slice(0, host.props.n)]);
 console.log('check-arena-maps: ok');
 process.exit(0);
