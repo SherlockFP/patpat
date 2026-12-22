@@ -659,7 +659,8 @@ export class AgarMode {
     this.vDirty = true;
     for (let i = 0; i < NPUP; i++) { this.randPos(p, 12); this.px[i] = p.x; this.pz[i] = p.z; this.pon[i] = 1; this.ptype[i] = i === 7 || i === 23 ? 4 : i % 4; this.pt[i] = 0; this.setPupColor(i); }
     for (const c of this.cells) c.on = false;
-    { const ids = SKINS.map((k) => k.id).filter((x) => x !== 'classic'); for (let i = ids.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [ids[i], ids[j]] = [ids[j], ids[i]]; } this.botPool = ['classic'].concat(ids.slice(0, 11)); }
+    { const ids = SKINS.filter((k) => k.id !== 'classic' && !k.set).map((k) => k.id);   // (no set skins: each would pull its lazy pack)
+      for (let i = ids.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [ids[i], ids[j]] = [ids[j], ids[i]]; } this.botPool = ['classic'].concat(ids.slice(0, 11)); }
     // bots
     const names = generateNames(NOWN, [this.nick]);
     for (let i = 0; i < NOWN; i++) {

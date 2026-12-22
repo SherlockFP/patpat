@@ -253,14 +253,15 @@ ok('new UI strings have English entries and are not swallowed by catch-alls', ba
       if (it.new) nNew++;
       const u = it.unlock || {};
       const ach = u.challenge ? ACHIEVEMENTS.find((a) => a.id === u.challenge) : null;
-      const ok2 = it.price > 0 || (u.stars > 0 && u.stars <= MAX_STARS) || (u.challenge && ach && ach.reward && ach.reward[kd.k] === it.id) || u.secret || u.act || (u.shelf && it.cr >= 30 && it.cr <= 150) || (u.crown && REWARD_ITEMS.has(kd.k + ':' + it.id)) || (it === L[0]);
+      const ok2 = it.price > 0 || (u.stars > 0 && u.stars <= MAX_STARS) || (u.challenge && ach && ach.reward && ach.reward[kd.k] === it.id) || u.earn ||   // (check-rewards.mjs proves each earn goal grants)
+         (u.shelf && it.cr >= 30 && it.cr <= 150) || (u.crown && REWARD_ITEMS.has(kd.k + ':' + it.id)) || (it === L[0]);
       if (!ok2) unobt.push(kd.k + ':' + it.id);
       if (it.price > (CAP[it.rarity] || 0)) capBad.push(`${kd.k}:${it.id} ${it.price} > ${CAP[it.rarity]}`);
       if (it.price > 0) { total += it.price; if (!u.stars && !u.secret) cheap.push(it.price); }
     }
   }
   ok('wardrobe: unique ids, a free default per kind, valid rarity / preview', bad.length === 0, JSON.stringify(bad));
-  ok('wardrobe: nothing is unobtainable (price, stars <= 200, matching challenge, secret, act, crystal shelf or crown)', unobt.length === 0, JSON.stringify(unobt));
+  ok('wardrobe: nothing is unobtainable (price, stars <= 200, matching challenge, earn goal, crystal shelf or crown)', unobt.length === 0, JSON.stringify(unobt));
   ok('wardrobe: price caps per rarity (no legendary priced above 7000: kristal / güneş tacı were 7500 / 9000)', capBad.length === 0, JSON.stringify(capBad));
   const kindsWithItems = KINDS.filter((kd) => catalog(kd.k).length >= 5).length;
   ok('wardrobe: 10 sellable kinds (incl. hats + yeti gear), at least 40 new sellable items', kindsWithItems === 10 && nNew >= 40, `${kindsWithItems} kinds, ${nNew} new items`);
