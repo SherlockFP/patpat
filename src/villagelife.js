@@ -1,7 +1,7 @@
 // villagelife.js — what moves in YETİ KÖYÜ (lazy: imported by village.js after the first lobby frame): people and critters on short loops,
 // chimney smoke, the campfire's flames, the cheer and dust of a new building, and one speech bubble. No per-frame allocation.
 import * as THREE from 'three';
-import { floorY, streetX } from './village.js';
+import { floorY, streetX } from './villagebuild.js';
 import { calmMotion } from './speedcues.js';
 
 const TYPES = [   // kit model, built-in fallback, height in metres
@@ -110,7 +110,7 @@ export class VillageLife {
     for (let i = 0; i < this.people.length; i++) {
       const p = this.people[i];
       if (!p) continue;
-      const [, cx, cd, rx, rd, speed] = p.w;
+      const w = p.w, cx = w[1], cd = w[2], rx = w[3], rd = w[4], speed = w[5];   // (no destructuring: no iterator per frame)
       const stop = p.wave > 0 || i === 1;   // (grandma sits by the fire; a speaker stands still)
       if (!stop && !calm) p.phase += dt * speed;
       p.wave = Math.max(0, p.wave - dt);

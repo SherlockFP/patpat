@@ -2740,7 +2740,7 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
       // after the first Rush result the second button says what to do there
       const first = !(save.cigCleared() | 0) && ftueRuns() >= 1 && keyOpen('cig');
       if (r.cigName) r.cigName.textContent = first ? 'KASABAYI EZ!' : 'ÇIĞ';
-      if (first) r.cigSub.textContent = 'ÇIĞ · DAĞ 1';
+      if (first) r.cigSub.textContent = 'DAĞ 1';
       if (!keyOpen('cig')) r.cigSub.textContent = `🔒 Sv ${UNLOCK_LV.cig} · kasabayı ez`;
       r.sCig.classList.toggle('locked', !keyOpen('cig'));
     } catch { /* ignore */ }

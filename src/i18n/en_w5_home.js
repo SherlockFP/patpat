@@ -4,7 +4,7 @@ export const words = {
   'Yeni rekor! Sobayı yakın, kutluyoruz!': 'New record! Light the stove, we are celebrating!', 'Yeti bile arkandan el salladı.': 'Even the Yeti waved you off.', 'Bu hızı köyde ilk kez gördük!': 'The village has never seen such speed!',
   'Çığ bu, herkesi yakalar. Bir daha!': 'An avalanche catches everyone. Again!', 'Sıcak çikolata iç, sonra intikam!': 'Hot chocolate first, then revenge!', 'Az kalmıştı! Ben gördüm.': 'So close! I saw it.',
   'Günaydın, kartopu!': 'Good morning, snowball!', 'Bugün kar tam kıvamında.': 'The snow is just right today.', 'Köy sana emanet!': 'Look after the village!', 'Ateşin başı sıcacık.': 'It is so warm by the fire.', 'Yuvarlan da gel!': 'Roll on over!',
-  'HOŞ GELDİN!': 'WELCOME!', 'DOLABA GİT!': 'TO THE WARDROBE!', 'KASABAYI EZ!': 'CRUSH THE TOWN!', 'ÇIĞ · DAĞ 1': 'AVALANCHE · MOUNTAIN 1', 'Bir koşu daha!': 'One more run!',
+  'HOŞ GELDİN!': 'WELCOME!', 'DOLABA GİT!': 'TO THE WARDROBE!', 'KASABAYI EZ!': 'CRUSH THE TOWN!', 'DAĞ 1': 'MOUNTAIN 1', 'Bir koşu daha!': 'One more run!',
   'Yıldız Fırtınası: 2 kat ödül': 'Star Storm: double rewards', 'ALBÜM': 'ALBUM', '📖 ALBÜM': '📖 ALBUM', 'Yuttukların burada birikir': 'Everything you swallow is kept here', 'Henüz yok': 'Nothing yet',
 };
 export const patterns = [

@@ -1174,3 +1174,7 @@ html .fm-main > .fm-best .bk { display: block; }
   .fm-resov .fm-rchips { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
   .fm-resov .fm-rchips > :not(.hero):last-child:nth-child(even) { grid-column: 1 / -1 !important; }
 }
+/* 44 px targets for the slim pills and the short-screen mode cards (their ::after is taken: the box itself grows) */
+html .fm-main .fm-arena, html .fm-main .fm-modes .fm-mode { min-height: 44px; }
+@media (max-width: 340px) { .fm-top { gap: 3px; padding: 0 5px; } .fm-sgoal .sg-b { display: none; } }
+@media (max-width: 374px) { .fm-bot .fm-sgoal .sg-b { width: 34px; } }
