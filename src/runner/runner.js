@@ -4,7 +4,8 @@ const UP = (s) => { const x = t(s); return x.toLocaleUpperCase(getLang() === 'en
 const UPL = (s) => s.toLocaleUpperCase(getLang() === 'en' ? 'en-US' : 'tr-TR');
 const NUM = (n) => Math.round(n).toLocaleString(getLang() === 'en' ? 'en-US' : 'tr-TR');
 import { SpeedCues, calmMotion } from '../speedcues.js';
-import { Track, flightDist, LANES, setLanes } from './track.js';
+import { Track, flightDist, LANES, setLanes, SECS } from './track.js';
+import { install as installWorldRun } from './worldrun.js';
 import { Obstacles, merge } from './obstacles.js';
 import { ABILITIES, SKINS, trailStyle } from '../skins.js';
 import { fxOf, equipped, hopGeometry, Glyphs } from '../cosmetics.js';
@@ -307,7 +308,7 @@ export class Runner {
       seed,
       chapterAt: chp ? (s) => chp.at(s) : null,
       gravityAt: chp ? (s) => (chp.at(s).def.lowg ? RCFG.gravity * 0.5 : RCFG.gravity) : null,      // AY ZIPLAMASI: pad / spring arcs and flake arcs match the floaty jump
-      palette: chp ? (s) => { const d = chp.at(s).def; return groundPal(trackPalette(s), d); } : trackPalette,
+      palette: chp ? (s) => { const q = this.track?.secAt?.(s), d = q && SECS[q.k].ground ? SECS[q.k] : chp.at(s).def; return groundPal(trackPalette(s), d); } : trackPalette,      // (a running section may repaint the road)
       forkPalette: (d) => { const b = (Biomes.BIOMES[BIO_IX[d.biome]] || Biomes.BIOMES[0]).track; return groundPal(b, d); },
       plainTo: fast ? 400 : 300, lenK: fast ? 1.2 : 1,
       speedAt: pace,
@@ -345,7 +346,7 @@ export class Runner {
       const feats = (level.features || []).slice();
       if (level.id >= 11 && !feats.includes('junction')) feats.push('junction');
       if (level.id >= 3 && !feats.includes('critters')) feats.push('critters');
-      this.track.setLevel?.({ id: level.id, length: level.length, features: feats, hardness: level.hardness, seed, boss: level.boss, course: level.course });
+      this.track.setLevel?.({ id: level.id, length: level.length, features: feats, hardness: level.hardness, seed, boss: level.boss, course: level.course, rule: level.rule });
       this.obstacles.reset?.();
       this.obstacles.setHardness?.(level.hardness);
     }
@@ -667,6 +668,10 @@ export class Runner {
     }
     this._pcId = null; this._mStuck = false; this._jnTip = false; this._mT0 = 0; this._mrow = null; this._msT = 0; this._mSkip = null; this._mPk = null; this._recV = -1; this._starK = -1;
     this.chapterInit();
+    this.worldStart();
+    // MACERA: the act's rule (campaign.js) plays through the chapter fields the runner reads
+    const R = level?.rule; this._lvlSeg = R?.chase ? { def: R, s0: 100, s1: level.length - 40 } : null;
+    if (R) { this.chapSpd = R.spd || 1; this.crowd = !!R.crowd; this.rainT = 0.1; this.rainN = 0; }
     this.starPips = this.starPips || [1, 1, 1];
     if (!level && !this.hintOn) this.goalIntro();
     else if (!level && !this.tut) this._mrow = this._missionNow();      // (first runs show a hint instead of the intro line: the mission pill is still there from frame one)
@@ -885,6 +890,7 @@ export class Runner {
   laneSnap(l) { const n = LANES.length, m = (n - 1) / 2; return clamp(n % 2 ? Math.round(l) : Math.floor(l) + 0.5, -m, m); }
   sectionStrip(pc) {
     this._secPc = pc;
+    if (pc.secName && !this.level && !this.daily) this.markSection(pc.secK);
     const nm = pc.secName || SECTION_NAME[pc.kind];      // (track.js SECS: a set-piece section names its first piece)
     if (!nm || this.level || this.state !== 'play' || this.tut) return;
     if (this.chap && this.b.s < this.chap.s0 + 30) return;      // the chapter pill + first-entry sentence own the first 30 m (one message at a time)
@@ -2671,6 +2677,8 @@ export class Runner {
     ui.chaseVig?.(this._vigK);   // (opening 3 s: a red edge even before the Yeti is close, so the chase reads from the first frame)
     this.ctx.audio.yetiNear?.(near);        // chase layer: rumble + footfalls speeding up as the Yeti closes in (fades out on its own)
     if (this.chapters && this.state === 'play' && this.countT <= 0) this.chapterTick();
+    else if (this.level?.rule && this.countT <= 0 && this.b.s > 90) this.rainTick(this.level.rule, true);
+    this.worldTick();
     this.updateGoal();
     const bi = biomeAt(this.b.s, _bi);
     if (!this.level) {
@@ -2839,10 +2847,15 @@ export class Runner {
       }
       this._air = 0;
     }
-    if ((this._secPc?.secDef || seg.def).rain && this.state === 'play' && !this.boss && (this.rainT -= this.stepDt || 0.016) <= 0) {      // HEYELAN: a boulder lands ~1.9 s ahead, a red disc shows where
-      const NLn = LANES.length, pl = Math.round(this.lane + (NLn - 1) / 2), lane = Math.random() < 0.55 ? pl : (Math.random() * NLn) | 0;
-      this.rainT = this.obstacles.throwBoulder(lane, b.s + b.vs * 1.9 + 9, false, { soft: true, T: 1.9, sStart: b.s + 30, nearOk: !this.rainN && !!seg.def.rain, shatter: !seg.def.rain }) < 0 ? 0.35 : (this.rainN++, 2.6 + Math.random() * 1.2);      // (the chapter's first boulder may land near a row: it is the one that names the chapter)
-    }
+    this.rainTick(this._secPc?.secDef || seg.def, !!seg.def.rain);
+  }
+
+  // HEYELAN and the Macera acts with `rain`: a boulder lands ~1.9 s ahead, a red disc shows where
+  rainTick(def, own) {
+    if (!def.rain || this.state !== 'play' || this.boss || (this.rainT -= this.stepDt || 0.016) > 0) return;
+    if (this.level && this.b.s > this.level.length - 120) return;      // (the run-in to the finish is calm)
+    const b = this.b, NLn = LANES.length, pl = Math.round(this.lane + (NLn - 1) / 2), lane = Math.random() < 0.55 ? pl : (Math.random() * NLn) | 0;
+    this.rainT = this.obstacles.throwBoulder(lane, b.s + b.vs * 1.9 + 9, false, { soft: true, T: 1.9, sStart: b.s + 30, nearOk: !this.rainN && own, shatter: !own }) < 0 ? 0.35 : (this.rainN++, 2.6 + Math.random() * 1.2);      // (the first boulder may land near a row: it is the one that names the rule)
   }
 
   // SÜRÜ SEFERİ: the HUD settles chapters after physics; a crash / death in the frame the igloo was crossed settles it first
@@ -3778,6 +3791,7 @@ export class Runner {
         if (e.value === 1) { if (e.kind === 'turret') audio.pop?.(); else if (e.kind === 'icegate') audio.bump?.(); else if (e.kind === 'pensled') audio.chime?.(); }
         break;
       case 'warn':
+        if (e.kind === 'rumble') { audio.bump(0.5); this.trauma = Math.min(1, this.trauma + 0.12); break; }      // TAŞ KAPI: the door starts rolling
         if (!this.warned || this.warned !== e.kind + e.lane + Math.round(e.t * 10)) {
           this.warned = e.kind + e.lane + Math.round(e.t * 10);
           this.laneWarn(e);
@@ -3894,6 +3908,7 @@ export class Runner {
         this.pickup(e);
         break;
       case 'pad':
+        if (e.kind === 'awning') { this.awningBounce(e); break; }
         if (e.kind === 'boost') {
           b.vs = Math.max(b.vs, Math.min(this.spd(b.s) * 1.3, b.vs + 7 * (e.power || 1)));
           this.gap = Math.min(RCFG.yetiMax, this.gap + 4);
@@ -3987,6 +4002,7 @@ export class Runner {
     const gold = this.buffs.has('altin');
     if (GLOW_KINDS.has(e.kind) && !e.miss) this.pickPulse(e.kind);
     switch (e.kind) {
+      case 'note': case 'burrow': case 'visit': this.worldPickup(e); break;
       case 'aurora': {
         if (this.auroraId !== e.grp) { this.auroraId = e.grp; this.auroraN = 0; }
         if (e.miss || this.auroraN + 1 !== e.value) break;
@@ -4744,6 +4760,7 @@ export class Runner {
     ball.group.scale.set(sxz * gp * bl * lx, sy * gp * bl / lx, sxz * gp * bl);
     this.juiceFrame(_f, _v, dt);
     this.updateClone();
+    this.twinTick(dt);
     this.placeShadow();
     ball.airborne = !this.grounded;
     ball.fsIn = b.vs;   // (the face reads the run speed)
@@ -5096,7 +5113,7 @@ export class Runner {
    *  at you, left / right are mirrored to the screen. A hit costs the gap (the crash slows you), the rock reaching you is the end (a shell / helmet forgives it once and shoves the rock back 18 m).
    *  Past the 320 m: the rock smashes into a wall, +20 flakes and BLAST. */
   chaseTick(dt) {
-    const C = this.chase, b = this.b, seg = this.chap;
+    const C = this.chase, b = this.b, seg = this.chap || this._lvlSeg;
     if (!C) {
       if (seg && seg.def.chase && !seg.bonus && this._chaseSeg !== seg && b.s >= seg.s0 + 20 && b.s < seg.s1 - 340 && this.state === 'play' && !this.boss && this.countT <= 0) this.startChase(seg);
       return;
@@ -5835,6 +5852,7 @@ export class Runner {
     this.keepPrograms();
     this.ride?.abort();
     this.endChase(false);
+    this.disposeTwin();
     if (_penMesh) { _penMesh.count = 0; this.ctx.scene.remove(_penMesh); }
     this.finger(null);
     this._ybEl?.remove(); this._ybEl = null; this._ybOn = false;
@@ -5976,6 +5994,8 @@ function makeAvalanche(scene) {
   scene.add(group);
   return { group, meshes, count, t: 0, dispose: () => { for (const m of meshes) { m.geometry.dispose(); m.dispose(); } mat.dispose(); } };
 }
+
+installWorldRun(Runner, { RCFG });
 
 function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
 function kfil(snap, dt, rate) { return snap ? 1 : 1 - Math.exp(-dt * rate); }   // frame-rate independent smoothing factor

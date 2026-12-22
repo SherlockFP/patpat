@@ -426,7 +426,7 @@ function junction(f, { secBefore = 0 } = {}) {
   const run = (skilled, pens = false, seed = 6) => {
     const rnd0 = Math.random; let q = 99991; Math.random = () => ((q = (q * 1664525 + 1013904223) >>> 0) / 4294967296);   // same dice for both runs: only the player differs
     localStorage.removeItem('patpat.chapSeen');      // (seed 6: on seed 5 the passive ball now rolls through a ring that lights a BLAST; over seeds 5-8 the ratio is 2.05 with the forks, 2.09 before) (the forks offer unseen places: every run of this comparison starts with the same memory, so they all meet the same roads)
-    const h = make({ seed }), r = h.runner; goLive(h);
+    const h = make({ seed, forks: false }), r = h.runner; goLive(h);      // (the tour's own road: which places a fork offers follows the chapter list, the score formula must not)
     const out = { s30: 0, s60: 0, d60: 0 }; let k = 0, nextNear = 3, nextOver = 5, nextPerfect = 12, jn = null;
     while (r.time < 60 && k++ < 6000 && r.state === 'play') {
       if (k % 8 === 0) r.obstacles.clearRange(r.b.s - 3, r.b.s + 130);       // an empty road: only the score formula is measured, no smash / snow / star windfalls
@@ -454,9 +454,9 @@ function junction(f, { secBefore = 0 } = {}) {
   ok('a passive 30 s run already reads in the thousands (>= 1500)', p.s30 >= 1500);
   ok('a passive 60 s run reads in the several thousands (>= 4000)', p.s60 >= 4000);
   ok('skilled play out-scores passive 2x to 4x per metre', ratio >= 2 && ratio <= 4);
-  const ratioP = (sp.s60 / sp.d60) / (p.s60 / p.d60);      // passive play banks no penguin (the cleared road has none to pick)
-  console.log(`score sim pens: skilled + herd ${Math.round(sp.s60)} (${Math.round(sp.d60)} m, ${sp.pen} banked); skilled/passive per metre = ${ratioP.toFixed(2)}x (+${(ratioP - ratio).toFixed(2)})`);
-  ok('penguins: the skilled ratio rises by at most 0.5 and stays inside 2x-4x (' + ratio.toFixed(2) + ' -> ' + ratioP.toFixed(2) + ', ' + sp.pen + ' banked)', sp.pen > 0 && ratioP - ratio <= 0.5 && ratioP >= 2 && ratioP <= 4);
+  const ratioP = (sp.s60 / sp.d60) / (p.s60 / p.d60), ratio6 = perM(s, p);      // the herd's share = seed 6 with chicks against seed 6 without, not against the eight-seed mean      // passive play banks no penguin (the cleared road has none to pick)
+  console.log(`score sim pens: skilled + herd ${Math.round(sp.s60)} (${Math.round(sp.d60)} m, ${sp.pen} banked); skilled/passive per metre = ${ratioP.toFixed(2)}x (+${(ratioP - ratio6).toFixed(2)} on the same seed)`);
+  ok('penguins: the skilled ratio rises by at most 0.5 and stays inside 2x-4x (' + ratio6.toFixed(2) + ' -> ' + ratioP.toFixed(2) + ', ' + sp.pen + ' banked)', sp.pen > 0 && ratioP - ratio6 <= 0.5 && ratioP >= 2 && ratioP <= 4);
 }
 
 // ---------- YETİ KOŞUSU: a rewarded 4 s sprint: multiplier +2, near miss x2, clean = bonus, a crash cancels it ----------
@@ -653,13 +653,14 @@ function junction(f, { secBefore = 0 } = {}) {
     ok('no type before its unlock distance (best distance, or the distance reached)', early.length === 0);
     ok('the tour holds every type once (no repeat before the cycle ends)', new Set(TOUR).size === TOUR.length && CHAPTERS.filter((c) => !c.bonus).every((c) => TOUR.includes(c.id)));
     ok('after the tour: remixes of two rule sets, never the same id twice in a row', plan(new ChapterPlan(7, 0, () => 30)).filter((c) => !c.bonus).every((c, i, a) => (c.n <= TOUR.length ? c.id === TOUR[c.n - 1] : c.def.parts && c.def.parts.length === 2 && c.id !== a[i - 1].id)));
+    // (the four region chapters joined the tour after the duel: the window moved from 17000 to 20000 m)
     // walk the real speed curve: order, every new mechanic shows up, something new at least every ~900 m
     {
       const { speedAt } = await import('../src/runner/runner.js'), NEW = ['ekspres', 'ay', 'lazer', 'kopru', 'fuze', 'hareket', 'heyelan', 'turbo', 'neon', 'uzay', 'halka', 'gp', 'gokyuzu', 'tapinak', 'magara', 'kalabalik'], THEMED = ['volkan', 'sakura', 'neon', 'uzay'];
       const all = plan(new ChapterPlan(11, 0, speedAt)), w = all.filter((c) => !c.bonus), before = new Set(), gaps = []; let last = 0;
-      for (const c of all) { if (c.s1 > 17000) break; if (c.bonus || !before.has(c.id)) { gaps.push(c.s0 - last); last = c.s0; before.add(c.id); } }      // (a coin-rain bonus is something new too)
-      ok('the walk 0..17000 m follows the tour order', w.filter((c) => c.n <= TOUR.length && c.s0 < 17000).every((c) => c.id === TOUR[c.n - 1]));
-      ok('every new mechanic and the 6 mechanic chapters (halka, gp, gokyuzu, tapinak, magara, kalabalik) show up within 0..17000 m', NEW.every((id) => w.some((c) => c.id === id && c.s0 < 17000)));
+      for (const c of all) { if (c.s1 > 20000) break; if (c.bonus || !before.has(c.id)) { gaps.push(c.s0 - last); last = c.s0; before.add(c.id); } }      // (a coin-rain bonus is something new too)
+      ok('the walk 0..20000 m follows the tour order', w.filter((c) => c.n <= TOUR.length && c.s0 < 20000).every((c) => c.id === TOUR[c.n - 1]));
+      ok('every new mechanic and the 6 mechanic chapters (halka, gp, gokyuzu, tapinak, magara, kalabalik) show up within 0..20000 m', NEW.every((id) => w.some((c) => c.id === id && c.s0 < 20000)));
       ok('a chapter with something new at least every 760 m, no repeat of an id before the tour ends (max gap ' + Math.round(Math.max(...gaps)) + ' m)', Math.max(...gaps) <= 760 && w.filter((c) => c.n <= TOUR.length).length === new Set(w.filter((c) => c.n <= TOUR.length).map((c) => c.id)).size);
       ok('chapters name a look (sky) and a one-word label', NEW.every((id) => CHAPTER_BY_ID[id].look && CHAPTER_BY_ID[id].word));
       // themed chapters: a biome of biomes.js, a sky backdrop that exists as a file (and as a BACKDROPS entry), a track palette; two of them inside the first 3 km
@@ -1114,6 +1115,36 @@ function clamp0(x) { return Math.max(0, Math.min(1, x)); }
 
 // resume safety (SHELL's 3-2-1)
 { const h = make({ seed: 5 }), r = h.runner; goLive(h); const s0 = r.b.s, l0 = r.lane; r.holdFor(1); swipe(h, 40); step(h, 30); ok('holdFor: the world waits and a swipe made meanwhile is dropped', r.b.s === s0 && r.lane === l0); step(h, 40); ok('holdFor: then it rolls on, still in its lane', r.b.s > s0 && r.lane === l0); }
+
+// ---------- RUSH WORLDS: the region chapters, the running sections, the Macera acts that borrow them, the surprise ----------
+{
+  const G = await import('../src/runner/goals.js'), { SECS } = await import('../src/runner/track.js');
+  const only = (id, len = 900) => { const p = new G.ChapterPlan(1, 0, () => 20), def = G.CHAPTER_BY_ID[id]; p.segs = [{ n: 1, id, def, s0: 0, s1: len, bonus: false, i: 0 }, { n: 2, id, def, s0: len, s1: len * 2, bonus: false, i: 1 }]; return p; };
+  const want = { tente: (e) => e.type === 'pad' && e.kind === 'awning', ikiz: null, kapi: null, org: (e) => e.kind === 'note' };
+  for (const id of G.REGION_IDS) {
+    const h = make({ seed: 3 }), r = h.runner; r.start(3, null, { chapterPlan: only(id) }); goLive(h);
+    const ev = [], orig = r.handle.bind(r); r.handle = (e) => { ev.push({ type: e.type, kind: e.kind }); return orig(e); };
+    let kinds = new Set(), twin = false;
+    const log = r.obstacles.rowsLog.slice(), push = r.obstacles.rowsLog.push.bind(r.obstacles.rowsLog); r.obstacles.rowsLog.push = (x) => { log.push(x); return push(x); };
+    for (let k = 0; k < 2400 && r.b.s < 650; k++) { step(h); if (k % 20 === 0) for (const o of r.obstacles.obs) kinds.add(o.kind); if (r.twin?.mesh.visible) twin = true;
+      if (id === 'tente' && k % 6 === 0) { const a = r.obstacles.obs.find((o) => o.kind === 'awning' && o.s > r.b.s + 4); if (a) { const d = a.u - r.b.u; if (Math.abs(d) > 1) swipe(h, d > 0 ? 40 : -40); } } if (id === 'ikiz' && k % 90 === 0) swipe(h, k % 180 ? 60 : -60); }
+    // (650 m: the first corner after it needs a turn swipe this driver does not make)
+    const rows = log.filter((x) => x.s > 200 && x.s < 650).sort((a, b) => a.s - b.s), shut = rows.filter((x) => x.free === 0 && !x.jump).length, gap = rows.slice(1).map((x, i) => (x.s - rows[i].s) / r.spd(x.s)).sort((a, b) => a - b), mid = gap[gap.length >> 1];
+    ok(`${id}: 650 m run, no shut row (${rows.length} rows, ${shut} shut, median gap ${mid?.toFixed(2)} s), rule seen (${[...kinds].filter((k) => ['awning', 'organ', 'door', 'burrow'].includes(k)).join() || (twin ? 'twin' : 'no packs')})`,
+      r.b.s >= 650 && shut === 0 && mid < 1.6 && ({ tente: kinds.has('awning') && ev.some(want.tente), ikiz: twin, kapi: rows.some((x) => x.pat === 'world'),      // (no packs in node: a crate stands where each door is)
+        org: kinds.has('organ') && ev.some(want.org) })[id]);
+  }
+  for (const k of ['dam', 'balon', 'dolap']) ok(`section ${k} is laid out in an endless plan`, (() => { for (let seed = 1; seed <= 12; seed++) { const h = make({ seed, forks: false }), r = h.runner; for (let e = 400; e < 7000; e += 300) { r.track.ensure(e); if (r.track.pieces.some((p) => p.secK === k)) return true; r.obstacles.trim(e - 700); r.track.trim(e - 700); } } return false; })() && !!SECS[k]);
+  for (const id of [13, 28, 37, 45, 67, 85]) {
+    const L = levelById(id), h = make({ level: L }), r = h.runner; goLive(h);
+    const kinds = new Set();
+    for (let k = 0; k < 900; k++) { step(h); if (k % 20 === 0) for (const o of r.obstacles.obs) kinds.add(o.kind); }
+    const rl = rowsTo(r, 900), seen = L.rule?.awn ? kinds.has('awning') : L.rule?.organ ? kinds.has('organ') : L.rule?.doors ? rl.some((x) => x.pat === 'world') : true;      // (the track must carry the rule, not only the runner)
+    ok(`Macera ${id} (${Object.keys(L.rule || {}).join()}) plays 15 s by its rule`, L.rule && r.track.ruleAt(500) === L.rule && seen && r.b.s > 150);
+  }
+  { const { t } = await import('../src/i18n.js'), h = make({ seed: 9 }), r = h.runner; h.ctx.save.rushRuns = () => 3; r.worldStart(); const P = r._sur; goLive(h); for (let k = 0; k < 2400 && r._sur; k++) step(h); const lines = h.log.ui.filter((x) => x[0] === 'banner' && P && x[1] === t(P[1])); ok(`surprise: a veteran's run announces its own with one line (${P?.[1]})`, !!P && lines.length === 1); }
+  { const h = make({ seed: 9 }), r = h.runner; goLive(h); const n0 = r.obstacles.obs.length, sorted = () => r.obstacles.obs.every((x, i, o) => !i || o[i - 1].s <= x.s + 1e-9), was = sorted(), p0 = r.obstacles.picks.length; r.obstacles.surprise('golem', r.b.s + 60); r.obstacles.surprise(null, r.b.s + 120); const P = r.obstacles.picks; ok(`surprise: the visitor's gift and the flake shower are on the road (${P.length - p0} pickups, obstacles sorted ${was} -> ${sorted()})`, P.length - p0 > 40 && P.some((k) => k.kind === 'visit') && (!was || sorted())); }
+}
 
 console.log(`${n} checks: ${fails ? fails + ' failed' : 'ok'}`);
 process.exit(fails ? 1 : 0);

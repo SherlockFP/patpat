@@ -223,12 +223,18 @@ export const CHAPTERS = [
   { id: 'tapinak', name: 'TAPINAK KAÇIŞI', unlock: 0, biome: 'desert', ground: { tileA: 0xc89a5a, tileB: 0xae8044, edge: 0xffb050, glow: 0xffd080, under: 0x4a2c14 }, intro: 'Dev kaya arkandan geliyor: durma, engellere tek zıpla!', plain: 1, chase: 1, nojunc: 1, dens: 0.85, len: 600, pat: { low: 2, single: 1.4, _: 0.5 }, word: 'KAÇ!', look: { sky: 'volcano', tint: 0xff7a3a, tk: 0.25 } },
   { id: 'magara', name: 'MAĞARA TIRMANIŞI', unlock: 0, biome: 'icecave', ground: { tileA: 0x4a5a88, tileB: 0x384670, edge: 0x9ae8ff, glow: 0xb8c8ff, under: 0x0a1030 }, intro: 'Düşük yerçekimi: yaydan yaya zıpla, yüksel!', plain: 1, lowg: 1, pads: 0.9, gap: 0.4, dens: 0.6, len: 500, word: 'YÜKSEL!', look: { sky: 'space', tint: 0x9ab0ff, tk: 0.28 } },
   { id: 'kalabalik', name: 'KALABALIK TOPU', unlock: 0, biome: 'candy', ground: { tileA: 0xf8d0e0, tileB: 0xeeb8d0, edge: 0xffffff, glow: 0xffe6f2, under: 0x9a4a70 }, intro: 'Yaratıkların üstünden geç: topa yapışırlar, top büyür!', plain: 1, crowd: 1, dens: 0.4, len: 520, word: 'YAPIŞTI!', look: { sky: 'sakura', tint: 0xffc0dc, tk: 0.2 } },
+  // REGION CHAPTERS (worlds.js): each has one rule of its own, its own roadside and its own sound. awn / organ / doors: the row layout, dress: the scenery, mirror: the twin.
+  { id: 'tente', name: 'TENTE PAZARI', unlock: 0, biome: 'town', ground: { tileA: 0xeaded0, tileB: 0xd8c6b6, edge: 0xe0503a, glow: 0xffc84a, under: 0x5a3a40 }, intro: 'Tentelere bas: birinden ötekine sek, yerde kalma!', plain: 1, awn: 1, dress: 'tente', dens: 0.4, len: 480, word: 'HOPLA!', look: { sky: 'dawn', tint: 0xffa870, tk: 0.24 } },
+  { id: 'ikiz', name: 'AYNA GÖLÜ', unlock: 0, biome: 'glacier', ground: { tileA: 0xf8e2ea, tileB: 0xe8c8da, edge: 0xc05a8c, glow: 0xffd8ec, under: 0x7a466a }, intro: 'Aynadaki ikizin de topluyor: iki tarafı da kolla!', plain: 1, mirror: 1, dress: 'ikiz', dens: 1.6, len: 500, word: 'İKİZ!', look: { sky: 'sakura', tint: 0xff9ac0, tk: 0.26 } },
+  { id: 'kapi', name: 'TAŞ KAPI', unlock: 0, biome: 'kapadokya', ground: { tileA: 0xe6c9a6, tileB: 0xd2b08a, edge: 0x8a5632, glow: 0xffc870, under: 0x3a2416 }, intro: 'Taş kapılar yuvarlanıyor: açık şeridi seç. Küçük toplar kestirmeye sığar!', plain: 1, doors: 1, dress: 'kapi', dens: 0.4, len: 500, word: 'KAPI!', look: { sky: 'canyon', tint: 0xc07040, tk: 0.28 } },
+  { id: 'org', name: 'BUZ ORGU', unlock: 0, biome: 'icecave', ground: { tileA: 0x8fc2e4, tileB: 0x74aad2, edge: 0xc8f4ff, glow: 0x7ff4ff, under: 0x0c2a48 }, intro: 'Borular ritimle yükseliyor: halkası yanan şeritten kaç!', plain: 1, organ: 1, dress: 'org', dens: 0.4, len: 480, word: 'RİTİM!', look: { sky: 'space', tint: 0x60c8ff, tk: 0.24 } },
 ];
+export const REGION_IDS = ['tente', 'ikiz', 'kapi', 'org'];
 export const CHAPTER_BY_ID = Object.fromEntries(CHAPTERS.map((c) => [c.id, c]));
 export const CHAPTER_FIXED = ['yamac', 'orman', 'sakura', 'tunel', 'volkan', 'ray', 'cig', 'duello'];
 // The tour: chapters 1-6 are fixed (a duel at 6); then every new rule once. After it (n > TOUR.length) REMIX chapters join two rule sets (A x B) without repeating the previous id.
-export const TOUR = ['yamac', 'orman', 'sakura', 'tunel', 'volkan', 'ray', 'cig', 'duello', 'ekspres', 'halka', 'ay', 'gp', 'neon', 'gokyuzu', 'lazer', 'tapinak', 'kopru', 'kalabalik', 'uzay', 'magara', 'fuze', 'hareket', 'heyelan', 'turbo', 'rampa', 'sis', 'yay', 'ruzgar', 'kaydirak'];      // (SAKURA 3rd and VOLKAN 5th: two themed chapters inside the first 3 km)
-export const REMIX_POOL = ['ekspres', 'volkan', 'sakura', 'neon', 'uzay', 'kopru', 'lazer', 'fuze', 'hareket', 'heyelan', 'turbo', 'ay', 'sis', 'ruzgar', 'rampa', 'yay', 'kaydirak', 'ray', 'tunel', 'gp', 'halka', 'gokyuzu', 'magara', 'kalabalik'];
+export const TOUR = ['yamac', 'orman', 'sakura', 'tunel', 'volkan', 'ray', 'cig', 'duello', 'tente', 'ikiz', 'kapi', 'org', 'ekspres', 'halka', 'ay', 'gp', 'neon', 'gokyuzu', 'lazer', 'tapinak', 'kopru', 'kalabalik', 'uzay', 'magara', 'fuze', 'hareket', 'heyelan', 'turbo', 'rampa', 'sis', 'yay', 'ruzgar', 'kaydirak'];      // (SAKURA 3rd and VOLKAN 5th: two themed chapters inside the first 3 km)
+export const REMIX_POOL = ['ekspres', 'volkan', 'sakura', 'neon', 'uzay', 'kopru', 'lazer', 'fuze', 'hareket', 'heyelan', 'turbo', 'ay', 'sis', 'ruzgar', 'rampa', 'yay', 'kaydirak', 'ray', 'tunel', 'gp', 'halka', 'gokyuzu', 'magara', 'kalabalik', 'tente', 'ikiz', 'kapi', 'org'];
 export const BONUS_EVERY = 4;       // an ALTIN DAMAR interlude after every 4th chapter (it is not numbered)
 export const BONUS_SECS = 10;
 export const SPRINT_SECS = 4, SPRINT_K = 1.18;      // SPRINT: +18 % pace on a wide clear stretch full of flakes
@@ -242,7 +248,7 @@ export const TOUR_FIXED_RUNS = 3;
 export function tourRemix(seed, best) {
   const rest = TOUR.slice(2), deck = rest.filter((id) => CHAPTER_BY_ID[id].unlock <= best), locked = rest.filter((id) => CHAPTER_BY_ID[id].unlock > best);
   for (let i = deck.length - 1; i > 0; i--) { const j = Math.floor(ch1(seed % 8191, i + 300) * (i + 1)) % (i + 1); [deck[i], deck[j]] = [deck[j], deck[i]]; }
-  const out = TOUR.slice(0, 2), THEMED = new Set(['volkan', 'sakura', 'neon', 'uzay']);
+  const out = TOUR.slice(0, 2), THEMED = new Set(['volkan', 'sakura', 'neon', 'uzay', 'tente', 'ikiz', 'kapi', 'org']);
   let lastT = -9;
   while (deck.length) {
     const prevB = CHAPTER_BY_ID[out[out.length - 1]].biome, okB = (id) => CHAPTER_BY_ID[id].biome !== prevB, okT = (id) => !THEMED.has(id) || out.length - lastT > 2;
@@ -267,6 +273,12 @@ export class ChapterPlan {
     if (o.fork) {      // (its own copy: a taken side road trades places with the planned chapter, so the tour still meets every type once)
       this.order = this.order.slice();
       if (runs > TOUR_FIXED_RUNS) { const O = this.order, j = 2 + Math.floor(ch1(this.seed % 8191, 555) * 5); if (CHAPTER_BY_ID[O[j]].biome !== 'snow' && CHAPTER_BY_ID[O[j]].unlock <= this.best) [O[1], O[j]] = [O[j], O[1]]; }      // (chapter 2 differs from run to run too)
+      // NEVER SEEN FIRST: from the second run on, chapter 2 is a place this player has not met (the region chapters first), so there is something new within the first minute
+      if (runs > 0 && o.seen) {
+        const O = this.order, fresh = REGION_IDS.concat(O.slice(1)).find((id) => CHAPTER_BY_ID[id].unlock <= this.best && !o.seen(id));
+        const j = O.indexOf(fresh);
+        if (j > 1) [O[1], O[j]] = [O[j], O[1]];
+      }
     }
   }
 
@@ -297,6 +309,8 @@ export class ChapterPlan {
       const n = last ? last.n + 1 : this.first;
       seg = this._chapter(n, this._def(n, real ? real.id : ''), s0, 0);
     }
+    // a route choice comes right behind this chapter: track.js ends its landmark jump early enough for rows in between
+    if (!seg.bonus) seg.forkNext = !!this.o.fork && seg.def.biome !== 'icecave' && seg.n % BONUS_EVERY !== 0;
     this.segs.push(seg);
   }
 

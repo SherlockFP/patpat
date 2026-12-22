@@ -108,7 +108,7 @@ export function claimChapters(n, { save, meta, exists }) {
     if (n < c.at || paid[c.at]) continue;
     paid[c.at] = 1;
     const [kind, id] = c.gift;
-    const item = exists(kind, id) && !save.isOwned(kind, id);
+    const item = exists(kind, id) && (kind === 'skin' || !save.isOwned(kind, id));   // (meta.js grants a lantern skin the moment it is earned: still this chapter's gift)
     save.own(kind, id);   // (an id of the skin package: owned already when it lands)
     if (!item) safe(() => meta.addCrystals(PRIZE_GEMS), 0);
     out.push({ chapter: c, got: item });
