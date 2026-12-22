@@ -2817,7 +2817,7 @@ Object.assign(Obstacles.prototype, {
         plan.rows.push(row); this.rowsLog.push(row);
       } else this._mk(plan, { kind: 'gate', s, u: LANES[laneOf(uAt(s))], ext: 2, flagA: 0xffc83a, flagB: k & 2 ? 0xff6a3a : 0x3ad0ff });
     }
-    for (let s = a0 + Math.ceil(Math.max(0, p.s0 - a0) / 7) * 7; s < Math.min(p.s1, end); s += 7) for (const sg of [-1, 1]) this._static(plan, 'snowman', s + (sg > 0 ? 3.5 : 0), sg * (hw + 0.25));
+    for (let s = a0 + Math.ceil(Math.max(0, p.s0 - a0) / 7) * 7; s < Math.min(p.s1, end); s += 7) for (const sg of [-1, 1]) this._static(plan, 'snowman', s + (sg > 0 ? 3.5 : 0), sg * (hw + 0.25), { skin: null });      // (snowmen in every world)
     this._carry = null; this._clock = Math.max(this._clock, seg.r0);
   },
 
