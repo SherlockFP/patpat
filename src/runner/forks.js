@@ -10,6 +10,7 @@ export const PLACE = {
   yamac: ['🏔️', 0.1], sakura: ['🌸', 0.15], kalabalik: ['🐾', 0.2], ay: ['🌙', 0.25], uzay: ['🪐', 0.3], gokyuzu: ['☁️', 0.3], yay: ['🌀', 0.3], halka: ['🏝️', 0.35], gp: ['🏁', 0.4], tunel: ['🧊', 0.4],
   rampa: ['🎿', 0.42], orman: ['🌲', 0.45], magara: ['🔦', 0.46], ruzgar: ['💨', 0.5], sis: ['🌫️', 0.52], kaydirak: ['⛸️', 0.52], kopru: ['🌉', 0.6], cig: ['🌨️', 0.62], ray: ['🛤️', 0.65], volkan: ['🌋', 0.7], turbo: ['⚡', 0.7],
   hareket: ['🎪', 0.75], tapinak: ['🗿', 0.8], ekspres: ['🚂', 0.8], duello: ['👹', 0.85], heyelan: ['🪨', 0.85], lazer: ['🔺', 0.9], neon: ['🌃', 0.9], fuze: ['🚀', 0.95],
+  tente: ['⛺', 0.4], ikiz: ['🪞', 0.5], kapi: ['🚪', 0.68], org: ['🎹', 0.72],
 };
 const info = (id) => { const k = String(id).split('+'); let w = 0; for (const x of k) w += (PLACE[x] || PLACE.yamac)[1]; return { icon: (PLACE[k[0]] || PLACE.yamac)[0], wild: w / k.length }; };
 export const placeIcon = (id) => info(id).icon;

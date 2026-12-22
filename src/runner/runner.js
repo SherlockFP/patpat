@@ -4,7 +4,8 @@ const UP = (s) => { const x = t(s); return x.toLocaleUpperCase(getLang() === 'en
 const UPL = (s) => s.toLocaleUpperCase(getLang() === 'en' ? 'en-US' : 'tr-TR');
 const NUM = (n) => Math.round(n).toLocaleString(getLang() === 'en' ? 'en-US' : 'tr-TR');
 import { SpeedCues, calmMotion } from '../speedcues.js';
-import { Track, flightDist, LANES, setLanes } from './track.js';
+import { Track, flightDist, LANES, setLanes, SECS } from './track.js';
+import { install as installWorldRun } from './worldrun.js';
 import { Obstacles, merge } from './obstacles.js';
 import { ABILITIES, SKINS, trailStyle } from '../skins.js';
 import { fxOf, equipped, hopGeometry, Glyphs } from '../cosmetics.js';
@@ -307,7 +308,7 @@ export class Runner {
       seed,
       chapterAt: chp ? (s) => chp.at(s) : null,
       gravityAt: chp ? (s) => (chp.at(s).def.lowg ? RCFG.gravity * 0.5 : RCFG.gravity) : null,      // AY ZIPLAMASI: pad / spring arcs and flake arcs match the floaty jump
-      palette: chp ? (s) => { const d = chp.at(s).def; return groundPal(trackPalette(s), d); } : trackPalette,
+      palette: chp ? (s) => { const q = this.track?.secAt?.(s), d = q && SECS[q.k].ground ? SECS[q.k] : chp.at(s).def; return groundPal(trackPalette(s), d); } : trackPalette,      // (a running section may repaint the road)
       forkPalette: (d) => { const b = (Biomes.BIOMES[BIO_IX[d.biome]] || Biomes.BIOMES[0]).track; return groundPal(b, d); },
       plainTo: fast ? 400 : 300, lenK: fast ? 1.2 : 1,
       speedAt: pace,
@@ -667,6 +668,7 @@ export class Runner {
     }
     this._pcId = null; this._mStuck = false; this._jnTip = false; this._mT0 = 0; this._mrow = null; this._msT = 0; this._mSkip = null; this._mPk = null; this._recV = -1; this._starK = -1;
     this.chapterInit();
+    this.worldStart();
     // MACERA: the act's rule (campaign.js) plays through the chapter fields the runner reads
     const R = level?.rule; this._lvlSeg = R?.chase ? { def: R, s0: 100, s1: level.length - 40 } : null;
     if (R) { this.chapSpd = R.spd || 1; this.crowd = !!R.crowd; this.rainT = 0.1; this.rainN = 0; }
@@ -888,6 +890,7 @@ export class Runner {
   laneSnap(l) { const n = LANES.length, m = (n - 1) / 2; return clamp(n % 2 ? Math.round(l) : Math.floor(l) + 0.5, -m, m); }
   sectionStrip(pc) {
     this._secPc = pc;
+    if (pc.secName && !this.level && !this.daily) this.markSection(pc.secK);
     const nm = pc.secName || SECTION_NAME[pc.kind];      // (track.js SECS: a set-piece section names its first piece)
     if (!nm || this.level || this.state !== 'play' || this.tut) return;
     if (this.chap && this.b.s < this.chap.s0 + 30) return;      // the chapter pill + first-entry sentence own the first 30 m (one message at a time)
@@ -2675,6 +2678,7 @@ export class Runner {
     this.ctx.audio.yetiNear?.(near);        // chase layer: rumble + footfalls speeding up as the Yeti closes in (fades out on its own)
     if (this.chapters && this.state === 'play' && this.countT <= 0) this.chapterTick();
     else if (this.level?.rule && this.countT <= 0 && this.b.s > 90) this.rainTick(this.level.rule, true);
+    this.worldTick();
     this.updateGoal();
     const bi = biomeAt(this.b.s, _bi);
     if (!this.level) {
@@ -3787,6 +3791,7 @@ export class Runner {
         if (e.value === 1) { if (e.kind === 'turret') audio.pop?.(); else if (e.kind === 'icegate') audio.bump?.(); else if (e.kind === 'pensled') audio.chime?.(); }
         break;
       case 'warn':
+        if (e.kind === 'rumble') { audio.bump(0.5); this.trauma = Math.min(1, this.trauma + 0.12); break; }      // TAŞ KAPI: the door starts rolling
         if (!this.warned || this.warned !== e.kind + e.lane + Math.round(e.t * 10)) {
           this.warned = e.kind + e.lane + Math.round(e.t * 10);
           this.laneWarn(e);
@@ -3903,6 +3908,7 @@ export class Runner {
         this.pickup(e);
         break;
       case 'pad':
+        if (e.kind === 'awning') { this.awningBounce(e); break; }
         if (e.kind === 'boost') {
           b.vs = Math.max(b.vs, Math.min(this.spd(b.s) * 1.3, b.vs + 7 * (e.power || 1)));
           this.gap = Math.min(RCFG.yetiMax, this.gap + 4);
@@ -3996,6 +4002,7 @@ export class Runner {
     const gold = this.buffs.has('altin');
     if (GLOW_KINDS.has(e.kind) && !e.miss) this.pickPulse(e.kind);
     switch (e.kind) {
+      case 'note': case 'burrow': case 'visit': this.worldPickup(e); break;
       case 'aurora': {
         if (this.auroraId !== e.grp) { this.auroraId = e.grp; this.auroraN = 0; }
         if (e.miss || this.auroraN + 1 !== e.value) break;
@@ -4753,6 +4760,7 @@ export class Runner {
     ball.group.scale.set(sxz * gp * bl * lx, sy * gp * bl / lx, sxz * gp * bl);
     this.juiceFrame(_f, _v, dt);
     this.updateClone();
+    this.twinTick(dt);
     this.placeShadow();
     ball.airborne = !this.grounded;
     ball.fsIn = b.vs;   // (the face reads the run speed)
@@ -5844,6 +5852,7 @@ export class Runner {
     this.keepPrograms();
     this.ride?.abort();
     this.endChase(false);
+    this.disposeTwin();
     if (_penMesh) { _penMesh.count = 0; this.ctx.scene.remove(_penMesh); }
     this.finger(null);
     this._ybEl?.remove(); this._ybEl = null; this._ybOn = false;
@@ -5985,6 +5994,8 @@ function makeAvalanche(scene) {
   scene.add(group);
   return { group, meshes, count, t: 0, dispose: () => { for (const m of meshes) { m.geometry.dispose(); m.dispose(); } mat.dispose(); } };
 }
+
+installWorldRun(Runner, { RCFG });
 
 function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
 function kfil(snap, dt, rate) { return snap ? 1 : 1 - Math.exp(-dt * rate); }   // frame-rate independent smoothing factor

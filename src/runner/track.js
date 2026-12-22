@@ -271,7 +271,7 @@ export class Track {
   }
   _secPlan(c) {
     const a = c._sec = []; c._secS = this.seed;
-    if (c.bonus || !(c.n >= 3) || !c.def || c.def.set) return a;      // chapter 1 (onboarding), chapter 2 (350 m ORMAN SLALOMU: it hosts the first ring), the coin-rain interlude and a set chapter (its own piece) stay as they are
+    if (c.bonus || !(c.n >= 3) || !c.def || c.def.set || c.def.awn || c.def.organ || c.def.doors || c.def.mirror) return a;      // (a region chapter keeps its own rule throughout)      // chapter 1 (onboarding), chapter 2 (350 m ORMAN SLALOMU: it hosts the first ring), the coin-rain interlude and a set chapter (its own piece) stay as they are
     const d = c.def; let was = '';      // never the same section twice in a row, across the border too (an empty chapter in between: look further back)
     for (let q = c, i = 0; i < 4 && !was && q.s0 > 0; i++) { const pq = this.chapterAt(q.s0 - 1); if (pq === q) break; q = pq; const pa = q._secS === this.seed ? q._sec : this._secPlan(q); if (pa.length) was = pa[pa.length - 1].k; }
     const e1 = this.level || !this.allows('skiJump') ? c.s1 - 30 : Math.min(c.s1 - 30, this._lmStart(c) - 15);      // (it ends before the chapter-end landmark's run-up)
@@ -279,8 +279,9 @@ export class Track {
     const L = this._roundDef(c) ? Math.min(180, c.s1 - 30 - st - 380) - (c.s1 - 30 - e1) : Math.min(180, av - 60);      // (a ring-able chapter: the landmark's room comes out of the section, not the ring's)      // ONE section, closing the chapter: the chapter rule owns most of it (a ring-able chapter keeps ~350 m for the round clock)
     if (L < 110) return a;
     const n = SEC_K.length, ord = SEC_K.slice().sort((x, y) => h1(this.seed % 9973, SEC_K.indexOf(x)) - h1(this.seed % 9973, SEC_K.indexOf(y)));      // seeded deck, walked one per chapter
-    for (let t = 0, j = c.n; t < n; t++, j++) {
-      const q = ord[j % n], S = SECS[q];
+    const fresh = this.freshSec ? NEW_SECS.filter((k) => this.freshSec(k)) : [];      // (a running section this player has never run goes first)
+    for (let t = -fresh.length, j = c.n; t < n; t++, j++) {
+      const q = t < 0 ? fresh[t + fresh.length] : ord[j % n], S = SECS[q];
       if (q === was || S.no(d) || (S.bio && !S.bio.includes(d.biome))) continue;
       a.push({ k: q, name: (S.names && S.names[d.biome]) || S.name, def: Object.assign({}, d, S.def), s0: e1 - L, s1: e1 }); break;
     }
@@ -588,6 +589,9 @@ const flatOf = (kind) => (kind === 'gapRamp' || kind === 'gapJump' || kind === '
 // seq: the piece rhythm (cycled; null = plain straights / bends); bio: the chapter biomes it fits (null = any); names: a per-biome name; ring: a ring may cut into it.
 const COLD = ['snow', 'icecave', 'glacier', 'aurora'], OPEN = ['snow', 'forest', 'greenhill', 'kapadokya', 'town', 'desert', 'candy', 'sakura', 'istanbul', 'neon', 'moon', 'pirate', 'volcano', 'aurora', 'bamboo', 'glacier', 'carnival'];      // OPEN: no cave arch over a long flight
 export const SECS = {
+  dam: { name: 'DAM KOŞUSU', bio: ['snow', 'town', 'istanbul', 'sakura', 'kapadokya'], seq: ['gapJump', 'straight', 'gapRamp', 'straight'], ground: { tileA: 0xf4e4dc, tileB: 0xe2c2b6, edge: 0xd8502e, glow: 0xffc84a, under: 0x8a3a26 }, def: { dress: 'dam', dens: 0.55 }, no: (d) => d.board || d.chase || d.duel || d.gap },      // roof to roof: the houses stand with their roofs at road level
+  balon: { name: 'BALON KERVANI', bio: OPEN, seq: ['gapJump', 'straight'], ground: { tileA: 0xf6ead2, tileB: 0xe6d0a6, edge: 0xa8703a, glow: 0xffd23f, under: 0x6a4420 }, def: { dress: 'balon', pads: 0.9, dens: 0.35 }, no: (d) => d.board || d.chase || d.duel },      // wicker decks with gaps between, springs under a balloon caravan
+  dolap: { name: 'DÖNME DOLAP', bio: OPEN, seq: null, def: { dress: 'dolap', dolap: 1, dens: 0.5 }, no: (d) => d.board || d.chase || d.duel || d.dash || d.crowd },      // the wheel's cabins swing across the lanes
   kanyon: { name: 'BUZ KANYONU', names: { desert: 'KUM KANYONU', kapadokya: 'KUM KANYONU' }, bio: [...COLD, 'desert', 'kapadokya'], seq: ['split', 'straight'], def: { rain: 1 }, no: (d) => d.rain || d.duel || d.chase || d.board || d.lowg },      // 2 lanes between snow walls (split pieces) + icicles landing on a red disc 1.9 s ahead
   gol: { name: 'DONMUŞ GÖL', bio: COLD, seq: ['straight'], ring: 1, def: { slide: 1 }, no: (d) => d.slide || d.board },      // long straights with ice strips: slide across the lake
   cam: { name: 'ÇAM SLALOMU', bio: ['snow', 'forest', 'greenhill', 'aurora', 'glacier'], seq: ['slalom'], ring: 1, def: { gates: 0.95 }, no: (d) => d.slalom || d.curves || d.board },      // tree gates on every piece, thread them
@@ -598,7 +602,7 @@ export const SECS = {
   bosluk: { name: 'BOŞLUK ATLAMA', bio: OPEN, seq: ['gapJump', 'straight'], def: { dens: 0.6 }, no: (d) => d.board || d.chase || d.gap || d.duel },      // a chain of gaps to jump
   zaman: { name: 'ZAMAN RAMPASI', bio: OPEN, seq: ['skiJump', 'straight'], def: { pads: 0.5 }, no: (d) => d.board || d.chase || d.set },      // the long kicker, slow motion over the vista
 };
-const SEC_K = Object.keys(SECS), h1 = (a, b) => { const x = Math.sin(a * 127.1 + b * 311.7 + 3.3) * 43758.5453; return x - Math.floor(x); };
+const NEW_SECS = ['dam', 'balon', 'dolap'], SEC_K = Object.keys(SECS), h1 = (a, b) => { const x = Math.sin(a * 127.1 + b * 311.7 + 3.3) * 43758.5453; return x - Math.floor(x); };
 
 Object.assign(Track.prototype, {
   // ~0.5 at 1200 m, ~0.84 at 3000 m (balance note)
@@ -651,7 +655,7 @@ Object.assign(Track.prototype, {
   /** a queued round piece did not get built: the round clock fires again soon (a lost first ring counts as no ring yet) */
   _roundLost(s0) { if (this._roundN === 1) this._roundN = 0; this._nextRound = s0 + 20; },
   _secRingOk(s) { const q = this.secAt(s); return !q || !!SECS[q.k].ring; },      // a ring may interrupt a lake / slalom / storm section (plain pieces), never a canyon (icicles), a ramp chain or a set-piece rhythm
-  _roundDef(seg) { const d = seg.def; return !seg.bonus && !(d.set || d.sig || d.zone || d.rain || d.duel || d.fog || d.wind || d.bonus); },
+  _roundDef(seg) { const d = seg.def; return !seg.bonus && !(d.awn || d.organ || d.doors || d.mirror || d.set || d.sig || d.zone || d.rain || d.duel || d.fog || d.wind || d.bonus); },
   _roundOk(sEst, seg, len) {
     return this._roundDef(seg) && sEst >= seg.s0 + 8 && sEst + len + 25 <= Math.min(seg.s1, (this._lmAt(sEst)?.at ?? Infinity) + 25) && !this.zoneAt(sEst) && !this.zoneAt(sEst + len) && this._secRingOk(sEst) && this._secRingOk(sEst + len / 2) && this._secRingOk(sEst + len);
   },
@@ -1539,7 +1543,9 @@ Object.assign(Track.prototype, {
   _lmStart(seg) {
     const L = LM_KICK, sl = seg.s1 - 90, lip = sl + L.lead + L.rampLen, vs = this.speedAt(lip), vh = Math.max(T.RAMP_MIN_VH, vs * (L.rampH / L.rampLen) * T.RAMP_BOOST);
     const len = L.lead + L.rampLen + Math.max(5, Math.floor(flightDist(vs, vh, L.rampH, this.gravity(lip)) * L.frac)) + L.land;
-    return Math.max(seg.s0 + 20, seg.s1 - LM_PAD - len);
+    // a fork right behind: the landing gets ~3 s of rows first, the big jump and the choice never come back to back (not chapter 1: its teaching rows live there)
+    const pad = LM_PAD;
+    return Math.max(seg.s0 + 20, seg.s1 - pad - len);
   },
   _spec_chasm(p, s0, diff) {
     if (this._lmNow) return this._spec_skiJump(p, s0, diff);

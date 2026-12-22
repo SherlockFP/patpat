@@ -27,6 +27,7 @@ import { gustAt } from './goals.js';
 import { nearFade } from './nearfade.js';
 import { letterRisk, LETTER_H, LETTER_FIRST, LETTER_REPEAT, LETTER_GAP, MBOX_FIRST, MBOX_EVERY, PEN_FIRST, PEN_EVERY, PEN_PER_CHAP } from './hunt.js';
 import { GLB } from '../glb.js';
+import { install as installWorlds, rowKind } from './worlds.js';
 
 const PI = Math.PI, TAU = PI * 2;
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
@@ -340,7 +341,7 @@ export function pulseOf(phase) {
 
 export const KIND = {};
 // obstacle kinds a clone / ghost ball also collides with (the rest are triggers for the main ball only)
-const CLONE_OK = { static: 1, moving: 1, plow: 1, swing: 1, overhead: 1, slidewall: 1, oncoming: 1, laser: 1, missile: 1, ice: 1, melt: 1, conveyor: 1, wind: 1 };   // obstacle kinds (filled in part 2)
+const CLONE_OK = { organ: 1, door: 1, static: 1, moving: 1, plow: 1, swing: 1, overhead: 1, slidewall: 1, oncoming: 1, laser: 1, missile: 1, ice: 1, melt: 1, conveyor: 1, wind: 1 };   // obstacle kinds (filled in part 2)
 
 export class Obstacles {
   constructor(scene, track, opts = {}) {
@@ -2199,7 +2200,7 @@ Object.assign(Obstacles.prototype, {
         }
       }
       // Gap to the next row (seconds -> metres at the nominal speed): 1 / rate(s), shaped by the tension cycle and the piece density
-      const gapSec = Math.max(0.65, (1 / (rowRate(s) * Math.pow(hk, 0.3) * dens)) * tn * rng.range(0.88, 1.12) * (late ? 0.92 : 1) * (NL > 3 ? 0.78 : 1));   // wide bursts: a denser dodge-fest
+      const gapSec = Math.max(!T.level && s < 3450 ? 0.7 : 0.65, (1 / (rowRate(s) * Math.pow(hk, 0.3) * dens)) * tn * rng.range(0.88, 1.12) * (late ? 0.92 : 1) * (NL > 3 ? 0.78 : 1));   // wide bursts: a denser dodge-fest
       s += (made && ph ? vs * ph.g + Math.min(ext, 3) : made ? Math.max(vs * gapSec, 0.4 * vd + Math.min(ext, 3) + 1.2) : vs * gapSec) + advanceExtra;
     }
     if (rows.length) { const r = rows[rows.length - 1]; this._carry = { s: r.s, ext: r.ext, route: r.route, free: r.free, jump: r.jump, pat: r.pat, lethal: r.lethal, rock: r.rock, hardN: r.hardN, persist: persist.slice(), ph }; }
@@ -2508,7 +2509,8 @@ Object.assign(Obstacles.prototype, {
     } else if (piece.noObs) {
       // campaign run-out after the finish line: empty
     } else if (kind === 'fork') {
-      // YOL AYRIMI: an empty road (a flake line would lure the thumb into a swipe, and a swipe here chooses the road)
+      // YOL AYRIMI: a swipe here chooses the road, so nothing asks for a lane change: a centre flake line, one fence to hop and a cheering crowd
+      this._forkShow(plan, piece);
       this._carry = null; this._clock = Math.max(this._clock, s1);
     } else if (kind === 'forkArm' || piece.sprint) {
       this._sprint(plan, piece);
@@ -2575,6 +2577,7 @@ Object.assign(Obstacles.prototype, {
           const gates = kind === 'slalom' && !early && F.gates !== false && rng.chance(cd && cd.gates ? cd.gates : 0.55 * Math.max(0, 1 - (T.budget ? T.budget(s0) : plan.diff) / 0.4));
           if (plan.zone === 'coinRain') { if (!early && !(cd && cd.bonus) && rng.chance(0.3)) this._rows(plan, rowStart, rowEnd, { dense: false }); }
           else if (gates) { this._gates(plan, s0 + 9, s1 - 6); this._clock = Math.max(this._clock, s1 - 6); }
+          else if (!early && rowKind(cd)) this._worldRows(plan, rowKind(cd), Math.max(rowStart, cd.awn ? s0 : rowStart), rowEnd);
           else if (!early && !dashPiece) this._rows(plan, rowStart, rowEnd, { dense, dens: kind === 'curve' ? (piece.bend === 'switch' ? 0.5 : 0.7) : 1 });      // (a dash chapter keeps the long straights free for the panel -> spring -> panel chain: its reward breather)
           route = plan.gates ? this._gateRoute(plan, 1) : this._routeFn(plan, 1);
           arcs = this._rowArcs(plan);
@@ -2782,6 +2785,8 @@ Object.assign(Obstacles.prototype, {
       const sp = 7, hw = (piece.hw || hwFor(NL)) - 0.7;
       for (let s = s0 + 4; s < s1 - 3; s += sp) for (const sg of [-1, 1]) if (!this._rowConflict(plan, s, sg * hw)) this._pickup('flake', s, sg * hw, 0.7, { sc: 0.6, rad: 0.35 });
     }
+    if (cd?.mirror && !piece.noObs && (kind === 'straight' || kind === 'curve')) this._mirrorLines(plan, piece);
+    if (cd?.dress) this._dress(plan, piece, cd.dress);
     // chapter gate: a portal arch where a chapter starts (the first plain piece that reaches it; biome: -1 = no biome change)
     if (plan.chap && !piece.noObs && !piece.narrow && !piece.bonus && (kind === 'straight' || kind === 'curve' || kind === 'slalom') && s1 - s0 > 24) {
       const seg = plan.chap, g = seg.s0 > 100 && seg.s0 > this._gateS && seg.s0 < s1 - 8 ? Math.max(seg.s0, s0 + 8) : -1;
@@ -2792,6 +2797,13 @@ Object.assign(Obstacles.prototype, {
     for (const ob of plan.batch) this.obs.push(ob);
     const tail = this.picks.splice(n0).sort((a, b) => a.s - b.s);
     for (const k of tail) this.picks.push(k);
+  },
+
+  _forkShow(plan, p) {
+    const hw = p.hw || hwFor(NL), jump = p.s0 + Math.min(24, p.len * 0.4);
+    for (let s = p.s0 + 6; s < p.s1 - 12; s += 2.6) this._pickup('flake', s, 0, 0.95 + (Math.abs(s - jump) < 6 ? 1.5 * (1 - Math.abs(s - jump) / 6) : 0));
+    if (p.len > 40) this._static(plan, 'fence', jump, 0, { uMin: LANES[0] - 1.2, uMax: LANES[NL - 1] + 1.2 });
+    for (let s = p.s0 + 4; s < p.s1 - 10; s += 6) for (const sg of [-1, 1]) this._static(plan, 'snowman', s + (sg > 0 ? 3 : 0), sg * (hw + 0.3), { skin: null });
   },
 
   /** SPRINT (and the side road in front of it): no rows until the chapter's r0, flakes in one snake from edge lane to edge lane (a swing right across every ~1.6 s: something to steer for, nothing for a ball that just sits in the middle), what the chosen road pays */
@@ -2815,7 +2827,7 @@ Object.assign(Obstacles.prototype, {
         this._static(plan, 'fence', s, 0, { uMin: LANES[0] - 1.2, uMax: LANES[NL - 1] + 1.2 });
         const row = { s, ext: 1.2, free: 0, jump: true, route: laneOf(uAt(s)), pat: 'low', tm: 0, ph: 0, pi: 0, lethal: false, hard: false, hardN: 0, vert: true };
         plan.rows.push(row); this.rowsLog.push(row);
-      } else this._mk(plan, { kind: 'gate', s, u: LANES[laneOf(uAt(s))], ext: 2, flagA: 0xffc83a, flagB: k & 2 ? 0xff6a3a : 0x3ad0ff });
+      } else this._mk(plan, { kind: 'gate', s, u: LANES[laneOf(uAt(s))], ext: 2, flagA: 0xffc83a, flagB: k & 2 ? 0xff6a3a : 0x3ad0ff, rhythm: k });
     }
     for (let s = a0 + Math.ceil(Math.max(0, p.s0 - a0) / 7) * 7; s < Math.min(p.s1, end); s += 7) for (const sg of [-1, 1]) this._static(plan, 'snowman', s + (sg > 0 ? 3.5 : 0), sg * (hw + 0.25), { skin: null });      // (snowmen in every world)
     this._carry = null; this._clock = Math.max(this._clock, seg.r0);
@@ -2941,6 +2953,15 @@ KIND.gate = {
       this._part(ob, 'box', 0xdfe6ef, ob.u + sg * 1.15, 1.1, 0, 0, 0.12, 2.2, 0.12);
       this._part(ob, 'box', sg < 0 ? ob.flagA : ob.flagB, ob.u + sg * 1.15 - sg * 0.38, 2.0, 0, 0, 0.7, 0.42, 0.05);
     }
+    if (ob.rhythm) ob.lamps = [-1, 1].map((sg) => this._part(ob, 'lamp', 0x6a7a90, ob.u + sg * 1.15, 2.35, 0, 0, 0.3, 0.3, 0.3));
+  },
+  // SPRINT gates light one after the other on the beat as the ball comes up to them
+  anim(ob, b) {
+    if (!ob.lamps) return;
+    const on = ob.s - this.lastS < 34 && (Math.floor(b) + (ob.rhythm >> 1)) % 2 === 0 ? 1 : 0;
+    if (on === ob.on) return;
+    ob.on = on;
+    for (const p of ob.lamps) { this._col(p.key, p.idx, on ? 0xfff08a : 0x6a7a90, on ? 1.6 : 1); this._repart(p, p.u, 2.35, 0, 0, on ? 0.55 : 0.3, on ? 0.55 : 0.3, on ? 0.55 : 0.3); }
   },
   hit(ob, ball, events) {
     if (ob.done || ball.s < ob.s) return;
@@ -3563,7 +3584,7 @@ Object.assign(Obstacles.prototype, {
   /** silently remove / resolve everything with s in [s0, s1] (tutorial, revive): no events, no debris */
   clearRange(s0, s1) {
     for (const ob of this.obs) {
-      if (!ob.alive || ob.s < s0 || ob.s > s1) continue;
+      if (!ob.alive || ob.s < s0 || ob.s > s1 || ob.kind === 'zip') continue;      // (the rope is the road: clearing it drops the ball into the gap)
       ob.alive = false;
       if (ob.pending) { ob.pending = false; const i = this.pending.indexOf(ob); if (i >= 0) this.pending.splice(i, 1); }
       for (const p of ob.parts) if (p.idx >= 0) { this._release(p.key, p.idx); p.idx = -1; }
@@ -4246,3 +4267,5 @@ KIND.pensled = {
     if (H && (H.ds !== 0 || H.du !== 0)) this._hit(ob, ball, events, H.ds, H.du);
   },
 };
+
+installWorlds(Obstacles, KIND, { ev, lanes: () => LANES });

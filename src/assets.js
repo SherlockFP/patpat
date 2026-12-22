@@ -130,7 +130,7 @@ async function fetchPack(base, name) {
 export const MODE_KITS = {
   menu: ['nature', 'cast', 'town', 'landmarks'],
   cig: ['town', 'nature', 'cast', 'landmarks'],
-  rush: ['cast', 'nature', 'landmarks'],
+  rush: ['cast', 'nature', 'landmarks', 'town', 'rushkit'],
   arena: ['nature', 'town'],
 };
 const KIT = {}, kitP = {};

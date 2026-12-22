@@ -1,0 +1,72 @@
+[
+ {
+  "key": "awning_stall",
+  "height_m": 3.2,
+  "radius_m": 1.88,
+  "tris": 224,
+  "region": "pazar"
+ },
+ {
+  "key": "lantern_string",
+  "height_m": 2.3,
+  "radius_m": 4.02,
+  "tris": 248,
+  "region": "pazar"
+ },
+ {
+  "key": "salt_cone",
+  "height_m": 1.5,
+  "radius_m": 1.44,
+  "tris": 68,
+  "region": "ayna"
+ },
+ {
+  "key": "flamingo",
+  "height_m": 1.57,
+  "radius_m": 0.77,
+  "tris": 228,
+  "region": "ayna"
+ },
+ {
+  "key": "wood_pier",
+  "height_m": 1.2,
+  "radius_m": 3.21,
+  "tris": 156,
+  "region": "ayna"
+ },
+ {
+  "key": "organ_pipe",
+  "height_m": 3,
+  "radius_m": 0.6,
+  "tris": 80,
+  "region": "orgu"
+ },
+ {
+  "key": "stone_door",
+  "height_m": 4.25,
+  "radius_m": 2.28,
+  "tris": 165,
+  "region": "yeralti"
+ },
+ {
+  "key": "carved_arch",
+  "height_m": 5.2,
+  "radius_m": 5,
+  "tris": 320,
+  "region": "yeralti"
+ },
+ {
+  "key": "clay_jar",
+  "height_m": 1,
+  "radius_m": 0.54,
+  "tris": 126,
+  "region": "yeralti"
+ },
+ {
+  "key": "torch_niche",
+  "height_m": 0.84,
+  "radius_m": 0.49,
+  "tris": 77,
+  "region": "yeralti"
+ }
+]

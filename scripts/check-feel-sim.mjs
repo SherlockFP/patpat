@@ -426,7 +426,7 @@ function junction(f, { secBefore = 0 } = {}) {
   const run = (skilled, pens = false, seed = 6) => {
     const rnd0 = Math.random; let q = 99991; Math.random = () => ((q = (q * 1664525 + 1013904223) >>> 0) / 4294967296);   // same dice for both runs: only the player differs
     localStorage.removeItem('patpat.chapSeen');      // (seed 6: on seed 5 the passive ball now rolls through a ring that lights a BLAST; over seeds 5-8 the ratio is 2.05 with the forks, 2.09 before) (the forks offer unseen places: every run of this comparison starts with the same memory, so they all meet the same roads)
-    const h = make({ seed }), r = h.runner; goLive(h);
+    const h = make({ seed, forks: false }), r = h.runner; goLive(h);      // (the tour's own road: which places a fork offers follows the chapter list, the score formula must not)
     const out = { s30: 0, s60: 0, d60: 0 }; let k = 0, nextNear = 3, nextOver = 5, nextPerfect = 12, jn = null;
     while (r.time < 60 && k++ < 6000 && r.state === 'play') {
       if (k % 8 === 0) r.obstacles.clearRange(r.b.s - 3, r.b.s + 130);       // an empty road: only the score formula is measured, no smash / snow / star windfalls
@@ -454,9 +454,9 @@ function junction(f, { secBefore = 0 } = {}) {
   ok('a passive 30 s run already reads in the thousands (>= 1500)', p.s30 >= 1500);
   ok('a passive 60 s run reads in the several thousands (>= 4000)', p.s60 >= 4000);
   ok('skilled play out-scores passive 2x to 4x per metre', ratio >= 2 && ratio <= 4);
-  const ratioP = (sp.s60 / sp.d60) / (p.s60 / p.d60);      // passive play banks no penguin (the cleared road has none to pick)
-  console.log(`score sim pens: skilled + herd ${Math.round(sp.s60)} (${Math.round(sp.d60)} m, ${sp.pen} banked); skilled/passive per metre = ${ratioP.toFixed(2)}x (+${(ratioP - ratio).toFixed(2)})`);
-  ok('penguins: the skilled ratio rises by at most 0.5 and stays inside 2x-4x (' + ratio.toFixed(2) + ' -> ' + ratioP.toFixed(2) + ', ' + sp.pen + ' banked)', sp.pen > 0 && ratioP - ratio <= 0.5 && ratioP >= 2 && ratioP <= 4);
+  const ratioP = (sp.s60 / sp.d60) / (p.s60 / p.d60), ratio6 = perM(s, p);      // the herd's share = seed 6 with chicks against seed 6 without, not against the eight-seed mean      // passive play banks no penguin (the cleared road has none to pick)
+  console.log(`score sim pens: skilled + herd ${Math.round(sp.s60)} (${Math.round(sp.d60)} m, ${sp.pen} banked); skilled/passive per metre = ${ratioP.toFixed(2)}x (+${(ratioP - ratio6).toFixed(2)} on the same seed)`);
+  ok('penguins: the skilled ratio rises by at most 0.5 and stays inside 2x-4x (' + ratio6.toFixed(2) + ' -> ' + ratioP.toFixed(2) + ', ' + sp.pen + ' banked)', sp.pen > 0 && ratioP - ratio6 <= 0.5 && ratioP >= 2 && ratioP <= 4);
 }
 
 // ---------- YETİ KOŞUSU: a rewarded 4 s sprint: multiplier +2, near miss x2, clean = bonus, a crash cancels it ----------
@@ -653,13 +653,14 @@ function junction(f, { secBefore = 0 } = {}) {
     ok('no type before its unlock distance (best distance, or the distance reached)', early.length === 0);
     ok('the tour holds every type once (no repeat before the cycle ends)', new Set(TOUR).size === TOUR.length && CHAPTERS.filter((c) => !c.bonus).every((c) => TOUR.includes(c.id)));
     ok('after the tour: remixes of two rule sets, never the same id twice in a row', plan(new ChapterPlan(7, 0, () => 30)).filter((c) => !c.bonus).every((c, i, a) => (c.n <= TOUR.length ? c.id === TOUR[c.n - 1] : c.def.parts && c.def.parts.length === 2 && c.id !== a[i - 1].id)));
+    // (the four region chapters joined the tour after the duel: the window moved from 17000 to 20000 m)
     // walk the real speed curve: order, every new mechanic shows up, something new at least every ~900 m
     {
       const { speedAt } = await import('../src/runner/runner.js'), NEW = ['ekspres', 'ay', 'lazer', 'kopru', 'fuze', 'hareket', 'heyelan', 'turbo', 'neon', 'uzay', 'halka', 'gp', 'gokyuzu', 'tapinak', 'magara', 'kalabalik'], THEMED = ['volkan', 'sakura', 'neon', 'uzay'];
       const all = plan(new ChapterPlan(11, 0, speedAt)), w = all.filter((c) => !c.bonus), before = new Set(), gaps = []; let last = 0;
-      for (const c of all) { if (c.s1 > 17000) break; if (c.bonus || !before.has(c.id)) { gaps.push(c.s0 - last); last = c.s0; before.add(c.id); } }      // (a coin-rain bonus is something new too)
-      ok('the walk 0..17000 m follows the tour order', w.filter((c) => c.n <= TOUR.length && c.s0 < 17000).every((c) => c.id === TOUR[c.n - 1]));
-      ok('every new mechanic and the 6 mechanic chapters (halka, gp, gokyuzu, tapinak, magara, kalabalik) show up within 0..17000 m', NEW.every((id) => w.some((c) => c.id === id && c.s0 < 17000)));
+      for (const c of all) { if (c.s1 > 20000) break; if (c.bonus || !before.has(c.id)) { gaps.push(c.s0 - last); last = c.s0; before.add(c.id); } }      // (a coin-rain bonus is something new too)
+      ok('the walk 0..20000 m follows the tour order', w.filter((c) => c.n <= TOUR.length && c.s0 < 20000).every((c) => c.id === TOUR[c.n - 1]));
+      ok('every new mechanic and the 6 mechanic chapters (halka, gp, gokyuzu, tapinak, magara, kalabalik) show up within 0..20000 m', NEW.every((id) => w.some((c) => c.id === id && c.s0 < 20000)));
       ok('a chapter with something new at least every 760 m, no repeat of an id before the tour ends (max gap ' + Math.round(Math.max(...gaps)) + ' m)', Math.max(...gaps) <= 760 && w.filter((c) => c.n <= TOUR.length).length === new Set(w.filter((c) => c.n <= TOUR.length).map((c) => c.id)).size);
       ok('chapters name a look (sky) and a one-word label', NEW.every((id) => CHAPTER_BY_ID[id].look && CHAPTER_BY_ID[id].word));
       // themed chapters: a biome of biomes.js, a sky backdrop that exists as a file (and as a BACKDROPS entry), a track palette; two of them inside the first 3 km
