@@ -129,7 +129,7 @@ async function fetchPack(base, name) {
 // ---------- kits (see the top of the file) ----------
 export const MODE_KITS = {
   menu: ['nature', 'cast', 'town', 'landmarks'],
-  cig: ['town', 'nature', 'cast', 'landmarks', 'regions'],
+  cig: ['town', 'nature', 'cast', 'landmarks', 'regions', 'rushkit'],
   rush: ['cast', 'nature', 'landmarks', 'town', 'rushkit'],
   arena: ['nature', 'town', 'arenamaps'],
 };

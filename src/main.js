@@ -399,7 +399,7 @@ const menus = createMenus({
     onVillage: () => refreshVillage(),
     onVillageFocus: (id) => village?.focus?.(id),
     onLanterns: (o, step) => village?.lanterns(o, (n, done) => { frozenDrawn = false; step?.(n, done); }),
-    onFeast: () => village?.feast(),
+    onFeast: () => { ball._nap = 0; ball.emote('happy', 45, 4); return village?.feast(); },
     onAlbum: () => openAlbumPanel(),
     villagePick: (x, y) => (G.state === 'menu' && village ? village.pick((x / window.innerWidth) * 2 - 1, 1 - (y / window.innerHeight) * 2, camera) : null),
   },
@@ -1754,6 +1754,7 @@ function updateCamera(dt, snap = false) {
     ball.spin.rotateY(dt * 0.7);
   }
   ball.rim.visible = menu && !skin?.ride;   // (an upright toy is not a sphere: no rim shell)
+  if (skin?.ride) { const k = menu && scenery ? Math.min(2.2, Math.max(1, 4.4 / (scenery.hemi.intensity + scenery.sun.intensity))) : 1; skin.ride.mesh.material.color.setRGB(k * (1 + 0.3 * (k - 1)), k, k * (1 - 0.18 * (k - 1))); }   // (the toy on show is lit like a shop window: the evening village alone leaves it dark and blue)
   const ending = G.state === 'end' || G.state === 'result';
   if (ending) {
     const et = Math.min(G.endT, 6);
@@ -1797,7 +1798,7 @@ function updateCamera(dt, snap = false) {
     camera.rotateZ((Math.random() - 0.5) * a * 0.6);
     G.shake = Math.max(0, G.shake - dt * 3.5);
   }
-  const fs = (scenery?.theme?.fogScale ?? 1) * (G.lv && G.lv.twist === 'fog' ? 0.6 : 1);
+  const fs = (scenery?.theme?.fogScale ?? 1) * (G.lv && (G.lv.twist === 'fog' || G.lv.rule === 'mist') ? 0.6 : 1);
   const cd = camera.position.distanceTo(ball.group.position);   // a big ball's camera sits 10+ radii back: fog starts past the ball
   scene.fog.near = Math.max(70 + r * 6, cd + 40) * fs;
   scene.fog.far = Math.min(1500, Math.max(300 + r * 9, cd + 400)) * fs;
@@ -1880,7 +1881,7 @@ function updateBallRim() {
     rimMesh.renderOrder = 2; rimMesh.frustumCulled = false;
     ball.group.add(rimMesh);
   }
-  const o = G.mode === 'runner' || ball.rim.visible ? 0.9 : Math.min(0.75, 0.12 + (fx.mistNear || 0) * 0.6 + (G.lv && G.lv.twist === 'fog' ? 0.25 : 0));   // Rush: always a navy edge (white ball on pale dust / blue slope)
+  const o = G.mode === 'runner' || ball.rim.visible ? 0.9 : Math.min(0.75, 0.12 + (fx.mistNear || 0) * 0.6 + (G.lv && (G.lv.twist === 'fog' || G.lv.rule === 'mist') ? 0.25 : 0));   // Rush: always a navy edge (white ball on pale dust / blue slope)
   rimMesh.material.opacity += (o - rimMesh.material.opacity) * 0.15;
   rimMesh.visible = ball.group.visible;
   rimMesh.scale.setScalar(ball.snow.scale.x * 1.07);

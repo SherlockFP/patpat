@@ -72,24 +72,6 @@
   "theme": "bogaz"
  },
  {
-  "key": "awning_stall",
-  "height_m": 3.2,
-  "radius_m": 1.88,
-  "tris": 224,
-  "region": "pazar",
-  "kind": "static",
-  "theme": "pazar"
- },
- {
-  "key": "lantern_string",
-  "height_m": 2.3,
-  "radius_m": 4.02,
-  "tris": 248,
-  "region": "pazar",
-  "kind": "static",
-  "theme": "pazar"
- },
- {
   "key": "food_cart",
   "height_m": 2.56,
   "radius_m": 1.45,
@@ -97,32 +79,5 @@
   "region": "pazar",
   "kind": "static",
   "theme": "pazar"
- },
- {
-  "key": "salt_cone",
-  "height_m": 1.5,
-  "radius_m": 1.44,
-  "tris": 68,
-  "region": "ayna",
-  "kind": "static",
-  "theme": "ayna"
- },
- {
-  "key": "flamingo",
-  "height_m": 1.57,
-  "radius_m": 0.77,
-  "tris": 228,
-  "region": "ayna",
-  "kind": "static",
-  "theme": "ayna"
- },
- {
-  "key": "wood_pier",
-  "height_m": 1.2,
-  "radius_m": 3.21,
-  "tris": 156,
-  "region": "ayna",
-  "kind": "static",
-  "theme": "ayna"
  }
 ]

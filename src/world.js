@@ -2345,7 +2345,7 @@ export class World {
     // gate / fork / statue label sprites: one draw call each, so only the ones in a readable range
     const gs = this.gates, lb = this.labels;
     for (let i = 0; i < gs.length; i++) { const g = gs[i]; if (g.label && !g.broken) g.label.visible = g.d - ballD < LABEL_D && g.d - ballD > -25; }
-    for (let i = 0; i < lb.length; i++) { const p = lb[i]; if (p.tag) p.tag.visible = p.d - ballD < LABEL_D && p.d - ballD > -25; }
+    for (let i = 0; i < lb.length; i++) { const p = lb[i]; if (p.tag) p.tag.visible = p.d - ballD < LABEL_D && p.d - ballD > 1.8 * this.ballR; }   // (gone before it slides over the ball's face)
   }
 
   // the turning half of a ferris wheel / windmill: its own instance at the hub, behind the still half's matrix (instance i of mesh, just written)

@@ -1690,8 +1690,8 @@ export class CigGame {
     this.rx?.steer(dt);
     if (tw === 'wind' && !this.L.gust) G.targetX += 5 * Math.sin(G.t * 0.45) * dt;   // twist: a side wind drifts the finger target, you have to hold against it
     G.targetX = clamp(G.targetX, -lim, lim);
-    const slip = tw === 'ice' || G.lakeT > 0;   // (a frozen lake slides like the ICE twist, only harder)
-    const lam = (CFG.steerLam / (1 + b.r * CFG.steerMassK)) * M.steerMul * (tw === 'ice' ? 0.8 : G.lakeT > 0 ? 0.55 : 1);
+    const ice = tw === 'ice' || !!this.L && this.L.rule === 'ice', slip = ice || G.lakeT > 0;   // (a frozen lake slides like the ICE twist, only harder)
+    const lam = (CFG.steerLam / (1 + b.r * CFG.steerMassK)) * M.steerMul * (ice ? 0.8 : G.lakeT > 0 ? 0.55 : 1);
     const maxV = 30 + 3 * b.r;
     const want = clamp((G.targetX - b.x) * lam, -maxV, maxV);
     b.vx += (want - b.vx) * (1 - Math.exp(-CFG.steerFilter * Math.max(1, M.steerMul) * (slip ? (G.lakeT > 0 ? 0.3 : 0.55) : 1) * dt));   // (ice twist / frozen lake: the ball slides)

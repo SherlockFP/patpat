@@ -893,6 +893,7 @@ export class Runner {
     if (pc.secName && !this.level && !this.daily) this.markSection(pc.secK);
     const nm = pc.secName || SECTION_NAME[pc.kind];      // (track.js SECS: a set-piece section names its first piece)
     if (!nm || this.level || this.state !== 'play' || this.tut) return;
+    if ((this.lmEnd || 0) > this.time) { this.after(this.lmEnd - this.time + 0.2, () => { if (this._secPc === pc && this.b.s < pc.s1) this.sectionStrip(pc); }); return; }      // (the landmark card sits in the same place)
     if (this.chap && this.b.s < this.chap.s0 + 30) return;      // the chapter pill + first-entry sentence own the first 30 m (one message at a time)
     if (ROUND_KINDS.has(pc.kind) || this.peak()) this.slot(7.5, true);      // the set piece's name always shows (a small pill) and holds the centre slot: flavour and skill tags wait (its own DÖNGÜ! call-out, 11, still lands)
     this.ctx.ui.runnerSection?.(nm);

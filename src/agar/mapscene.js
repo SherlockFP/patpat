@@ -64,7 +64,7 @@ class Chunks {
 export const LOOKS = {
   classic: { sky: 0x6fb0e6, ground: 0xffffff, sea: 0xa9c4ea, amb: 0xffffff, ambK: 1.05 },
   carsi: { sky: 0x1b2352, ground: 0x7d86c8, sea: 0x3a4580, amb: 0xb6c2ff, ambK: 1.0 },
-  bogaz: { sky: 0x58a8e0, ground: 0xf6f4f2, sea: 0x2f8fba, amb: 0xfff4e4, ambK: 1.05 },
+  bogaz: { sky: 0x58a8e0, ground: 0xf6f4f2, sea: 0x7fbcdc, amb: 0xfff4e4, ambK: 1.05 },
   kure: { sky: 0x3a2440, ground: 0xe6ddff, sea: 0x7a4a30, amb: 0xf0e6ff, ambK: 1.05 },
 };
 
@@ -97,7 +97,8 @@ function paint(g, W, map, T, patches, plazaR) {
   } else if (map.id === 'bogaz') {
     const bank = (z, side, off) => straitX(z) + side * (STRAIT_W + off);
     const band = (off, col) => { g.fillStyle = col; g.beginPath(); for (let z = -R; z <= R; z += 20) g.lineTo(bank(z, -1, off), z); for (let z = R; z >= -R; z -= 20) g.lineTo(bank(z, 1, off), z); g.closePath(); g.fill(); };
-    band(22, 'rgba(214,178,140,0.9)'); band(9, 'rgba(244,251,255,1)'); band(0, 'rgba(70,160,205,0.96)'); band(-60, 'rgba(58,142,194,0.8)');
+    band(22, 'rgba(214,178,140,0.9)'); band(9, 'rgba(244,251,255,1)'); band(0, 'rgba(150,206,234,0.97)'); band(-60, 'rgba(118,186,224,0.8)');
+    for (let i = 0; i < 260; i++) { const z = (rnd() - 0.5) * 2 * R, x = straitX(z) + (rnd() - 0.5) * 2 * (STRAIT_W - 40); spot(x, z, 14 + rnd() * 34, i % 3 ? '244,251,255' : '70,150,200', i % 3 ? 0.55 : 0.3); }   // snow drifts and deep patches: ice, not paint
     g.setLineDash([26, 30]); g.strokeStyle = 'rgba(235,250,255,0.75)'; g.lineWidth = 7; g.beginPath(); for (let z = -R; z <= R; z += 20) g.lineTo(straitX(z), z); g.stroke(); g.setLineDash([]); // where the two currents meet
     g.lineWidth = 2.4; g.strokeStyle = 'rgba(220,245,255,0.55)';
     for (let i = 0; i < 420; i++) { const z = (rnd() - 0.5) * 2 * R, x = straitX(z) + (rnd() - 0.5) * 2 * (STRAIT_W - 16); g.beginPath(); g.moveTo(x, z); g.lineTo(x + (rnd() - 0.5) * 30, z + (rnd() - 0.5) * 30); g.lineTo(x + (rnd() - 0.5) * 36, z + (rnd() - 0.5) * 36); g.stroke(); }

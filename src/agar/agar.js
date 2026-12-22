@@ -939,7 +939,7 @@ export class AgarMode {
     });
     for (const e of this.skinPool.values()) { try { disposeSkin(e.skin); } catch (er) { /* ignore */ } }
     this.skinPool.clear(); this.skinList.length = 0;
-    this.groundTex.dispose(); this.zoneTex.dispose();
+    this.groundTex.dispose();
     this._scene.clear();
   }
 
@@ -3427,7 +3427,7 @@ export class AgarMode {
 
   // ---- snowball faces: candidates are picked while the cells are drawn (player first, then the biggest on screen), expressions follow the neighbours
   faceBegin() {
-    if (!this.fm) { if (!this._fl) { this._fl = 1; import('../ballface.js').then((m) => { this.fm = m; }).catch(() => {}); } return; }   // (a lazy chunk)
+    if (!this.fm) { if (!this._faceAsk) { this._faceAsk = 1; import('../ballface.js').then((m) => { this.fm = m; }).catch(() => {}); } return; }   // (a lazy chunk)
     if (!this.faces) {   // (built on the first drawn frame, not in the constructor: THREE objects draw UUIDs from Math.random, which the seeded Arena sims count on)
       this.faces = new this.fm.BallFace(NFACE); this._scene.add(this.faces.mesh); this.faces.mesh.visible = true;
       this.fn = 0; this.fkp = 1; this.fci = new Int16Array(NFACE).fill(-1); this.fsc = new Float32Array(NFACE); this.fgo = new Float32Array(NFACE * 2); this.fown = new Int16Array(NFACE).fill(-1); this.fmap = new Int16Array(NFACE); this.fuse = new Uint8Array(NFACE); this.fcd = new Uint8Array(NFACE);
@@ -3810,8 +3810,8 @@ export class AgarMode {
         this.prevRank = myRank;
       } else this.prevRank = 99;
       if (this.state === 'play' && this.lb[0]) { this.sumT += 0.25; if (this.sumT >= 300) { this.sumT = 0; this.toast('En büyük: ' + this.lb[0].name + ' · Sen: ' + (myRank >= 0 ? '#' + (myRank + 1) : '-')); } }
-      { const pr = me.alive && me.prot && me.shield > 0;
-        hudText(h.rank, pr ? 'KORUMA' : myRank >= 0 ? '#' + (myRank + 1) + '/' + n : '-');
+      {
+        hudText(h.rank, myRank >= 0 ? '#' + (myRank + 1) + '/' + n : '-');
         let g = '0%'; // progress bar toward the next rank
         if (me.alive && this.state === 'play') { if (myRank > 0) g = clampN(me.mass / Math.max(1, this.lb[myRank - 1].mass) * 100, 0, 100).toFixed(0) + '%'; else if (myRank === 0) g = '100%'; }
         if (h.rgBar.style.width !== g) h.rgBar.style.width = g; }
