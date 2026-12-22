@@ -386,7 +386,7 @@ export class World {
     const FOOD = new Set(['static', 'walker', 'skier', 'car', 'building', 'rock', 'tree']);
     const houses = [], food = [], obst = [], town = [], walkers = [], trees = [], decorAll = [];
     for (const name in lib) {
-      if (name === 'chunk') continue;
+      if (name === 'chunk' || name === 'golem') continue;   // (the golem is only ever a boss)
       const def = lib[name];
       if (!def || !def.geometry || def.town || !(def.radius > 0.2)) continue;   // (def.town: the finale town's own models never reach the slope)
       const kind = def.kind;
@@ -1035,7 +1035,7 @@ export class World {
       { id: 'sled', name: 'KAR ARACI', lib: pick('snowmobile', 'k_tractor', 'car'), hp: 1.0, ai: 'chase', ratio: [1, 1.4], tint: [1, 0.78, 0.45], spd: 9 },
       { id: 'yeti', name: 'YETİ', lib: pick('yeti', 'snowman'), hp: 1.25, ai: 'chase', ratio: [1.05, 1.5], tint: [0.8, 0.88, 1], spd: 7 },
       { id: 'robot', name: 'BUZ ROBOTU', lib: pick('robot'), hp: 2.2, ai: 'throw', ratio: [1.2, 1.7], tint: [0.8, 0.9, 1], spd: 6, boss: 'DEV ROBOT' },
-      { id: 'golem', name: 'BUZ GOLEMİ', lib: pick('boulder', 'k_rock_snow', 'rock_big'), hp: 1.8, ai: 'throw', ratio: [1.2, 1.7], tint: [0.5, 0.85, 1], spd: 0 },
+      { id: 'golem', name: 'BUZ GOLEMİ', lib: pick('golem', 'boulder'), hp: 1.8, ai: 'throw', ratio: [1.2, 1.7], tint: [0.85, 0.95, 1], spd: 0 },
     ].filter((d) => d.lib);
   }
 

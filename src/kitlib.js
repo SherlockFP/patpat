@@ -14,7 +14,9 @@ export const SWAP = {
   snowman: 'prop_snowman', k_snowman: 'prop_snowman', penguin: 'critter_penguin', person: 'villager_mail', skier: 'villager_skier',
   cabin: 'house_cottage', house: 'house_chalet', house_tall: 'house_townhouse', shop: 'house_bakery', apartment: 'apt_step', hotel: 'house_inn',
   clocktower: 'clocktower', castle: 'castle', stadium: 'stadium', car: 'car', bus: 'bus', ferris_wheel: 'ferris_wheel',
-  robot: 'critter_robot', yeti: 'yeti',
+  robot: 'critter_robot', yeti: 'yeti', golem: 'golem',
+  k_house_a: 'house_chalet', k_house_b: 'house_townhouse', k_house_c: 'house_cottage', k_house_d: 'house_bakery', k_house_e: 'house_toyshop', k_house_f: 'house_inn',
+  k_house_g: 'house_cottage', k_house_h: 'house_chalet', k_house_i: 'house_toyshop', k_house_j: 'house_townhouse', k_house_k: 'house_bakery', k_house_l: 'house_inn',
 };
 export const MAX_STRETCH = 1.6;            // a swap that would change the height by more than this is skipped
 export const YETI_TINT = [2, 1.95, 2];     // the yeti's baked colours expect the skin tint (cosmetics.js default)

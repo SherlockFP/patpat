@@ -718,6 +718,7 @@ function junction(f, { secBefore = 0 } = {}) {
     step(h, 80);
     ok('first entry: one sentence is shown', h.log.ui.some((x) => x[0] === 'toastSoft' && /slide|lane|jump/i.test(x[1])));
     ok('chapter 1 -> 2: the end pays 2x (no crash) and chapter_end is reported', r.chap.id === 'orman' && T.some((x) => x[0] === 'chapter_end' && x[1].n === 1 && x[1].clean === true && x[1].coins === chapterReward(1, true).coins) && r.coins - c0 >= chapterReward(1, true).coins);
+    step(h, 100);      // (the strip waits until the landmark card of chapter 1 is gone: 2.7 s)
     ok('the strip names chapter 2', h.log.ui.some((x) => (x[0] === 'banner' || x[0] === 'runnerChapter') && /^CHAPTER 2 · /.test(x[1])));
     r.crashes++;
     while (r.b.s < 505 && k++ < 6000) step(h);

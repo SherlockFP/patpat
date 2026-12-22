@@ -190,7 +190,7 @@ export class Fight {
     if (!this.active) return;
     const g = this.game, G = g.G, b = g.ball, p = this.p;
     if (G.state !== 'play' || p.enemy.done) { this.stop(); return; }
-    const home = p.enemy.homeD, want = Math.min(home, b.d + 45 + 2 * b.r);
+    const home = p.enemy.homeD, want = Math.min(home, b.d + Math.max(20 + 2.2 * b.r, 1.3 * b.speed));   // (close enough to be read on a phone, past where its shots land)
     this.bossD += (want - this.bossD) * Math.min(1, dt * 3);
     if (this.gap0 >= 0 && g.wave.on) g.wave.d = Math.min(g.wave.d, b.d - this.gap0);
     this.fx.pos.x = p.x; this.fx.pos.d = p.d;

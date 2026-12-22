@@ -212,7 +212,7 @@ export function hwFor(r) {
 export const MASS = {
   pebble: 0.02, bush_small: 0.01, penguin: 0.03, rabbit: 0.004, gift: 0.005, traffic_cone: 0.004,
   person: 0.08, skier: 0.09, snowman: 0.3, sled: 0.02, bench: 0.06, fence: 0.05, pine_small: 0.15,
-  car: 1.4, car_blue: 1.5, snowmobile: 0.4, deer: 0.25, kiosk: 3, pine: 1.2, yeti: 0.6, boulder: 18,
+  car: 1.4, car_blue: 1.5, snowmobile: 0.4, deer: 0.25, kiosk: 3, pine: 1.2, yeti: 0.6, boulder: 18, golem: 18,
   cabin: 45, bus: 12, lift_pylon: 9, truck: 15, pine_big: 6,
   hotel: 4200, gondola_station: 900, water_tower: 700, rock_big: 1600,
   house: 160, house_tall: 260, shop: 120, apartment: 2400, clocktower: 1300, barn: 140,
@@ -238,7 +238,7 @@ export const LABEL = {
   w_ice_castle: 'DEV BUZ KALESİ', w_lift_station: 'TELESİYEJ İSTASYONU', w_hotel_wing: 'KAYAK OTELİ KANADI',
   person: 'İNSAN', skier: 'KAYAKÇI', snowman: 'KARDAN ADAM', penguin: 'PENGUEN', deer: 'GEYİK',
   car: 'ARABA', car_blue: 'ARABA', snowmobile: 'KAR MOTORU', kiosk: 'KULÜBE', yeti: 'YETİ',
-  boulder: 'KAYA', cabin: 'DAĞ EVİ', bus: 'OTOBÜS', lift_pylon: 'TELEFERİK DİREĞİ',
+  boulder: 'KAYA', golem: 'BUZ GOLEMİ', cabin: 'DAĞ EVİ', bus: 'OTOBÜS', lift_pylon: 'TELEFERİK DİREĞİ',
   truck: 'KAR KÜREME', pine_big: 'DEV ÇAM', pine: 'ÇAM', hotel: 'OTEL', gondola_station: 'TELEFERİK',
   water_tower: 'SU KULESİ', rock_big: 'KAYALIK', house: 'EV', house_tall: 'EV', shop: 'DÜKKÂN', apartment: 'APARTMAN',
   clocktower: 'SAAT KULESİ', barn: 'AMBAR',

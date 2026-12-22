@@ -189,12 +189,19 @@ const _bi = { biome: null, index: 0, t: 0, next: null };   // biomeAt() scratch:
 const RAGE_SKIP = new Set(['zipline', 'rail', 'loop', 'corkscrew']); // sections where the Yeti keeps its boulders
 const GLOW_KINDS = new Set(['star', 'x2', 'superjump', 'crystal', 'timewarp', 'ghost', 'risk', 'clone', 'helmet', 'magnet', 'rocket', 'cannon', 'board']);
 const _gp = new Map();      // (chapter def -> biome track palette -> tinted palette): built once per pair, the track asks per piece
-const groundPal = (base, d) => { let m = _gp.get(d); if (!m) _gp.set(d, m = new Map()); let o = m.get(base); if (!o) m.set(base, o = Object.assign({}, base, d.ground, { checker: false })); return o; };
+// The road of a bright chapter is packed snow with that chapter's colour in it (a full pink or green road hid the flakes); night, lava and space roads stay dark.
+const snowy = (o) => {
+  for (const [k, snow] of [['tileA', 0xeef4ff], ['tileB', 0xd3e0f6]]) {
+    const c = o[k], l = (0.3 * (c >> 16) + 0.59 * (c >> 8 & 255) + 0.11 * (c & 255)) / 255, f = Math.min(1, Math.max(0, (l - 0.3) / 0.15)) * 0.55, m = (h) => Math.round((c >> h & 255) * (1 - f) + (snow >> h & 255) * f);
+    o[k] = m(16) << 16 | m(8) << 8 | m(0);
+  }
+};
+const groundPal = (base, d) => { let m = _gp.get(d); if (!m) _gp.set(d, m = new Map()); let o = m.get(base); if (!o) { m.set(base, o = Object.assign({}, base, d.ground, d.ground && { checker: false })); snowy(o); } return o; };
 const CH_SKY = { orman: 'dawn', ray: 'canyon', rampa: 'canyon', duello: 'night', kaydirak: 'night' };      // chapter -> sky backdrop (biomes.js setBackdrop); the rest keep the procedural sky
 const SP_RMAX = 0.05;      // set-piece camera: the ball's largest on-screen radius, as a share of the screen height
 const ROUND_KINDS = new Set(['helix', 'halfpipe', 'tube', 'loop', 'corkscrew']);
 // set pieces that get a name strip when the ball enters them ("BUZ TÜNELİ", no number: CHAPTER n is the only counted noun): variety you can read, not only see
-const SECTION_NAME = { helix: 'GİRDAP', waves: 'DALGALAR', skiJump: 'ATLAYIŞ RAMPASI', chasm: 'UÇURUM', zipline: 'HALAT', iceBridge: 'BUZ KÖPRÜ', halfpipe: 'YARIM BORU', tube: 'BUZ TÜNELİ', loop: 'DÖNGÜ', corkscrew: 'BURGU', junction: 'KAVŞAK', stairs: 'BASAMAKLAR', portal: 'PORTAL' };
+const SECTION_NAME = { helix: 'GİRDAP', waves: 'DALGALAR', skiJump: 'ATLAYIŞ RAMPASI', chasm: 'UÇURUM', zipline: 'HALAT', iceBridge: 'BUZ KÖPRÜ', halfpipe: 'YARIM BORU', tube: 'BUZ TÜNELİ', loop: 'DÖNGÜ', corkscrew: 'BURGU', junction: 'KAVŞAK', stairs: 'BASAMAKLAR' };
 const DEG = Math.PI / 180;
 const MAX_ROLL = 12 * DEG;                                            // chase camera roll limit (banked / twisted track)
 const COS_LOOK = Math.cos(25 * DEG), SIN_LOOK = Math.sin(25 * DEG);   // look direction limit off the track's forward
@@ -300,8 +307,8 @@ export class Runner {
       seed,
       chapterAt: chp ? (s) => chp.at(s) : null,
       gravityAt: chp ? (s) => (chp.at(s).def.lowg ? RCFG.gravity * 0.5 : RCFG.gravity) : null,      // AY ZIPLAMASI: pad / spring arcs and flake arcs match the floaty jump
-      palette: chp ? (s) => { const d = chp.at(s).def; return d.ground ? groundPal(trackPalette(s), d) : trackPalette(s); } : trackPalette,
-      forkPalette: (d) => { const b = (Biomes.BIOMES[BIO_IX[d.biome]] || Biomes.BIOMES[0]).track; return d.ground ? groundPal(b, d) : b; },
+      palette: chp ? (s) => { const d = chp.at(s).def; return groundPal(trackPalette(s), d); } : trackPalette,
+      forkPalette: (d) => { const b = (Biomes.BIOMES[BIO_IX[d.biome]] || Biomes.BIOMES[0]).track; return groundPal(b, d); },
       plainTo: fast ? 400 : 300, lenK: fast ? 1.2 : 1,
       speedAt: pace,
       bpmAt,
@@ -2776,7 +2783,7 @@ export class Runner {
 
   // ---------- chapters (PLAN_V3 §9; plan, rules and pieces: goals.js CHAPTERS) ----------
   chapterInit() {
-    this.chap = null; this._lookP = null; this.chapSpd = 1; this.lowG = false; this._lookOn = false; this._words = {}; this.rainT = 0; this.chapCrash0 = 0; this.chapDone = 0; this.chapClean = 0; this.chapXp = 0; this.duelNear = 0; this._air = 0; this._armed = null; this.x2Up = 0;
+    this.chap = null; this.lmEnd = 0; this._lookP = null; this.chapSpd = 1; this.lowG = false; this._lookOn = false; this._words = {}; this.rainT = 0; this.chapCrash0 = 0; this.chapDone = 0; this.chapClean = 0; this.chapXp = 0; this.duelNear = 0; this._air = 0; this._armed = null; this.x2Up = 0;
     this.upOn = !!((this.perm.speed | 0) || this.upTier > 0);
     this.bestChapter = this.chapters ? this.readBestChapter() : 0;
     this.nextBossS = this.chapters ? Infinity : 1800;      // (with chapters the Yeti boss is the duel chapter's: chapterTick arms it)
@@ -2852,7 +2859,8 @@ export class Runner {
     if (seg.fork) return;
     let line = seg.bonus ? t('ALTIN DAMAR') : chapterLine(seg.n, def.parts ? def.parts.map(t).join(' × ') : def.name, def.parts ? (x) => x : t, getLang() === 'en');
     if (def.word && !def.parts && !this._words[seg.id]) { this._words[seg.id] = 1; const wd = t(def.word); if (!line.toUpperCase().includes(wd.replace(/[!?]/g, '').toUpperCase())) line += ' · ' + wd; }      // (a word the name already says is not repeated: MISSILE RAIN · MISSILE!)      // the new rule in one word, first time per run (on the name pill: a float would lose to the other messages)
-    if (ui.runnerChapter) ui.runnerChapter(line, seg.n, seg.bonus); else this.queueBanner(line, 4, 1.0);      // a 1 s name strip
+    const strip = () => { if (this.chap !== seg) return; if (ui.runnerChapter) ui.runnerChapter(line, seg.n, seg.bonus); else this.queueBanner(line, 4, 1.0); }, wait = (this.lmEnd || 0) - this.time;
+    if (wait > 0) this.after(wait, strip); else strip();      // (after the landmark card of the chapter before: both sit in the same place)      // a 1 s name strip
     const look = seg.bonus ? null : def.look;      // chapter look: sky backdrop + radio tint (the km / 500 m palette remix stays out of its way)
     const sky = seg.bonus ? null : look ? look.sky : CH_SKY[seg.id] || (seg.n === 1 ? 'dawn' : null);
     this._lookP = { sky, look, bi: biomeAt(this.b.s, this._ba || (this._ba = {})).index, s: this.b.s };
@@ -3838,6 +3846,7 @@ export class Runner {
           this._lmP = e.lm ? this.track.pieceAt(e.s0) : null;
           if (c && !c.bonus) {      // CHAPTER-END LANDMARK (first runs too: a name, no jargon): the postcard card names the hero ahead (the card sits in the sky band, clear of the ball and the road)
             const d = c.def;
+            this.lmEnd = this.time + 2.7;
             this.ctx.ui.runnerCard?.(chapterLine(c.n, d.parts ? d.parts.map(t).join(' × ') : d.name, d.parts ? (x) => x : t, getLang() === 'en'), t(Biomes.heroName(e.lm)), 'lm', 2600, t('BÖLÜM SONU'));      // (the plain navy card: the gold ceremony one is too big for a view moment)
           } else this.float('ZAMAN RAMPASI!', 'big');
         }

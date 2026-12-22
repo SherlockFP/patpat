@@ -3906,15 +3906,15 @@ KIND.tunnel = {
     ob.a = a; ob.b = a + ob.len; ob.echo = a + 36;
     for (let i = 0; i <= n; i++) {
       const f = this._frameOf(a + (i * ob.len) / n), edge = i === 0 || i === n;
-      for (const sg of [-1, 1]) this._part(ob, 'box', 0x2a3048, sg * hw, 2.1, 0, 0, 0.5, 4.2, 0.5, 0, 0, 0, f);
-      this._part(ob, 'box', 0x2a3048, 0, 4.35, 0, 0, 2 * hw + 0.6, 0.4, 0.5, 0, 0, 0, f);
-      for (const sg of [-1, 0, 1]) this._part(ob, 'lamp', edge ? 0xffb02a : 0x7fe8ff, sg * hw * 0.62, 4.0, 0, 0, 0.5, 0.35, 0.5, 0, 0, 0, f);
+      for (const sg of [-1, 1]) this._part(ob, 'box', 0x2a3048, sg * hw, 3.1, 0, 0, 0.5, 6.2, 0.5, 0, 0, 0, f);      // (above the lens: at 4 m the lamps filled the screen as the camera passed)
+      this._part(ob, 'box', 0x2a3048, 0, 6.35, 0, 0, 2 * hw + 0.6, 0.4, 0.5, 0, 0, 0, f);
+      for (const sg of [-1, 0, 1]) this._part(ob, 'lamp', edge ? 0xffb02a : 0x7fe8ff, sg * hw * 0.62, 6.0, 0, 0, 0.5, 0.35, 0.5, 0, 0, 0, f);
     }
     for (const r of ob.rowL || []) {
       const f = this._frameOf(r.s), f2 = this._frameOf(r.s - 7);
       for (let l = 0; l < (ob.n || 3); l++) if (!(r.free & (1 << l))) {
-        this._part(ob, 'lamp', 0xff5a2a, LANES[l], 3.3, 0, 0, 0.6, 0.45, 0.6, 0, 0, 0, f);
-        this._part(ob, 'disc', 0xff7a3a, LANES[l], 0.06, 0, 0, 2.0, 1, 2.0, 0, 0, 0, f2);
+        this._part(ob, 'lamp', 0xff5a2a, LANES[l], 5.7, 0, 0, 0.6, 0.45, 0.6, 0, 0, 0, f);
+        this._part(ob, 'disc', 0xff7a3a, LANES[l], 0.06, 0, 0, 1.3, 1, 1.3, 0, 0, 0, f2);
       }
     }
   },

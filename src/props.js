@@ -1631,5 +1631,6 @@ export function buildPropLibrary() {
     const def = b();
     lib[def.name] = def;
   }
+  lib.golem = { ...lib.boulder, name: 'golem' };   // (a plain rock until the cast pack brings the real one: kitlib SWAP)
   return lib;
 }

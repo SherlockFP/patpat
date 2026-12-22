@@ -277,7 +277,7 @@ ok('new UI strings have English entries and are not swallowed by catch-alls', ba
   ok('bundles: every piece exists and the set is cheaper than its pieces', bi.every((b, i) => b.pcs.length === BUNDLES[i].pcs.length && b.price < b.was), bi.map((b) => `${b.pcs.length}pc ${b.was}->${b.price}`).join(', '));
   // English: every new item name and tab label has a dictionary entry
   const dict = new Set();
-  for (const m of ['en_shop', 'en_ui', 'en_menus', 'en_runner', 'en_agar', 'en_w5_meta']) { const mod = await import(`../src/i18n/${m}.js`); for (const k of Object.keys(mod.words || {})) dict.add(k.trim()); }
+  for (const f of (await import('node:fs')).readdirSync(new URL('../src/i18n/', import.meta.url)).filter((n) => n.startsWith('en_'))) { const mod = await import(`../src/i18n/${f}`); for (const k of Object.keys(mod.words || {})) dict.add(k.trim()); }
   for (const kd of KINDS) { names.add(kd.n); for (const it of catalog(kd.k)) if (it.new) names.add(it.name); }
   const miss = [...names].filter((n) => !dict.has(n));
   ok('wardrobe: every new item name and tab label has an English entry', miss.length === 0, JSON.stringify(miss));

@@ -2375,7 +2375,9 @@ export class CigGame {
     p.x = clamp(p.x + clamp(b.x - p.x, -9 * dt, 9 * dt), -lim, lim);
     p.y = this.world.groundY(p.x, p.d);
     e.kbD = 0; e.kbX = 0;
-    if (p.tag) p.tag.position.set(p.x, p.y + p.h + p.tag.scale.x * 0.25, -p.d);
+    // it fights puffed up with rage (drawn bigger, its real size never changes) and is back to its own size when the size check comes
+    e.s0 ??= p.s; e.rage = (e.rage || 1) + ((this.bx?.active ? 2.1 : 1) - (e.rage || 1)) * Math.min(1, 4 * dt); p.s = e.s0 * e.rage;
+    if (p.tag) p.tag.position.set(p.x, p.y + p.h * e.rage + p.tag.scale.x * 0.25, -p.d);
     if (!e.woke && dd < 220) {
       e.woke = true; e.tellT = 0;
       this._msg(3, '👹 ' + this._bossLine());
@@ -2385,7 +2387,7 @@ export class CigGame {
     if (e.woke) {
       e.tellT -= dt;
       if (e.tellT <= 0 && dd > 25) { e.tellT = 4; if (dd < 200) this._msg(1, (this._bossCanEat() ? '✓ ' : '⛔ ') + this._bossLine()); }
-      p.tint = this._bossCanEat() ? RIVAL_WHITE : e.tint;
+      p.tint = this._bossCanEat() ? BOSS_LIT : e.tint;
     }
     // contact: the ball's front reaches the boss (anywhere across the track), or the ball is somehow past it
     if (b.d + b.r >= p.d - p.r * 0.6) this._bossResolve(p);
@@ -3679,7 +3681,7 @@ const TIPS = {
   riders: 'Art arda 3 kardan adam ye: EKİP TOPU üstüne biner!',
   rollers: 'Yokuştan toplar yuvarlanıyor: beyazları ye, kırmızılardan kaç!',
 };
-const RIVAL_RED = [1, 0.45, 0.45], RIVAL_BLUE = [0.7, 0.95, 1], RIVAL_WHITE = [1, 1, 1];
+const RIVAL_RED = [1, 0.45, 0.45], RIVAL_BLUE = [0.7, 0.95, 1], RIVAL_WHITE = [1, 1, 1], BOSS_LIT = [1.3, 1.26, 1.24];   // (BOSS_LIT: a PATRON you can eat stands out of a night slope)
 
 function fmtTonsShort(t) {
   if (t < 10) return `${fmtD(t)} ton`;

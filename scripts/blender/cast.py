@@ -448,6 +448,37 @@ def critter_robot():
     m.ball((.125, 1.2, 0), .075, 'mustard', n=6, m=3, ao=False)
     return m
 
+def golem():
+    """the ice golem boss: slabs of ice piled into a brute, fists on the ground, a cracked glowing heart"""
+    m = Model(31, lod=.99)
+    rk = m.rng
+    def slab(at, r, col, rot=(0, 0, 0), n=11):   # a chipped block: random points on a squashed ball
+        pts = []
+        for i in range(n):
+            y = 1 - 2 * (i + .5) / n; a = i * 2.4 + rk.random() * .5; q = math.sqrt(1 - y * y); k = rk.uniform(.88, 1.12)
+            pts.append((r[0] * q * math.sin(a) * k, r[1] * y * k, r[2] * q * math.cos(a) * k))
+        m.hull(pts, col, rot=rot, at=at)
+    for sx in (-1, 1):                                                                                     # stubby legs
+        slab((sx * .4, .36, .02), (.38, .4, .4), 'hided', n=11)
+    slab((0, .85, 0), (.62, .42, .5), 'hide', n=13)
+    slab((0, 1.45, -.03), (1.02, .62, .66), 'fox', n=17)                                                    # chest
+    slab((0, 1.3, .5), (.3, .3, .14), 'navy', n=9)                                                          # the heart sits in a dark hollow
+    m.hull([(0, 1.62, .62), (.2, 1.34, .68), (0, 1.02, .6), (-.2, 1.34, .68), (0, 1.34, .82)], 'cyan', ao=False)
+    for sx in (-1, 1):
+        slab((sx * 1.12, 1.72, -.02), (.46, .4, .44), 'hide', n=12)                                         # shoulders
+        slab((sx * 1.32, 1.12, .12), (.34, .52, .34), 'ice', n=10, rot=(0, 0, sx * .18))
+        slab((sx * 1.42, .46, .3), (.46, .46, .46), 'hide', n=13)                                           # fists
+        m.cap((sx * 1.12, 1.98, -.04), .42, .38, .16, drip=(.02, .1, .03, .07, .02), b=.1)
+        m.tube([(sx * 1.2, 1.95, -.2), (sx * 1.42, 2.42, -.3)], [.16, 0], 'cyan', n=5, caps=(False, False))  # ice spikes
+        m.tube([(sx * .62, 1.9, -.42), (sx * .74, 2.5, -.66)], [.18, 0], 'ice', n=5, caps=(False, False))
+    slab((0, 2.12, .28), (.46, .36, .4), 'ice', n=13)                                                       # head low between the shoulders
+    m.hull([(-.42, 2.34, .5), (.42, 2.34, .5), (.4, 2.18, .74), (-.4, 2.18, .74), (0, 2.13, .78), (0, 2.38, .6)], 'hided')   # brow
+    for sx in (-1, 1):
+        m.hull([(sx * .08, 2.13, .66), (sx * .3, 2.19, .62), (sx * .3, 2.05, .64), (sx * .1, 2.03, .68), (sx * .19, 2.1, .76)], 'glow', ao=False)
+        m.hull([(sx * .13, 1.84, .6), (sx * .25, 1.84, .58), (sx * .19, 2.0, .7), (sx * .19, 1.84, .7)], 'white')   # tusks
+    m.cap((0, 2.42, .24), .4, .34, .16, drip=(.02, .09, .03, .08, .02), b=.1)
+    return m
+
 def critter_penguin():
     m = Model(23, lod=.99)
     m.lathe([(.2, .05), (.34, .18), (.36, .36), (.27, .56), (.31, .72), (.27, .88), (.13, .98)], 'navy', n=10, sz=.88)
@@ -632,7 +663,7 @@ KIT = {
     'villager_baker': (villager_baker, 'villager', 'town', True, 350), 'villager_mail': (villager_mail, 'villager', 'town', True, 350),
     'villager_skier': (villager_skier, 'villager', 'alpine', True, 350), 'villager_grandma': (villager_grandma, 'villager', 'town', True, 350),
     'villager_firefighter': (villager_firefighter, 'villager', 'town', True, 350), 'villager_child': (villager_child, 'villager', 'town', True, 350),
-    'prop_snowman': (prop_snowman, 'animal', 'snow', True, 450), 'critter_robot': (critter_robot, 'animal', 'snow', True, 450),
+    'prop_snowman': (prop_snowman, 'animal', 'snow', True, 450), 'critter_robot': (critter_robot, 'animal', 'snow', True, 450), 'golem': (golem, 'animal', 'ice', True, 700),
     'critter_penguin': (critter_penguin, 'animal', 'snow', True, 450), 'critter_arcticfox': (critter_arcticfox, 'animal', 'snow', True, 450),
     'critter_polarcub': (critter_polarcub, 'animal', 'snow', True, 450), 'moose': (moose, 'animal', 'forest', True, 450),
     'train_loco': (train_loco, 'vehicle', 'town', True, 500), 'snowplough': (snowplough, 'vehicle', 'town', True, 500),

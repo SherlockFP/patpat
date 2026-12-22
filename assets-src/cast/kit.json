@@ -64,6 +64,14 @@
   "theme": "snow"
  },
  {
+  "key": "golem",
+  "height_m": 2.57,
+  "radius_m": 1.84,
+  "tris": 462,
+  "kind": "animal",
+  "theme": "ice"
+ },
+ {
   "key": "critter_penguin",
   "height_m": 1.01,
   "radius_m": 0.48,
