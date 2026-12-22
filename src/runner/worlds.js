@@ -310,8 +310,9 @@ export function install(Obstacles, KIND, { ev, lanes }) {
       } else {
         const pool = this._kitPool(model, 4);
         if (pool) {
-          const K = kit(model), sc = (model.startsWith('balloon') ? 9 : 3.2) / K.height, sg = Math.sign(lane) || 1;
-          this.obs.push(this._mk(plan, { kind: 'prop', s: s + 3, u: sg * (L[L.length - 1] + (model.startsWith('balloon') ? 6 : 3)), ext: 4, pool, sc, yaw: -sg * 0.5, h0: 0, tall: 1, bob: model.startsWith('balloon') ? 0.6 : 0.1, spinPool: null }));
+          const air = model.startsWith('balloon'), K = kit(model), sc = (air ? 6 : 3.6) / K.height, sg = Math.sign(lane) || 1;
+          // right at the road's edge and up on the bank: further out a phone's narrow view loses it before you arrive
+          this.obs.push(this._mk(plan, { kind: 'prop', s: s + 3, u: sg * (L[L.length - 1] + (air ? 2.4 : 1.8)), ext: 4, pool, sc, yaw: -sg * 0.5, h0: air ? 1.6 : 0.9, tall: 1, bob: air ? 0.5 : 0.1, spinPool: null }));
           this.obs.sort((a, b) => a.s - b.s);
         }
         for (let x = s - 16; x < s - 3; x += 2.6) this._pickup('flake', x, lane, 0.95);

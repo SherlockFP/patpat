@@ -36,7 +36,7 @@ export function install(Runner, { RCFG }) {
 
     worldTick() {
       const P = this._sur, b = this.b;
-      if (!P || b.s < this._surS || this.state !== 'play' || this.boss || this.jnOpen || this.countT > 0 || this.bannerT > 0 || this.chap?.fork) return;
+      if (!P || b.s < this._surS || this.state !== 'play' || this.boss || this.jnOpen || this.countT > 0 || this.bannerT > 0 || this.time < (this._slotT || 0) || this.chap?.fork) return;      // (waits its turn: a second centre call-out would be dropped or overlap)
       this._sur = null;
       this.obstacles.surprise(P[0], b.s + Math.max(30, b.vs * 2.2));
       this.queueBanner(t(P[1]), 4, 1.2);
