@@ -257,7 +257,7 @@ export class CigRules {
     }
     if (!show) return;
     const y = b.y - w.groundY(b.x, b.d) + w.groundY(x, b.d);
-    tw.position.set(x, y, -b.d);
+    tw.position.set(this.twinSide * Math.max(Math.abs(b.x), 2.4 * b.r - Math.abs(b.x)), y, -b.d);   // (drawn at least 2.4 radii from you, so it never covers you; it eats where it did)
     tw.scale.setScalar(b.r * (b.visK || 1));
     tw.rotation.x -= (b.speed * dt) / Math.max(0.5, b.r);
     // a wall, a rock or a thing too big for you bursts only the twin

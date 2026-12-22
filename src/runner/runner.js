@@ -841,7 +841,7 @@ export class Runner {
     if (play && this.introK0 > 0) this.introTick(rdt);
     if (this._introPend && this.countT <= 0 && this.introEl) {
       this._introPend = false; const ie = this.introEl; ie.style.visibility = ''; ie.style.animation = 'none'; void ie.offsetWidth; ie.style.animation = '';
-      setTimeout(() => { if (this.introEl === ie) ie.classList.add('badge'); }, 1500);
+      setTimeout(() => ie.remove(), 1500);      // (no corner badge after it: it sat on the multiplier)
     }
     if (play && this.countT <= 0) this.tickBanner(rdt);
     const beat = music.beat;
@@ -3687,7 +3687,7 @@ export class Runner {
       return;
     }
     // A second crash while the Yeti is right behind you: it catches you.
-    if (this.stumbleT > 0 && !this.buffs.has('yetikov')) {
+    if (this.stumbleT > 0 && !this.buffs.has('yetikov') && !(this.tut && b.s < 300)) {      // (nobody is caught while learning the three moves)
       this.stumbleHits = (this.stumbleHits || 1) + 1;
       if (this.stumbleHits >= 3) { this.crashFx(30, false); this.die('yeti'); return; }
     }
@@ -5159,7 +5159,7 @@ export class Runner {
    *  Letting go (or leaving the bend) pays a mini-turbo: +18 % pace for 1.2 s (stage 1) or +30 % for 1.8 s (stage 2) and +0.15 momentum; below stage 1 nothing happens, a hit resets it. */
   driftTick(dt) {
     const b = this.b;
-    if (!this._driftTip && !this.level && this.grounded && this.b.s > 150 && Math.abs(this.track.curvature(b.s + 8)) > 0.015 && this.tip('drift', 'DRİFT: virajda parmağını basılı tut, bırakınca hızlan', false)) this._driftTip = true;
+    if (!this._driftTip && !this.level && !this.tut && this.grounded && this.b.s > 150 && Math.abs(this.track.curvature(b.s + 8)) > 0.015 && this.tip('drift', 'DRİFT: virajda parmağını basılı tut, bırakınca hızlan', true)) this._driftTip = true;
     const on = this.grounded && !this.level && this.ctx.input.down && this.countT <= 0 && !this.zip && !this.grind && this.state === 'play' && Math.abs(this.track.curvature(b.s)) > 0.008;
     if (on) {
       if ((this.driftHold += dt) < 0.25) return;

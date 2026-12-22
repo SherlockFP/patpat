@@ -32,6 +32,19 @@ export const NAMES = [
   'Buzul Kapısı', 'Fırtına Gözü', 'Altın Vadi', 'Kristal Zirve', 'Zirve Bekçisi', 'Kutup Işığı', 'Şimşek Geçidi', 'Hazine Dağı', 'Son Eşik', 'ÇIĞIN EFENDİSİ',
   'Bulut Kapısı', 'Serender Yolu', 'Yayla Hazinesi', 'Kemer Köprü', 'Bulutların Yetisi', 'İlk Basamak', 'Buharlı Yamaç', 'Beyaz Şelale', 'Sıcak Göller', 'Pamuk Golemi',
 ];
+// town names, one row a region (its 5th mountain is the PATRON's: no town); a mountain past the table keeps its own name
+const TOWNS = [
+  ['Çamlık', 'Kızakçı', 'Karpınar', 'Ağılbaşı'],
+  ['Günaydın', 'Horozlu', 'Gölgelik', 'Kızılçatı'],
+  ['İskele', 'Halatçı', 'Martılı', 'Fenerburnu'],
+  ['Fenerli', 'Tezgâhlı', 'Kestaneci', 'Gecesefası'],
+  ['Bacalı', 'Puslu', 'Köprübaşı', 'Kuleli'],
+  ['Tuzla', 'Aynalı', 'Flamingo', 'Gölbaşı'],
+  ['Billur', 'Sırçalı', 'Kristalli', 'Buzbağ'],
+  ['Yıldızlı', 'Kuyruklu', 'Aydede', 'Gözlemevi'],
+  ['Serenderli', 'Sisdağı', 'Çayırlı', 'Yaylabaşı'],
+  ['Ilıca', 'Pamukova', 'Buhar', 'Akpınar'],
+];
 // past DAĞ 40 a mountain keeps its own name, seed, region and rule, but is sized and paced like DAĞ e (18 at 41, 26 at 50): a 67 m ball cannot be won
 export const effN = (n) => (n > 40 ? 18 + Math.round((n - 41) * 0.9) : n);
 
@@ -97,20 +110,22 @@ export const INTRO = {
   3: { icon: '🌨️', text: 'Çığ arkandan geliyor. Ne kadar öndeysen kasabada o kadar vaktin olur.', mech: 'chase' },
   4: { icon: '⚡', text: 'Hız şeridinden geç: hızlanırsın ve kapıya daha sert çarparsın.', mech: 'strip' },
   5: { icon: '👹', text: 'PATRON yolu kapatıyor: ondan büyük gel ve onu yut. Küçüksen çarpıp parçalanırsın!', mech: 'boss' },
-  6: { icon: '🔗', text: 'Arka arkaya kır, zincir kur: çarpan büyür, kar erimez.', mech: 'chain' },
+  6: { icon: '☀️', text: regionOf(6).how, mech: 'shade' },   // (each region's first mountain announces its rule)
   7: { icon: '⚪', text: 'Rakip kartopu: ondan büyüksen yut, küçüksen kaç.', mech: 'rival' },
   8: { icon: '🎯', text: 'Top atarı: beyaz topları yut, kırmızılardan kaç.', mech: 'cannon' },
   9: { icon: '🌟', text: 'Altın kasa riskli yerlerde saklanır. Üçüncü yıldız için hepsini kır.', mech: 'gold' },
-  11: { icon: '🔩', text: 'Demir kasa: yeterince büyük değilsen geri seker.', mech: 'strong' },
+  11: { icon: '💨', text: regionOf(11).how, mech: 'gust' },
   12: { terrain: 'plateau', icon: '🧊', text: 'Buz köprüsü kestirmedir ama çok büyüksen çöker. Boyuna güven.', mech: 'bridge' },
-  13: { icon: '💨', text: 'Rüzgâr 3 saniye iter, 2 saniye durur. Karşı koy!', mech: 'gust' },
+  13: { icon: '🔩', text: 'Demir kasa: yeterince büyük değilsen geri seker.', mech: 'strong' },
+  14: { icon: '🔗', text: 'Arka arkaya kır, zincir kur: çarpan büyür, kar erimez.', mech: 'chain' },
   16: { icon: '⛺', text: 'TENTE: tenteler yaydır. Aynı hatta kal, üst üste sıçra!', mech: 'awn' },
   17: { icon: '💰', text: 'HAZİNE DAĞI: her yer kasa! Altın kasaları kır, kar ve altın kazan.', mech: 'treasure' },
   18: { icon: '🎳', text: 'BOWLİNG DAĞI: yokuştan toplar yuvarlanıyor! Beyazları yut, kırmızılardan kaç.', mech: 'bowling' },
   19: { icon: '⚡', text: 'ŞİMŞEK ÇIĞ: çığ çok hızlı, süre yıldızı sıkı. Durma, kapıları hemen kır!', mech: 'blitz' },
-  22: { terrain: 'canyon', icon: '🌫️', text: 'Sis var: kapı etiketlerine bak.', mech: 'fog' },
+  21: { icon: '🌫️', text: regionOf(21).how, mech: 'mist' },
   26: { icon: '🪞', text: 'AYNA GÖLÜ: ikizin karşı tarafta yuvarlanır ve senin için yer. Çift halkadan geç!', mech: 'twin' },
   31: { terrain: 'bowl', icon: '⛸️', text: 'Buzlu yol: top kayar, erken dön.', mech: 'ice' },
+  36: { icon: '🌙', text: regionOf(36).how, mech: 'lowg' },
   41: { icon: '☁️', text: 'BULUT ALTI: bulut yolun bir yanını örter. İçinde yemek iki kat büyütür!', mech: 'cloud' },
   46: { icon: '♨️', text: 'SICAK HAVUZ: havuzda küçülürsün ama hızlanır, çok puan alırsın.', mech: 'pool' },
 };
@@ -335,7 +350,7 @@ function build(n, daily, assist, opts) {
   const length = base + townLen;
   const dF = base - L.finalPad;
   // (DAĞ 36+: +0.02 a mountain past the 1.2 cap, the bot cleared DAĞ 38 / 40 gates at 1.44-1.51x; KABUS already has its +0.05)
-  const gateK = (n === 1 ? 0.72 : n < 6 ? 0.78 + 0.0028 * (n - 2) : Math.min(1.2, 1.0 + 0.006 * (e - 6)) + (kabus ? 0 : 0.02 * Math.max(0, e - 35))) - (assist ? 0.04 : 0) + (kabus ? 0.05 : 0) + (!daily && !kabus && regionOf(n).rule === 'twin' ? 0.11 : 0);   // (the twin eats for you: its gates ask for more)
+  const gateK = (n === 1 ? 0.72 : n === 3 && !daily && !kabus ? 1.1 : n === 4 && !daily && !kabus ? 1 : n < 6 ? 0.78 + 0.0028 * (n - 2) : Math.min(1.2, 1.0 + 0.006 * (e - 6)) + (kabus ? 0 : 0.02 * Math.max(0, e - 35))) - (assist ? 0.04 : 0) + (kabus ? 0.05 : 0) + (!daily && !kabus && regionOf(n).rule === 'twin' ? 0.11 : 0);   // (the twin eats for you: its gates ask for more)
   const star2K = 1 + 0.005 * (e - 1);
   const hw0 = hwFor(r0);
 
@@ -366,7 +381,7 @@ function build(n, daily, assist, opts) {
   const fg = P.gates[S - 1];
   P.finale = { kind: bossArena ? 'boss' : (n % 2 ? 'wall' : 'gate'), d: dF, minR: fg.minR };
   // KASABA (PLAN_V3 5): after the final gate the course runs through the mountain's town; R = the size that broke the gate (TERS: the plan ball, its gate is only 0.3 of that), min = the final gate's size, every building is at most 1.3 R (smashable even by a ball that cracked the gate)
-  if (townLen) P.town = { d0: dF + 24, d1: length - 8, R: ters ? Math.max(fg.minR, 0.72 * rEnd) : fg.minR, min: fg.minR, need: kabus ? KABUS_TOWN_NEED : TOWN_NEED, name: daily ? 'Günün Kasabası' : NAMES[n - 1] + ' Kasabası' };
+  if (townLen) P.town = { d0: dF + 24, d1: length - 8, R: ters ? Math.max(fg.minR, 0.72 * rEnd) : fg.minR, min: fg.minR, need: kabus ? KABUS_TOWN_NEED : TOWN_NEED, name: daily ? 'Günün Kasabası' : (TOWNS[Math.floor((n - 1) / 5)]?.[(n - 1) % 5] || NAMES[n - 1]) + ' Kasabası' };
   // BÜYÜK GEL, ÇOK YIK: the town is a size ladder sized from the plan's end ball Rb (world.placeFinaleTown); each landmark is the ball radius that smashes it (building radius = need x smashRatio)
   if (P.town) {
     P.town.theme = townTheme(n);
@@ -379,6 +394,7 @@ function build(n, daily, assist, opts) {
   // PATRON: a fixed size (radius) from the plan. Ball >= it at contact: swallow it; smaller: crash. It is also the finish barrier's
   // requirement (the boss IS the barrier), so the HUD chip shows it. Fair: a bit under a normal final gate at that distance.
   P.bossNeedR = boss ? Math.round((BOSS_K + 0.02 * Math.floor((e - 1) / 10)) * fg.minR * 20) / 20 : 0;
+  if (n === 5 && bossArena && !daily && !kabus) { P.bossNeedR = Math.round(1.72 * rEnd * 20) / 20; P.r2 = 1.1 * P.bossNeedR; }   // (the first PATRON: straight-line food ends ~4.3 m radius, a steering ball reaches the cap ~5.9)
   if (bossArena) fg.minR = P.finale.minR = P.bossNeedR;
   P.bossR = P.bossNeedR || 1.7 * rEnd + 1;   // the boss model is exactly the size you need
 

@@ -391,7 +391,7 @@ export class Obstacles {
     this.paceK = opts.paceK || 1;               // the authored opening is laid out for the tutorial pace: a faster start stretches it, so every row keeps its seconds
     this.teachEnd = TEACH_END * this.paceK;
     this.opening = this.tutorial ? LESSON : OPENINGS[(track.seed >>> 0) % OPENINGS.length].map((o) => ({ s: Math.round(o.s * this.paceK), pat: o.pat }));
-    this.nextAurora = this.teachEnd;
+    this.nextAurora = this.teachEnd - 16;      // (the opening rows end ~376 m at the fast pace: the first sweep can take the piece right behind them)
     this.endless = opts.endless ?? !track.level;
     this.scarves = opts.scarves ?? false;       // season hunt: scarf tokens (endless runs only)
     this.boxes = !!opts.boxes;                  // surprise boxes / letters on the track (off: the endless run credits rewards silently)
@@ -400,7 +400,7 @@ export class Obstacles {
     this._clock = 0;                            // ROW CLOCK: s of the next row, carried across pieces
     this._nextCrit = 160;                       // s of the next critter group
     this.pens = false; this.penEasy = false; this.penChap = 0; this._penSeg = null;      // SÜRÜ SEFERİ (setPens): penguin chicks, at most PEN_PER_CHAP per chapter
-    this._teach = 0;                            // next scripted teaching row
+    this._teach = 0; this._askS = 0;              // next scripted teaching row; last metre that asked for something (_baits)
     this._breath = null;                        // { a, b } the breather of the tension cycle
     this._gateS = -1;                           // start of the last chapter that got its gate (goals.js chapters)
     this.tierBias = 0;
@@ -1612,7 +1612,8 @@ const SIG_AT = { oncoming: 0, missile: 0 };      // metres into a chapter at whi
 const LETHAL_KIND = { oncoming: 1, slidewall: 1, missile: 1 };
 const SINGLE_VERB = { single: 1, low: 1, duck: 1, rest: 1 };            // round sections (loop, corkscrew, helix, half-pipe, tube): one verb per row
 // first 20 s: something every ~2.5 s (was every ~3.5 s from the 5 s mark): a block at 3.5 s, a critter, a hurdle and a second one a hop later (bunny hop), a pad jump over a flake arc (~11 s), a parade to stomp, a BOOST strip (the first speed-rush, ~16 s), a duck bar
-const TEACH = [{ s: 34, pat: 'single' }, { s: 96, pat: 'critter' }, { s: 132, pat: 'low' }, { s: 146, pat: 'low' }, { s: 172, pat: 'pad' }, { s: 220, pat: 'parade' }, { s: 262, pat: 'boost' }, { s: 306, pat: 'duck' }];
+const TEACH = [{ s: 34, pat: 'single' }, { s: 66, pat: 'duck' }, { s: 96, pat: 'critter' }, { s: 132, pat: 'low' }, { s: 146, pat: 'low' }, { s: 172, pat: 'pad' }, { s: 218, pat: 'parade' }, { s: 252, pat: 'boost' }, { s: 286, pat: 'single' }];
+const ASK_TO = 1000, ASK_GAP = 1.6;      // metres / seconds: see _baits
 const TEACH_END = 320;
 
 // Keep the first lesson forgiving and give each gesture its own clear approach.
@@ -1623,12 +1624,12 @@ const LESSON = [
 ];
 // Authored opening lines. A new run can lead with a slalom, a jump, a duck
 // or a critter parade. Keep the landings clear and a straight exit at 320 m.
-const OPENINGS = [
-  [{ s: 43, pat: 'single' }, { s: 82, pat: 'single' }, { s: 119, pat: 'duck' }, { s: 156, pat: 'pad' }, { s: 210, pat: 'low' }, { s: 249, pat: 'boost' }, { s: 299, pat: 'single' }],
+const OPENINGS = [      // (a row at least every ~34 m = 2 s: the first runs never coast)
+  [{ s: 40, pat: 'single' }, { s: 72, pat: 'single' }, { s: 104, pat: 'duck' }, { s: 136, pat: 'pad' }, { s: 182, pat: 'low' }, { s: 214, pat: 'boost' }, { s: 248, pat: 'single' }, { s: 282, pat: 'low' }],
   TEACH,
-  [{ s: 49, pat: 'low' }, { s: 84, pat: 'boost' }, { s: 139, pat: 'single' }, { s: 178, pat: 'duck' }, { s: 215, pat: 'pad' }, { s: 268, pat: 'parade' }],
-  [{ s: 52, pat: 'duck' }, { s: 95, pat: 'low' }, { s: 131, pat: 'pad' }, { s: 190, pat: 'parade' }, { s: 248, pat: 'boost' }, { s: 301, pat: 'low' }],
-  [{ s: 45, pat: 'parade' }, { s: 110, pat: 'single' }, { s: 151, pat: 'boost' }, { s: 204, pat: 'low' }, { s: 234, pat: 'duck' }, { s: 267, pat: 'pad' }],
+  [{ s: 40, pat: 'low' }, { s: 72, pat: 'boost' }, { s: 106, pat: 'single' }, { s: 138, pat: 'duck' }, { s: 170, pat: 'pad' }, { s: 216, pat: 'parade' }, { s: 250, pat: 'low' }, { s: 282, pat: 'single' }],
+  [{ s: 40, pat: 'duck' }, { s: 74, pat: 'low' }, { s: 108, pat: 'pad' }, { s: 154, pat: 'parade' }, { s: 194, pat: 'boost' }, { s: 228, pat: 'single' }, { s: 260, pat: 'low' }, { s: 292, pat: 'duck' }],
+  [{ s: 40, pat: 'parade' }, { s: 80, pat: 'single' }, { s: 112, pat: 'boost' }, { s: 146, pat: 'low' }, { s: 178, pat: 'duck' }, { s: 210, pat: 'pad' }, { s: 256, pat: 'single' }, { s: 288, pat: 'low' }],
 ];
 // patterns that can never leave a free lane out of reach when the previous row is < 0.5 s behind (see _rows: tightRow)
 const TIGHT_OK = ['single', 'low', 'duck', 'slide', 'swing', 'ice', 'conveyor', 'rail', 'rest', 'laser', 'critter', 'icegate'];
@@ -2792,11 +2793,33 @@ Object.assign(Obstacles.prototype, {
       const seg = plan.chap, g = seg.s0 > 100 && seg.s0 > this._gateS && seg.s0 < s1 - 8 ? Math.max(seg.s0, s0 + 8) : -1;
       if (g > 0 && !plan.rows.some((r) => Math.abs(r.s - g) < r.ext + 3)) { this._gateS = seg.s0; this._mk(plan, { kind: 'portal', s: g, u: 0, ext: 3, glow: this._pal(g).glow, biome: -1 }); }
     }
+    if (this.endless && !T.level && s0 < ASK_TO) this._baits(plan, piece);
     // register: obstacles and pickups sorted by s (pieces are generated in order)
     plan.batch.sort((a, b) => a.s - b.s);
     for (const ob of plan.batch) this.obs.push(ob);
     const tail = this.picks.splice(n0).sort((a, b) => a.s - b.s);
     for (const k of tail) this.picks.push(k);
+  },
+
+  /** The opening never coasts: wherever the road asks nothing for ASK_GAP s (corner run-outs, landings, calm rows), a short flake line in an outer lane asks "over here?". Never next to a corner (there a swipe turns). */
+  _baits(plan, p) {
+    const k = p.kind, J = p.junction, T = this.track;
+    if (!(k === 'straight' || k === 'curve' || k === 'slalom' || k === 'junction' || k === 'portal') || p.sprint || p.narrow || p.noObs || p.bonus) { this._askS = p.s1; return; }
+    const v = T.speedAt(p.s0), step = ASK_GAP * v, asks = plan.rows.map((r) => r.s);
+    if (J) asks.push(J.sC);
+    if (plan.aurora) for (let s = p.s0; s < p.s1; s += step) asks.push(s);
+    asks.sort((a, b) => a - b);
+    let at = this._askS;
+    for (const next of [...asks, p.s1]) {
+      while (next - at > step * 1.2) {
+        at += step;
+        if (at < Math.max(p.s0 + 3, this.tutorial ? 170 : 24) || at > p.s1 - 6 || (J && at > J.sC - 1.8 * v && at < J.sC + 0.5 * v)) continue;
+        const u = LANES[(this._baitN = (this._baitN | 0) + 1) & 1 ? 0 : NL - 1];
+        if (!this._rowConflict(plan, at, u)) for (let x = at; x < at + 6; x += 1.8) this._pickup('flake', x, u, 1.15);
+      }
+      if (next < p.s1) at = Math.max(at, next);
+    }
+    this._askS = at;
   },
 
   _forkShow(plan, p) {
@@ -3552,7 +3575,7 @@ Object.assign(Obstacles.prototype, {
     this.maxExt = 4.6; this.gateChain = 0; this.nextBoulder = 1e9; this._bArmed = false; this._gateS = -1;
     this.nextAurora = 320;
     this.next = { power: 260, gem: 520, box: 340, letter: 300, chain: 420, yeti: 330, plow: 1000, tunnel: 900, slide: 380, pen: 0 };
-    this._carry = null; this._clock = 0; this._nextCrit = this.track.level ? 130 : 160; this._teach = 0; this._breath = null; this._snowOwed = 0; this.tierBias = 0;
+    this._carry = null; this._clock = 0; this._nextCrit = this.track.level ? 130 : 160; this._teach = 0; this._askS = 0; this._baitN = 0; this._breath = null; this._snowOwed = 0; this.tierBias = 0;
     if (this.critters) this.critters.reset();
     this.rng = makeRng((this.seed ^ (this.track.level ? this.track.seed | 0 : 0) ^ 0xa5a5a5a5) >>> 0);
   },

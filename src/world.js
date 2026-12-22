@@ -530,7 +530,8 @@ export class World {
   // From ~120 m on, food keeps out of the centre line (the ball's suction reach): an idle ball starves, a steering one feeds.
   offCenter(x, d, gr, hw) {
     if (d < 120) return x;
-    const gap = Math.min(hw * 0.6, (gr * 1.35 * CFG.suctionK + CFG.suctionC) * 1.15);
+    const hard = this.lvl && this.lvl.n >= 3 && this.lvl.n <= 5 && !this.lvl.daily && !this.lvl.kabus;   // (DAĞ 3-5: straight-line food alone does not get through: steer or lose)
+    const gap = Math.min(hw * (hard ? 0.75 : 0.6), (gr * 1.35 * CFG.suctionK + CFG.suctionC) * (hard ? 1.85 : 1.15));
     if (Math.abs(x) >= gap) return x;
     const side = x === 0 ? this.rng.sign() : Math.sign(x);
     return side * (gap + Math.pow(this.rng.next(), 1.4) * Math.max(0, hw - gap - 1));

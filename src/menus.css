@@ -527,7 +527,7 @@
 .fm-node.lk .n { opacity: 0.85; font-size: 19px; }
 .fm-node.far { opacity: 0.55; filter: saturate(0.3); }
 .fm-node.far .n { font-size: 17px; }
-.fm-node .nm { position: absolute; left: 50%; top: calc(100% + 2px); transform: translateX(-50%); max-width: 92px; padding: 1px 6px; border-radius: 8px; background: rgba(10, 25, 55, 0.62); color: #fff; font-size: 11px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: none; pointer-events: none; }
+.fm-node .nm { position: absolute; left: 50%; top: calc(100% + 2px); transform: translateX(-50%); max-width: 92px; padding: 1px 6px; border-radius: 8px; background: rgba(10, 25, 55, 0.62); color: #fff; font-size: 11px; line-height: 1.2; width: max-content; text-align: center; text-shadow: none; pointer-events: none; }
 .fm-node .yav { position: absolute; left: 50%; top: -22px; transform: translateX(-50%); width: 24px; height: 24px; display: grid; place-items: center; border-radius: 50%; border: 2px solid var(--ink); background: #fff; font-size: 14px; line-height: 1; text-shadow: none; pointer-events: none; }
 .fm-node.bonus { width: 50px; height: 50px; --nc1: #e9b8ff; --nc2: #a24cff; --nsh: #5a1fa8; animation: fmBonusGlow 1.4s ease-in-out infinite alternate; }
 .fm-node.bonus.lk { --nc1: #9a8fb0; --nc2: #6c6285; --nsh: #3f3656; animation: none; }
@@ -536,7 +536,7 @@
 @keyframes fmBonusGlow { from { box-shadow: 0 5px 0 var(--nsh), 0 0 6px 1px rgba(200, 120, 255, 0.5); } to { box-shadow: 0 5px 0 var(--nsh), 0 0 18px 6px rgba(220, 150, 255, 0.95); } }
 .fm-path .bbr { stroke: #d89bff; stroke-width: 4px; stroke-dasharray: 2 9; opacity: 0.9; }
 .fm-bonushd { flex: none; margin: 0 auto 4px; padding: 4px 12px; border-radius: 12px; border: 2.5px solid var(--ink); background: linear-gradient(180deg, #b36bff, #7a35d6); color: #fff; font-size: 12.5px; text-shadow: var(--ol-sm); text-align: center; white-space: nowrap; }
-.fm-stormhd { flex: none; margin: 0 auto 4px; padding: 4px 14px; border-radius: 14px; border: 2.5px solid #ff9d1a; background: rgba(14, 22, 48, 0.88); color: #fff; font-weight: 900; text-shadow: 0 1px 0 rgba(0,0,0,0.5); font-size: 14px; text-align: center; white-space: nowrap; max-width: calc(100% - 16px); overflow: hidden; text-overflow: ellipsis; }
+.fm-stormhd { flex: none; margin: 0 auto 4px; padding: 4px 14px; border-radius: 14px; border: 2.5px solid #ff9d1a; background: rgba(14, 22, 48, 0.88); color: #fff; font-weight: 900; text-shadow: 0 1px 0 rgba(0,0,0,0.5); font-size: 14px; text-align: center; text-wrap: balance; max-width: calc(100% - 16px); }
 .fm-node.storm .sx { position: absolute; right: -14px; top: -10px; padding: 0 4px; border-radius: 8px; border: 2px solid var(--ink); background: linear-gradient(180deg, #ffe27a, #ff9d1a); color: var(--ink); font-size: 11px; line-height: 14px; text-shadow: none; pointer-events: none; z-index: 3; animation: fmDlWob 1.6s ease-in-out infinite; }
 .fm-todaywrap { flex: none; width: min(calc(100% - 24px), 380px); margin: -4px auto 12px; position: relative; }
 .fm-todaywrap::before, .fm-todaywrap::after { content: ""; position: absolute; top: 0; bottom: 8px; width: 18px; z-index: 2; pointer-events: none; opacity: 0; transition: opacity 0.2s; }
