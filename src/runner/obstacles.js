@@ -33,6 +33,18 @@ const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 const smooth = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 const _c = new THREE.Color();
 const FR = { pos: new THREE.Vector3(), tan: new THREE.Vector3(), right: new THREE.Vector3(), up: new THREE.Vector3() };
+// DARK CHAPTERS: hazards light themselves a little and get a warm rim, so a crate still reads on a night road (0 by day; follows the fog colour)
+const rimK = { value: 0 };
+function rimLit(mat) {
+  const prev = mat.onBeforeCompile;
+  mat.onBeforeCompile = (sh, r) => {
+    if (prev) prev.call(mat, sh, r);
+    sh.uniforms.uRim = rimK;
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uRim;').replace('#include <opaque_fragment>', 'outgoingLight += uRim * (diffuseColor.rgb * 0.3 + pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 2.0) * vec3(1.0, 0.45, 0.2));\n#include <opaque_fragment>');
+  };
+  mat.customProgramCacheKey = () => 'obs-rim';
+  return mat;
+}
 const DEFAULT_PAL = { tileA: 0xe8f1fb, tileB: 0xc9d9ee, edge: 0x7fb4e8, rail: 0x4a6a92, glow: 0xffd24a, under: 0x3a4f70 };
 export { LANES, LANE_W, merge };
 
@@ -187,6 +199,14 @@ function makeGeometries() {
   G.cyl = cylBark;
   G.box = merge([[B(1, 1, 1), null]], true);
   G.ball = merge([[new THREE.IcosahedronGeometry(0.5, 1), null]], true);
+  // snow pile (health): a soft three-lobe mound, white on top, blue underneath, with a four-point sparkle: nothing like a flake or a rock
+  { const lobe = new THREE.IcosahedronGeometry(0.5, 1), ray = new THREE.OctahedronGeometry(0.5, 0), W = 0xffffff, Bl = 0x7fb0f4, Dk = 0x4a7fd8;
+    G.pile = merge([
+      [lobe, Dk, 0, -0.3, 0, 0, 0, 0, 1.55, 0.42, 1.3],
+      [lobe, Bl, -0.34, -0.16, 0.06, 0, 0, 0, 0.86, 0.68, 0.86], [lobe, Bl, 0.36, -0.18, 0.02, 0, 0, 0, 0.8, 0.62, 0.8], [lobe, Bl, 0.02, 0.02, -0.04, 0, 0, 0, 0.98, 0.84, 0.94],
+      [lobe, W, -0.33, -0.05, 0.08, 0, 0, 0, 0.74, 0.6, 0.76], [lobe, W, 0.35, -0.07, 0.04, 0, 0, 0, 0.68, 0.54, 0.7], [lobe, W, 0.02, 0.15, -0.02, 0, 0, 0, 0.86, 0.74, 0.84],
+      [ray, 0xfff3b0, 0.16, 0.72, 0.1, 0, 0, 0, 0.09, 0.42, 0.09], [ray, 0xfff3b0, 0.16, 0.72, 0.1, 0, 0, 0, 0.34, 0.09, 0.09],
+    ], true); lobe.dispose(); ray.dispose(); }
   G.torus = merge([[new THREE.TorusGeometry(1, 0.1, 8, 32), null]], false);
   G.hex = merge([[new THREE.CylinderGeometry(0.5, 0.5, 0.1, 6), null]], false);
   // snowflake pickup: an upright coin (spins about its up axis, face towards the camera) = amber rim, warm gold face, thick white
@@ -300,7 +320,7 @@ const GLB_PROPS = { glbSnowman: 'prop_snowman', glbSign: 'prop_sign', glbCrate: 
   glbCarYellow: 'train_car_yellow', glbCarOrange: 'train_car_orange', glbCarIce: 'train_car_ice', glbRide: 'train_ride', glbRideIce: 'train_ride_ice', glbFence: 'prop_fence', glbLogFallen: 'prop_log_fallen', glbSkier: 'critter_skier' };
 const GLB_CAP = { glbSnowman: 30, glbSign: 30, glbCrate: 80, glbSled: 40, glbLog: 30, glbPine: 70, glbRockBig: 40, glbRockSmall: 70, glbCabin: 20, glbBarrier: 60, glbLoco: 16, glbLocoIce: 16, glbCarCyan: 40, glbCarYellow: 40, glbCarOrange: 40, glbCarIce: 40, glbRide: 40, glbRideIce: 40, glbFence: 120, glbLogFallen: 24, glbSkier: 12 };
 const POOLS = {
-  box: ['box', 'lit', 1500], cyl: ['cyl', 'lit', 320], ball: ['ball', 'lit', 520], pine: ['pine', 'lit', 70], plow: ['plow', 'lit', 24],
+  box: ['box', 'lit', 1500], cyl: ['cyl', 'lit', 320], ball: ['ball', 'lit', 520], pile: ['pile', 'glow', 120], pine: ['pine', 'lit', 70], plow: ['plow', 'lit', 24],
   rockS: ['rockS', 'lit', 70], rockS2: ['rockS2', 'lit', 70], rockB: ['rockB', 'lit', 40], rockB2: ['rockB2', 'lit', 40], cone: ['cone', 'lit', 140], dome: ['dome', 'lit', 60], cactus: ['cactus', 'lit', 50],
   gem: ['gem', 'glow', 24], peng: ['peng', 'glow', 24], shadow: ['disc', 'shadow', 260],
   ice: ['box', 'ice', 90], wedge: ['wedge', 'lit', 40], lamp: ['ball', 'glow', 120], disc: ['disc', 'glow', 140], puff: ['ball', 'ice', 60],
@@ -311,7 +331,7 @@ const POOLS = {
   beam: ['beamBox', 'glow', 220],
 };
 // pickup kind -> pool
-const PICK_POOL = { flake: 'flake', snow: 'ball', x2: 'star', gem: 'gem', crystal: 'crystal', box: 'gift', mbox: 'gift', letter: 'letter', dletter: 'dletter', scarf: 'scarf', magnet: 'magnet', helmet: 'helmet', rocket: 'rocket', superjump: 'spring', timewarp: 'timewarp', ghost: 'ghost', risk: 'risk', clone: 'clone', cannon: 'rocket', bait: 'gem', bread: 'gem', board: 'gem', pen: 'peng' };      // (pen: the SÜRÜ SEFERİ chick; the pensled penguins are parts, not a pool)
+const PICK_POOL = { flake: 'flake', snow: 'pile', x2: 'star', gem: 'gem', crystal: 'crystal', box: 'gift', mbox: 'gift', letter: 'letter', dletter: 'dletter', scarf: 'scarf', magnet: 'magnet', helmet: 'helmet', rocket: 'rocket', superjump: 'spring', timewarp: 'timewarp', ghost: 'ghost', risk: 'risk', clone: 'clone', cannon: 'rocket', bait: 'gem', bread: 'gem', board: 'gem', pen: 'peng' };      // (pen: the SÜRÜ SEFERİ chick; the pensled penguins are parts, not a pool)
 
 export function pulseOf(phase) {
   const p = phase > 0.5 ? phase - 1 : phase, a = 1 - Math.abs(p) / 0.3;
@@ -333,7 +353,7 @@ export class Obstacles {
     this.G = makeGeometries();
     const FG = { r: 0.07, w: 0.1, a: 0.4 };   // a log / rock crossing the bottom third in front of the ball is see-through
     this.mats = {
-      lit: nearFade(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), 2.5, 4.5, FG),
+      lit: rimLit(nearFade(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), 2.5, 4.5, FG)),
       ice: nearFade(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, transparent: true, opacity: 0.82, depthWrite: false }), 2.5, 4.5, FG),
       pulse: nearFade(new THREE.MeshBasicMaterial({ vertexColors: true }), 2.5, 4.5, FG),
       glow: nearFade(new THREE.MeshBasicMaterial({ vertexColors: true }), 2.5, 4.5, FG),
@@ -575,6 +595,7 @@ export class Obstacles {
     this.beatF = beat.beat; this.phase = beat.phase; this.bpm = beat.bpm || this.bpm;
     const pulse = pulseOf(beat.phase);
     this.pulse = pulse;
+    { const f = this.scene?.fog?.color; if (f) rimK.value = clamp((0.16 - (0.21 * f.r + 0.72 * f.g + 0.07 * f.b)) / 0.1, 0, 1); }
     this.mats.pulse.color.setScalar(0.68 + 0.6 * pulse);
     this.mats.glow.color.setScalar(0.9 + 0.3 * pulse);       // pickups glow on the beat (flakes, gems, power-ups share this unlit material)
     for (let i = this.pending.length - 1; i >= 0; i--) { const ob = this.pending[i]; if (this.time >= ob.autoAt) this._resolve(ob, ob.hitSize >= ob.tough + 2); }   // same rule as the runner: size >= toughness + 2 smashes
@@ -591,7 +612,7 @@ export class Obstacles {
       if (k.s > ball.s + 140) break;
       if (!k.alive) continue;
       if (k.ttl && t > k.ttl) { k.alive = false; this._freePick(k); continue; }       // (FLAKE BURST: a dropped flake lives 3 s)
-      if (k.kind === 'snow') { const q = 1 + 0.1 * pulse; this._set('ball', k.idx, k.f, k.u, 0.55 + 0.08 * Math.sin(t * 2.4 + k.ph), t * 0.8 + k.ph, 0, 1.05 * q, 1.0 * q, 1.05 * q); continue; }
+      if (k.kind === 'snow') { const q = 1 + 0.1 * pulse; this._set('pile', k.idx, k.f, k.u, 0.46, 0.35 * Math.sin(t * 1.6 + k.ph), 0, 1.05 * q, 1.05 * q, 1.05 * q); continue; }      // (sits on the snow and breathes: it never spins like a gem)
       const bob = k.h + 0.1 * Math.sin(t * 2.4 + k.ph);
       if (k.kind === 'flake') this._set('flake', k.idx, k.f, k.u, bob, t * 5.24 + k.ph, 0, 0.95, 0.95, 0.95);
       else if (k.kind === 'pen') this._set('peng', k.idx, k.f, k.u, k.h + 0.12 * Math.abs(Math.sin(t * 5 + k.ph)), 0.35 * Math.sin(t * 2.5 + k.ph), 0.12 * Math.sin(t * 5 + k.ph), k.sc, k.sc, k.sc);      // a chick hops and waddles, belly to the camera (never spins like a gem)
@@ -741,9 +762,9 @@ export class Obstacles {
     const k = { kind, pool, s, u, h, f, idx, alive: true, ph: (s * 1.7) % TAU, sc, value: opts.value ?? 1, sh: -1,
       rad: opts.rad ?? (kind === 'snow' ? 0.65 : kind === 'letter' || kind === 'dletter' || kind === 'scarf' ? 1.0 : kind === 'flake' ? 0.5 : kind === 'gem' ? 0.75 : 0.62), letter: opts.letter || '' };
     if (kind === 'snow') {
-      this._col('ball', idx, COL.pile); this._set('ball', idx, f, u, 0.55, k.ph, 0, 1.05, 1.0, 1.05);
+      this._col('pile', idx, 0xffffff); this._set('pile', idx, f, u, 0.46, 0, 0, 1.05, 1.05, 1.05);
       k.sh = this._alloc('shadow');                                                            // contact shadow: the pile reads on white snow
-      if (k.sh >= 0) { this._col('shadow', k.sh, 0xffffff); this._set('shadow', k.sh, f, u, 0.025, 0, 0, 1.4, 1, 1.4); }
+      if (k.sh >= 0) { this._col('shadow', k.sh, 0xffffff); this._set('shadow', k.sh, f, u, 0.025, 0, 0, 1.75, 1, 1.55); }
     } else if (kind === 'flake') this._col('flake', idx, COL.flake);
     else this._col(pool, idx, kind === 'bait' ? 0xff9a4a : kind === 'bread' ? 0xd9a05b : kind === 'board' ? 0x6af0ff : 0xffffff);      // (BALIK YEMİ: an orange gem; SICAK ÇÖREK: a warm tan one)
     this.picks.push(k);

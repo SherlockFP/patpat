@@ -18,7 +18,7 @@ import { patchMaterial } from '../shaders.js';
 import { nfBall, ncOn, nearFade, nearCut } from './nearfade.js';
 import { ppView, ppOcc } from './ppview.js';
 import { cloneYeti, GLB } from '../glb.js';
-import { isScoreRecord, gustAt, scoreMult, nextGoal, chainBonus, dangerBonus, checkpointReward, goalFor, meltRate, TURN_BUF, turnBuffered, turnGrade, turnReward, comboLevel, flowStateSecs, multStep, yetiFit, yetiSide, recordEqDist, pickMission, missionFrac, missionsLeft, nextMult, missionResultText, postcardLine, deathGoalKind, pickMiss, ChapterPlan, chapterStartS, startChapterPrice, startChapterLabel, chapterBiome, chapterReward, chapterLine, SPRINT_K, FORK_SECS, capUpgradeMult, upStartSize, upMeltMul, upMagnet, charStep } from './goals.js';
+import { isScoreRecord, gustAt, scoreMult, nextGoal, chainBonus, dangerBonus, checkpointReward, goalFor, meltRate, TURN_BUF, turnBuffered, turnGrade, turnReward, comboLevel, flowStateSecs, multStep, yetiFit, yetiSide, recordEqDist, pickMission, missionFrac, missionsLeft, nextMult, missionResultText, postcardLine, deathGoalKind, pickMiss, ChapterPlan, chapterStartS, startChapterPrice, startChapterLabel, chapterBiome, chapterReward, chapterLine, SPRINT_K, FORK_SECS, capUpgradeMult, charStep } from './goals.js';
 import { starProgress } from '../campaign.js';
 import { tierOf, tierInfo, TIER_AT, MAX_TIER, REC_POP, pbBeats, PB_NAME, PB_ICON, recPops, recMetres, beatHz, RECORD_NEAR } from './ladder.js';
 import { rivalScores, rivalName, nextAbove, weekDay, weekKey, weekInfo } from './rivals.js';
@@ -151,6 +151,9 @@ const TAG_KF = [
   { transform: 'translate(-50%,-78%) scale(1)', opacity: 1, offset: 0.62 },
   { transform: 'translate(-50%,-112%) scale(.96)', opacity: 0, offset: 1 },
 ];
+const PLUS_KF = [{ transform: 'scale(.4)', opacity: 0 }, { transform: 'scale(1.35)', opacity: 1, offset: 0.25 }, { transform: 'translateY(-34px) scale(1)', opacity: 0 }];
+const PLUS_OPT = { duration: 520, easing: 'ease-out', fill: 'forwards' };
+let _penMesh = null;      // (module singleton: a retry builds nothing and links nothing)
 const TAG_OPT = { duration: 900, easing: 'ease-out', fill: 'forwards' };
 
 const TIERS = RCFG.tierR.length;
@@ -345,15 +348,15 @@ export class Runner {
     this.tier = level ? Math.max(0, Math.min(4, level.startTier ?? 1)) : (this.mut?.tier || 2);
     this.grow = level ? 0 : 0.5;            // progress to the next tier (0..1)
     // permanent upgrades (meta, GÜÇ / TOP branch; 0 when meta cannot say): start size, melt resistance, magnet range
-    this.upSize = this.upLv('topSize'); this.upMelt = this.upLv('topMelt'); this.upMag = this.upLv('topMagnet');
-    { const t0 = this.tier, add = upStartSize(this.upSize); if (add > 0) { const tot = Math.min(TIERS - 1.001, this.tier + this.grow + add); this.tier = Math.floor(tot); this.grow = tot - this.tier; } this.upTier = this.tier - t0; }
+    this.upSize = this.upVal('topSize', 1.2); this.upMelt = this.upVal('topMelt', 0.45); this.upMag = this.upVal('topMagnet', 3);      // (values, village perks folded in: tiers added, share of the melt removed, metres of magnet)
+    { const t0 = this.tier, add = this.upSize; if (add > 0) { const tot = Math.min(TIERS - 1.001, this.tier + this.grow + add); this.tier = Math.floor(tot); this.grow = tot - this.tier; } this.upTier = this.tier - t0; }
     const b = (this.b = { s: RUN_START, u: 0, h: 0, r: RCFG.tierR[this.tier], vs: opts.retry ? spd(0) : RCFG.startSpeed * 0.6, vu: 0, ve: 0, vh: 0, size: 2 });
     this.buffs.reset();
     b.r = this.radiusNow();
     b.size = this.sizeNow();
     this.rShown = b.r;
     this.meltK = level ? (level.id < 6 ? 0 : 0.35 + 0.25 * Math.min(1, (level.id - 6) / 40)) : 1;   // campaign: none before level 6, then gentle
-    this.meltK *= upMeltMul(this.upMelt);
+    this.meltK *= 1 - this.upMelt;
     this.meltGraceT = 0;
     this.meltWarnT = 0;
     this.hungerWarn = false;
@@ -518,7 +521,7 @@ export class Runner {
     // ---- critters ----
     this.stompN = 0;
     this.stompTotal = 0;
-    this.penN = 0; this.penHist = []; this.penMeshes = this.penMeshes || [];   // KAR SÜRÜSÜ: little penguins following the ball
+    this.penN = 0; this.penHist = [];   // KAR SÜRÜSÜ: little penguins following the ball
     this.penRun = 0; this.penLost = 0; this.penWild = 0; this.penFull = 0; this.penTarget = penTarget(save.runnerPenBest?.() || 0, nRuns); this._village = save.runnerPen?.() || 0; this._igS = undefined; this._penK = -1;      // SÜRÜ SEFERİ: banked / snatched this run, chicks of the herd rescued this run (Penguen Top's starters are not), the run's target, the village before it
     this.snowChain = 0;
     this.snowT = -9;
@@ -702,8 +705,8 @@ export class Runner {
 
   dur(kind) { return this.ctx.meta?.duration?.(kind) || RCFG.dur[kind]; }
 
-  /** permanent upgrade level 0..5 (meta.upgradeLevel; 0 when meta cannot say) */
-  upLv(id) { try { const v = this.ctx.meta?.upgradeLevel?.(id); return v > 0 ? Math.min(5, v | 0) : 0; } catch (e) { return 0; } }
+  /** a permanent upgrade's value (meta.upgradeValue; 0 when meta cannot say), never past max */
+  upVal(id, max) { try { const v = this.ctx.meta?.upgradeValue?.(id); return v > 0 ? Math.min(max, v) : 0; } catch (e) { return 0; } }
 
   // ---------- size ----------
   /** b.size: 1 + tier (obstacle "smash" comparisons use it). */
@@ -3534,6 +3537,17 @@ export class Runner {
     return true;
   }
 
+  /** '+' beside the ball on a snow pile (one element, one animation: replayed, never rebuilt) */
+  plusPop() {
+    if (typeof document === 'undefined') return;
+    let e = this._plusEl;
+    if (!e) { e = this._plusEl = document.createElement('div'); e.className = 'rn-plus'; e.textContent = '+'; document.body.appendChild(e); }
+    _v2.copy(this.ctx.ball.group.position).project(this.ctx.camera);
+    e.style.left = Math.round((_v2.x * 0.5 + 0.5) * window.innerWidth + 34) + 'px';
+    e.style.top = Math.round((0.5 - _v2.y * 0.5) * window.innerHeight - 30) + 'px';
+    if (!this._plusA) this._plusA = e.animate?.(PLUS_KF, PLUS_OPT); else { this._plusA.cancel(); this._plusA.play(); }
+  }
+
   // KAR SÜRÜSÜ: up to 5 tiny penguins queue behind the ball (each +0.1 on the multiplier); a crash scatters them.
   addPenguin() {
     if ((this.penOn ? this.penWild : this.penN) >= PEN_CAP) { this.score += 50 * this.mult; if (this.penOn) this.float('SÜRÜ DOLU! İGLOYA GİT', 'big'); return; }      // (SÜRÜ SEFERİ: the cap counts rescued chicks, so Penguen Top's starters never block one)
@@ -3549,41 +3563,38 @@ export class Runner {
     this.float('SÜRÜ DAĞILDI!', '');
   }
 
-  penMesh(i) {
-    let g = this.penMeshes[i];
-    if (g) return g;
-    g = new THREE.Group();
-    const dark = new THREE.MeshStandardMaterial({ color: 0x1a1d26, roughness: 0.8 }), white = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8 }), org = new THREE.MeshStandardMaterial({ color: 0xff9a2a, roughness: 0.7 });
-    const body = new THREE.Mesh(new THREE.SphereGeometry(0.5, 10, 8), dark); body.scale.set(0.9, 1.1, 0.8); body.position.y = 0.55;
-    const belly = new THREE.Mesh(new THREE.SphereGeometry(0.4, 10, 8), white); belly.scale.set(0.85, 1, 0.5); belly.position.set(0, 0.5, 0.25);
-    const beak = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.3, 6), org); beak.rotation.x = Math.PI / 2; beak.position.set(0, 0.8, 0.5);
-    g.add(body, belly, beak); g.scale.setScalar(0.55); g.visible = false;
-    this.ctx.scene.add(g); this.penMeshes[i] = g;
-    return g;
+  /** all followers in one instanced mesh of the cast penguin (the procedural fallback: a dark-backed, white-faced blob) */
+  penMesh() {
+    if (_penMesh) return _penMesh;
+    let geo = GLB.critter_penguin;
+    if (!geo) { geo = new THREE.SphereGeometry(0.42, 10, 8).translate(0, 0.45, 0); const p = geo.attributes.position, c = new Float32Array(p.count * 3); for (let i = 0; i < p.count; i++) { const w = p.getZ(i) > 0.18 ? 0.9 : 0.04; c[i * 3] = c[i * 3 + 1] = c[i * 3 + 2] = w; } geo.setAttribute('color', new THREE.BufferAttribute(c, 3)); }
+    const m = (_penMesh = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, emissive: 0x141a26 }), 5));
+    m.name = 'followers'; m.frustumCulled = false; m.count = 0; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    return m;
   }
 
+  // They waddle BESIDE the ball (left, right, left ...), turned half back to the camera: face, white belly, scarf and feet show (seen from behind a penguin is a black egg).
   updatePenguins(dt) {
     const b = this.b, t = this.time || 0;
+    const n = this.state === 'play' ? this.penN : 0;
+    if (!n) { if (_penMesh) _penMesh.count = 0; return; }
+    const m = this.penMesh(), tr = this.track;
+    if (m.parent !== this.ctx.scene) this.ctx.scene.add(m);
     const H = this.penHist || (this.penHist = []);
-    if (this.state === 'play') { H.push(b.s, b.u); if (H.length > 160) H.splice(0, 2); }
-    const tr = this.track;
-    for (let i = 0; i < 5; i++) {
-      const g = this.penMeshes[i] || (i < this.penN ? this.penMesh(i) : null);
-      if (!g) continue;
-      if (i >= this.penN || this.state !== 'play') { g.visible = false; continue; }
-      const lag = 2 * (4 + 5 * (i + 1));                    // samples back (H holds s,u pairs ~ one per frame)
-      const k = Math.max(0, H.length - 2 - lag);
-      let ps = H[k] - 0.0, pu = H[k + 1];
-      ps = Math.min(ps, b.s - 1.4 * (i + 1));
-      if (ps < 0) { g.visible = false; continue; }
-      const sf = tr.surfaceAt(ps, pu);
-      tr.toWorld(ps, pu, Math.max(0, sf === -Infinity ? 0 : sf) + Math.abs(Math.sin(t * 9 + i * 1.3)) * 0.25, _v2);
+    H.push(b.s, b.u); if (H.length > 160) H.splice(0, 2);
+    let k = 0;
+    for (let i = 0; i < n && i < 5; i++) {
+      const side = i & 1 ? 1 : -1, row = i >> 1, j = Math.max(0, H.length - 2 - 6 * (row + 1)), hw = Math.max(2, tr.halfWidth(b.s) || 3.8) - 0.4;
+      const ps = b.s - 0.2 - 1.15 * row - (i & 1) * 0.35, pu = clamp(H[j + 1] + side * (b.r + 0.75 + 0.18 * row), -hw, hw);
+      if (ps < 0) continue;
+      const sf = tr.surfaceAt(ps, pu), hop = Math.abs(Math.sin(t * 9 + i * 1.3));
+      tr.toWorld(ps, pu, Math.max(0, sf === -Infinity ? 0 : sf) + hop * 0.22, _v2);
       tr.frame(ps, _f2);
-      g.position.copy(_v2);
-      g.rotation.y = Math.atan2(_f2.tan.x, _f2.tan.z);
-      g.rotation.z = 0.12 * Math.sin(t * 9 + i * 1.3);
-      g.visible = true;
+      _q.setFromAxisAngle(WORLD_UP, Math.atan2(_f2.tan.x, _f2.tan.z) - side * 2.2);
+      _q2.setFromAxisAngle(Z_AXIS, 0.16 * Math.sin(t * 9 + i * 1.3));
+      m.setMatrixAt(k++, _m.compose(_v2, _q.multiply(_q2), _s.setScalar(0.72)));
     }
+    m.count = k; m.instanceMatrix.needsUpdate = true;
   }
 
   crash(e) {
@@ -3997,8 +4008,9 @@ export class Runner {
         this.snowT = this.time;
         this.addSnow((1 / RCFG.pilesPerTier[Math.min(3, this.tier)]) * (this.buffs.has('kar') ? 2 : 1) * (1 + 0.06 * Math.min(5, this.perm.size || 0)));
         audio.pop(0.4, Math.min(8, this.snowChain + 3));
-        this.squash = Math.max(this.squash, 0.2);
+        this.squash = -0.24; this.sqV = 0;      // (a swell: you got bigger)
         this.burst(8, 0xffffff, 2);
+        this.plusPop();
         if ((this.snowChain + 1) % 5 === 0) this.skillTag(`KAR SERİSİ x${this.snowChain + 1}`, '', Math.min(3, (this.snowChain + 1) / 5), 3);     // every 5th pile in a row
         break;
       }
@@ -4260,7 +4272,7 @@ export class Runner {
   }
 
   // Magnet: pull nearby flakes in by widening the pickup radius for flakes only.
-  magnetRadius() { const r = this.mutMag ? 4.5 : this.magnetT > 0 || this.buffs.has('miknatis') ? 4.5 : this.perk === 'miknatis' ? 3.2 : 0; return r > 0 ? r + upMagnet(this.upMag) : 0; }
+  magnetRadius() { const r = this.mutMag ? 4.5 : this.magnetT > 0 || this.buffs.has('miknatis') ? 4.5 : this.perk === 'miknatis' ? 3.2 : 0; return r > 0 ? r + this.upMag : 0; }
 
   finish() {
     if (this.state !== 'play') return;
@@ -5719,8 +5731,8 @@ export class Runner {
   dispose() {
     this.keepPrograms();
     this.endChase(false);
-    for (const g of this.penMeshes || []) { this.ctx.scene.remove(g); g.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); }); }
-    this.penMeshes = [];
+    if (_penMesh) { _penMesh.count = 0; this.ctx.scene.remove(_penMesh); }
+    this._plusA?.cancel(); this._plusEl?.remove(); this._plusEl = this._plusA = null;
     this._fkCards(null); { const m = signMesh(); if (m) { m.visible = false; m.parent?.remove(m); } }
     this._tagA?.cancel(); clearTimeout(this._tagTm); this._tagEl?.remove(); this._tagEl = this._tagM = this._tagS = this._tagA = null;
     this.stormEl?.remove(); this.stormEl = null;

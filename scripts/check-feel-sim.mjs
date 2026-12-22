@@ -810,9 +810,9 @@ function junction(f, { secBefore = 0 } = {}) {
   }
   // -- upgrades: start size, melt resistance, magnet range, power durations; the score share is capped at 25% --
   {
-    const lv = { topSize: 5, topMelt: 5, topMagnet: 5 };
+    const val = { topSize: 0.75, topMelt: 0.3, topMagnet: 1.75 };      // (meta.upgradeValue of level 5)
     const fresh = make({ seed: 31 }), maxed = make({ seed: 31 });
-    Object.assign(maxed.ctx.meta, { upgradeLevel: (id) => lv[id] || 0, duration: (kk) => ({ magnet: 20, x2: 24, superjump: 20, rocket: 9 })[kk] || 0, charLevel: () => 5 });
+    Object.assign(maxed.ctx.meta, { upgradeValue: (id) => val[id] || 0, duration: (kk) => ({ magnet: 20, x2: 24, superjump: 20, rocket: 9 })[kk] || 0, charLevel: () => 5 });
     maxed.ctx.save.perm = () => ({ speed: 5 });
     fresh.runner.start(31, null, {}); maxed.runner.start(31, null, {});
     const a = fresh.runner, b = maxed.runner;
@@ -839,7 +839,7 @@ function junction(f, { secBefore = 0 } = {}) {
     ok('simit: a second forgiven crash from level 4', sk('simit', 1).simitMax === 1 && sk('simit', 4).simitMax === 2);
     ok('penguen: more followers with level', sk('penguen', 1).penN === 1 && sk('penguen', 5).penN === 3);
     { const x = sk('kofte', 5), y = sk('kofte', 1); x.handle({ type: 'pickup', kind: 'magnet', value: 1, s: 0, u: 0, h: 1 }); y.handle({ type: 'pickup', kind: 'magnet', value: 1, s: 0, u: 0, h: 1 }); ok('kofte: magnet lasts 1.7x at level 5, 1.3x at level 1', Math.abs(x.magnetT / y.magnetT - 1.7 / 1.3) < 1e-6); }
-    { const x = make({ seed: 34 }); x.ctx.meta.charLevel = () => { throw new Error('x'); }; x.ctx.meta.upgradeLevel = () => { throw new Error('x'); }; ok('a broken meta never breaks the run', (() => { try { x.runner.start(34, null, {}); step(x, 5); return true; } catch (e) { return false; } })()); }
+    { const x = make({ seed: 34 }); x.ctx.meta.charLevel = () => { throw new Error('x'); }; x.ctx.meta.upgradeValue = () => { throw new Error('x'); }; ok('a broken meta never breaks the run', (() => { try { x.runner.start(34, null, {}); step(x, 5); return true; } catch (e) { return false; } })()); }
   }
 }
 

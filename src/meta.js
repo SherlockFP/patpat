@@ -169,10 +169,9 @@ const PERK = [null, ['topSize', 0.03], null, ['topMelt', 0.02], ['topMagnet', 0.
 const PERK_ICON = ['🏛️', '🌱', '🛷', '🧊', '🧲', '❄️', '🎁', '⭐'];
 const pc = (v) => Math.round(v * 100);
 const hallTax = (l) => HALL_TAX.slice(0, l).reduce((a, b) => a + b, 0);
-// shortcut: the Rush reads upgradeLevel (not upgradeValue) for size / melt / magnet, so those three say ÇIĞ; drop the word once runner.js reads the value.
 const perkText = (i, l) => [
-  `Vergi +${hallTax(l)} ❄️/gün`, `ÇIĞ başlangıç boyu +%${pc(l * 0.03)}`, `Günde 1 bedava kızak (en çok ${Math.min(3, l)})`, `ÇIĞ erime -%${pc(l * 0.02)}`,
-  `ÇIĞ mıknatıs +${(l * 0.15).toFixed(2).replace('.', ',')} m`, `Koşu sonu kar tanesi +%${pc(l * 0.02)}`, `Sandık şansı +%${pc(l * 0.01)}`, `XP +%${pc(l * 0.02)}`,
+  `Vergi +${hallTax(l)} ❄️/gün`, `Başlangıç boyu +%${pc(l * 0.03)}`, `Günde 1 bedava kızak (en çok ${Math.min(3, l)})`, `Erime -%${pc(l * 0.02)}`,
+  `Mıknatıs +${(l * 0.15).toFixed(2).replace('.', ',')} m`, `Koşu sonu kar tanesi +%${pc(l * 0.02)}`, `Sandık şansı +%${pc(l * 0.01)}`, `XP +%${pc(l * 0.02)}`,
 ][i];
 const perkOf = (i, l) => ({ icon: PERK_ICON[i], now: l ? perkText(i, l) : 'Henüz yok', next: l < 5 ? perkText(i, l + 1) : null });
 
