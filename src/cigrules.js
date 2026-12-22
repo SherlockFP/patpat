@@ -30,7 +30,7 @@ function twinMesh() {
       for (let v = i; v < i + 3; v++) col.set([k, k * 0.82, k], v * 3);
     }
     TWIN_GEO.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    TWIN_MAT = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, transparent: true, opacity: 0.68, emissive: 0x552a66 });
+    TWIN_MAT = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, transparent: true, opacity: 0.86, emissive: 0x8a2a78 });
   }
   return new THREE.Mesh(TWIN_GEO, TWIN_MAT);
 }
@@ -300,7 +300,7 @@ export class CigRules {
     for (const q of this.items) {
       if (q.d < lo || q.d > hi) continue;
       if (this.rule === 'shade') {
-        flat(Gl, q.x, q.d, 0.14, q.rx, q.rd, 0.16, 0.24, 0.62, 0.42);
+        flat(Gl, q.x, q.d, 0.14, q.rx, q.rd, 0.13, 0.2, 0.55, 0.5);
         flat(Gl, q.x + q.side * q.rx * 0.5, q.d, 0.17, q.rx * 0.7, q.rd * 0.7, 0.12, 0.18, 0.52, 0.3);
       } else if (this.rule === 'pool') {
         flat(Gl, q.x, q.d, 0.12, q.rx * 1.14, q.rd * 1.1, 1, 0.9, 0.72, 0.95);   // travertine lip
@@ -310,7 +310,7 @@ export class CigRules {
         for (let i = 0; i < 5; i++) {
           const f = (t * 0.35 + i * 0.21 + q.d * 0.013) % 1, sx = q.x + Math.sin(i * 2.4 + q.d) * q.rx * 0.6, sd = q.d + Math.cos(i * 1.7 + q.d) * q.rd * 0.6;
           const s = q.rx * 0.08 * (0.5 + f);
-          Gl.emit(TP.sphere, sx, this._ground(sx, sd) + 0.5 + f * (1 + b.r), -sd, 0, s, s, s, 0, 0, 1, 1, 1, 1 - f);
+          Gl.emit(TP.sphere, sx, this._ground(sx, sd) + 0.5 + f * (1 + b.r), -sd, 0, s, s, s, 0, 0, 1, 1, 1, 3 * (1 - f));
         }
       } else if (this.rule === 'twin') {
         for (const s of [-1, 1]) {
@@ -331,7 +331,7 @@ export class CigRules {
           const ly = y0 + H + 0.5 * q.h + 0.12 * Math.sin(t * 3 + q.d + s);
           box(q.x + s * W * 0.52, (y0 + ly) / 2 + H / 2, q.d, 0.03 * W, Math.max(0.1, ly - y0 - H), 0.03 * W, 0.3, 0.2, 0.2);
           S.emit(TP.shot, q.x + s * W * 0.52, ly, -q.d, 0, 0.07 * W, 0.09 * W, 0.07 * W, 0, 0, 1.6, 0.8, 0.2, 1);
-          Gl.emit(TP.sphere, q.x + s * W * 0.52, ly, -q.d, 0, 0.13 * W, 0.13 * W, 0.13 * W, 0, 0, 1, 0.66, 0.2, 1);
+          Gl.emit(TP.sphere, q.x + s * W * 0.52, ly, -q.d, 0, 0.13 * W, 0.13 * W, 0.13 * W, 0, 0, 1, 0.66, 0.2, 2.2);
         }
         flat(Gl, q.x, q.d, 0.12, W * 0.62, D * 0.75, 1, 0.62, 0.2, 0.38);   // warm light pool
         if (q.i === 0) for (let i = 1; i <= 4; i++) {   // arrows lead into the first one
@@ -350,16 +350,15 @@ export class CigRules {
       flat(Gl, 0, q.d0 + 0.9 + q.h * 0.2, 0.1, hw, 0.6 + q.h * 0.12, 0.55, 0.45, 0.36, 0.45);
       for (let i = 0; i < 14; i++) { const x = -hw + (i + 0.5 + 0.3 * Math.sin(i * 7 + q.d0)) * hw / 7; box(x, y - q.h * 0.25, q.d0 + 0.7, hw / 30, q.h * (0.3 + 0.25 * ((i * 5) % 3) / 2), 0.3, 1, 0.82, 0.66); }
     }
-    if (this.cloud > 0.01) {   // the tide: two layers of puffs over one half, wading height
-      const s = this.cloudSide, h = (0.55 * b.r + 0.6) * this.cloud;
-      for (let d = Math.floor(lo / 11) * 11; d < Math.min(hi - 40, this.endD); d += 11) {
+    if (this.cloud > 0.01) {   // the tide: a lilac sheet over one half with a ridge of puffs on its edge (translucent: hazards stay readable)
+      const s = this.cloudSide, k = this.cloud, h = (0.4 * b.r + 0.5) * k, pr = Math.max(1, 0.6 * b.r);
+      for (let d = Math.floor(lo / 11) * 11; d < Math.min(hi - 70, this.endD); d += 11) {
         const hw = w.halfWidth(d), bob = Math.sin(d * 0.3 + t * 1.6);
-        for (let c = 0; c < 2; c++) {
-          const x = s * hw * (0.27 + 0.48 * c) + Math.sin(d * 0.17 + c * 3 + t) * hw * 0.06;
-          flat(Gl, x, d, h * 0.45, hw * 0.29, 9, 0.62, 0.74, 0.96, 0.4 * this.cloud);
-          flat(Gl, x + bob, d + 5, h + 0.2 * bob, hw * 0.24, 7, 1, 1, 1, 0.55 * this.cloud);
+        flat(Gl, s * hw * 0.52, d, h * 0.5, hw * 0.52, 8.5, 0.46, 0.5, 0.92, 0.42 * k);
+        for (const [x, q, a] of [[s * (0.8 * pr + 0.4 * bob), 1, 0.8], [s * hw * (0.6 + 0.2 * bob), 1.5, 0.55]]) {
+          const r = pr * q * (1.3 + 0.35 * Math.sin(d * 0.7 + q)) * k;
+          Gl.emit(TP.sphere, x, this._ground(x, d) + 0.5 * r, -d, 0, r * 1.3, r * 0.75, r * 1.5, 0, 0, 0.82, 0.8, 1, a * 3.4);   // (the sphere template is 0.22 alpha)
         }
-        flat(Gl, s * 0.6, d, h + 0.3, 0.5 + b.r * 0.08, 6, 0.35, 0.55, 0.95, 0.75 * this.cloud);   // the edge of the tide
       }
     }
     if (L.ribbon) {
@@ -373,7 +372,7 @@ export class CigRules {
       const dir = Math.sign(this.wind) || this._warn, a = this.wind ? 0.85 * Math.abs(this.wind) : 0.35, sc = Math.max(1, 0.45 * b.r), hw = w.halfWidth(b.d);
       for (let i = 0; i < 22; i++) {
         const d = b.d + 2 + ((i * 17.3) % 70) * sc * 0.6, u = ((i * 0.381 + dir * t * (0.55 + (i % 3) * 0.1)) % 1 + 1) % 1, x = (u * 2 - 1) * hw;
-        Gl.emit(TP.lane, x, this._ground(x, d) + (0.5 + (i % 4) * 0.55) * sc, -d, 0, (4 + (i % 5)) * sc, 1, 0.16 * sc, 0, 0.08 * dir, 0.42, 0.66, 1, a * Math.sin(Math.PI * u));
+        Gl.emit(TP.lane, x, this._ground(x, d) + (0.5 + (i % 4) * 0.55) * sc, -d, 0, (6 + (i % 5)) * sc, 1, 0.5 * sc, 0, 0.08 * dir, 0.22, 0.45, 0.95, a * Math.sin(Math.PI * u));
       }
     }
   }
