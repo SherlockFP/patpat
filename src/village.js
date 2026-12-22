@@ -9,6 +9,9 @@
 import * as THREE from 'three';
 import { kitMaterial } from './assets.js';
 import { calmMotion } from './speedcues.js';
+import { FEAST_AT } from './lantern.js';
+
+const _c = new THREE.Color();
 
 export const BUY_N = 8, GROW_N = 8, SLOT_N = BUY_N + GROW_N, TROPHY_N = 8;
 // settler slot k moves in at player level GROW_AT[k], grows to its 2nd look 12 levels later and to its 3rd 30 levels later
@@ -45,6 +48,7 @@ export class Village {
     this.ballTop = 0; this.gapTop = 0;
     this._frame = { back: 8, up: 1.5, ox: 0, aimX: 0, aimY: 1.5, aimZ: -30, dy: 0, fogNear: 70, fogFar: 520 };
     this._t = 0;
+    this.litN = 0; this.queue = 0; this.aurora = 0; this.lamps = null; this.show = null;
   }
   /** Rebuild for a state; true when it rebuilt now (before villagebuild.js has landed it builds by itself, later). */
   build(st) {
@@ -53,13 +57,38 @@ export class Village {
     this.want = st;
     return false;
   }
-  /** A warm morning for the lobby (the next world build brings its own lights back). */
+  /** An evening that warms with the lanterns: clear blue with one lamp, golden at the feast. Never murky: the snow stays bright.
+   *  (The next world build brings its own lights back.) */
   light(scenery) {
+    this.scenery = scenery;
     if (!scenery?.hemi) return;
-    scenery.hemi.color.set(0xcfe6ff); scenery.hemi.groundColor.set(0xe8eeff); scenery.hemi.intensity = 1.75;
-    scenery.sun.color.set(0xfff0d2); scenery.sun.intensity = 1.55;
+    const k = Math.min(1, this.litN / FEAST_AT), mix = (c, a, b) => c.set(a).lerp(_c.set(b), k);
+    mix(scenery.hemi.color, 0x86a2ff, 0xffe6d8); mix(scenery.hemi.groundColor, 0x5d74d8, 0xffd2a8); scenery.hemi.intensity = 1.4 + 0.4 * k;
+    mix(scenery.sun.color, 0x94acff, 0xffc282); scenery.sun.intensity = 0.7 + 0.7 * k;
     scenery.sun.position.set(55, 60, 60);
-    scenery.scene?.fog?.color.set(0xe6dcf2);   // the dawn sky's horizon
+    if (scenery.scene?.fog) mix(scenery.scene.fog.color, 0x4a52c8, 0x8a62c0);   // the night sky's horizon
+  }
+  /** KÖYÜ IŞIT: show `from` lit lanterns now and bring the village up to `n` (one flight each; many at once = a wave). onStep(lit, done). */
+  lanterns({ n, from = n, aurora = 0 }, onStep) {
+    this.aurora = aurora;
+    this.onStep = onStep || null;
+    this.queue = n;
+    this.flight = null;
+    if (this.flyer) this.flyer.visible = false;
+    this.wave = n - from > 6 ? (n - from) / 5 : 0;
+    this.waveK = from;
+    const changed = from !== this.litN;
+    this.litN = from;
+    this.light(this.scenery);
+    if (!this.lamps) return;
+    this.paint();
+    if (changed && this.st) this.rebuild(this.st);
+  }
+  /** A flight is on screen (main.js keeps the lobby at full frame rate meanwhile). */
+  get busy() { return this.queue > this.litN || !!this.show; }
+  /** THE WINTER FEAST (feast.js, lazy): runs until .stop(); resolves to it. */
+  feast() {
+    return import('./feast.js').then((m) => { if (this.dead) return null; this.show?.stop(); return (this.show = new m.Feast(this)); });
   }
   /** The lobby camera (I7): a low level look, the horizon with its peaks ~29 % down, the ball in menus' free strip at 24-32 % of the width. */
   framing(s) {
@@ -83,6 +112,7 @@ export class Village {
       ox += (q.x * 0.7 - ox) * f; aimX += (q.x - aimX) * f; aimY += (q.y + base + h * 0.4 - aimY) * f; aimZ += (q.z - aimZ) * f;
       dy += (s.H * 0.33 - dy) * f;
     }
+    if (this.show) { up += this.show.up; back += this.show.back; ox += this.show.ox; }
     F.back = back; F.up = up; F.ox = ox; F.aimX = aimX; F.aimY = aimY; F.aimZ = aimZ; F.dy = dy;
     return F;
   }
@@ -100,6 +130,8 @@ export class Village {
       if (this.pendingReact) { this.life.react(this.pendingReact); this.pendingReact = null; }
       this.life.update(dt, camera);
     }
+    this._lampStep?.(dt, camera);
+    this.show?.update(dt);
     if (this.popId >= 0 && this.popGroup) {
       this.popT += dt;
       const t = Math.max(0, Math.min(1, this.popT / 0.6)), e = 1 + Math.sin(t * Math.PI * 2.5) * (1 - t) * 0.35, grow = Math.min(1, 0.05 + t * 2.5);
@@ -133,6 +165,8 @@ export class Village {
     this._clear?.();
     this.life?.dispose();
     for (const d of Object.values(this.local)) d.geometry.dispose();
+    this.show?.stop();
+    for (const o of [this.lamps?.posts, this.lamps?.glow, this.lamps?.home, ...(this.flyer?.children || [])]) if (o) { o.material.dispose(); o.geometry.dispose(); o.dispose?.(); }
     this.kitMat.dispose(); this.ghostMat?.dispose(); this.edgeMat?.dispose();
     this.group.removeFromParent();
   }

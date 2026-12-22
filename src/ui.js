@@ -15,6 +15,7 @@ import { platform } from './platform.js';
 import { setIcon, uiImg, uiSvgHtml } from './uiicons.js';
 import { LADDER } from './config.js';
 import { SKINS } from './skins.js';
+import { lanternLine } from './lanternui.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -504,6 +505,12 @@ export class UI {
   // ---------- result screen (YETİ RUSH) ----------
   // p: { title?, cause?, killKind?, tip?, distance, score, coins, best, bestDist, isBest, isBestDist, canRevive, reviveCost, crystals,
   //      rank, toRecord, missions?, onRevive? }. No box overlay, no upgrade card, no chained popups.
+  /** KÖYÜ IŞIT: the shared lantern line, first under the score */
+  lanternLine() {
+    const l = lanternLine();
+    if (l) { this.el.resExtra.prepend?.(l); this.el.resExtra.classList.remove('hidden'); }
+  }
+
   showRunnerResult(p) {
     const { distance = 0, score = 0, coins = 0, canRevive = false, onRevive = null } = p || {};
     this.runnerDanger(0, 0, 0);
@@ -664,6 +671,7 @@ export class UI {
     if (upEl) upEl.onclick = () => { try { this.hooks?.power?.(nup && nup.id); } catch { /* optional */ } };      // opens GÜÇ at that upgrade's row
     if (qt) qt.onclick = () => { const l = ex.querySelector('.rx-qlist'); const open = l.classList.toggle('hidden'); qt.textContent = qt.textContent.replace(/^[▸▾]/, open ? '▸' : '▾'); const mid = ex.parentNode; if (!open && mid) mid.scrollTop = Math.max(0, qt.offsetTop - mid.offsetTop - 4); };
     ex.classList.toggle('hidden', !html);
+    this.lanternLine();
     this.lastShareText = shareTxt;  // bottom PAYLAŞ uses it for the daily run
 
     this._fxSkip = false; this.el.result.classList.remove('fast');      // a tap anywhere beside the buttons ends the count-up and the slide-ins
@@ -2112,6 +2120,7 @@ export class UI {
       html += mrep.html + this.goalBlock(coins, early);
       this.el.resExtra.innerHTML = html;
       this.el.resExtra.classList.toggle('hidden', !html);
+      this.lanternLine();
       this.resultFx(rec);
       this.goalAnimate();
       this.el.resPct.classList.toggle('long', fmtTons(tons).length > 7);
@@ -2131,6 +2140,7 @@ export class UI {
     const lh = mrep.html + this.goalBlock(coins, early);
     this.el.resExtra.innerHTML = lh;
     this.el.resExtra.classList.toggle('hidden', !lh);
+    this.lanternLine();
     this.goalAnimate();
     const spans = this.el.resStars.children;
     for (const s of spans) s.classList.remove('on');

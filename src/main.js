@@ -389,6 +389,8 @@ const menus = createMenus({
     onFrozen: (on) => setFrozen(on),
     onVillage: () => refreshVillage(),
     onVillageFocus: (id) => village?.focus?.(id),
+    onLanterns: (o, step) => village?.lanterns(o, (n, done) => { frozenDrawn = false; step?.(n, done); }),
+    onFeast: () => village?.feast(),
     onAlbum: () => openAlbumPanel(),
     villagePick: (x, y) => (G.state === 'menu' && village ? village.pick((x / window.innerWidth) * 2 - 1, 1 - (y / window.innerHeight) * 2, camera) : null),
   },
@@ -1552,7 +1554,7 @@ function cigFrame(dt) {
     if (G.crushT > 0 && ui.el.toastSoft?.firstChild) ui.el.toastSoft.querySelectorAll('.ts:not(.p3)').forEach((e) => e.remove());   // the town-crush shot owns the screen: no leftover tip toast over it
     if (ui._cc2 && !ui._cc2.top) { ui._cc2.top = 1; ui._cc2.el.style.top = '30%'; }   // the ton counter rides in the upper third: the crush (street + buildings) owns the middle
     updateCamera(dt);
-    scenery.setBackdrop(G.state === 'menu' ? 'dawn' : G.lv || G.tier < 1 ? skyOfTheme(scenery.theme) || (G.lv?.n === 1 ? 'dawn' : null) : SKY_CYCLE[(G.tier - 1) % SKY_CYCLE.length]);
+    scenery.setBackdrop(G.state === 'menu' ? 'night' : G.lv || G.tier < 1 ? skyOfTheme(scenery.theme) || (G.lv?.n === 1 ? 'dawn' : null) : SKY_CYCLE[(G.tier - 1) % SKY_CYCLE.length]);
     scenery.update(gdt, camera, ball);
   }
   if (!shake) updateEnemyBars();
@@ -1680,6 +1682,7 @@ const _upY = new THREE.Vector3(0, 1, 0);
 function lobbyUpdate(dt) {
   if (lobbyPuffT > 0) lobbyPuffT -= dt;
   village?.update?.(dt, camera);
+  if (village?.busy) menuHot = performance.now() + 500;   // (a lantern in flight: full menu frame rate)
   if ((lobbyGapT -= dt) <= 0) { lobbyGapT = 0.4; lobbyGap = menus.ballGap(); }
 }
 // The menu's free strip differs per screen shape: the ball is fitted into it, so no card ever covers its face.

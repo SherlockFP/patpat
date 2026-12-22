@@ -15,6 +15,7 @@ const VALID_SKIN = new Set(SKINS.map((k) => k.id)), VALID_TRAIL = new Set(TRAILS
 const SKIN_COL = new Map(SKINS.map((k) => [k.id, parseInt(String((k.preview && (k.preview.b || k.preview.a)) || '#ffffff').slice(1), 16) || 0xffffff]));
 import { ArenaProps, TIER_NAMES, TIER_HINT, tierOfM } from './props.js';
 import { meta } from '../meta.js';
+import { lanternLine } from '../lanternui.js';
 import { t } from '../i18n.js';
 import { takeArenaInvite, arenaInviteUrl } from './invite.js';
 import { SPD, EAT_K, KR, MATCH_T, speedFor, camLz, boostFor, pullOf, suckReach, tireMul, RING_AT, RING_K, RING_WARN, RAIN_FIRST, RAIN_GAP, RAIN_NEAR } from './chase.js';
@@ -2331,6 +2332,8 @@ export class AgarMode {
     const b2 = document.createElement('button'); b2.type = 'button'; b2.className = 'ag-btn'; b2.textContent = 'MENÜ';
     b1.addEventListener('click', () => { this.audio?.init?.(); this.audio?.ui?.('confirm'); this.deaths = 0; this.bestStreak = 0; if (this.matchDone) this.retireMe(); this.respawnMe(); this.startMatch(); });
     b2.addEventListener('click', () => { this.audio?.ui?.('back'); this.exit(); });
+    const lant = lanternLine();
+    if (lant) card.append(lant);
     card.append(b1, b2);
     el.appendChild(card);
     this.hud.root.appendChild(el);

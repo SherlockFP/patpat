@@ -5,6 +5,7 @@ import { kit } from './assets.js';
 import { makeRng } from './rng.js';
 import { t as tr } from './i18n.js';
 import { BUY_N, SLOT_N, TROPHY_N, GROW_AT, TROPHY, buyTier, growTier } from './village.js';
+import { TOTAL, FEAST_AT } from './lantern.js';
 
 const TROPHY_OLD = ['clocktower', 'gondola_station', 'ship', 'castle', 'stadium', 'radio_tower', 'rocket_pad', 'water_tower'];   // (no kit pack: the built-in props)
 // each entry lists fallbacks: the kit model first, the built-in prop when its pack is missing (node, a failed download)
@@ -82,11 +83,12 @@ export function villagePlan(st, has = () => true) {
   smoke.push({ x: -4.5, y: floorY(-3.9, 14) + 2.55, z: -14 });
   const fire = { x: 2.15, y: floorY(2.15, 4.6), z: -4.6 };
   put('campfire', fire.x, 4.6, { w: 0.9 });
+  for (const it of items) if (it.z === -14 && it.x === -3.9) it.tag = 'home';
   put(pickT(D.man), -2.2, 5.6, { h: 1.25, yaw: 0.5 });
   shade(-2.2, 5.6, 0.7);
   put(pickT(D.stall), -7, 15.5, { w: 2.6 });
   put(pickT(D.well), 2.2, 24, { w: 2.2 });
-  for (const [i, d] of [9.5, 15, 22, 30, 38, 47, 58, 72].entries()) put(pickT(D.lamp), streetX(d) + (i % 2 ? 2.1 : -2.1), d, { h: 2.5 });
+  for (const [i, d] of [9.5, 15, 22, 30, 38, 47, 58, 72].entries()) put(pickT(D.lamp), streetX(d) + (i % 2 ? 2.1 : -2.1), d, { h: 2.5, tag: 'lp' + i });
   for (let d = 10; d < 17; d += 1.5) if (has('fence')) put('fence', streetX(d) - 2.7, d, { w: 1.5, yaw: Math.PI / 2 + Math.atan(0.2 * Math.cos(d * 0.12)) });
   // pines: the near corners, then the two walls of the bowl (seeded: scenery, not progress)
   const R = makeRng(4242), rnd = R.next;
@@ -109,7 +111,23 @@ export function villagePlan(st, has = () => true) {
     put(pickT(alts), x, d, { h, dy: -5, yaw: 0, tag: 'peak' });
   }
   const types = [...new Set(items.map((x) => x.type))];
-  return { items, slots, trophies, types, smoke, shadows, signs, ghost, fire };
+  // the houses and street lamps whose windows wake up with the lanterns, near ones first
+  const groups = new Map();
+  for (const it of items) if (/^(s|t|lp)\d/.test(it.tag) && !/pine|pedestal|^plot$/.test(it.type) && !groups.has(it.tag)) groups.set(it.tag, { tag: it.tag, x: it.x, y: it.y, z: it.z, w: it.w || 2 });
+  const houses = [...groups.values()].sort((a, b) => b.z - a.z);
+  houses.forEach((h, k) => { h.at = k < 6 ? k + 1 : 6 + Math.round(((k - 5) * (FEAST_AT - 8)) / Math.max(1, houses.length - 6)); });
+  return { items, slots, trophies, types, smoke, shadows, signs, ghost, fire, houses };
+}
+
+/** Where the 100 lantern posts stand ([x, y, z]), in lighting order: near ones first, both sides of the street in turn. Never on the ball. */
+export function lanternSpots() {
+  const all = [];
+  const at = (x, d) => { if (d >= 5 && Math.hypot(x - 2.75, d - 8) > 1.6 && Math.abs(x) <= 0.27 * (d + 7) && !all.some((p) => Math.hypot(p[0] - x, p[1] - d) < 1.25)) all.push([x, d]); };
+  for (let d = 6; d < 44; d += 1.9) { at(streetX(d) - 2.4, d); at(streetX(d) + 2.4, d + 0.9); }
+  for (const [x, d, w] of SLOT_POS) { at(x - w * 0.62, d - 2); at(x + w * 0.62, d - 2.4); }
+  for (let d = 8; d < 90 && all.length < TOTAL + 8; d += 2.3) { at(-0.235 * (d + 7), d); at(0.235 * (d + 7), d + 1.1); }
+  for (let d = 45; all.length < TOTAL && d < 120; d += 1.6) { at(streetX(d) - 3.5, d); at(streetX(d) + 3.5, d + 0.8); at(((d * 7) % 23) - 11, d + 0.4); }
+  return all.sort((a, b) => a[1] - b[1]).slice(0, TOTAL).map(([x, d]) => [x, floorY(x, d), -d]);
 }
 
 // ---------- built-in geometry ----------
@@ -121,7 +139,7 @@ function merge(entries) {
   const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = new Float32Array(n * 3);
   const v = new THREE.Vector3(), nm = new THREE.Matrix3();
   let o = 0;
-  for (const { geometry: g, matrix, hex } of entries) {
+  for (const { geometry: g, matrix, hex, dark } of entries) {
     const idx = g.index, P = g.attributes.position, N = g.attributes.normal, C = hex === undefined ? g.attributes.color : null;
     if (matrix) nm.getNormalMatrix(matrix);
     _c.setHex(hex ?? 0xffffff);
@@ -131,6 +149,8 @@ function merge(entries) {
       v.fromBufferAttribute(P, k); if (matrix) v.applyMatrix4(matrix); v.toArray(pos, o);
       if (N) { v.fromBufferAttribute(N, k); if (matrix) v.applyMatrix3(nm).normalize(); v.toArray(nor, o); } else nor[o + 1] = 1;
       if (C) { col[o] = C.getX(k); col[o + 1] = C.getY(k); col[o + 2] = C.getZ(k); } else { col[o] = _c.r; col[o + 1] = _c.g; col[o + 2] = _c.b; }
+      // (not yet lit: the lamp-yellow panes of shaders.js CIG_KIT become dark glass)
+      if (dark && col[o] >= 0.55 && col[o + 1] >= 0.56 * col[o] && col[o + 1] <= 0.73 * col[o] && col[o + 2] >= 0.052 * col[o] && col[o + 2] <= 0.18 * col[o]) { col[o] = 0.035; col[o + 1] = 0.07; col[o + 2] = 0.17; }
     }
   }
   const out = new THREE.BufferGeometry();
@@ -159,10 +179,10 @@ const LOCAL = {
 };
 
 // the ground: snow in two cool tones, the street and the square paved blue-grey, soft shadows under everything: no part is one flat colour
-function groundGeo(shadows) {
+function groundGeo(shadows, lamps) {
   const g = new THREE.PlaneGeometry(2, 1, 72, 96);
   const p = g.attributes.position, col = new Float32Array(p.count * 3);
-  const lit = new THREE.Color(0xf6faff), deep = new THREE.Color(0xc2d6f6), path = new THREE.Color(0xbcc7e2), stone = new THREE.Color(0xd2daee), shadow = new THREE.Color(0x9ab4e2);
+  const lit = new THREE.Color(0xf6faff), deep = new THREE.Color(0xc2d6f6), path = new THREE.Color(0xbcc7e2), stone = new THREE.Color(0xd2daee), shadow = new THREE.Color(0x9ab4e2), warm = new THREE.Color(0xffc27a);
   for (let i = 0; i < p.count; i++) {
     const u = p.getX(i), t = 0.5 - p.getY(i);   // t: 0 behind the ball .. 1 far away (denser rows near)
     const x = Math.sign(u) * Math.pow(Math.abs(u), 1.7) * 190, d = -14 + Math.pow(t, 1.9) * 330;
@@ -171,6 +191,7 @@ function groundGeo(shadows) {
     if (d > 7 && d < 80 && Math.abs(x - streetX(d)) < 1.55) _c.copy(path).lerp(lit, 0.2 * Math.sin(d * 2.3 + x) ** 2);
     if (Math.hypot(x - 1, (d - 29) * 0.9) < 5) _c.copy(stone);
     if (d > 76 && d < 94 && Math.abs(x) < 24) _c.copy(stone);
+    for (const s of lamps) { const q = (x - s[0]) ** 2 + (-d - s[2]) ** 2; if (q < 5) _c.lerp(warm, 0.5 * (1 - q / 5)); }
     for (const s of shadows) { const q = Math.hypot(x - s.x, -d - s.z) / s.r; if (q < 1.3) _c.lerp(shadow, Math.min(0.75, (1.3 - q) * 0.9)); }
     col[i * 3] = _c.r; col[i * 3 + 1] = _c.g; col[i * 3 + 2] = _c.b;
   }
@@ -238,7 +259,7 @@ export const builder = {
     for (const x of items) {
       const d = this.def(x.type);
       if (!d?.geometry) continue;
-      bins[d.kit ? 1 : 0].push({ geometry: d.geometry, matrix: this.matrixOf(x, d).premultiply(shift) });
+      bins[d.kit ? 1 : 0].push({ geometry: d.geometry, matrix: this.matrixOf(x, d).premultiply(shift), dark: this.dark?.has(x.tag) });
     }
     bins.forEach((b, i) => { if (b.length) this._mesh(merge(b), i ? this.kitMat : this.mat, parent); });
   },
@@ -257,8 +278,10 @@ export const builder = {
     const plan = villagePlan(st, (n) => !!this.def(n));
     const prev = this.levels;
     this.levels = [...(st.levels || [])];
-    const key = plan.items.map((x) => x.type + x.tag).join() + '|' + this.levels.join() + plan.ghost + plan.signs.map((s) => s.text).join();
+    this.dark = new Set(plan.houses.filter((h) => h.at > this.litN).map((h) => h.tag));
+    const key = plan.items.map((x) => x.type + x.tag).join() + '|' + this.levels.join() + plan.ghost + plan.signs.map((s) => s.text).join() + '|' + this.dark.size;
     this.plan = plan;
+    this.st = st;
     if (key === this.key) return false;
     this.key = key;
     this._clear();
@@ -266,7 +289,8 @@ export const builder = {
     const up = prev ? this.levels.findIndex((l, i) => l > (prev[i] | 0)) : -1;
     if (up >= 0) { this.popId = up; this.popT = -0.35; }
     const pop = this.popId >= 0 ? 's' + this.popId : null;
-    this._mesh(groundGeo(plan.shadows), this.mat);
+    this._lamps();
+    this._mesh(groundGeo(plan.shadows, [HOME_LAMP, ...this.spots.slice(0, this.litN)]), this.mat);
     this._bake(pop ? plan.items.filter((x) => x.tag !== pop) : plan.items, this.group);
     if (pop) {
       const s = plan.slots[this.popId];
@@ -291,4 +315,108 @@ export const builder = {
     this.life?.setPlan(plan);
     return true;
   },
+  // ---------- KÖYÜ IŞIT: 100 posts = 1 InstancedMesh + 1 additive Points glow (2 draw calls), plus a flying one while it is on its way ----------
+  _lamps() {
+    if (this.lamps) return;
+    this.spots = lanternSpots();
+    const all = [...this.spots, HOME_LAMP], N = all.length;
+    // (vertex colours are shading only; the instance colour is the lantern: warm when lit, night blue when not)
+    const geo = glue([
+      [box(0.08, 0.95, 0.08, 0, 0.475, 0), 0x777777], [box(0.26, 0.06, 0.26, 0, 0.96, 0), 0x888888],
+      [box(0.3, 0.38, 0.3, 0, 1.18, 0), 0xffffff], [new THREE.ConeGeometry(0.3, 0.2, 4).rotateY(Math.PI / 4).translate(0, 1.47, 0), 0x999999],
+      // the frame: it is a lantern, not a yellow box
+      ...[[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([x, z]) => [box(0.05, 0.4, 0.05, x * 0.15, 1.18, z * 0.15), 0x3a2418]), [box(0.04, 0.4, 0.02, 0, 1.18, 0.155), 0x6a4020],
+    ]);
+    const posts = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true }), N);
+    const m = new THREE.Matrix4(), gp = new Float32Array(N * 3);
+    all.forEach(([x, y, z], i) => {
+      const k = i === TOTAL ? 2 : 1;   // (your own house's lantern is the big one)
+      posts.setMatrixAt(i, m.makeScale(k, k, k).setPosition(x, y, z));
+      gp.set([x, y + 1.18 * k, z + 0.25], i * 3);
+    });
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(gp, 3));
+    g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(N * 3), 3));
+    g.computeBoundingSphere();
+    const glow = new THREE.Points(g, new THREE.PointsMaterial({ map: glowTexture(), size: 1.5, vertexColors: true, transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending }));
+    // your own house's lantern: lit from the first minute, with a halo of its own
+    const home = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: 0xc87a28, transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending }));
+    home.position.set(HOME_LAMP[0], HOME_LAMP[1] + 2.36, HOME_LAMP[2] + 0.4);
+    home.scale.setScalar(3.4);
+    this.lamps = { posts, glow, home };
+    this.group.add(posts, glow, home);
+    this.paint();
+  },
+  /** Colour the posts for this.litN lit ones; the first this.aurora of them burn in aurora colours (KABUS crowns). */
+  paint() {
+    const { posts, glow } = this.lamps, col = glow.geometry.attributes.color;
+    for (let i = 0; i <= TOTAL; i++) {
+      const lit = i === TOTAL || i < this.litN, a = i < this.aurora;
+      posts.setColorAt(i, _c.setHex(!lit ? 0x6a80b8 : a ? (i % 2 ? 0x7dffc0 : 0xc9a2ff) : 0xffcf6a));
+      _c.setHex(!lit || i === TOTAL ? 0x000000 : a ? (i % 2 ? 0x14704a : 0x4a2c8a) : 0x80480f);
+      col.setXYZ(i, _c.r, _c.g, _c.b);
+    }
+    posts.instanceColor.needsUpdate = true;
+    col.needsUpdate = true;
+  },
+  /** One lantern sails from the top of the screen down to its post. */
+  _fly(camera, dt) {
+    let f = this.flight;
+    if (!f) {
+      if (!this.queue || this.litN >= this.queue) return;
+      if (!this.flyer) {
+        this.flyer = new THREE.Group();
+        const body = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.24, 0.62, 8), new THREE.MeshBasicMaterial({ color: 0xffc258 }));
+        const rim = new THREE.Mesh(new THREE.TorusGeometry(0.25, 0.04, 6, 10).rotateX(Math.PI / 2).translate(0, -0.31, 0), new THREE.MeshBasicMaterial({ color: 0x8a3a1a }));
+        const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.lamps.glow.material.map, color: 0xff9a3a, transparent: true, depthWrite: false, depthTest: false, fog: false, blending: THREE.AdditiveBlending }));
+        halo.scale.setScalar(2.4);
+        this.flyer.add(body, rim, halo);
+        this.group.add(this.flyer);
+      }
+      const from = new THREE.Vector3(0.55, 0.8, 0.5).unproject(camera).sub(camera.position).normalize().multiplyScalar(8).add(camera.position).sub(this.group.position);
+      const s = this.spots[this.litN], to = new THREE.Vector3(s[0], s[1] + 1.4, s[2]);
+      const mid = from.clone().lerp(to, 0.45);
+      mid.y += 2.2; mid.x -= 1.5;
+      f = this.flight = { from, mid, to, t: 0 };
+    }
+    f.t += Math.min(dt, 0.1) / 1.25;
+    const t = Math.min(1, f.t), e = t * t * (3 - 2 * t);
+    this.flyer.visible = t < 1;
+    this.flyer.position.copy(f.from).multiplyScalar((1 - e) ** 2).addScaledVector(f.mid, 2 * e * (1 - e)).addScaledVector(f.to, e * e);
+    this.flyer.rotation.z = Math.sin(t * 9) * 0.18;
+    this.flyer.scale.setScalar(1.25 - 0.55 * e);
+    if (t < 1) return;
+    this.flight = null;
+    this._lit(this.litN + 1, true);
+  },
+  /** The new count is on screen: windows wake, the sky warms, the strip hears it. */
+  _lit(n, single) {
+    const before = this.litN;
+    this.litN = n;
+    this.paint();
+    const woke = this.plan?.houses.filter((h) => h.at > before && h.at <= n).pop();
+    if (woke && single) this.life?.cheer(woke);
+    if (this.st && this.plan.houses.some((h) => h.at > before && h.at <= n)) this.rebuild(this.st);
+    this.light(this.scenery);
+    this.onStep?.(n, n >= this.queue);
+  },
+  _lampStep(dt, camera) {
+    if (!this.lamps || !this.queue || this.litN >= this.queue) return;
+    if (!this.wave) return this._fly(camera, dt);
+    this.waveK += Math.min(dt, 0.1) * this.wave;   // (an old save: the whole village lights in ~5 s)
+    const n = Math.min(this.queue, Math.floor(this.waveK));
+    if (n > this.litN) this._lit(n, false);
+  },
 };
+
+export const HOME_LAMP = [2.75, floorY(2.75, 8), -8];
+let _glow = null;
+function glowTexture() {
+  if (_glow || typeof document === 'undefined') return _glow;
+  const cv = document.createElement('canvas'); cv.width = cv.height = 64;
+  const c = cv.getContext('2d'), g = c.createRadialGradient(32, 32, 2, 32, 32, 32);
+  g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.3, 'rgba(255,255,255,0.5)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+  c.fillStyle = g; c.fillRect(0, 0, 64, 64);
+  _glow = new THREE.CanvasTexture(cv);
+  return _glow;
+}

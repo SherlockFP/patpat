@@ -22,6 +22,8 @@ import { platform } from './platform.js';
 import { tierOf, tierInfo, dcView, dayNum } from './runner/ladder.js';
 import { rivalScores, placeOf, weekDay, weekKey, nextAbove, rivalName, weekInfo } from './runner/rivals.js';
 import { BUY_N, GROW_AT, TROPHY, growTier, buyTier } from './village.js';
+import { TOTAL, FEAST_AT, CHAPTERS, lanternFacts, lanterns, pickNext, srcOfLast, fenerState, setFener, claimChapters } from './lantern.js';
+import { lanternLine } from './lanternui.js';
 import { exportCode, importCode } from './backup.js';
 import { setIcon, uiImg } from './uiicons.js';
 import { getLang, setLang, t as tr } from './i18n.js';
@@ -2201,6 +2203,7 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
     if (sp.length) { const sb = el('div', 'fm-rspecial multi'); sp.forEach((x) => sb.appendChild(el('div', '', x))); ov.appendChild(sb); }
     if (d.special) ov.appendChild(el('div', 'fm-rspecial', d.special));
 
+    { const ll = lanternLine(); if (ll) ov.appendChild(ll); }
     { const gb = goalBlockEl(rw.coins || d.coins, true); if (gb) ov.appendChild(gb); }
     const done = (fn) => () => { sfx('confirm'); closeResult(); if (fn) { try { fn(); } catch { /* ignore */ } } };
     const btns = el('div', 'fm-rbtns');
@@ -2249,6 +2252,7 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
       add(ov, bar, el('div', 'fm-ftip', `%${pct} tamamlandı · bitişe ${fmt(Math.max(0, lv.length - dist))} m kaldı!`));
       if (pct < 30 || d.title) add(ov, el('div', 'fm-ftip', (dt.tip || TIPS[Math.floor(Math.random() * TIPS.length)])));
     } else add(ov, el('div', 'fm-ftip', (dt.tip || TIPS[Math.floor(Math.random() * TIPS.length)])));
+    { const ll = lanternLine(); if (ll) ov.appendChild(ll); }
     { const gb = goalBlockEl(0); if (gb) ov.appendChild(gb); }
     const done = (fn) => () => { sfx('confirm'); closeResult(); if (fn) { try { fn(); } catch { /* ignore */ } } };
     const btns = el('div', 'fm-rbtns');
@@ -2592,9 +2596,13 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
 
     infoCard.insertBefore(r.sum, infoCard.firstChild);
     // SIRADAKİ HEDEF: a slim line inside the GÜNLÜK card (one compact block instead of two)
-    r.sgoal = button('fm-sgoal', '', () => { sfx('click'); if (r._sgFn) r._sgFn(); }, 'Sıradaki hedef');
-    r.sgoal.addEventListener('click', (e) => e.stopPropagation());
-    r.sgoal.style.display = 'none';
+    // KÖYÜ IŞIT: the strip (the book) with its GİT button (the mode)
+    r.lstrip = el('div', 'fm-lstrip');
+    r.lsN = el('b', 'ln', `0/${TOTAL}`); r.lsFill = el('i'); r.lsText = el('span', 'lt', '');
+    const lsOpen = button('lbk', '', () => openLanterns(), 'Fener Defteri');
+    add(lsOpen, el('span', 'lic'), add(el('span', 'lcol'), add(el('span', 'lhd'), el('span', 'lname', 'KÖYÜ IŞIT'), r.lsN, add(el('span', 'lbar'), r.lsFill)), r.lsText));
+    r.lsGo = button('lgo', 'GİT', () => { sfx('confirm'); if (r._sgFn) r._sgFn(); }, 'Sıradaki fenere git');
+    add(r.lstrip, lsOpen, r.lsGo);
     r.twrap = r.rails; // the FTUE gate locks the BUGÜN shortcuts (now the rails) for the first runs
 
     // ---- bottom: OYNA (straight into YETİ RUSH) + ÇIĞ SONSUZ · MACERA · Dolap · Görevler · Ayarlar ----
@@ -2609,7 +2617,7 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
     r.chap = button('fm-chap', '', () => { const o = cb.chapterOpts?.(); if (!o || !o.ok) { shake(r.chap); return; } sfx('confirm'); if (cb.onEndless) cb.onEndless({ startChapter: o.n }); }, 'Bölümden başla');
     r.chap.style.display = 'none';
     bot.appendChild(r.chap);
-    bot.appendChild(r.sgoal);   // the ONE next goal sits right under PLAY
+    bot.appendChild(r.lstrip);   // the ONE goal sits right under PLAY
     // MACERA + ÇIĞ: the two big entries under OYNA (the new-player gate shows each by run count, see applyFtue)
     const modeBtn = (cls, ic, name, fn, aria) => {
       const b = button('fm-sb fm-mode ' + cls, '', () => { sfx('click'); fn(); }, aria);
@@ -2637,8 +2645,6 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
     const sShop = secBtn('c-shop', '👕', 'Dolap', () => { if (cb.onShop) cb.onShop(); });
     const sMis = secBtn('c-mis', '📜', 'Görevler', () => openMissions());
     r.sShop = sShop.b; r.sMis = sMis.b;
-    const sPass = secBtn('c-pass', '🛂', 'Pasaport', () => { try { localStorage.setItem('patpat.stampsSeen', String(meta.stamps().filter((x) => x.got).length)); } catch { /* ignore */ } openPassport(); updateMain(); });
-    r.passBdg = sPass.bdg; r.sPass = sPass.b;
     r.vil = button('fm-rc fm-vil', '', () => { sfx('click'); openVillage(); }, 'Yeti Köyü');
     r.vilBdg = el('span', 'fm-bdg dot gold off', '!');
     add(r.vil, setIcon(el('span', 'ri'), '🏡'), el('span', 'rl', 'KÖY'), r.vilBdg);
@@ -2647,7 +2653,7 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
     r.xchip = el('span', 'fm-xchip', ''); r.xchip.style.display = 'none';
     sMis.ic.appendChild(r.xchip);
     r.bMis = sMis.bdg; r.bShop = sShop.bdg;
-    bot.appendChild(add(el('div', 'fm-secrow'), sPow.b, sShop.b, sMis.b, sPass.b, sSet.b));
+    bot.appendChild(add(el('div', 'fm-secrow'), sPow.b, sShop.b, sMis.b, sSet.b));
     root0.appendChild(bot);
 
     host.appendChild(root0);
@@ -2666,51 +2672,90 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
     return Math.max(0, Math.min(1, (se.tokens - lo) / Math.max(1, nxt.need - lo)));
   }
 
-  // SIRADAKİ HEDEF: exactly one next step. A new player (below level 8) gets them in this order: the next town, the cheapest village building, the
-  // next level milestone, then a mission. Later the nearest one wins (ties keep this order), and the Star Storm joins.
-  function nearGoal() {
-    const open = keyOpen;
-    const c = [], lv = (() => { try { return meta.levelInfo().level; } catch { return 1; } })();
-    try {
-      const rows = meta.missions(), m = meta.multiplier();
-      if (open('tasks') && rows.length && m < meta.maxMultiplier()) {
-        let nr = null;   // the actual next mission (closest to done), not the abstract set
-        for (const x of rows) if (!x.done && x.goal > 0 && (!nr || x.value / x.goal > nr.value / nr.goal)) nr = x;
-        if (nr) c.push({ rank: 4, name: nr.text, frac: Math.min(1, nr.value / nr.goal), txt: `${Math.floor(nr.value)}/${nr.goal}`, fn: () => openMissions() });
-        else c.push({ rank: 4, name: `Görev seti → ×${m + 1}`, frac: 1, txt: `${rows.length}/${rows.length}`, fn: () => openMissions() });
-      }
-    } catch { /* ignore */ }
-    try {
-      const k = campInfo();
-      if (open('map') && !k.done) { const lv = levelById(k.current), n = (k.current - 1) % LEVELS_PER_ACT; c.push({ name: `MACERA Act ${lv ? lv.act : 1}`, frac: n / LEVELS_PER_ACT, txt: `${n}/${LEVELS_PER_ACT}`, fn: () => goMacera() }); }
-    } catch { /* ignore */ }
-    try {
-      const n = save.cigNext();
-      if (open('cig') && (save.cigCleared() | 0) < DAG_COUNT) { const pc = save.cigTownPct(n); c.push({ rank: 1, name: `Kasaba ${n}`, frac: pc / 100, txt: `%${pc}`, fn: () => startCig() }); }
-    } catch { /* ignore */ }
-    try {
-      const sm = stormOf(), n = sm.ids.length, got = sm.ids.filter((i) => sm.got[i]).length;
-      if (lv >= 8 && open('map') && n && got < n) c.push({ name: 'Yıldız Fırtınası: 2 kat ödül', frac: 0.5 + 0.4 * got / n, txt: `${got}/${n}`, fn: () => { try { meta.setMode('camp'); } catch { /* ignore */ } openMap(sm.ids.find((i) => !sm.got[i])); } });
-    } catch { /* ignore */ }
-    // YETİ KÖYÜ: the cheapest open building upgrade (how close the wallet is)
-    try {
-      const v = meta.village(), nx = v.slots.filter((x) => x.open && x.cost).sort((a, b) => a.cost - b.cost)[0];
-      if (open('rails') && nx) c.push({ rank: 2, name: `${tr('Köy')}: ${tr(VB_NAME[nx.id])} ${nx.level + 1}`, frac: Math.min(0.97, coins() / nx.cost), txt: `${fmt(Math.min(coins(), nx.cost))}/${fmt(nx.cost)} ❄️`, fn: () => openVillage(nx.id) });
-    } catch { /* ignore */ }
-    // level road: the next milestone level (arena map, village plot, wardrobe effect)
-    try {
-      const li = meta.levelInfo(), m = meta.levelRoad().find((x) => x.milestone && !x.unlocked);
-      if (m) c.push({ rank: 3, name: `${tr('Sv')} ${m.level}: ${tr(m.milestone.name).split(' · ')[0]}`, frac: Math.min(0.96, (li.level - 1 + li.cur / Math.max(1, li.need)) / Math.max(1, m.level - 1)) * 0.9, txt: `${li.level}/${m.level}`, fn: () => openLevelRoad() });
-    } catch { /* ignore */ }
-    // late game (every town and the 100 levels done): KABUS crowns, then act crowns
-    try {
-      const k = campInfo(), ms = meta.mastery(), kn = Object.keys(ms.kabus).length, an = Object.keys(ms.acts).length;
-      if ((save.cigCleared() | 0) >= DAG_COUNT && kn < DAG_COUNT) c.push({ name: 'KABUS tacı', frac: 0.5 + 0.4 * kn / DAG_COUNT, txt: `👑 ${kn}/${DAG_COUNT}`, fn: () => { kabusMode = true; startCig(); } });
-      if (k.done && an < 10) c.push({ name: 'Perde tacı', frac: 0.5 + 0.4 * an / 10, txt: `👑 ${an}/10`, fn: () => goMacera() });
-    } catch { /* ignore */ }
-    let best = null;
-    for (const g of c) if (!best || (lv < 8 ? (g.rank || 9) < (best.rank || 9) : g.frac > best.frac)) best = g;
-    return best;
+  // ---------------------------------------------------------------------------------------------- KÖYÜ IŞIT (lantern.js): the one goal
+  // litShown = what the village shows now (-1 = tell it again), flying = lanterns are on their way; lazy: the book, the cards, the feast
+  let litShown = -1, flying = 0, fenerT = 0, chCard = null, feastUi = null;
+  const bookMod = () => import('./lanternbook.js');
+  const ctx = () => ({ el, add, button, sfx, host, openPanel, closePanel, confetti });
+  const auroraN = () => { try { return Object.keys(meta.mastery().kabus).length; } catch { return 0; } };
+  const slotsNow = () => { try { return meta.village().slots; } catch { return []; } };
+  const openFor = (mode) => (mode === 'rush' ? true : keyOpen(mode));
+  const inCatalog = (kind, id) => (kind === 'trail' ? TRAILS : SKINS).some((x) => x.id === id);
+  function lanternGo(nx) {
+    const m = nx.mode;
+    if (nx.src === 'koy') openVillage(nx.slot);
+    else if (m === 'cig') startCig();
+    else if (m === 'map') goMacera();
+    else if (m === 'arena') { if (cb.onAgar) cb.onAgar(); }
+    else playMode('endless');
+  }
+  function openLanterns(tab = 0) {
+    sfx('open');
+    bookMod().then((b) => { if (mainOpen) b.openBook(ctx(), { f: { facts: lanternFacts(meta, save), slots: slotsNow(), aurora: auroraN(), open: openFor }, go: lanternGo, feast: startFeast, passport: openPassport }, tab); }).catch((e) => console.warn(e));
+  }
+  function drawStrip(n) {
+    const r = refs;
+    if (!r) return;
+    const f = lanternFacts(meta, save), s = fenerState();
+    const nx = pickNext(f, { pick: s?.pick, last: srcOfLast(lastGet()), visit: s?.visits | 0, slots: slotsNow(), open: openFor });
+    r.lsN.textContent = `${n}/${TOTAL}`;
+    r.lsFill.style.width = `${Math.min(100, n)}%`;
+    r.lsText.textContent = n <= 2 ? 'Büyük Tipi 100 feneri söndürdü. Yak, Şenlik başlasın!' : nx ? `Sıradaki: ${nx.text}` : 'Bütün fenerler yanıyor!';
+    r.lsText.classList.toggle('story', n <= 2);
+    r._sgFn = nx ? () => lanternGo(nx) : () => openLanterns();
+    r.lsGo.textContent = nx ? 'GİT' : '📖';
+  }
+  const calmMenu = () => mainOpen && !activePanel && !modalEl && !boxEl && !worldEl && !resultEl && !wheelEl && !chCard && !feastUi && !(refs && (refs._ftueBusy || refs.root.classList.contains('fm-starting')));
+  function lanternSync() {
+    const f = lanternFacts(meta, save), n = lanterns(f).n;
+    const s = fenerState() || setFener({ seen: 0, old: ftueRuns() >= 5 ? 1 : 0 });
+    if (flying) return;
+    const seen = Math.min(s.seen | 0, n);
+    if (litShown !== seen) { litShown = seen; cb.onLanterns?.({ n: seen, aurora: auroraN() }); }
+    drawStrip(seen);
+    const due = n > seen || CHAPTERS.some((c) => n >= c.at && !s.paid?.[c.at]);
+    if (due) { clearTimeout(fenerT); fenerT = setTimeout(lanternShow, 700); }
+  }
+  // the new lanterns fly in (only on a quiet lobby: never under a sheet or a card), then the chapter card
+  function lanternShow() {
+    if (!mainOpen || flying) return;
+    let lvUp = false; try { lvUp = meta.pendingLevelUps().length > 0 && ftueRuns() > 1; } catch { /* ignore */ }
+    if (!calmMenu() || lvUp) { clearTimeout(fenerT); fenerT = setTimeout(lanternShow, 1200); return; }
+    const n = lanterns(lanternFacts(meta, save)).n, s = fenerState(), from = Math.min(s?.seen | 0, n);
+    const landed = () => {
+      clearTimeout(flying); flying = 0;
+      if (!mainOpen) return;
+      litShown = n; drawStrip(n);
+      const summary = !!s?.old;
+      setFener({ seen: n, old: 0 });
+      const got = claimChapters(n, { save, meta, exists: inCatalog });
+      if (got.length || (summary && n > 0)) bookMod().then((b) => {
+        chCard = b.chapterCard(ctx(), got, { summary, n }, () => { chCard = null; if (n >= FEAST_AT && !fenerState()?.feast) startFeast(); else lanternSync(); });
+      }).catch((e) => console.warn(e));
+      else if (n >= FEAST_AT && !fenerState()?.feast) startFeast();
+    };
+    if (n <= from || !cb.onLanterns) return landed();
+    flying = setTimeout(landed, 14000);   // (a village that cannot animate still counts)
+    refs.lstrip.classList.add('lit');
+    cb.onLanterns({ n, from, aurora: auroraN() }, (k, done) => {
+      if (!flying) return;
+      drawStrip(k); sfx('confirm'); platform.haptic(done ? 'success' : 'light');
+      if (done) { confetti(24); refs?.lstrip.classList.remove('lit'); landed(); }
+    });
+  }
+  function startFeast() {
+    if (feastUi || !mainOpen) return;
+    const show = cb.onFeast?.();
+    feastUi = { close() {} };
+    let shown = null;
+    Promise.all([bookMod(), Promise.resolve(show).catch(() => null)]).then(([b, f]) => {
+      shown = f;
+      if (!mainOpen) { f?.stop(); feastUi = null; return; }
+      const f0 = lanternFacts(meta, save);
+      refs.root.classList.add('fm-feast');
+      const ui = b.feastCaptions(ctx(), { towns: f0.towns, mass: f0.mass, score: bestOf() }, () => { shown?.stop(); feastUi = null; refs?.root.classList.remove('fm-feast'); setFener({ feast: 1 }); if (mainOpen) updateMain(); });
+      feastUi = ui;
+    }).catch((e) => { console.warn(e); feastUi = null; });
   }
 
   function updateMain() {
@@ -2866,20 +2911,9 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
       ordered.slice(capR, capR + capL).forEach((c) => r.railL.appendChild(mk(c)));
     } catch { /* ignore */ }
 
-    // SIRADAKİ HEDEF: exactly ONE goal, always shown (claims are badges on BUGÜN, never a reason to hide the goal)
-    try {
-      const goal = nearGoal();
-      if (goal) {
-        r._sgFn = goal.fn;
-        r.sgoal.style.display = '';
-        r.sgoal.classList.remove('claim');
-        clear(r.sgoal);
-        const bar = el('span', 'sg-b'), fill = el('i');
-        fill.style.width = Math.round(goal.frac * 100) + '%';
-        bar.appendChild(fill);
-        add(r.sgoal, el('span', 'sg-t', 'HEDEF'), el('span', 'sg-n', goal.name), bar, el('span', 'sg-c', goal.txt || ''));
-      } else r.sgoal.style.display = 'none';
-    } catch { r.sgoal.style.display = 'none'; }
+    try { lanternSync(); } catch (e) { console.warn('[lantern]', e); }
+    // YILDIZ FIRTINASI: a small tag on MACERA (it is not the goal any more)
+    try { const sm = stormOf(); r.sMap.classList.toggle('storm', meta.level >= 8 && sm.ids.some((i) => !sm.got[i])); } catch { /* ignore */ }
     // İLK ADIMLAR celebration card (one combined toast on the next menu visit)
     try {
       const fsx = meta.firstSteps();
@@ -2905,14 +2939,6 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
     { const nn = shopNewCount(save); r.bShop.className = 'fm-bdg dot gold' + ((g && g.ready) || nn ? ' pulse' : ' off'); r.bShop.textContent = '!'; }
 
     try {
-      const got = meta.stamps().filter((x) => x.got).length;
-      let seen = 0;
-      try { seen = parseInt(localStorage.getItem('patpat.stampsSeen') || '0', 10) || 0; } catch { /* ignore */ }
-      const nw = Math.max(0, got - seen);
-      r.passBdg.textContent = nw ? String(nw) : '';
-      r.passBdg.className = `fm-bdg dot${nw ? ' pulse' : ' off'}`;
-    } catch { /* ignore */ }
-    try {
       const v = meta.village(), buy = v.slots.some((x) => x.open && x.cost && x.cost <= coins());
       r.vilBdg.className = 'fm-bdg dot gold' + (v.available || buy ? ' pulse' : ' off');
       r.vil.classList.toggle('hot', v.available);
@@ -2928,7 +2954,7 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
     r.bMis.className = `fm-bdg${unclaimed <= 0 ? ' off' : ''}`;
     // only ONE attention badge on the whole screen, by priority
     let shown = false;
-    for (const b of [r.bMis, r.boxBdg, r.vilBdg, r.bPow, r.bShop, r.passBdg, r.bCig]) {
+    for (const b of [r.bMis, r.boxBdg, r.vilBdg, r.bPow, r.bShop, r.bCig]) {
       if (!b) continue;
       if (b.classList.contains('off')) continue;
       if (!shown) { shown = true; continue; }
@@ -2978,7 +3004,7 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
       }
     };
     sh(r.crPill.el, 'gems'); sh(r.info, 'tasks'); sh(r.today, 'rails'); sh(r.railR, 'rails');
-    sh(r.vil, 'rails'); sh(r.sPass, 'pass'); sh(r.arena, 'arena');
+    sh(r.vil, 'rails'); sh(r.arena, 'arena');
     sh(r.sCig, 'cig'); sh(r.sMap, 'map'); sh(r.sShop, 'shop'); sh(r.sPow, 'shop'); sh(r.sMis, 'tasks');
     r.sCig.style.display = '';   // (ÇIĞ shows from the first menu, locked: a town to want)
     // one combined toast per unlock moment (run 1: the welcome card does the talking)
@@ -3443,6 +3469,8 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
     const set = notes.find((n) => n.kind === 'missionset');
     // one thing per visit: the welcome card, else the level-up screen, else one toast
     popped = false;
+    litShown = -1;
+    try { setFener({ visits: (fenerState()?.visits | 0) + 1 }); } catch { /* ignore */ }
     let lvUp = false; try { lvUp = meta.pendingLevelUps().length > 0 && ftueRuns() > 1; } catch { /* ignore */ }
     if (lvUp) popped = 'level';
     updateMain();
@@ -3460,6 +3488,8 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
 
   function hideMain() {
     mainOpen = false;
+    clearTimeout(fenerT); clearTimeout(flying); flying = 0;
+    chCard?.remove(); chCard = null; feastUi?.close();
     for (let i = toastQ.length - 1; i >= 0; i--) if (toastQ[i].menuOnly) toastQ.splice(i, 1); // menu-only banners never ride into a run
     try { for (const b of toastLayer.querySelectorAll('[data-menu]')) b.style.display = 'none'; } catch { /* ignore */ }
     clearTimeout(wheelT);
