@@ -1,7 +1,7 @@
 // KARTOPU ARENA - serverless room discovery (presence). Everybody who opens the online menu joins one well-known Trystero
 // room; hosts of PUBLIC rooms broadcast a tiny description every 2 s, browsers collect them and drop stale ones.
 // Loaded lazily (dynamic import) - never touched by single player. The actual game still runs over PeerJS (net.js).
-import { vPresence } from './validate.js';
+import { vPresence, vCall } from './validate.js';
 export const LOBBY_ROOM = 'patpat-arena-lobby-v1';
 const APP_ID = 'patpat-arena-presence';
 const STALE_MS = 6000, BEAT_MS = 2000, MAX_ROOMS = 40, MAX_PER_PEER = 2; // caps: a flooding peer cannot grow the list without bound
@@ -15,6 +15,8 @@ export class Presence {
     this.ok = false;
     this.failed = false;
     this.hostFn = null;
+    this.callFn = null; // () => { to, from, code, v } while waiting for a friend
+    this.onCall = null;
     this.room = null;
     this.act = null;
     this.timer = 0;
@@ -30,6 +32,8 @@ export class Presence {
       this.room = joinRoom({ appId: APP_ID }, LOBBY_ROOM);
       this.act = this.room.makeAction('rooms');
       this.act.onMessage = (d, meta) => this._onMsg(d, meta && meta.peerId);
+      this.callAct = this.room.makeAction('call');
+      this.callAct.onMessage = (d) => { const r = vCall(d); if (r && this.onCall) this.onCall(r); };
       this.room.onPeerJoin = (id) => { this._count(); this._beat(id); };
       this.room.onPeerLeave = (id) => {
         for (const [k, r] of this.rooms) if (r.peer === id) this.rooms.delete(k);
@@ -76,6 +80,8 @@ export class Presence {
   }
 
   _beat(target) {
+    const call = this.callAct && this.callFn && this.callFn();
+    if (call) { try { this.callAct.send(call, target ? { target } : undefined); } catch { /* ignore */ } }
     if (!this.act || !this.hostFn) return;
     const info = this.hostFn();
     if (!info) return;
@@ -84,6 +90,12 @@ export class Presence {
 
   /** become a public host: fn() returns the room description (or null to stay quiet) */
   announce(fn) { this.hostFn = fn; this._beat(); }
+
+  /** call one player by nickname until fn() returns null */
+  call(fn) { this.callFn = fn; this._beat(); }
+
+  /** my public room is over: tell the others at once */
+  retract(code) { this.hostFn = null; try { this.act && this.act.send({ code, gone: 1 }); } catch { /* ignore */ } }
 
   /** open rooms, fullest-non-full first */
   list(version) {
@@ -99,7 +111,7 @@ export class Presence {
     this.dead = true;
     clearInterval(this.timer);
     if (this.hostFn && this.act) { const i = this.hostFn(); if (i) { try { this.act.send({ code: i.code, gone: 1 }); } catch { /* ignore */ } } }
-    this.hostFn = null;
+    this.hostFn = this.callFn = null;
     const r = this.room;
     setTimeout(() => { try { r && r.leave(); } catch { /* ignore */ } }, 200);
   }

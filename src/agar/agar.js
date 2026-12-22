@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { VERSION, MAX_HUMANS, NET_LOCAL, pickRival } from './proto.js';
-import { LIM, QUICK_CHAT, cleanText } from './validate.js';
+import { LIM, QUICK_CHAT, cleanText, cleanName, nickKey, pairCode } from './validate.js';
 import { Terrain, NICE, NDEEP, NRAMP, NPAD, PAD_R, PAD_T, PAD_CD } from './terrain.js';
 import { generateNames, BOT_CHAT, RIVALS } from './names.js';
 import { Town } from './town.js';
@@ -21,7 +21,7 @@ const SKIN_COL = new Map(SKINS.map((k) => [k.id, parseInt(String((k.preview && (
 import { ArenaProps, TIER_NAMES, TIER_HINT, tierOfM } from './props.js';
 import { meta } from '../meta.js';
 import { lanternLine } from '../lanternui.js';
-import { t } from '../i18n.js';
+import { t, KEYS } from '../i18n.js';
 import { takeArenaInvite, arenaInviteUrl } from './invite.js';
 import { SPD, EAT_K, KR, MATCH_T, speedFor, camLz, boostFor, pullOf, suckReach, tireMul, RING_AT, RING_K, RING_WARN, RAIN_FIRST, RAIN_GAP, RAIN_NEAR } from './chase.js';
 const hyp = (x, z) => Math.sqrt(x * x + z * z); // Math.hypot boxed its result (~20 KB/frame in think/simulate)
@@ -35,7 +35,6 @@ const PERS_PROP = [1.2, 1.3, 1.4, 0.6, 1.2, 1.3]; // lower = prefers props over 
 // ------------------------------------------------------------------ constants
 let R = LIM.R; // playable radius of the current map (setMap; LIM.R is the widest there is)
 const CAP = LIM.CAP; // max live cells
-const NFACE = 6; // balls with a face at once
 const NOWN = LIM.NOWN; // owners (players + bots): up to 8 humans, the rest are bots
 const FOOD = LIM.FOOD, SPARE = LIM.SPARE, FT = FOOD + SPARE; // permanent pellets + slots for boost-trail pellets
 const NVIR = LIM.NVIR, NPUP = LIM.NPUP; // shared with validate.js (network message bounds)
@@ -61,6 +60,8 @@ const HIDE_D = 60; // awnings hide a ball from anyone further than this
 const CURRENT = 0.4, FLOW_CAP = 1.35; // BOĞAZ current / KÜRE tilt: share of a ball's own speed; own speed + current never passes FLOW_CAP
 const TIP_KEY = 'patpat.agar.tip';
 const BEST_KEY = 'patpat.agar.best', XP_KEY = 'patpat.agar.xp', NICK_KEY = 'patpat.agar.nick';
+const FRIENDS_KEY = 'patpat.agar.friends';
+const SEARCH_MS = 7000, MERGE_MS = 60000;   // a search looks this long for a room with people; a lonely new room keeps looking this long
 const NET_OK_KEY = 'patpat.agar.netok'; // first-use online notice acknowledged
 const BTY_KEY = 'patpat.agar.bty', BTY_PAY = 30; // KRAL AVI: per-match bounty, picked by the solo match counter; pays snowflakes + one KÜRSÜ ÖDÜLÜ tick
 const BTY = [['Rakibini 2 kez yut', 2], ['Tacı 30 sn tut', 30], ['Bir kale ele geçir', 1]];
@@ -73,7 +74,7 @@ const PUP_TYPES = [
 ];
 const MS = [100, 250, 500, 1000];
 const WAKE = 24, WAKE_S = 0.45;
-const MY_RIM = 0x12a594; // the player's own colour: rim and ground ring. No bot is tinted in it
+const MY_RIM = 0xffb400; // the player's own colour: rim and ground ring. No bot is tinted in it
 const BOT_TINTS = [0xff9e8a, 0xffc766, 0xb9a2ff, 0xff9fd0, 0xbfe06a, 0x8fb4ff, 0xffe45c, 0xd8b08c]; // classic-skin bots
 // the banner under the minimap: one message at a time. P_DANGER (death, ring) > P_EVENT > P_SWALLOW > P_MINOR (streak, ranks, tips)
 const P_DANGER = 3, P_EVENT = 2, P_SWALLOW = 1, P_MINOR = 0, BANNER_MS = 2200, FEED_S = 3, MINOR_GAP = 4, TURN = 4; // TURN: rad/s a grazing bot's heading swings at
@@ -192,7 +193,7 @@ export class AgarMode {
     this.state = 'title'; // title | lobby | play | dead
     this.mp = null; // null | 'host' | 'client'
     this.net = null;
-    this.presence = null; this._tok = 0; this.privRoom = false; this.humans = 1;
+    this.presence = null; this._tok = 0; this.badRooms = new Set(); this.callMute = new Set(); this.privRoom = false; this.humans = 1;
     this.me = 0;
     this.time = 0;
     this.nick = (lsGet(NICK_KEY, '') || '').slice(0, 12);
@@ -760,6 +761,12 @@ export class AgarMode {
       }
       p.x = bx; p.z = bz;
     }
+    const pal = this.net?.friend && o.human && o.id !== this.me && this.owners[this.me];      // (a friend starts next to you, not somewhere on a huge map)
+    if (pal && pal.alive) for (let t = 0, a = Math.random() * 6.28; t < 12; t++, a += 0.55) {
+      const d = pal.maxR * 2 + 22, x = pal.cx + Math.cos(a) * d, z = pal.cz + Math.sin(a) * d;
+      if (hyp(x, z) > R - 20 || this.props.blockedAt(x, z, 4)) continue;
+      p.x = x; p.z = z; break;
+    }
     if (this.terrain.walls) this.terrain.free(p, KR * Math.sqrt(m) + 1);
     this.newCell(o, p.x, p.z, m);
     this.props.clearStuck(o.id);
@@ -790,6 +797,7 @@ export class AgarMode {
 
   playSolo() {
     if (this.mp) return;
+    this.stopPresence();
     this.deaths = 0; this.bestStreak = 0; this.kStreak = 0; this.chainPts = 0;
     this.startMatch();
     this.state = 'play';
@@ -873,6 +881,25 @@ export class AgarMode {
   retireMe() {
     for (let i = 0; i < CAP; i++) { const c = this.cells[i]; if (c.on && c.o === this.me) c.on = false; }
     const o = this.owners[this.me]; o.alive = false; o.wasAlive = false; o.shield = 0; o.cellN = 0;
+  }
+
+/** online: the other people stay findable, an arrow with the name at the screen edge while their ball is out of view (nearest three) */
+  matesTick(me) {
+    const M = this.mates || (this.mates = []);
+    let n = 0;
+    if (this.mp && this.state === 'play' && me.alive) {
+      const far = (o) => (o.cx - me.cx) ** 2 + (o.cz - me.cz) ** 2;
+      for (const o of this.owners.filter((q) => q !== me && !q.bot && q.alive && q.hideT <= 0).sort((a, b) => far(a) - far(b)).slice(0, 3)) {
+        const dx = o.cx - this.camX, dz = o.cz - this.camZ, asp = this.sz.x / Math.max(1, this.sz.y);
+        if (Math.abs(dx) < this.camH * 0.62 * asp && Math.abs(dz) < this.camH * 0.62) continue;      // on screen
+        let e = M[n]; if (!e) { e = M[n] = document.createElement('div'); e.className = 'ag-town ag-mate'; e.innerHTML = '<i>▲</i><b></b>'; this.hud.root.appendChild(e); }
+        const a = Math.atan2(dx, -dz), deg = Math.round(a * 19.1) * 3, key = deg + o.name; n++;
+        if (e._k === key) continue;
+        e._k = key; e.style.display = 'block'; e.style.left = (50 + Math.sin(a) * 36).toFixed(1) + '%'; e.style.top = (50 - Math.cos(a) * 30).toFixed(1) + '%';
+        e.firstChild.style.transform = 'rotate(' + deg + 'deg)'; e.lastChild.textContent = o.name;
+      }
+    }
+    for (; n < M.length; n++) if (M[n]._k) { M[n]._k = ''; M[n].style.display = 'none'; }
   }
 
   respawnMe() {
@@ -2559,7 +2586,7 @@ export class AgarMode {
     this.closedShown = false;
     if (this.pick && !this.mp && this.state === 'title') this.setMap(this.pick); // (back from a room on another map)
     const c = this.card('', () => this.exit());
-    c.classList.add('ag-title');
+    c.classList.add('ag-title'); this.screenEl.dataset.idle = '1';
     const logo = document.createElement('div'); logo.className = 'ag-logo'; logo.innerHTML = 'KARTOPU<br>ARENA'; c.appendChild(logo);
     const o = this.owners[this.me];
     const ball = document.createElement('div'); ball.className = 'ag-ball';
@@ -2569,11 +2596,15 @@ export class AgarMode {
       const sk = sid ? SKINS.find((k) => k.id === sid) : null;
       if (sk && sk.preview && sk.preview.a) { hex = sk.preview.b || sk.preview.a; ball.style.setProperty('--ba', sk.preview.a); }
     } catch { /* ignore */ }
-    ball.style.setProperty('--bc', hex); ball.innerHTML = '<i class="l"></i><i class="r"></i><s class="l"></s><s class="r"></s><u></u>'; c.appendChild(ball);
+    ball.style.setProperty('--bc', hex);  c.appendChild(ball);
     const s = document.createElement('div'); s.className = 'ag-sub'; s.textContent = this.best > 0 ? 'Büyü, yut, hayatta kal! Rekor kütle: ' + fmtM(this.best) + ' · Seviye ' + lvlOf(this.xp) : '4:00 içinde en büyük ol'; c.appendChild(s);   // (no dead 'best mass 0': the goal instead)
     if (this.pick) this.mapChips(c);
     this.btn(c, '▶ OYNA', () => { this.ensureNick(); this.playSolo(); }, 'go'); // offline vs bots: the one obvious action
-    if (!NET_LOCAL) this.btn(c, '🌐 ÇEVRİMİÇİ', () => this.onlineGate(() => this.onlineScreen()), 'blue');
+    if (!NET_LOCAL) {
+      this.btn(c, '⚡ OYUNCU ARA', () => this.onlineGate(() => this.quickPlay()), 'blue');
+      this.btn(c, '👫 ARKADAŞLA OYNA', () => this.onlineGate(() => this.friendScreen()), 'blue');
+      if (lsGet(NET_OK_KEY, '') === '1') this.ensurePresence();   // (the lobby takes seconds to connect: ready before the first tap, and a friend's call reaches this screen)
+    }
   }
 
   /** the map choice: the title card previews the chosen map behind itself; locked maps say at which level they open */
@@ -2646,12 +2677,85 @@ export class AgarMode {
       const { Presence } = await import('./lobby.js');
       if (this.disposed) return null;
       this.presence = new Presence(() => this.onPresence());
+      this.presence.onCall = (r) => this.onCall(r);
     }
     const p = this.presence;
     p.start();
     return p;
   }
-  onPresence() { if (this._brRender) this._brRender(); }
+  onPresence() { if (this._brRender) this._brRender(); this.mergeRooms(); }
+
+  /** two players searched at the same moment and each opened a room: the one still alone moves over (more people win, else the smaller code) */
+  mergeRooms() {
+    const n = this.net, p = this.presence;
+    if (!n || !p || !n.quickT || n.role !== 'host' || n.dead || n.clients.size || performance.now() - n.quickT > MERGE_MS) return;
+    const r = p.list(VERSION).find((x) => x.code !== n.code && x.n < x.max && !this.badRooms.has(x.code) && (x.n > 1 || x.code < n.code));
+    if (!r) return;
+    p.retract(n.code);
+    this.resetToMenu();
+    this.doJoin(r.code, () => { this.badRooms.add(r.code); this.quickPlay(); });
+  }
+
+  // ---- friends: both type the other's nickname and meet in the same private room; a friend who only has the Arena open gets a call
+  friendScreen(msg) {
+    if (NET_LOCAL) { this.showTitle(); return; }
+    this._tok++; this.closedShown = false;
+    this.ensurePresence();
+    const c = this.card('ARKADAŞLA OYNA', () => this.showTitle()), label = (txt) => { const s = document.createElement('div'); s.className = 'ag-sub'; s.textContent = txt; c.appendChild(s); };
+    let known = []; try { known = JSON.parse(lsGet(FRIENDS_KEY, '[]')).map((x) => cleanName(x, '')).filter(Boolean).slice(0, 4); } catch { /* ignore */ }
+    this.screenEl.dataset.idle = '1';
+    label('Senin adın'); this.nickInput(c);
+    label('Arkadaşının adı');
+    const inp = document.createElement('input'); inp.className = 'ag-inp'; inp.maxLength = 12; inp.placeholder = t('Arkadaşının adı'); inp.autocomplete = 'off'; inp.value = known[0] || ''; c.appendChild(inp);
+    if (known.length > 1) {
+      const row = document.createElement('div'); row.className = 'ag-friends'; c.appendChild(row);
+      for (const f of known) this.btn(row, f, () => { inp.value = f; }, 'blue');
+    }
+    const st = this.statusEl(c); st.textContent = msg || 'Arkadaşın da Arena\'yı açıp senin adını yazsın: aynı odada buluşursunuz.';
+    const go = () => {
+      const f = cleanName(inp.value, '');
+      if (!nickKey(f)) { st.textContent = 'Arkadaşının adını yaz.'; inp.focus(); return; }
+      if (nickKey(f) === nickKey(this.ensureNick())) { st.textContent = 'Bu senin adın. Arkadaşının adını yaz.'; return; }
+      lsSet(FRIENDS_KEY, JSON.stringify([f, ...known.filter((x) => nickKey(x) !== nickKey(f))].slice(0, 4)));
+      this.retry = 0; this.playWith(f);
+    };
+    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
+    this.btn(c, '👫 BİRLİKTE OYNA', go, 'go');
+    const g = document.createElement('div'); g.className = 'ag-grid'; c.appendChild(g);
+    this.btn(g, '🔑 KODLA KATIL', () => this.joinScreen(), 'blue');
+    this.btn(g, '🌐 AÇIK ODALAR', () => this.openBrowser(), 'blue');
+  }
+
+  async playWith(friend) {
+    const tok = ++this._tok, key = nickKey(friend), back = () => this.friendScreen(), c = this.card('ARKADAŞLA OYNA');
+    this.seek = { key, tok };
+    const st = this.statusEl(c); st.textContent = friend + ' aranıyor...';
+    this.btn(c, 'İPTAL', () => { this._tok++; back(); });
+    const p = await this.ensurePresence(), t0 = performance.now();
+    while (p && !p.failed && performance.now() - t0 < 2500) {      // already in an open room of their own? go there
+      if (tok !== this._tok || this.disposed) return;
+      const r = p.list(VERSION).find((x) => nickKey(x.host) === key && x.n < x.max);
+      if (r) { this.doJoin(r.code, back); return; }
+      await new Promise((res) => setTimeout(res, 250));
+    }
+    if (tok === this._tok && !this.disposed) this.createRoom(false, friend);
+  }
+
+  /** a friend calls this nickname (menus only, never over a match or while typing) */
+  onCall(r) {
+    if (this.state !== 'title' || this.net || r.v !== VERSION || !this.nick || r.to !== nickKey(this.nick) || this.callMute.has(nickKey(r.from)) || document.activeElement?.tagName === 'INPUT') return;
+    if (this.seek && this.seek.tok === this._tok) {      // looking for a friend myself: when it is this one, go straight in (a card would stop the search)
+      if (this.seek.key === nickKey(r.from)) this.doJoin(r.code, () => this.friendScreen());
+      return;
+    }
+    if (!this.screenEl?.dataset.idle) return;      // (only over a resting menu: while a room is being opened or joined a card would cancel it)
+    this._tok++;
+    const no = () => { this.callMute.add(nickKey(r.from)); this.showTitle(); }, c = this.card('ARKADAŞIN ÇAĞIRIYOR', no);
+    const b = document.createElement('div'); b.className = 'ag-caller'; b.textContent = '👫 ' + r.from; c.appendChild(b);
+    this.audio?.ui?.('confirm');
+    this.btn(c, 'KATIL', () => this.doJoin(r.code, () => this.showTitle()), 'go');
+    this.btn(c, 'ŞİMDİ DEĞİL', no);
+  }
 
   // ---- host: public (default) or private room, starts playing immediately
   hostScreen() {
@@ -2670,9 +2774,10 @@ export class AgarMode {
     this.btn(c, 'KUR VE OYNA', () => this.createRoom(!this.privRoom), 'go');
   }
 
-  async createRoom(pub) {
+  /** friend: a private room both sides can work out from the two nicknames; when it already exists, the friend is there: join */
+  async createRoom(pub, friend) {
     if (NET_LOCAL) return;
-    const nick = this.ensureNick();
+    const nick = this.ensureNick(), fixed = friend ? pairCode(nick, friend) : null;
     const tok = ++this._tok;
     const c = this.card('ODA KURULUYOR');
     const st = this.statusEl(c); st.textContent = 'Oda açılıyor...';
@@ -2686,20 +2791,31 @@ export class AgarMode {
         onLate: (id, rec) => this.lateJoin(id, rec),
         onClosed: () => { /* host side: nothing */ },
       });
-      const code = await this.net.host(nick);
+      const code = await this.net.host(nick, fixed);
       if (this.disposed || tok !== this._tok) { this.closeNet(); return; }
-      this.net.pub = !!pub;
+      this.net.pub = !!pub; this.net.friend = !!friend;
       if (this.pick) this.setMap(this.pick);
       this.hostStart();
-      if (pub) this.announceRoom(); else this.stopPresence();
-      this.toast(pub ? '🌐 Herkese açık oda kuruldu · ' + code : '🔒 Özel oda · kod: ' + code);
+      if (pub) { if (pub === 'quick') this.net.quickT = performance.now(); this.announceRoom(); } else if (friend) this.callFriend(friend); else this.stopPresence();
+      this.toast(friend ? friend + ' bekleniyor · o gelene kadar botlarla ısın' : pub === 'quick' ? 'Oyuncu bekleniyor · gelince aynı maçta olacaksınız' : pub ? '🌐 Herkese açık oda kuruldu · ' + code : '🔒 Özel oda · kod: ' + code);
     } catch (e) {
       this.closeNet();
       if (tok !== this._tok) return;
+      if (fixed && e && e.type === 'unavailable-id') { this.doJoin(fixed, () => { if (this.retry++ < 2) this.playWith(friend); else this.friendScreen('Oda şu an açılamadı, birkaç saniye sonra tekrar dene.'); }); return; }
       const c2 = this.card('ODA KURULAMADI');
       const s2 = this.statusEl(c2); s2.textContent = 'İnternet bağlantını kontrol et ve tekrar dene.';
       this.btn(c2, 'GERİ', () => this.showTitle());
     }
+  }
+
+  async callFriend(friend) {
+    const p = await this.ensurePresence(), n = this.net;
+    if (!p || !n) return;
+    p.call(() => {
+      if (this.net !== n || n.dead) return null;
+      if (n.clients.size) { setTimeout(() => this.stopPresence(), 0); return null; }      // they are here
+      return { to: friend, from: n.nick, code: n.code, v: VERSION };
+    });
   }
 
   async announceRoom() {
@@ -2773,17 +2889,20 @@ export class AgarMode {
     this.ensureNick();
     const tok = ++this._tok;
     this.closedShown = false;
-    const c = this.card('HIZLI OYNA');
-    const st = this.statusEl(c); st.textContent = 'Oda aranıyor...';
+    const c = this.card('OYUNCU ARANIYOR');
+    const st = this.statusEl(c); st.textContent = 'Oyuncu aranıyor...';
+    this.btn(c, '🤖 BOTLARLA BAŞLA', () => { this._tok++; this.playSolo(); }, 'blue');
     this.btn(c, 'İPTAL', () => { this._tok++; this.showTitle(); });
     const p = await this.ensurePresence();
     if (!p || tok !== this._tok) return;
-    const t0 = performance.now();
+    const today = mapOfDay(this.playerLv), t0 = performance.now(); let okT = 0;
     const step = () => {
       if (tok !== this._tok || this.disposed) return;
-      const today = mapOfDay(this.playerLv), open = p.list(VERSION).filter((r) => r.n < r.max).sort((a, b) => (b.map === today) - (a.map === today)); // today's map first
-      if (open.length) { st.textContent = open[0].name + ' odasına giriliyor...'; this.doJoin(open[0].code, () => this.openBrowser()); return; }
-      if (p.failed || performance.now() - t0 > 3000) { st.textContent = 'Açık oda yok, yenisi kuruluyor...'; if (this.pick) this.pick = today; this.createRoom(true); return; }
+      const now = performance.now(), open = p.list(VERSION).filter((r) => r.n < r.max && !this.badRooms.has(r.code)); // fullest room first: go where the people are
+      if (open.length) { const r = open[0]; st.textContent = r.name + ' odasına giriliyor...'; this.doJoin(r.code, () => { this.badRooms.add(r.code); this.quickPlay(); }); return; }
+      if (p.ok && !okT) okT = now;
+      if (p.failed || (okT && now - okT > SEARCH_MS) || now - t0 > SEARCH_MS * 1.6) { st.textContent = 'Açık oda yok, yenisi kuruluyor...'; if (this.pick) this.pick = today; this.createRoom('quick'); return; }
+      st.textContent = p.online > 1 ? 'Oyuncu aranıyor... 🟢 ' + p.online + ' çevrimiçi' : 'Oyuncu aranıyor...';
       setTimeout(step, 300);
     };
     step();
@@ -2965,16 +3084,15 @@ export class AgarMode {
       this.pushFeed(nm + ' oyuna katıldı');
     });
     this.fdn = 0; this.fd.fill(0);
-    const food = new Array(FOOD * 2);
-    for (let i = 0; i < FOOD; i++) { food[i * 2] = Math.round(this.fx[i] * 10); food[i * 2 + 1] = Math.round(this.fz[i] * 10); }
+    const food = this.foodPositions();
     const own = this.owners.map((o) => [o.name, o.col, o.human ? 1 : 0, o.skin, o.trail]);
-    ids.forEach((id, k) => this.net.sendTo(id, { t: 'start', map: this.mapId, me: k + 1, owners: own, food, fc: this.foodColors(), seed: this.seed, pd: this.props.deadList() }));
+    ids.forEach((id, k) => this.net.sendTo(id, { t: 'start', map: this.mapId, me: k + 1, owners: own, food, fc: this.foodColors(), seed: this.seed, pd: Uint32Array.from(this.props.deadList()) }));
     this.state = 'play';
     this.lastLevel = lvlOf(this.xp);
     this.pushFeed('Oda açıldı - katılmak serbest!');
   }
 
-  foodColors() { const a = new Array(FOOD); for (let i = 0; i < FOOD; i++) a[i] = this.fcol[i]; return a; }
+  foodColors() { const a = new Uint32Array(FOOD); for (let i = 0; i < FOOD; i++) a[i] = this.fcol[i]; return a; }
 
   /** a human connected while the match is running: he takes over the smallest bot slot as a fresh small ball */
   lateJoin(id, rec) {
@@ -2999,14 +3117,14 @@ export class AgarMode {
     this.setName(slot, nm, false);
     this.spawnOwner(slot, 24);
     const own = this.owners.map((o) => [o.name, o.col, o.human ? 1 : 0, o.skin, o.trail]);
-    this.net.sendTo(id, { t: 'start', map: this.mapId, me: slot.id, owners: own, food: this.foodPositions(), fc: this.foodColors(), seed: this.seed, pd: this.props.deadList() });
+    this.net.sendTo(id, { t: 'start', map: this.mapId, me: slot.id, owners: own, food: this.foodPositions(), fc: this.foodColors(), seed: this.seed, pd: Uint32Array.from(this.props.deadList()) });
     this.net.broadcast({ t: 'own', i: slot.id, n: slot.name, c: slot.col, h: 1, sk: slot.skin, tr: slot.trail });
-    this.pushFeed(nm + ' oyuna katıldı');
+    this.pushFeed(nm + ' oyuna katıldı'); this.toast('👋 ' + nm + ' oyuna katıldı', BANNER_MS, P_EVENT);
     return true;
   }
 
   foodPositions() {
-    const food = new Array(FOOD * 2);
+    const food = new Int16Array(FOOD * 2);      // (binary: the packer recurses once per item of a plain list, so one this long overflowed its stack and was never sent)
     for (let i = 0; i < FOOD; i++) { food[i * 2] = Math.round(this.fx[i] * 10); food[i * 2 + 1] = Math.round(this.fz[i] * 10); }
     return food;
   }
@@ -3035,8 +3153,9 @@ export class AgarMode {
     const c = S.c; c.length = 0;
     for (let i = 0; i < CAP; i++) { const q = this.cells[i]; if (q.on) c.push(i, q.o, Math.round(q.x * 10) / 10, Math.round(q.z * 10) / 10, Math.round(q.m * 10) / 10); }
     const fd = S.fd; fd.length = 0;
-    for (let k = 0; k < this.fdn; k++) { const i = this.fdl[k]; fd.push(i, Math.round(this.fx[i] * 10), Math.round(this.fz[i] * 10), this.fv[i], this.fcol[i]); this.fd[i] = 0; }
-    this.fdn = 0;
+    const fn = Math.min(this.fdn, 400);      // (the rest follows in the next snapshots: a pellet rain must not overflow the packer)
+    for (let k = 0; k < fn; k++) { const i = this.fdl[k]; fd.push(i, Math.round(this.fx[i] * 10), Math.round(this.fz[i] * 10), this.fv[i], this.fcol[i]); this.fd[i] = 0; }
+    this.fdl.copyWithin(0, fn, this.fdn); this.fdn -= fn;
     for (let i = 0; i < this.forts.length; i++) { const f = this.forts[i]; S.fk[i * 2] = f.own; S.fk[i * 2 + 1] = Math.round(f.prog * 100); }
     const hd = S.hd; hd.length = 0;
     for (let i = 0; i < NOWN; i++) if (this.owners[i].hideT > 0) hd.push(i);
@@ -3255,9 +3374,7 @@ export class AgarMode {
     const H = this.camH, hx = H * (0.85 * asp + 0.12) * 1.15 + 25, zmin = this.camZ - 0.95 * H - 25, zmax = this.camZ + 0.62 * H + 25;
     this.renderFood(me, H, hx, zmin, zmax);
     this.renderEj(dt);
-    this.faceBegin();
     this.renderCells(dt, H, hx, zmin, zmax);
-    this.faceEnd(dt);
     this.trails.build(this.time, cells, this.camX, this.camZ, hx, zmin, zmax);
     this.props.render(this.camX, this.camH, hx, zmin, zmax, cells, owners, me, this.camZ);
     this.town.render(dt);
@@ -3418,7 +3535,6 @@ export class AgarMode {
       const sq = o.boostT > 0, bk = c.bt > 0 ? Math.sin(Math.min(1, c.bt / 0.24) * Math.PI) * 0.2 : 0; // bump: short squash
       const pp = c.pop > 0 ? 1 + Math.sin(Math.min(1, c.pop / 0.3) * Math.PI) * 0.2 : 1; // swallow pop
       const sx = (sq ? r * 1.12 : r) * (1 + bk * 0.6) * pp, sy = (sq ? r * 0.8 : r) * (1 - bk) * pp;
-      if (this.faces && (o.skin === 'classic' || o.boss || this.skinPool.get(o.skin)?.skin.face)) this.faceCand(i, c, o, sx, sy);
       const se = this.skinEntry(o.boss ? 'classic' : o.skin), k16 = se.n++;
       wmq(se.mesh.instanceMatrix.array, k16 * 16, c.x, sy, c.z, sx, sy, sx, c.qx, c.qy, c.qz, c.qw);
       if (se.skin.upright) wm(se.mesh.instanceMatrix.array, k16 * 16, c.x, sy, c.z, sx);   // (an upright toy does not tumble)
@@ -3443,50 +3559,6 @@ export class AgarMode {
     for (let k = 0; k < this.skinList.length; k++) { const e = this.skinList[k]; // one update() per skin id per frame
       e.mesh.count = e.n; e.mesh.visible = e.n > 0;
       if (e.n > 0) { e.mesh.instanceMatrix.needsUpdate = true; if (e.mesh.instanceColor) e.mesh.instanceColor.needsUpdate = true; if (e.skin.update) { try { e.skin.update(dt, this.time, e.mesh, IDLE_RX); } catch (er) { e.skin.update = null; } } }
-    }
-  }
-
-  // ---- snowball faces: candidates are picked while the cells are drawn (player first, then the biggest on screen), expressions follow the neighbours
-  faceBegin() {
-    if (!this.fm) { if (!this._faceAsk) { this._faceAsk = 1; import('../ballface.js').then((m) => { this.fm = m; }).catch(() => {}); } return; }   // (a lazy chunk)
-    if (!this.faces) {   // (built on the first drawn frame, not in the constructor: THREE objects draw UUIDs from Math.random, which the seeded Arena sims count on)
-      this.faces = new this.fm.BallFace(NFACE); this._scene.add(this.faces.mesh); this.faces.mesh.visible = true;
-      this.fn = 0; this.fkp = 1; this.fci = new Int16Array(NFACE).fill(-1); this.fsc = new Float32Array(NFACE); this.fgo = new Float32Array(NFACE * 2); this.fown = new Int16Array(NFACE).fill(-1); this.fmap = new Int16Array(NFACE); this.fuse = new Uint8Array(NFACE); this.fcd = new Uint8Array(NFACE);
-    }
-    const cam = this._camera; this.fn = 0; this.fkp = (this.sz.y || 1) / (2 * Math.tan(cam.fov * 0.00872665)); cam.updateMatrixWorld(); }
-  faceCand(i, c, o, sx, sy) {
-    if (o.hideT > 0) return;
-    const cp = this._camera.position, me = c.o === this.me, px = sx * this.fkp / Math.max(1, Math.hypot(cp.x - c.x, cp.y - sy, cp.z - c.z));   // radius on screen (css px)
-    if (px < (me ? 9 : 17)) return;   // too small to read: no face
-    const sc = me ? 1e9 : px, S = this.fsc;
-    let k = this.fn;
-    if (k < NFACE) this.fn++; else { k = 0; for (let q = 1; q < NFACE; q++) if (S[q] < S[k]) k = q; if (S[k] >= sc) return; }
-    this.fci[k] = i; S[k] = sc; this.fgo[k * 2] = sx; this.fgo[k * 2 + 1] = sy;
-  }
-  faceEnd(dt) {
-    if (!this.faces) return;
-    const FACE = this.fm.ID, F = this.faces, cells = this.cells, owners = this.owners, cam = this._camera, e = cam.matrixWorld.elements, use = this.fuse, cd = this.fcd, own = this.fown;
-    use.fill(0); cd.fill(0);
-    for (let k = 0; k < this.fn; k++) for (let j = 0; j < NFACE; j++) if (own[j] === this.fci[k] && !use[j]) { use[j] = 1; cd[k] = 1; this.fmap[k] = j; break; }
-    for (let k = 0; k < this.fn; k++) if (!cd[k]) for (let j = 0; j < NFACE; j++) if (!use[j]) { use[j] = 1; own[j] = this.fci[k]; this.fmap[k] = j; F.f[j].eUntil = 0; break; }
-    for (let j = 0; j < NFACE; j++) if (!use[j]) { own[j] = -1; F.hide(j); }
-    for (let k = 0; k < this.fn; k++) {
-      const j = this.fmap[k], c = cells[this.fci[k]], o = owners[c.o], sx = this.fgo[k * 2], sy = this.fgo[k * 2 + 1];
-      // the nearest bigger ball scares, the nearest smaller one makes it hungry; the eyes follow whichever it is (else the way it rolls)
-      let tb = null, tbd = 1e9, pr = null, prd = 1e9;
-      for (let q = 0; q < CAP; q++) {
-        const d = cells[q]; if (!d.on || d.o === c.o || owners[d.o].hideT > 0) continue;
-        const dx = d.x - c.x, dz = d.z - c.z, dd = dx * dx + dz * dz;
-        if (d.m > c.m * 1.25) { if (dd < tbd) { tbd = dd; tb = d; } } else if (c.m > d.m * 1.25 && dd < prd) { prd = dd; pr = d; }
-      }
-      const rr = Math.max(c.r, sx);
-      const scared = tb && tbd < (rr * 3.2 + tb.r) ** 2, hungry = !scared && pr && prd < (rr * 4 + pr.r) ** 2, tg = scared ? tb : hungry ? pr : null;
-      let gx = 0, gy = 0;
-      if (tg) { const dx = tg.x - c.x, dz = tg.z - c.z, l = Math.hypot(dx, dz) || 1; gx = (dx * e[0] + dz * e[2]) / l; gy = (dx * e[4] + dz * e[6]) / l }   // (the eyes look AT the danger / the prey)
-      else { const l = Math.hypot(c.vx, c.vz) || 1, m = Math.min(1, l * 0.08); gx = (c.vx * e[0] + c.vz * e[2]) / l * m; gy = (c.vx * e[4] + c.vz * e[6]) / l * m; }
-      if (c.pop > 0.05) F.emote(j, FACE.yum, 0.45, 2);
-      F.step(j, dt, scared ? FACE.scared : hungry ? FACE.hungry : o.boss || o.boostT > 0 ? FACE.determined : FACE.idle, gx, gy);
-      F.place(j, c.x, sy, c.z, sx, sy, sx, cam);
     }
   }
 
@@ -3789,7 +3861,7 @@ export class AgarMode {
     if (this.state === 'play' && !this.tipDone) {
       if (this.tipT === 0 && (parseInt(lsGet(TIP_KEY, '0'), 10) || 0) >= 2) this.tipDone = true;
       else {
-        if (this.tipT === 0) { this.toast('Sürükle: yön · küçüğü ye, büyükten kaç', BANNER_MS, P_EVENT); lsSet(TIP_KEY, String((parseInt(lsGet(TIP_KEY, '0'), 10) || 0) + 1)); if (lsGet(TIP_KEY + '.v', '') !== '1') { lsSet(TIP_KEY + '.v', '1'); this.toast('❄ Buz dikeni büyükleri böler', BANNER_MS, P_MINOR); } }
+        if (this.tipT === 0) { this.toast(KEYS ? 'Fareyle yön ver · küçüğü ye, büyükten kaç' : 'Sürükle: yön · küçüğü ye, büyükten kaç', BANNER_MS, P_EVENT); lsSet(TIP_KEY, String((parseInt(lsGet(TIP_KEY, '0'), 10) || 0) + 1)); if (lsGet(TIP_KEY + '.v', '') !== '1') { lsSet(TIP_KEY + '.v', '1'); this.toast('❄ Buz dikeni büyükleri böler', BANNER_MS, P_MINOR); } }
         this.tipT += dt;
         if (this.tipT >= 30) this.tipDone = true;
       }
@@ -3804,7 +3876,7 @@ export class AgarMode {
       }
       h.arrow.style.opacity = this.arrOn ? '0.9' : '0'; h.arrow.style.transform = 'rotate(' + (this.arrAng || 0) + 'rad)';
     } else if (this.arrOn) { this.arrOn = false; h.arrow.style.opacity = '0'; }
-    this.bannerTick();
+    this.bannerTick(); this.matesTick(me);
     if (this.feedDirty || this.hudT <= 0) {
       // first 10 s of a run: no chat / kill feed, only the steer hint
       for (let i = 0; i < 2; i++) { const f = this.feed[i + 2], e = h.feeds[i]; const on = f.until > this.time && this.time - me.t0 >= 10; if (e._t !== f.t || e._on !== on) { e.textContent = on ? f.t : ''; e.style.opacity = on ? '1' : '0'; e._t = f.t; e._on = on; } }

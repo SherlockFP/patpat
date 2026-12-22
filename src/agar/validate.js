@@ -40,6 +40,22 @@ export const cleanName = (s, fb) => cleanText(s, 12, fb === undefined ? 'Yeti' :
 const ID = /^[A-Za-z0-9_-]{1,24}$/;
 const cleanId = (s) => (typeof s === 'string' && ID.test(s) ? s : 'classic');
 export const CODE_RE = /^[A-HJ-NP-Z2-9]{5}$/;
+export const CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+/** two spellings of one nickname compare equal: case, spaces and the Turkish i's do not matter */
+export const nickKey = (s) => cleanName(s, '').toLocaleLowerCase('tr').replace(/ı/g, 'i').replace(/\s+/g, '');
+/** the room two friends share: both type the other's nickname and get the same code, whoever comes first */
+export function pairCode(a, b) {
+  const k = [nickKey(a), nickKey(b)].sort().join('\n');
+  let h = 2166136261, o = '';
+  for (let j = 0; j < 5; j++) { for (let i = 0; i < k.length; i++) h = Math.imul(h ^ k.charCodeAt(i), 16777619); h = Math.imul(h ^ (h >>> 15), 2246822519); o += CHARS[(h >>> 13) % CHARS.length]; }
+  return o;
+}
+/** "come and play": sent to everybody in the lobby, shown only to the player with that nickname. Returns a clean record or null. */
+export function vCall(d) {
+  if (!d || typeof d !== 'object' || typeof d.code !== 'string' || !CODE_RE.test(d.code)) return null;
+  const to = nickKey(d.to), from = cleanName(d.from, '');
+  return to && from ? { to, from, code: d.code, v: isI(d.v, 0, 1000) ? d.v : -1 } : null;
+}
 
 // ---- host side: first message of a connection
 export function vHello(d, version) {
@@ -92,6 +108,11 @@ function vSnap(m) {
   return nums(m.me, 7, -1e9, 1e9);
 }
 
+/** a number list of the start message, received as raw bytes -> typed array, or null */
+const bin = (v, T, max) => {
+  const b = v instanceof ArrayBuffer ? v : ArrayBuffer.isView(v) ? v.buffer.slice(v.byteOffset, v.byteOffset + v.byteLength) : null;
+  return b && b.byteLength % T.BYTES_PER_ELEMENT === 0 && b.byteLength <= max * T.BYTES_PER_ELEMENT ? new T(b) : null;
+};
 export function vStart(m) {
   const L = LIM;
   if (!MAP_IDS.includes(m.map)) return false;
@@ -102,11 +123,10 @@ export function vStart(m) {
     if (!Array.isArray(d) || d.length < 5 || !isI(d[1], 0, 0xffffff)) return false;
     d[0] = cleanName(d[0], 'Yeti'); d[2] = d[2] ? 1 : 0; d[3] = cleanId(d[3]); d[4] = cleanId(d[4]);
   }
-  if (!Array.isArray(m.food) || m.food.length !== L.FOOD * 2) return false;
+  m.food = bin(m.food, Int16Array, L.FOOD * 2); m.fc = bin(m.fc, Uint32Array, L.FOOD); m.pd = bin(m.pd, Uint32Array, 8192);
+  if (!m.food || m.food.length !== L.FOOD * 2 || !m.fc || !m.pd) return false;
   for (let i = 0; i < m.food.length; i++) if (!isN(m.food[i], -W * 10, W * 10)) return false;
-  if (!isA(m.fc, L.FOOD)) return false;
   for (let i = 0; i < m.fc.length; i++) if (!isI(m.fc[i], 0, 0xffffff)) return false;
-  if (!isA(m.pd, 8192)) return false;
   for (let i = 0; i < m.pd.length; i++) if (!isI(m.pd[i], 0, 1e6)) return false;
   return true;
 }

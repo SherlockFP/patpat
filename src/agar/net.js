@@ -2,11 +2,10 @@
 // Peer ids are 'patpat-<CODE>'. The host owns the simulation; clients only send input. Every incoming message is validated
 // (validate.js) before the game sees it; peers are rate limited. There is no host migration: when the host goes away the room
 // is closed for everybody (clients get onClosed and return to the menu).
-const CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const makeCode = () => { let s = ''; for (let i = 0; i < 5; i++) s += CHARS[(Math.random() * CHARS.length) | 0]; return s; };
 const PREFIX = 'patpat-';
 import { VERSION, MAX_HUMANS } from './proto.js';
-import { vHello, vHostMsg, vClientMsg, cleanName, CODE_RE } from './validate.js';
+import { vHello, vHostMsg, vClientMsg, cleanName, CODE_RE, CHARS } from './validate.js';
 
 const RATE = 80; // max messages per second accepted from one peer (an honest client sends ~25)
 const MAX_CONNS = 24; // raw connections, including those that never say hello
@@ -52,13 +51,14 @@ export class ArenaNet {
     });
   }
 
-  async host(nick) {
+  /** fixed: a friends' room with a known code; rejects with type 'unavailable-id' when the friend already holds it */
+  async host(nick, fixed) {
     const Peer = await this._lib();
     this.role = 'host';
     this.nick = cleanName(nick);
     for (let tries = 0; tries < 6 && !this.code && !this.dead; tries++) {
-      const code = makeCode();
-      try { await this._open(Peer, PREFIX + code); this.code = code; } catch (e) { if (!(e && e.type === 'unavailable-id')) throw e; }
+      const code = fixed || makeCode();
+      try { await this._open(Peer, PREFIX + code); this.code = code; } catch (e) { if (fixed || !(e && e.type === 'unavailable-id')) throw e; }
     }
     if (!this.code || this.dead) throw new Error('code');
     this.peer.on('connection', (c) => this._onConn(c));
@@ -136,7 +136,7 @@ export class ArenaNet {
         c.send({ t: 'hello', nick: this.nick, v: VERSION, sk, tr });
         res();
         // the host answers a hello at once (lobby / start / full / ver); stay silent for too long = dead host
-        this._hs = setTimeout(() => { if (!this.started && !this.gotLobby && !this.dead) this.h.onClosed && this.h.onClosed('timeout'); }, 9000);
+        this._hs = setTimeout(() => { if (!this.started && !this.gotLobby && !this.dead) this.h.onClosed && this.h.onClosed('timeout'); }, 15000);
       });
       c.on('data', (d) => {
         if (this.dead || !d || typeof d !== 'object') return;

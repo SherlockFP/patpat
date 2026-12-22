@@ -54,13 +54,17 @@ assert.ok(!bad((m) => { delete m.zn; }));
 assert.ok(!bad((m) => { m.fk[0] = 99; }));
 
 // start
-const start = () => ({ t: 'start', map: 'classic', me: 1, seed: 123, owners: Array.from({ length: LIM.NOWN }, () => ['<b>x</b>', 0xffffff, 1, 'classic', 'classic']), food: new Array(LIM.FOOD * 2).fill(0), fc: [], pd: [] });
+const start = () => ({ t: 'start', map: 'classic', me: 1, seed: 123, owners: Array.from({ length: LIM.NOWN }, () => ['<b>x</b>', 0xffffff, 1, 'classic', 'classic']), food: new Int16Array(LIM.FOOD * 2).buffer, fc: new ArrayBuffer(0), pd: new ArrayBuffer(0) });
 const sm = start();
 assert.ok(vClientMsg(sm, { started: false }));
 assert.ok(!/[<>]/.test(sm.owners[0][0]));
 assert.ok(!vClientMsg(start(), { started: true })); // second start ignored
 assert.ok(!vClientMsg(Object.assign(start(), { me: 99 }), { started: false }));
 assert.ok(!vClientMsg(Object.assign(start(), { food: [1, 2, 3] }), { started: false }));
+assert.ok(!vClientMsg(Object.assign(start(), { food: new Array(LIM.FOOD * 2).fill(0) }), { started: false })); // bytes only: a plain list this long never got through the packer
+assert.ok(!vClientMsg(Object.assign(start(), { food: new Int16Array(LIM.FOOD * 2).fill(32767).buffer }), { started: false })); // off the map
+assert.ok(!vClientMsg(Object.assign(start(), { fc: new Uint32Array([0x1000000]).buffer }), { started: false }));
+assert.ok(!vClientMsg(Object.assign(start(), { pd: new ArrayBuffer(3) }), { started: false }));
 assert.ok(!vClientMsg(Object.assign(start(), { seed: NaN }), { started: false }));
 assert.ok(!vClientMsg(Object.assign(start(), { map: 'nope' }), { started: false })); // unknown map
 assert.ok(!vClientMsg(Object.assign(snap(), { mt: NaN }), { started: true })); // the map clock drives the ferry

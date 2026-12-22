@@ -64,7 +64,6 @@ export const words = {
   'KATIL': 'JOIN',
   'KOD': 'CODE',
   'Oda dolu': 'Room is full',
-  'Oda aranıyor...': 'Looking for a room...',
   'Açık oda yok, yenisi kuruluyor...': 'No open rooms, creating one...',
   'BAĞLANILIYOR': 'CONNECTING',
   'Odaya bağlanılıyor...': 'Connecting to the room...',

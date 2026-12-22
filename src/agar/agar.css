@@ -60,16 +60,10 @@
   #ag-root .ag-result .ag-near { font-size: 16px; }
 }
 
-/* title: the chosen ball wears its face */
-#ag-root .ag-ball { position: relative; flex: none; }
-#ag-root .ag-ball i { position: absolute; top: 36%; width: 17%; height: 22%; border-radius: 50%; background: var(--ink); }
-#ag-root .ag-ball i::after { content: ''; position: absolute; left: 18%; top: 14%; width: 38%; height: 32%; border-radius: 50%; background: #fff; }
-#ag-root .ag-ball i.l { left: 25%; }
-#ag-root .ag-ball i.r { right: 25%; }
-#ag-root .ag-ball u { position: absolute; left: 36%; top: 62%; width: 28%; height: 14%; border-radius: 0 0 50px 50px; background: var(--ink); }
-#ag-root .ag-ball s { position: absolute; top: 57%; width: 15%; height: 9%; border-radius: 50%; background: rgba(255, 107, 74, .55); }
-#ag-root .ag-ball s.l { left: 11%; }
-#ag-root .ag-ball s.r { right: 11%; }
+#ag-root .ag-ball { flex: none; }
+#ag-root .ag-friends { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+#ag-root .ag-friends .ag-btn { width: auto; min-height: 44px; padding: 6px 12px; font-size: 14px; }
+#ag-root .ag-caller { font-size: 26px; font-weight: 900; color: #fff; text-align: center; padding: 10px 0; overflow-wrap: anywhere; }
 
 /* small phones: fewer HUD layers */
 @media (max-height: 640px), (max-width: 380px) {
@@ -83,6 +77,7 @@
 #ag-root .ag-town i { position: absolute; left: -16px; top: -18px; width: 32px; font: 900 32px/36px system-ui; text-align: center; font-style: normal; color: #ffc84a; text-shadow: 0 0 4px var(--ink), 0 2px 0 var(--ink); }
 #ag-root .ag-town b { position: absolute; left: -12px; top: 16px; font-size: 20px; }
 #ag-root .ag-feed .f { background: rgba(23, 52, 92, .78); color: #fff; border-radius: 9px; padding: 1px 9px; }
+#ag-root .ag-mate b { left: -60px; width: 120px; font-size: 14px; text-align: center; white-space: nowrap; color: #fff; text-shadow: 0 0 4px var(--ink), 0 2px 0 var(--ink); }
 /* open statistics take the podium's room on short screens */
 @media (max-height: 700px) { #ag-root .ag-result.open .ag-pod, #ag-root .ag-result.open .ag-near { display: none; } }
 
