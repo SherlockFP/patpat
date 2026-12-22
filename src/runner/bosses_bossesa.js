@@ -105,7 +105,7 @@ const pazar = {
     this.pad.scale.y = this.up ? 0.6 : 1 + 0.1 * Math.sin(f.time * 10);
     if (!this.up && rel <= 0.9 && rel > -1.2 && Math.abs(b.u - u) < 1.7 && b.h < 1.4) {
       this.up = true; b.vh = 13; r.grounded = false; r.kick += 3; r.fovPunch(6);
-      r.ctx.audio.boing ? r.ctx.audio.boing() : r.ctx.audio.whoosh?.(); r.ctx.platform.haptic('medium');
+      r.ctx.audio.whoosh?.(); r.ctx.platform.haptic('medium');
     }
     if (!this.up) return false;
     f.t += dt * 1.4;      // he stumbles into the arc: the landing is on him

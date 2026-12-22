@@ -127,7 +127,7 @@ function buildYeti(f, mesh) {
   const gl = cloneYeti(), g = gear(), r = f.r;
   r.rainT = Infinity;      // (the act's kor rain is the Yeti's own attack here: the road rule stays quiet)
   const mat = f.ymat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, emissive: 0x0a1630 });
-  mat.color.copy(r.yeti?.tint || mat.color.setRGB(2, 1.95, 2)).multiply(new THREE.Color(1.35, 1.75, 2.1));      // (icy: the lava light turned his cream fur pink)
+  mat.color.copy(r.yeti?.tint || mat.color.setRGB(2, 1.95, 2)).multiply(new THREE.Color(1.1, 1.3, 1.5));      // (icy: the lava light turned his cream fur pink)
   if (gl) {
     gl.model.traverse((o) => { if (o.isMesh) { o.material = mat; o.frustumCulled = false; } });
     gl.model.scale.setScalar(5.4 / 3.34);
