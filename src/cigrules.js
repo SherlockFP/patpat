@@ -5,17 +5,23 @@
 //   awn    GECE PAZARI: rows of awnings that bounce you higher            twin  AYNA GÖLÜ: a ball at -x eats for you; double rings
 //   cloud  YAYLA: a cloud tide covers one side: food x1.6, no melt        pool  TERASLAR: warm pools shrink you, speed you up and score
 //   lowg   YILDIZ TEPESİ: long flights (the gravity itself is P.gravK)    ribbon (DAĞ 36): inside the aurora no melt, score x2
+//   current DONMUŞ BOĞAZ: bands carry you and the food sideways; one frozen ferry     train  BOZKIR: cigtrain.js
 import * as THREE from 'three';
 import { CFG } from './config.js';
 import { makeRng } from './rng.js';
 import { planAt } from './cigplan.js';
+import { CigTrain } from './cigtrain.js';
+import { kit, kitMaterial } from './assets.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const HINT = {
   shade: '☀️ GÖLGEDE KAL: güneş seni eritir!', gust: '💨 RÜZGÂR: 3 saniye iter, karşı koy!', awn: '⛺ TENTEYE GEL: sıçra, hatta kal!',
   twin: '🪞 İKİZİN SENİN İÇİN YER: çift halkadan geç!', cloud: '☁️ BULUTUN İÇİ BEREKETLİ!', pool: '♨️ SICAK HAVUZ: küçül, hızlan, puan al!',
-  lowg: '🌙 YERÇEKİMİ AZ: uzun uç!',
+  lowg: '🌙 YERÇEKİMİ AZ: uzun uç!', current: '🌊 AKINTI: oklar seni ve yemeği sürükler!',
+  ice: '⛸️ BUZ YOL: top kayar, erken dön!', mist: '🌫️ SİS: kapı etiketine bak!',
 };
+const NEAR_HINT = { shade: 1, pool: 1, awn: 1, twin: 1, current: 1 };   // (their line waits until the first one is in view)
+let FERRY_MAT = null;
 export const GUST_CALM = 2, GUST_PUSH = 3;
 export const CLOUD = { low: 5, rise: 1.5, high: 4, fall: 1.5 };
 const CLOUD_T = CLOUD.low + CLOUD.rise + CLOUD.high + CLOUD.fall;
@@ -61,12 +67,21 @@ export class CigRules {
     this.hinted = false;
     this.stats = { bounces: 0, twinAte: 0, rings: 0 };
     if (this.rule === 'twin') { this.twin = twinMesh(); game.plus.group.add(this.twin); }
+    this.train = this.rule === 'train' ? new CigTrain(game) : null;
+    // the hero of the strait: a ferry stuck in the ice beside the slope, one a mountain
+    this.ferry = this.rule === 'current' ? { d: Math.round(0.55 * L.dF), side: L.seed & 1 ? -1 : 1, state: 0, t: 0, mesh: null } : null;
+    this._near2 = [];
   }
 
-  dispose() { if (this.twin) { this.g.plus.group.remove(this.twin); this.twin = null; } this.items.length = 0; }
+  dispose() {
+    if (this.twin) { this.g.plus.group.remove(this.twin); this.twin = null; }
+    if (this.ferry?.mesh) { this.g.plus.group.remove(this.ferry.mesh); this.ferry.mesh = null; }   // (kit geometry and material are shared)
+    this.train?.dispose();
+    this.items.length = 0;
+  }
 
   get off() { const b = this.g.ball; return b.d > this.endD || this.g.G.state !== 'play'; }
-  get speedK() { return this.boostT > 0 ? 1.25 : 1; }
+  get speedK() { return this.boostT > 0 ? 1.25 : this.flow ? 1.08 : 1; }
 
   ribbonX(d) { return 0.55 * this.g.world.halfWidth(d) * Math.sin(d * 0.017 + this.t * 0.6); }
   ribbonW() { const b = this.g.ball; return clamp(1.8 * b.r, 2.5, 0.3 * this.g.world.halfWidth(b.d)); }
@@ -136,6 +151,11 @@ export class CigRules {
       } else if (this.rule === 'twin') {
         if (this._free(d - 10, d + 10)) { this.items.push({ d, x: hw * 0.5, ring: Math.max(2.6, 1.7 * pr), done: false }); this.n++; }
         this.nextD = d + 190;
+      } else if (this.rule === 'current') {
+        const v = Math.max(g.targetSpeed(), 30), rd = 1.1 * v;   // (~2 s in the water at any size)
+        const x = side * hw * 0.3;
+        if (this._free(d - rd * 0.4, d + rd * 0.4)) { this.items.push({ d, x, rx: hw * 0.34, rd, dir: -side }); this.n++; }
+        this.nextD = d + rd * 2 + 1.3 * v;
       } else if (this.rule === 'awn') {
         if (!this._row(d, hw, pr, side)) this.nextD = d + 25;
       } else this.nextD = 1e9;
@@ -169,7 +189,9 @@ export class CigRules {
     this.gainK = 1;
     for (const q of this.items) if (q.sq > 0) q.sq = Math.max(0, q.sq - dt * 2.5);
     while (this.items.length && this.items[0].d < b.d - 60) this.items.shift();
-    if (!this.hinted && G.t > 2.5 && G.state === 'play') { this.hinted = true; const h = HINT[this.rule] || (L.gust ? HINT.gust : L.ribbon ? '🌌 IŞIK ŞERİDİNDE KAL: x2!' : null); if (h) g._msg(2, h); }
+    // one short line a run, when the thing it speaks of is in view (the train says its own as it arrives)
+    const near = !NEAR_HINT[this.rule] || this.items.some((q) => q.d > b.d && q.d - (q.rd || 0) - b.d < 90);
+    if (!this.hinted && G.t > 2.5 && near && G.state === 'play') { this.hinted = true; const h = HINT[this.rule] || (L.gust ? HINT.gust : L.ribbon ? '🌌 IŞIK ŞERİDİNDE KAL: x2!' : null); if (h) g._msg(2, h); }
     const off = this.off;
     if (!off) this._lay();
     const M = g.plus.mods;
@@ -205,12 +227,80 @@ export class CigRules {
         this._steam = (this._steam || 0) - dt;
         if (this._steam <= 0) { this._steam = 0.1; g._h('burst', b.x, b.y, b.d, 3, 0xe8ffff, 3 + b.r, 0.3 + b.r * 0.08, 6); }
       }
-    } else if (this.rule === 'awn') this._awnings(pd);
+    } else if (this.rule === 'current') { this._current(dt, off); this._ferry(dt, pd, off); }
+    else if (this.train) this.train.tick(dt, off);
+    else if (this.rule === 'awn') this._awnings(pd);
     else if (this.rule === 'twin') this._twin(dt, pd, off);
     else if (this.rule === 'lowg') {
       if (b.airborne) this._air = b.airTime;
       else if (this.air && this._air > 1 && !off) this._bonus(0.02, 'UZUN UÇUŞ!', b.x, b.y, b.d);
       this.air = b.airborne;
+    }
+  }
+
+  _current(dt, off) {
+    const g = this.g, b = g.ball, G = g.G, w = g.world;
+    let on = null;
+    for (const q of this.items) {
+      if (!on && !off && Math.abs(b.d - q.d) < q.rd && Math.abs(b.x - q.x) < q.rx) on = q;
+      if (off || q.d + q.rd < b.d || q.d - q.rd > b.d + 200) continue;
+      // loose food drifts with it and piles at the downstream edge: wait for your meal
+      const step = q.dir * clamp(0.3 * w.halfWidth(q.d), 5, 18) * dt;
+      w.query(q.x, clamp(b.d + 90, q.d - q.rd, q.d + q.rd), 100, this._near2);
+      for (const p of this._near2) {
+        if (!p.m || p.decor || p.statue || p.throne || p.domino || p.twn || p.enemy || p.r > 1.5 * b.r) continue;   // shortcut: still props only (not the rolling hazards); add movers when a mountain needs them
+        if (Math.abs(p.d - q.d) > q.rd || Math.abs(p.x - q.x) > q.rx) continue;
+        p.x = clamp(p.x + step, q.x - q.rx, q.x + q.rx);
+        p.m[12] = p.x;
+        p.m[13] = p.y = w.footY(p) - 0.05;
+      }
+    }
+    this._enter(!!on, '🌊 AKINTIDASIN');
+    if (on) {
+      G.targetX += on.dir * clamp(0.3 * w.halfWidth(b.d), 5, 18) * dt;
+      this.flow = on.dir * b.vx > 0;   // steering with the flow: a little faster
+    } else this.flow = false;
+  }
+
+  // break the ice around it while big: it floats and sails beside you; small: a salute as you pass
+  _ferry(dt, pd, off) {
+    const g = this.g, b = g.ball, w = g.world, F = this.ferry;
+    if (F.state === 2) { F.t -= dt; F.d += b.speed * 0.92 * dt; if (F.t <= 0 || off) F.state = 3; return; }
+    if (F.state || off) return;
+    if (F.d - b.d < 160 && !F.warned) { F.warned = true; g._msg(2, '⛴️ VAPUR BUZA SIKIŞMIŞ: halkadan geç!'); }
+    if (!(pd < F.d && b.d >= F.d)) return;
+    const hw = w.halfWidth(F.d), x = F.side * hw * 0.55;
+    if (Math.abs(b.x - x) > hw * 0.35 + b.r) { F.state = 1; return; }
+    g._h('sfx', 'rumble');
+    if (b.r >= 1.1 * planAt(g.L, F.d)) {
+      F.state = 2; F.t = 7;
+      g.stats.ferry = 1;
+      this._bonus(0.05, 'BUZ KIRILDI! VAPUR YÜZÜYOR', x, this._ground(x, F.d) + 1, F.d);
+      g._h('flash', 'gold');
+    } else {
+      F.state = 1;
+      this._bonus(0.015, 'VAPUR SELAMI!', x, this._ground(x, F.d) + 1, F.d);
+    }
+  }
+
+  _drawFerry(Gl, TP) {
+    const g = this.g, b = g.ball, w = g.world, F = this.ferry, t = this.t;
+    if (!F.mesh) {
+      const def = kit('ferry_ice');
+      if (!def?.geometry) return;
+      F.mesh = new THREE.Mesh(def.geometry, FERRY_MAT ||= kitMaterial({ glow: 0.5 }));
+      g.plus.group.add(F.mesh);
+    }
+    const s = clamp(0.22 * planAt(g.L, F.d), 0.8, 7), hw = w.halfWidth(F.d), x = F.side * (hw + 3.2 * s);
+    const afloat = F.state === 2 || F.state === 3, gone = F.d < b.d - 40 - 20 * s || F.d > b.d + 500 || (F.state === 3 && F.t > -1 && F.d < b.d + 10);
+    F.mesh.visible = !gone;
+    if (gone) return;
+    F.mesh.position.set(x, this._ground(x, F.d) - (afloat ? 0.5 : 0.1) * s + (afloat ? 0.3 * s * Math.sin(t * 2.5) : 0), -F.d);
+    F.mesh.rotation.set(0, Math.PI, F.side * (afloat ? 0.03 * Math.sin(t * 2) : 0.16));   // (stuck: it leans in the ice)
+    F.mesh.scale.setScalar(s);
+    if (!F.state) {   // the crack ring on the track: the place to roll through
+      const rx = F.side * hw * 0.55, R = hw * 0.3, pu = 1 + 0.08 * Math.sin(t * 6), big = b.r >= 1.1 * planAt(g.L, F.d);
+      for (const k of [1, 0.62]) Gl.emit(TP.ring, rx, this._ground(rx, F.d) + 0.3, -F.d, 0, R * k * pu, R * k * pu, R * k, Math.PI / 2, 0, big ? 0.3 : 0.1, big ? 1 : 0.55, big ? 0.55 : 0.95, 1);
     }
   }
 
@@ -297,9 +387,23 @@ export class CigRules {
     const lo = b.d - 30, hi = b.d + 230, tilt = (x, d) => g.plus._tilt(x, d);
     const flat = (M, x, d, up, sx, sz, r, gr, bl, a) => M.emit(TP.disc, x, this._ground(x, d) + up, -d, 0, sx, 1, sz, tilt(x, d), 0, r, gr, bl, a);
     const box = (x, y, d, sx, sy, sz, r, gr, bl) => S.emit(TP.cube, x, y, -d, 0, sx, sy, sz, 0, 0, r, gr, bl, 1);
+    this.train?.draw(S, Gl, TP, t);
+    if (this.ferry) this._drawFerry(Gl, TP);
     for (const q of this.items) {
-      if (q.d < lo || q.d > hi) continue;
-      if (this.rule === 'shade') {
+      if (q.d + (q.rd || 0) < lo || q.d - (q.rd || 0) > hi) continue;
+      if (this.rule === 'current') {
+        const step = clamp(5 + 2.2 * b.r, 9, 42), arm = 0.28 * step, hwq = q.rx;
+        for (let d = Math.max(q.d - q.rd, Math.floor(lo / step) * step); d < Math.min(q.d + q.rd, hi); d += step) {
+          Gl.emit(TP.lane, q.x, this._ground(q.x, d + step / 2) + 0.12, -(d + step / 2), 0, hwq * 2, 1, step, tilt(q.x, d), 0, 0.04, 0.3, 0.62, 0.34);   // dark open water under thin ice
+          for (let i = 0; i < 3; i++) {   // chevrons that run the way it pushes
+            const u = (((i / 3 + q.dir * t * 0.35) % 1) + 1) % 1, x = q.x + (u - 0.5) * 2 * hwq * 0.85, a = 0.95 * Math.sin(Math.PI * u);
+            for (const s of [-1, 1]) Gl.emit(TP.lane, x - q.dir * arm * 0.32, this._ground(x, d) + 0.22, -(d + s * arm * 0.34), s * q.dir * 0.75, arm, 1, arm * 0.26, 0, 0, 0.75, 0.97, 1, a);
+          }
+        }
+        for (const s of [-1, 1]) for (let d = Math.max(q.d - q.rd, Math.floor(lo / step) * step); d < Math.min(q.d + q.rd, hi); d += step) {   // broken-ice edges
+          Gl.emit(TP.lane, q.x + s * hwq, this._ground(q.x + s * hwq, d + step / 2) + 0.2, -(d + step / 2), 0, 0.25 + 0.12 * b.r, 1, step * 0.8, tilt(q.x + s * hwq, d), 0, 1, 1, 1, 0.85);
+        }
+      } else if (this.rule === 'shade') {
         flat(Gl, q.x, q.d, 0.14, q.rx, q.rd, 0.13, 0.2, 0.55, 0.5);
         flat(Gl, q.x + q.side * q.rx * 0.5, q.d, 0.17, q.rx * 0.7, q.rd * 0.7, 0.12, 0.18, 0.52, 0.3);
       } else if (this.rule === 'pool') {

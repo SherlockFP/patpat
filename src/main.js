@@ -1072,6 +1072,7 @@ function updateStars(V) {
     case 'statues': a[2] = (st.statues | 0) >= g3.count ? 1 : 0; break;
     case 'throne': a[2] = (st.throne | 0) >= 1 ? 1 : 0; break;
     case 'secret': a[2] = (st.secret | 0) >= 1 ? 1 : 0; break;
+    case 'express': a[2] = st.express ? 1 : 0; break;
     case 'rolls': a[2] = (st.rolls | 0) >= g3.count ? 1 : 0; break;
     default: a[2] = fin ? 1 : 0;
   }
@@ -1211,7 +1212,7 @@ function finishCigLevel() {
   if (!sim) { ui.buffClear?.(); ui.hungerHide?.(); ui.cigReset?.(); ui.speedLines?.(0); ui.el.hud.classList.add('hidden'); }   // (the menu card replaces the HUD)
   G.state = 'result';
   if (win) {
-    const goalsMet = evalStars(plan, { finished: true, finalR: G.finalR, bounces: st.bounces, hits: st.hits, crates: st.crates, gold: st.gold, maxMul: st.maxMul, time: st.time, rivalEaten: st.rivalEaten, statues: st.statues, secret: st.secret, throne: st.throne, rolls: st.rolls, townPct: st.townPct });
+    const goalsMet = evalStars(plan, { finished: true, finalR: G.finalR, bounces: st.bounces, hits: st.hits, crates: st.crates, gold: st.gold, maxMul: st.maxMul, time: st.time, rivalEaten: st.rivalEaten, statues: st.statues, secret: st.secret, throne: st.throne, rolls: st.rolls, townPct: st.townPct, express: st.express });
     const townPct = plan.town ? Math.round(100 * (st.townPct || 0)) : -1;
     const stars = Math.max(1, goalsMet.filter(Boolean).length);
     G.lastEval = { win, stars, goalsMet };

@@ -1,7 +1,7 @@
 // regions.js — the ÇIĞ world, one region per 5 mountains. Data only (no imports): a region's name, look and rule are written once, here.
 //   name / word / line (story) / how (the rule in one sentence), c = map band colours, path = silhouette (viewBox 0 0 100 32, filled),
 //   sky = scenery theme id (scenery.js), town = TOWN_THEMES id (cigplan.js), rule = what cigrules.js runs on its mountains,
-//   dress = bank props [kit key, every metres, size] (scenery.js), open = its mountains are playable (false: a teaser on the map).
+//   dress = bank props [kit key, every metres, size] (scenery.js).
 export const REGIONS = [
   { id: 'yamac', name: 'KARLI YAMAÇ', word: 'Öğren', c: ['#d8eeff', '#8cc4f2'], sky: null, town: 'alpine', rule: null,
     line: 'Her kartopu burada küçük başlar.', how: 'Ye, büyü, kapıları kır.',
@@ -33,8 +33,12 @@ export const REGIONS = [
   { id: 'teras', name: 'PAMUK TERASLAR', word: 'Sıcak havuz', c: ['#fff6e6', '#3fb4c0'], sky: 'teras', town: 'kaplica', rule: 'pool',
     line: 'Sıcak su dağı basamak basamak beyaza boyamış.', how: 'Havuzda küçülürsün ama hızlanır, çok puan alırsın.',
     path: 'M0 32v-4h16q2-6 14-6h12q2-6 14-6h10q2-6 14-6h12v4H82q-2 6-14 6H58q-2 6-14 6H32q-2 6-14 6z', dress: [['terrace_module', 30, 0.7], ['bath_house', 110, 1.8]] },
-  { id: 'bogaz', name: 'DONMUŞ BOĞAZ', word: 'Akıntı', c: ['#bfe4f4', '#35607c'], open: false, path: 'M0 32V22h16l6-8h30l6 8h10V6h6v16h26v10z' },
-  { id: 'bozkir', name: 'BOZKIR EKSPRESİ', word: 'Vagon', c: ['#ffe9c0', '#b08050'], open: false, path: 'M0 32v-4h6V16h22V8h6v8h8v-6h8v18h6V16h20v12h4V16h20v12h0v4z' },
+  { id: 'bogaz', name: 'DONMUŞ BOĞAZ', word: 'Akıntı', c: ['#bfe4f4', '#35607c'], sky: 'bogaz', town: 'iskele', rule: 'current',
+    line: 'Boğaz dondu ama akıntı durmadı.', how: 'Akıntı seni ve yemeği yana sürükler. Büyük gel, sıkışmış vapuru kurtar.',
+    path: 'M0 32V22h16l6-8h30l6 8h10V6h6v16h26v10z', dress: [['ice_floe', 43, 0.55], ['mooring_bollard', 19, 3.2]] },
+  { id: 'bozkir', name: 'BOZKIR EKSPRESİ', word: 'Vagon', c: ['#ffe9c0', '#b08050'], sky: 'bozkir', town: 'istasyon', rule: 'train',
+    line: 'Ekspres hiç durmaz. Arkadan başla, lokomotife kadar.', how: 'Yanındaki treni son vagondan başlayıp lokomotife kadar ye.',
+    path: 'M0 32v-4h6V16h22V8h6v8h8v-6h8v18h6V16h20v12h4V16h20v12h0v4z', dress: [['signal_post', 34, 1.4]] },
 ];
 export const REGION_N = 5;   // mountains per region
 export const regionOf = (n) => REGIONS[Math.min(REGIONS.length - 1, Math.floor((n - 1) / REGION_N))];

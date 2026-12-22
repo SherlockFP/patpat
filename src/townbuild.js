@@ -19,6 +19,8 @@ const KIT = {
   pazar: { houses: ['house_bakery', 'house_toyshop', 'house_townhouse', 'house_inn', 'arcade'], otel: 'markethall', kule: 'clocktower', kale: 'castle', hill: ['galata_tower'], street: ['awning_stall', 'food_cart'], cars: ['car'] },
   tuz: { houses: ['house_cottage', 'house_chalet', 'house_bakery', 'house_townhouse'], otel: 'station', kule: 'windmill', kale: 'galleon', hill: ['galata_tower'], street: ['salt_cone', 'wood_pier'], cars: ['car'] },
   yayla: { houses: ['yayla_house', 'house_cottage', 'house_chalet', 'yayla_house'], otel: 'house_inn', kule: 'windmill', kale: 'castle', hill: ['stone_bridge'], street: ['serender'], cars: ['car'] },
+  iskele: { houses: ['house_townhouse', 'house_cottage', 'house_bakery', 'apt_balcony'], otel: 'apt_round', kule: 'lighthouse', kale: 'galleon', hill: ['galata_tower'], street: ['mooring_bollard', 'stall'], cars: ['car', 'bus'] },
+  istasyon: { houses: ['house_townhouse', 'house_inn', 'house_bakery', 'house_chalet'], otel: 'house_inn', kule: 'clocktower', kale: 'station', hill: ['volcano_crater'], street: ['signal_post', 'fountain'], cars: ['car', 'bus'] },
   kaplica: { houses: ['bath_house', 'house_townhouse', 'house_cottage', 'house_bakery'], otel: 'house_inn', kule: 'tower_spire', kale: 'theatre', hill: ['ice_palace'], street: ['fountain'], cars: ['bus'] },
 };
 for (const t of TOWN_THEMES) t.kit = KIT[t.id];
