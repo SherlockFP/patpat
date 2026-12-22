@@ -7,6 +7,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { LANES } from './track.js';
 import { kit, kitMaterial, loadKit } from '../assets.js';
 import { t } from '../i18n.js';
+import { FIGHTS_B } from './bosses_bossesb.js';   // acts 8-10
 
 export const WARN = 1.35;                 // no attack reaches the ball sooner than this after it shows
 const AHEAD = 15;
@@ -17,6 +18,7 @@ export const FIGHTS = {
   bekci: { phases: [['W', 'W', 'R', 'R', 'W', 'R'], ['R', 'R', 'R', 'W', 'R', 'W'], ['W', 'R', 'W', 'R', 'R', 'W', 'R']], counter: 'stomp', low: 'boss_log', spikes: 'boss_root', hint: 'EĞİLDİ: ÜSTÜNE ZIPLA!' },
   kral: { phases: [['B', 'BB', 'C', 'B', 'BB', 'C'], ['BB', 'W', 'C', 'BB', 'W', 'C'], ['C', 'BB', 'C', 'W', 'BB', 'C', 'C']], counter: 'slam', ball: 'boss_bale', low: 'boss_log', hint: 'ZIPLA, SONRA AŞAĞI KAYDIR!' },
 };
+Object.assign(FIGHTS, FIGHTS_B);        // (an entry may bring its own kit, look and hooks: see bosses_bossesb.js)
 const LOOK = {
   kartopcu: { arm: 'kartopcu_arm', sx: 1.75, y: 3.1, pivot: 2.0 },
   bekci: { arm: 'bekci_arm', sx: 1.4, y: 3.3, pivot: 2.5 },
@@ -82,7 +84,7 @@ export class BossFight {
     this.haz = []; this.pool = {}; this.group = null; this.el = null; this.msg = ''; this.msgT = 0; this.gone = false;
     this.name = boss.name; this.length = lv.length;
     this.ready = false;
-    loadKit('bosses').then(() => { if (!this.gone && kit(this.id)) this.build(); else if (!this.gone) this.fail(); });
+    loadKit(this.def.kit || 'bosses').then(() => { if (!this.gone && kit(this.def.probe || this.id)) this.build(); else if (!this.gone) this.fail(); });
   }
 
   rand(n) { this.rng = (Math.imul(this.rng, 1664525) + 1013904223) >>> 0; return (this.rng >>> 16) % n; }
@@ -91,11 +93,12 @@ export class BossFight {
   fail() { this.state = 'done'; this.r.finishAt = this.r.b.s + 200; }
 
   build() {
-    const g = gear(), r = this.r, L = LOOK[this.id];
+    const g = gear(), r = this.r, L = this.def.look || LOOK[this.id] || {};
     this.group = new THREE.Group(); this.group.name = 'boss';
     const body = new THREE.Group(); this.body = body;
     const mesh = (key, mat = g.mat) => { const m = new THREE.Mesh(kit(key).geometry, mat); m.frustumCulled = false; return m; };
-    body.add(mesh(this.id));
+    if (!this.def.look) body.add(mesh(this.id));
+    else if (L.body) body.add(mesh(L.body));
     this.limbs = [];
     if (L.arm) for (const sx of [-1, 1]) {
       const pivot = new THREE.Group(), m = mesh(L.arm);
@@ -111,6 +114,7 @@ export class BossFight {
     this.group.add(this.root, this.shadow, this.ring, this.stars, this.marks);
     this.root.visible = false;
     r.ctx.scene.add(this.group);
+    this.def.build?.(this, mesh, g);
     this.el = panel(this.name, this.hp);
     this.hud();
     this.ready = true;
@@ -136,6 +140,7 @@ export class BossFight {
     this.marks?.dispose(); this.stars?.dispose();
     this.el?.remove(); this.el = null;
     this.haz.length = 0;
+    if (this.ready) this.def.dispose?.(this);
   }
 
   /** the result screen's progress line: hearts taken off the boss */
@@ -158,7 +163,7 @@ export class BossFight {
       else if (kind === 'snowwave') { mesh = new THREE.Mesh(g.waveGeo, g.snow); cy = 0.5; }
       else if (kind !== 'charge') {
         const def = kit(kind); mesh = new THREE.Mesh(def.geometry, g.thing);
-        if (kind !== 'boss_root') { cy = def.height / 2; mesh.position.y = -cy; }
+        if (kind !== 'boss_root' && kind !== this.def.spikes) { cy = def.height / 2; mesh.position.y = -cy; }
       }
       if (mesh) { mesh.frustumCulled = false; inner.add(mesh); }
       inner.position.y = cy;
@@ -246,8 +251,17 @@ export class BossFight {
     r.ctx.audio.crash?.(0.9); r.ctx.audio.star?.(3 - this.hp); r.ctx.platform.haptic('success');
     this.burstAt(this.rel, this.u, 2.5, 26);
     this.ring.visible = false; this.stars.visible = false;
+    this.def.end?.(this);
     if (this.hp <= 0) { this.say('YENDİN!', 3); this.go('die'); r.slowUntil = b.s + 14; r.slowScale = 0.45; r.ctx.audio.win?.(); }
     else { this.say(this.hp === 1 ? 'SON BİR VURUŞ!' : 'TAM İSABET!', 1.3); this.from = this.rel; this.go('stagger'); }
+  }
+
+  /** the counter was missed: a shorter wave, then he tires again */
+  miss() {
+    const n = this.def.phases[this.phase].length;
+    this.misses++; this.say('KAÇIRDIN!', 1.2); this.from = this.rel; this.go('stagger');
+    this.wave = Math.max(0, (this.hard ? n - 2 : n) - 2);
+    this.def.end?.(this);
   }
 
   burstAt(rel, u, h, n) {
@@ -283,9 +297,12 @@ export class BossFight {
       const charging = this.haz.some((h) => h.kind === 'charge');
       if ((this.next -= dt) <= 0 && !charging) {
         if (this.wave < count) { this.attack(waves[this.wave++]); this.next = this.gapT; }
-        else if (!this.haz.length) { this.go('tired'); this.lane = this.rand(LANES.length); this.say(D.hint, 3.2); r.ctx.audio.chime?.(); }
+        else if (!this.haz.length) { this.go('tired'); this.lane = this.rand(LANES.length); this.say(D.hint, 3.2); D.start?.(this); r.ctx.audio.chime?.(); }
       }
       if (!charging) this.rel += (AHEAD - this.rel) * Math.min(1, dt * 4);
+    } else if (this.state === 'tired' && D.tired) {
+      const out = D.tired(this, dt);      // (the act's own counter move)
+      if (out === 'hit') this.strike(); else if (out === 'miss') this.miss();
     } else if (this.state === 'tired') {
       // he sags back into reach, in one lane, ringed green
       const k = Math.min(1, this.t / 2.6);
@@ -296,7 +313,7 @@ export class BossFight {
         : D.counter === 'stomp' ? !r.grounded && b.h > 0.45 && du < 1.8 && this.rel < 3
           : landedSlam && du < 2.7 && this.rel < 7;
       if (hit && this.rel > -2) this.strike();
-      else if (this.rel < -2.5) { this.misses++; this.say('KAÇIRDIN!', 1.2); this.from = this.rel; this.go('stagger'); this.wave = Math.max(0, (this.hard ? D.phases[this.phase].length - 2 : D.phases[this.phase].length) - 2); }
+      else if (this.rel < -2.5) this.miss();
     } else if (this.state === 'stagger') {
       // leaps back up the road
       const k = Math.min(1, this.t / 1.1);
@@ -307,6 +324,8 @@ export class BossFight {
         if (D.phases.length - this.hp > this.phase) { this.phase++; this.wave = 0; }
         this.go('attack'); this.next = 0.25;
       }
+    } else if (this.state === 'die' && D.finale) {
+      if (D.finale(this, dt)) { this.go('done'); this.el?.remove(); this.el = null; r.finish(); return; }
     } else if (this.state === 'die') {
       const k = Math.min(1, this.t / 1.6);
       this.rel = AHEAD * 0.7 * k + (1 - k) * this.rel;
@@ -323,11 +342,11 @@ export class BossFight {
     }
 
     this.hazards(dt);
-    this.pose();
+    this.pose(dt);
   }
 
   hazards(dt) {
-    const r = this.r, b = r.b, tr = r.track;
+    const r = this.r, b = r.b, tr = r.track, D = this.def;
     let n = 0;
     const mark = (s, u, k = 1) => {
       if (n >= 64) return;
@@ -345,12 +364,13 @@ export class BossFight {
         this.shake = h.t < this.warn - 0.4 ? 1 : 0;
       } else h.rel = h.abs ? h.abs - b.s : h.rel - h.v * dt;
       const u = h.lane < 0 ? 0 : LANES[h.lane];
-      const root = h.kind === 'boss_root';
+      const root = h.kind === 'boss_root' || h.kind === D.spikes;
       if (h.kind !== 'charge') {
         place(tr, h.mesh, b.s + h.rel, u, 0);
         const inner = h.mesh.userData.inner;
         if (root) inner.scale.set(1, clamp((h.t - this.warn * 0.45) * 4, 0.04, 1), 1);
-        else inner.rotation.x += (h.v * dt) / Math.max(0.5, inner.position.y);
+        else if (!D.still?.includes(h.kind)) inner.rotation.x += (h.v * dt) / Math.max(0.5, inner.position.y);
+        D.anim?.(this, h);
       }
       if (h.rel > 0.5) {
         if (root) { for (let k = 0; k < 3; k++) mark(b.s + h.rel - 1.2 - k * 1.3, u, 1 + 0.2 * Math.sin(h.t * 14 - k)); }
@@ -369,7 +389,7 @@ export class BossFight {
     this.marks.instanceMatrix.needsUpdate = true;
   }
 
-  pose() {
+  pose(dt) {
     const r = this.r, b = r.b, tr = r.track, s = b.s + this.rel, tired = this.state === 'tired';
     if (this.state === 'attack' && !this.haz.some((h) => h.kind === 'charge')) this.u += (0 - this.u) * 0.03;
     const bob = Math.abs(Math.sin(this.time * (tired ? 3 : 7))) * (tired ? 0.08 : 0.3);
@@ -385,6 +405,7 @@ export class BossFight {
     this.shadow.visible = this.root.visible;
     this.ring.visible = tired;
     this.stars.visible = tired;
+    this.def.pose?.(this, dt);
     if (!tired) return;
     place(tr, this.ring, s, this.u, 0.15);
     this.ring.scale.setScalar(1 + 0.12 * Math.sin(this.time * 12));

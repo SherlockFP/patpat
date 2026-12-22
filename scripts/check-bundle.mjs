@@ -15,7 +15,7 @@ const KB = 1000;
 // Wave 2: the menu / wardrobe CSS is in real .css files and the wardrobe's 3D preview (shopview.js) is lazy; limits = the measured size + 5 kB.
 // Wave 3 J: the wardrobe (shop.js) is lazy, ui.js reads nextGoal / shareCard through main.js hooks (import() of the eager sharecard drags rolldown's helper chunk in).
 // shortcut: eager is ~499 kB vs the 480 target; the rest needs menus.js panels split into a lazy module (or a lighter skins.js chunk, 34 kB gz)
-const INDEX_MAX = 338 * KB, EAGER_MAX = 505 * KB, MODELS_MAX = 2588 * KB;   // models: the old set 1.35 MB + the Blender kits 1.11 MB, + 5 %
+const INDEX_MAX = 338 * KB, EAGER_MAX = 505 * KB, MODELS_MAX = 2700 * KB;   // models: the old set 1.35 MB + the Blender kits 1.11 MB, + 5 %; 2588 -> 2700 for the lazy act boss packs
 const EN_ONLY = 'CLOSE CALL';   // en_ui / en_runner: 'KIL PAYI!' -> 'CLOSE CALL!' (no Turkish source has it)
 
 let fails = 0;

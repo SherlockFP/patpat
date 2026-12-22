@@ -22,7 +22,7 @@ function stub() {
   const r = {
     b: { s: 0, u: 0, h: 0, vs: 28, vh: 0 }, grounded: true, diveT: 0, state: 'play', countT: 0, tier: 2, crashes: 0, layersLost: 0, invulnT: 0, ghostT: 0, levelSupply: 0,
     score: 0, mult: 1, trauma: 0, kick: 0, squash: 0, hitStop: 0, track, finished: false,
-    obstacles: { _pickup: noop, _sortPicks: noop, nextBoulder: 0 }, ctx: { scene: new THREE.Scene(), audio: {}, platform: { haptic: noop }, ui: {}, menus: null, ball: { emote: noop }, fx: { puff: noop } },
+    obstacles: { _pickup: noop, _sortPicks: noop, nextBoulder: 0 }, ctx: { scene: new THREE.Scene(), audio: {}, platform: { haptic: noop }, ui: {}, menus: null, ball: { emote: noop, group: new THREE.Group() }, fx: { puff: noop } },
     absorbShield: () => false, breakCombo: noop, syncRadius: noop, burst: noop, mistBurst: noop, debris: noop, roar: noop, fovPunch: noop,
     finish() { this.finished = true; this.state = 'finished'; }, die() { this.state = 'dying'; },
   };
@@ -36,7 +36,8 @@ function bot(r, f) {
   let u = b.u;
   if (bad.size) u = LANES[[0, 1, 2].filter((l) => !bad.has(l)).sort((a, c) => Math.abs(LANES[a] - b.u) - Math.abs(LANES[c] - b.u))[0]];
   let jump = near.some((h) => h.lane < 0 && h.rel < h.v * 0.25);
-  if (f.state === 'tired') {
+  if (f.state === 'tired' && f.def.aim) u = f.def.aim(f);
+  else if (f.state === 'tired') {
     u = f.u;
     if (f.def.counter === 'stomp' && f.rel < 6) jump = true;
     if (f.def.counter === 'slam') { if (f.rel < 7 && f.rel > 2) jump = true; if (!r.grounded && b.vh < 2) { r.diveT = 0.5; b.vh = -20; } }
