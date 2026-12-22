@@ -7,7 +7,7 @@ import { MATCH_T, RING_K } from './chase.js';
 import { LIM } from './validate.js';
 
 export const TOWN_N = 14;
-const WARN = 10, LOWER_STEP = 0.36, STAY = 45, LIFT_STEP = 0.18, FALL = 0.4, FLY = 0.45, SPREAD = 60, FN = 128, BOTS = 6, DROP_Y = 46;
+const WARN = 10, LOWER_STEP = 0.36, STAY = 45, LIFT_STEP = 0.18, FALL = 0.4, FLY = 0.45, SPREAD = 60, FN = 128, BOTS = 6, DROP_Y = 20;
 //            house                 shop                   fireworks               clock tower
 const NEED = [80, 250, 150, 800], DROP = [20, 60, 100, 200], PIECE = [5, 6, 5, 8], RAD = [4.6, 5.8, 5.4, 7.2], SIZE = [1.15, 1.4, 1.3, 1.6];
 const MODEL = ['house_chalet', 'house_bakery', 'house_townhouse', 'clocktower'];
@@ -212,23 +212,23 @@ export class Town {
     if (!this.meshes) { if (this.phase === 1 && this.t < WARN - 0.5 && !(kit('clocktower') && kit('balloon_coral'))) return; this.build(); }
     const { town, balloon, fly, shade, all } = this.meshes;
     for (const o of all) o.visible = true;
-    let ns = 0, bx = this.x, bz = this.z, by = DROP_Y + 30;
+    let ns = 0, bx = this.x, bz = this.z, by = DROP_Y + 9;
     for (let i = 0; i < TOWN_N; i++) {
       const st = this.st[i], t = this.type[i], u = this.bt[i];
       const there = st >= 1 && st <= 4;
       town.setVisibleAt(i, there);
       if (!there) continue;
       let y = 0, s = SIZE[t], tilt = 0;
-      if (st === 1) { y = DROP_Y * (1 - u) * (1 - u); bx = this.bx[i]; bz = this.bz[i]; by = y + 14; }
+      if (st === 1) { y = DROP_Y * (1 - u) * (1 - u); bx = this.bx[i]; bz = this.bz[i]; by = y + 9; }
       else if (st === 3) { tilt = u * u * 1.3; s *= 1 - u * u; y = u * 3; }
-      else if (st === 4) { y = DROP_Y * u * u; s *= 1 - u * 0.6; bx = this.bx[i]; bz = this.bz[i]; by = y + 14; }
+      else if (st === 4) { y = DROP_Y * u * u; s *= 1 - u * 0.6; bx = this.bx[i]; bz = this.bz[i]; by = y + 9; }
       town.setMatrixAt(i, this.put(this.bx[i], y, this.bz[i], s, tilt));
       shade.setMatrixAt(ns++, this.put(this.bx[i] + 1.5, 0.12, this.bz[i] + 2, RAD[t] * 1.25 * Math.max(0.2, 1 - y / DROP_Y), 0));
     }
     shade.count = ns; shade.instanceMatrix.needsUpdate = true;
     const hover = this.phase === 1 ? (WARN - this.t) * 6 : this.phase === 3 ? this.t * 9 : 0; // arrives during the warning, drifts off while the town stands
     balloon.visible = this.phase !== 3 || this.t < 6;
-    balloon.position.set(bx, by + hover, bz);
+    balloon.position.set(bx, by + hover, bz); balloon.scale.setScalar(0.7);
     let n = 0;
     for (let k = 0; k < FN; k++) {
       const j = k * 5, f = this.f, age = f[j + 4];

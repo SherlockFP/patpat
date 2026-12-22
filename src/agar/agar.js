@@ -2098,7 +2098,7 @@ export class AgarMode {
       o.wasAlive = false;
       const killer = o.killer >= 0 ? this.owners[o.killer] : null;
       if (killer && killer !== o && killer.id === this.me && this.mp !== 'client') this.meKill(o);
-      if (killer && killer !== o) { killer.kills++; this.pushFeed(killer.name + ', ' + o.name + accSuffix(o.name) + ' yuttu!');
+      if (killer && killer !== o) { killer.kills++; if (killer.id !== this.me) this.pushFeed(killer.name + ', ' + o.name + accSuffix(o.name) + ' yuttu!');
         if (this.peers() && killer.bot && this.time > (this._quipT || 0) && Math.random() < 0.4) { this._quipT = this.time + 9 + Math.random() * 8; const Q = ['yummy 😋', 'kaç kaç!', 'bu benim kalem!', 'ez gg', 'bir tane daha 😎', 'kar tanesi gibi eridin', 'sıradaki kim?', 'oha büyüdüm 🤩']; this.pushFeed(killer.name + ': ' + Q[(Math.random() * Q.length) | 0]); } }
       if (o.bot && !o.human) { o.respawnT = 3 + Math.random() * 3; if (killer) { if (Math.random() < 0.5) this.emote(o, '😭'); else if (killer.bot && Math.random() < 0.3) this.emote(killer, 'gg'); } }
       else if (k === this.me) { this.onMeDead(killer); if (killer && killer !== o) { this.slowT = 0.9; this.toast(killer.name + ' seni yuttu', 2200, P_DANGER); } }
@@ -2324,7 +2324,7 @@ export class AgarMode {
     const near = card.querySelector('.ag-near'); // the next target: one more match
     if (near) { const need = this.podium[2] ? Math.ceil(this.podium[2].m - this.endMass) + 1 : 0; near.textContent = this.matchRank === 1 ? 'Şampiyon! Tacını koru 👑' : this.matchRank <= 3 ? 'Kürsüdesin! Şimdi birinci ol' : 'İlk 3\'e ' + Math.max(1, need) + ' kütle kalmıştı!'; }
     const more = card.querySelector('.ag-more');
-    more.addEventListener('click', () => { this.audio?.ui?.('click'); more.textContent = card.querySelector('.ag-stats').classList.toggle('on') ? 'Detaylar ▴' : 'Detaylar ▾'; });
+    more.addEventListener('click', () => { this.audio?.ui?.('click'); const open = card.querySelector('.ag-stats').classList.toggle('on'); card.classList.toggle('open', open); more.textContent = open ? 'Detaylar ▴' : 'Detaylar ▾'; });
     const kn = card.querySelector('.kn'); if (kn) kn.textContent = this.deadKiller || 'Kar Fırtınası';
     card.querySelector('.ag-sub').textContent = md ? (elim ? 'Süre dolmadan elendin.' : this.matchRank <= 10 ? 'Madalya bonusu: +' + this.matchBonus + ' ❄️' : "İlk 10'a girersen bonus kazanırsın.") : hook;
     const b1 = document.createElement('button'); b1.type = 'button'; b1.className = 'ag-btn go'; b1.textContent = md ? 'YENİ MAÇ' : 'TEKRAR DOĞ';
@@ -3102,7 +3102,7 @@ export class AgarMode {
     this.renderTags(owners, me, camH, king);
     // local player ring + crown + height caps / occlusion fade
     const mr = this.meRing, pls = 0.5 + 0.5 * Math.sin(this.time * 6);
-    if (me.alive) { mr.visible = true; mr.position.set(me.lx, 0.6, me.lz); mr.scale.setScalar(me.maxR * (1.12 + 0.08 * pls) + 0.8); mr.material.opacity = 0.85 + 0.15 * pls; } else mr.visible = false;
+    if (me.alive && king === me) { mr.visible = true; mr.position.set(me.lx, 0.6, me.lz); mr.scale.setScalar(me.maxR * (1.12 + 0.08 * pls) + 0.8); mr.material.opacity = 0.85 + 0.15 * pls; } else mr.visible = false;
     { const sh = this.meShadow; if (me.alive) { sh.visible = true; sh.position.set(me.lx + me.maxR * 0.08, 0.4, me.lz + me.maxR * 0.14); sh.scale.setScalar(me.maxR * 1.32 + 1); } else sh.visible = false;
       const pr = this.pulseRing; if (this.pulseT >= 0 && me.alive) { this.pulseT += 0.016; const q = this.pulseT / 1.1; if (q >= 1) { this.pulseT = -1; pr.visible = false; } else { pr.visible = true; pr.position.set(me.lx, 0.7, me.lz); pr.scale.setScalar(me.maxR * (1.2 + q * 3.5) + 2); pr.material.opacity = 0.9 * (1 - q); } } else pr.visible = false; }
     { const rc = this.rivalCrowns, a = rc.instanceMatrix.array; let n = 0;
@@ -3111,7 +3111,7 @@ export class AgarMode {
     const cr = this.crown;
     if (king && king.alive) { const cs = king === me ? Math.min(Math.max(king.maxR * 1.1, camH * 0.06), king.maxR * 0.55) : Math.max(king.maxR * 1.1, camH * 0.06); { const bm = this.beam, bh = camH * 1.6, bw = Math.max(king.maxR * 0.5, camH * 0.012); bm.visible = true; bm.position.set(king.lx, bh * 0.5, king.lz); bm.scale.set(bw, bh, bw); const kd = me.alive ? hyp(king.lx - me.lx, king.lz - me.lz) / (camH * 0.9) : 1; bm.material.opacity = (0.26 + 0.1 * Math.sin(this.time * 4)) * Math.min(1, Math.max(0.15, kd * kd)); } cr.visible = true; cr.position.set(king.lx, king.maxR * 2 + cs * 0.5, king.lz); cr.scale.setScalar(cs); if (this.qLv < 2) cr.rotation.y = this.time * 1.6; } else { cr.visible = false; if (this.beam) this.beam.visible = false; }
     this.burRingM.opacity = 0.45 + 0.25 * Math.sin(this.time * 3);
-    if (me.alive) mr.material.color.setHex(king === me ? 0xffd23a : MY_RIM); // the king of the arena is ringed in gold under its crown
+    mr.material.color.setHex(0xffd23a); // the king of the arena is ringed in gold under its crown
     { const v = this.vacRing; if (this.vacT > 0) { const q = (this.time * 2.4) % 1; v.visible = true; v.position.x = this.vacX; v.position.z = this.vacZ; v.scale.setScalar(this.vacR * (1.12 - 0.3 * q)); v.material.opacity = 0.7 * (1 - q * q); } else v.visible = false; }
     { const rn = this.rain, b = this.rainBeam, g = this.rainRing; if (rn.st > 0) { const bh = camH * 1.6, bw = Math.max(camH * 0.012, 2.5); b.visible = g.visible = true; b.position.set(rn.x, bh * 0.5, rn.z); b.scale.set(bw, bh, bw); b.material.opacity = (rn.st === 1 ? 0.2 : 0.38) + 0.12 * Math.sin(this.time * 6); g.position.x = rn.x; g.position.z = rn.z; g.scale.setScalar(rn.st === 1 ? 65 * (0.7 + 0.3 * pls) : 65); g.material.opacity = rn.st === 1 ? 0.5 : 0.85; } else b.visible = g.visible = false; }
     this.discover(me, king, camH);
@@ -3691,7 +3691,7 @@ export class AgarMode {
       let ci = 0;
       for (let i = 0; i < 3; i++) {
         const t = i === 0 ? me.magnet : i === 1 ? me.shield : me.speed, d = PUP_TYPES[i];
-        if (t > 0 && !(i === 1 && me.prot)) { const c = h.chips[ci++]; c.style.display = 'block'; hudText(c, d.emoji + ' ' + Math.ceil(t) + 's'); c.style.fontSize = ''; }
+        if (t > 0 && t < 999 && !(i === 1 && me.prot)) { const c = h.chips[ci++]; c.style.display = 'block'; hudText(c, d.emoji + ' ' + Math.ceil(t) + 's'); c.style.fontSize = ''; }
       }
       for (; ci < 3; ci++) h.chips[ci].style.display = 'none';
       const cd = me.boostCd > 0 ? me.boostCd / (me.boostCdMax || 2.4) : 0;

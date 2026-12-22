@@ -81,3 +81,6 @@
 #ag-root .ag-town { position: absolute; width: 0; height: 0; pointer-events: none; z-index: 3; }
 #ag-root .ag-town i { position: absolute; left: -16px; top: -18px; width: 32px; font: 900 32px/36px system-ui; text-align: center; font-style: normal; color: #ffc84a; text-shadow: 0 0 4px var(--ink), 0 2px 0 var(--ink); }
 #ag-root .ag-town b { position: absolute; left: -12px; top: 16px; font-size: 20px; }
+#ag-root .ag-feed .f { background: rgba(23, 52, 92, .78); color: #fff; border-radius: 9px; padding: 1px 9px; }
+/* open statistics take the podium's room on short screens */
+@media (max-height: 700px) { #ag-root .ag-result.open .ag-pod, #ag-root .ag-result.open .ag-near { display: none; } }
