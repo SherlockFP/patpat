@@ -11,6 +11,14 @@ const hex = (c) => '#' + ('000000' + c.toString(16)).slice(-6);
 
 // ------------------------------------------------------------------ baked parts
 const flatGeo = (g) => { const n = g.index ? g.toNonIndexed() : g; for (const k of Object.keys(n.attributes)) if (k !== 'position') n.deleteAttribute(k); n.computeVertexNormals(); return n; };
+/** a gable roof with a 1 x 1 foot, ridge along x */
+function gable() {
+  const a = [-0.5, 0, 0.5], b = [0.5, 0, 0.5], c = [0.5, 0, -0.5], d = [-0.5, 0, -0.5], e = [0.5, 1, 0], f = [-0.5, 1, 0];
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute([a, b, e, a, e, f, c, d, f, c, f, e, b, c, e, d, a, f].flat(), 3));
+  g.computeVertexNormals();
+  return g;
+}
 let _P = null;
 const parts = () => _P || (_P = {
   box: flatGeo(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0)),
@@ -21,6 +29,7 @@ const parts = () => _P || (_P = {
   cyl: flatGeo(new THREE.CylinderGeometry(1, 1, 1, 10).translate(0, 0.5, 0)),
   tube: flatGeo(new THREE.CylinderGeometry(1, 1, 1, 48, 1, true).translate(0, 0.5, 0)),
   disc: flatGeo(new THREE.CircleGeometry(1, 8).rotateX(-Math.PI / 2)),
+  gable: gable(),
 });
 const _v = new THREE.Vector3(), _n = new THREE.Vector3(), _c = new THREE.Color();
 /** collects transformed, shaded copies of the parts and turns each square of the map into one mesh */
@@ -37,7 +46,7 @@ class Chunks {
       _n.fromBufferAttribute(N, i);
       if (rz) { const a = _v.x, q = _v.y; _v.x = a * cz - q * sn; _v.y = a * sn + q * cz; }
       b.p.push(x + _v.x * c + _v.z * s, y + _v.y, z - _v.x * s + _v.z * c);
-      const nx = _n.x * c + _n.z * s, k = glow ? 1 : _n.y > 0.35 ? 1 : nx < -0.2 ? 0.84 : nx > 0.2 ? 0.7 : 0.77; // the light comes from the upper left
+      const nx = _n.x * c + _n.z * s, nz = _n.z * c - _n.x * s, k = glow || _n.y > 0.99 ? 1 : 0.6 + 0.44 * Math.max(0, -0.5 * nx + 0.76 * _n.y + 0.42 * nz); // the light comes from the upper left
       b.c.push(_c.r * k, _c.g * k, _c.b * k);
     }
   }
@@ -66,11 +75,11 @@ function paint(g, W, map, T, patches, plazaR) {
   if (map.id === 'classic') {
     paintZones(g, W, R, patches, map.forts, [0xff9cc0, 0x8ccfff, 0x96e6a8], plazaR);
     const rnd = lcg(4111);
-    for (let i = 0; i < 26; i++) { // frozen puddles between the props: a clear blue shape with a white lip
-      const a = rnd() * TAU, d = 90 + Math.sqrt(rnd()) * (R - 200), x = Math.cos(a) * d, z = Math.sin(a) * d, r = 12 + rnd() * 20;
+    for (let i = 0; i < 90; i++) { // frozen puddles between the props: a clear blue shape with a white lip
+      const a = rnd() * TAU, d = 90 + Math.sqrt(rnd()) * (R - 200), x = Math.cos(a) * d, z = Math.sin(a) * d, r = 4 + rnd() * 6;
       g.fillStyle = 'rgba(255,255,255,0.95)'; g.beginPath(); g.ellipse(x, z, r * 1.12, r * 0.78, i, 0, TAU); g.fill();
       g.fillStyle = 'rgba(120,192,240,0.85)'; g.beginPath(); g.ellipse(x, z, r, r * 0.66, i, 0, TAU); g.fill();
-      g.strokeStyle = 'rgba(255,255,255,0.85)'; g.lineWidth = 2; g.beginPath(); g.moveTo(x - r * 0.5, z + r * 0.1); g.lineTo(x - r * 0.05, z - r * 0.3); g.stroke();
+      g.strokeStyle = 'rgba(255,255,255,0.85)'; g.lineWidth = r * 0.14; g.beginPath(); g.moveTo(x - r * 0.5, z + r * 0.1); g.lineTo(x - r * 0.05, z - r * 0.3); g.stroke();
     }
     return;
   }
@@ -78,12 +87,14 @@ function paint(g, W, map, T, patches, plazaR) {
   const rnd = lcg(911);
   const spot = (x, z, r, rgb, a) => { const gr = g.createRadialGradient(x, z, 0, x, z, r); gr.addColorStop(0, `rgba(${rgb},${a})`); gr.addColorStop(1, `rgba(${rgb},0)`); g.fillStyle = gr; g.fillRect(x - r, z - r, r * 2, r * 2); };
   if (map.id === 'carsi') {
-    for (const [x, z, r] of SQUARES) { // the squares: warm paving under the lamps
-      g.fillStyle = 'rgba(188,142,128,0.62)'; g.beginPath(); g.arc(x, z, r, 0, TAU); g.fill();
-      for (let q = r - 10; q > 20; q -= 20) { g.strokeStyle = 'rgba(255,226,180,0.28)'; g.lineWidth = 3; g.beginPath(); g.arc(x, z, q, 0, TAU); g.stroke(); }
-      spot(x, z, r * 1.1, '255,190,90', 0.5);
+    for (const [x, z, r] of SQUARES) { // the squares: violet paving, lantern light in the middle
+      g.fillStyle = 'rgba(66,60,126,0.72)'; g.beginPath(); g.arc(x, z, r, 0, TAU); g.fill();
+      for (let q = r - 8; q > 16; q -= 16) { g.strokeStyle = 'rgba(160,150,230,0.3)'; g.lineWidth = 2.5; g.beginPath(); g.arc(x, z, q, 0, TAU); g.stroke(); }
+      spot(x, z, r * 0.62, '255,176,82', 0.55);
+      for (let k = 0; k < 12; k++) spot(x + Math.cos((k / 12) * TAU) * r * 0.9, z + Math.sin((k / 12) * TAU) * r * 0.9, 17, '255,170,80', 0.7);
     }
-    for (let i = 0; i < 2600; i++) { const x = (rnd() - 0.5) * 2 * R, z = (rnd() - 0.5) * 2 * R; g.fillStyle = i % 3 ? 'rgba(200,190,240,0.22)' : 'rgba(30,34,80,0.2)'; g.fillRect(x, z, 5 + rnd() * 5, 4); } // cobbles
+    for (let i = 0; i < 2600; i++) { const x = (rnd() - 0.5) * 2 * R, z = (rnd() - 0.5) * 2 * R; g.fillStyle = i % 3 ? 'rgba(170,165,235,0.2)' : 'rgba(20,22,66,0.24)'; g.fillRect(x, z, 5 + rnd() * 5, 4); } // cobbles
+    for (const h of T.houses) for (let q = h.x0 + 8; q < h.x1 - 4; q += 16) if (!T.isWall(q, h.z1 + CS / 2)) spot(q, h.z1 + 3, 13, '255,178,86', 0.62); // window light on the snow
   } else if (map.id === 'bogaz') {
     const bank = (z, side, off) => straitX(z) + side * (STRAIT_W + off);
     const band = (off, col) => { g.fillStyle = col; g.beginPath(); for (let z = -R; z <= R; z += 20) g.lineTo(bank(z, -1, off), z); for (let z = R; z >= -R; z -= 20) g.lineTo(bank(z, 1, off), z); g.closePath(); g.fill(); };
@@ -106,24 +117,24 @@ function scatter(ch, map, T) {
   const P = parts(), rnd = lcg(31337), R = map.r, area = (R / 1100) ** 2;
   const free = (x, z) => !T.grid || T.zone(x, z) === 0;
   const at = (lo) => { const a = rnd() * TAU, d = lo + Math.sqrt(rnd()) * (R - lo - 30); return [Math.cos(a) * d, Math.sin(a) * d]; };
-  for (let i = 0; i < 1300 * area; i++) { // grass clumps
+  for (let i = 0; i < 31900 * area; i++) { // grass clumps
     const [x, z] = at(12);
     if (!free(x, z)) continue;
     const col = [0xb98a4a, 0x8f9a55, 0xc9a25c][i % 3];
-    for (let k = 0; k < 5; k++) { const a = k * 1.26 + rnd(), dx = Math.cos(a) * 0.55, dz = Math.sin(a) * 0.55; ch.add(P.blade, x + dx, 0, z + dz, 0.24, 1 + rnd() * 0.9, 0.24, col, a, (rnd() - 0.5) * 0.7); }
+    for (let k = 0; k < 5; k++) { const a = k * 1.26 + rnd(), dx = Math.cos(a) * 0.55, dz = Math.sin(a) * 0.55; ch.add(P.blade, x + dx, 0, z + dz, 0.38, 1.4 + rnd() * 1.2, 0.38, col, a, (rnd() - 0.5) * 0.7); }
   }
-  for (let i = 0; i < 420 * area; i++) { // stones under a snow cap
+  for (let i = 0; i < 2000 * area; i++) { // stones under a snow cap
     const [x, z] = at(20);
     if (!free(x, z)) continue;
     for (let k = 0, n = 1 + ((rnd() * 3) | 0); k < n; k++) { const dx = k * (1.3 + rnd()), r = 0.6 + rnd() * 0.8, a = rnd() * TAU; ch.add(P.gem, x + dx, r * 0.3, z + dx * 0.4, r * 1.2, r * 0.75, r, 0x7486ac, a); ch.add(P.gem, x + dx, r * 0.72, z + dx * 0.4, r * 0.85, r * 0.42, r * 0.7, 0xf6faff, a); }
   }
-  for (let i = 0; i < 260 * area; i++) { // saplings
+  for (let i = 0; i < 1900 * area; i++) { // saplings
     const [x, z] = at(40);
     if (!free(x, z)) continue;
-    const h = 2.4 + rnd() * 1.6;
+    const h = 3.6 + rnd() * 2.4;
     ch.add(P.cone, x, 0.3, z, h * 0.34, h * 0.62, h * 0.34, 0x2f8a74, rnd() * TAU); ch.add(P.cone, x, 0.3 + h * 0.36, z, h * 0.26, h * 0.55, h * 0.26, 0x3da085, rnd() * TAU); ch.add(P.cone, x, 0.3 + h * 0.7, z, h * 0.12, h * 0.25, h * 0.12, 0xf2f8ff, 0);
   }
-  for (let i = 0; i < 170 * area; i++) { // somebody walked here
+  for (let i = 0; i < 520 * area; i++) { // somebody walked here
     let [x, z] = at(10), a = rnd() * TAU;
     for (let k = 0; k < 12; k++) {
       x += Math.cos(a) * 2.1; z += Math.sin(a) * 2.1; a += (rnd() - 0.5) * 0.35;
@@ -134,18 +145,24 @@ function scatter(ch, map, T) {
 }
 
 // ------------------------------------------------------------------ GECE ÇARŞISI
-const PLASTER = [0x9a7b86, 0x86789f, 0xa88a7a, 0x6f7398];
-const ROOF = [0x1f9c8c, 0xd8603f, 0xd99a2b, 0x5a63b8, 0x9c4f7e];
+const PLASTER = [0x6e5874, 0x5c5484, 0x7a5f66, 0x4c527e];
+const ROOF = [0x23887f, 0xb4503f, 0xb8822c, 0x4a54a4, 0x86447a];
 const LAMP = [0xffd35a, 0xff8a4a, 0xffe9a0, 0xff6a5a];
 function bazaar(ch, T) {
   const P = parts(), rnd = lcg(5150);
   for (const h of T.houses) {
     const w = h.x1 - h.x0, d = h.z1 - h.z0, x = h.x0 + w / 2, z = h.z0 + d / 2, k = (h.h * 1000) | 0;
-    const H = 3.4 + (k % 3) * 0.5, roof = ROOF[k % ROOF.length];
+    const H = 3.4 + (k % 3) * 0.5;
     ch.add(P.box, x, 0, z, w, H, d, PLASTER[k % PLASTER.length]);
-    ch.add(P.box, x, H - 0.25, z, w + 0.5, 0.5, d + 0.5, 0x3d3550); // the eaves line: houses that touch still read as separate
-    ch.add(P.roof, x, H + 0.25, z, w - 1, 3.2 + (k % 5) * 0.5, d - 1, roof);
-    ch.add(P.roof, x, H + 2.1 + (k % 5) * 0.28, z, w * 0.42, 1.6 + (k % 5) * 0.22, d * 0.42, 0xdfe8ff);
+    // one block is a huddle of small gabled houses (small roofs keep their slopes visible from above)
+    const nx = Math.max(1, Math.round(w / 20)), nz = Math.max(1, Math.round(d / 17)), sx = w / nx, sz = d / nz;
+    for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
+      const hx = h.x0 + (i + 0.5) * sx, hz = h.z0 + (j + 0.5) * sz, m = (k >> ((i + j * 3) % 8)) + i + j * 2, rh = 5 + (m % 4) * 0.9;
+      const turn = (m >> 2) % 3 === 0, ry = turn ? Math.PI / 2 : 0, rl = (turn ? sz : sx) - 1.2, rd = (turn ? sx : sz) - 0.8;
+      ch.add(P.gable, hx, H + 0.2, hz, rl, rh, rd, ROOF[(m + k) % ROOF.length], ry);
+      ch.add(P.box, hx, H + rh - 0.1, hz, rl + 0.4, 0.55, 1.5, 0xdfe8ff, ry); // snow along the ridge
+      if (m % 2) ch.add(P.box, hx + sx * 0.22, H, hz - sz * 0.16, 1.7, rh * 0.95, 1.7, 0x4a3f62);
+    }
     // lit windows and a door, only on the sides that face an alley
     for (const [fx, fz, len] of [[0, 1, w], [0, -1, w], [1, 0, d], [-1, 0, d]]) {
       if (T.isWall(x + fx * (w / 2 + CS / 2), z + fz * (d / 2 + CS / 2))) continue;
@@ -153,9 +170,14 @@ function bazaar(ch, T) {
         if (rnd() < 0.2) continue;
         const px = x + fx * (w / 2 + 0.12) + (fz ? q : 0), pz = z + fz * (d / 2 + 0.12) + (fx ? q : 0);
         ch.add(P.box, px, 0.9, pz, fz ? 3.4 : 0.2, 2, fz ? 0.2 : 3.4, 0xffcf5c, 0, 0, true);
-        ch.add(P.disc, px + fx * 2.4, 0.12, pz + fz * 2.4, fz ? 2.8 : 2, 1, fz ? 2 : 2.8, 0xc8955f, 0, 0, true); // the light it throws on the snow
       }
     }
+  }
+  for (const [x, z, r] of SQUARES) for (let i = 0; i < 46; i++) { // crates and sacks left around the squares (low: balls roll over them)
+    const a = rnd() * TAU, q = 18 + Math.sqrt(rnd()) * (r - 26), px = x + Math.cos(a) * q, pz = z + Math.sin(a) * q;
+    if (T.isWall(px, pz)) continue;
+    if (i % 3) { const e = 1.6 + rnd(); ch.add(P.box, px, 0, pz, e, e * 0.8, e, 0xa8713f, a); ch.add(P.box, px, e * 0.8, pz, e * 1.06, 0.18, e * 1.06, 0xd9a15f, a); if (i % 2) ch.add(P.box, px + 1.7, 0, pz + 0.9, 1.2, 1, 1.2, 0x8c5a36, a + 0.7); }
+    else { ch.add(P.gem, px, 0.7, pz, 1.2, 1.1, 1.2, 0xc9b08c, a); ch.add(P.gem, px + 1.4, 0.5, pz + 0.6, 0.9, 0.8, 0.9, [0xd8603f, 0xf2b632, 0x23a08f][i % 9 / 3 | 0], a); }
   }
   // strings of paper lanterns across the wide and middle alleys
   const string = (x, z, span, alongX) => {

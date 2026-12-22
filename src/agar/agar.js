@@ -174,6 +174,7 @@ export class AgarMode {
   constructor({ renderer, post, ui, audio, save, platform, onExit, lib, track, qLevel } = {}) {
     this.lib = lib || {}; this.qLevel0 = qLevel; this.cigTier = 0; this.camKick = 0;
     this.renderer = renderer; this.post = post; this.ui = ui; this.audio = audio; this.save = save; this.platform = platform; this.onExit = onExit;
+    this.playerLv = arguments[0].level || 1; // the game-wide level: it opens the maps
     this._track = typeof track === 'function' ? track : null; // meta.track bridge (GÖREVLER); optional
     this._scene = new THREE.Scene();
     this._scene.background = new THREE.Color(0x6fb0e6);
@@ -771,6 +772,7 @@ export class AgarMode {
   // ------------------------------------------------------------------ lifecycle
   start() {
     this.state = 'title';
+    this.pick = mapOfDay(this.playerLv); // GÜNÜN HARİTASI is chosen until the player taps another one
     this.showTitle();
     this.hud.root.classList.add('ag-menu');
     const inv = takeArenaInvite();
@@ -801,7 +803,7 @@ export class AgarMode {
     this.rival = -1; this.rivalT = 0;
     this.bty = null; if (this.match) { const n = parseInt(lsGet(BTY_KEY, '0'), 10) || 0; lsSet(BTY_KEY, n + 1); this.bty = { k: n % BTY.length, v: 0, done: false }; } // seeded by the match index: rotates every match
     if (this.match) { this.zn.st = 0; this.zn.r = R; this.zn.next = 1e9; } // online rooms keep their ring; the ring of a solo match belongs to the last minute only
-    if (this.match) { this.rain.st = 0; this.rain.next = RAIN_FIRST + Math.random() * 6; this.toast("4 dakikada ilk 3'e gir!", 3500, P_EVENT); }
+    if (this.match) { this.rain.st = 0; this.rain.next = RAIN_FIRST + Math.random() * 6; this.toast(this.map.hint || "4 dakikada ilk 3'e gir!", 3500, P_EVENT); }
   }
   /** one named rival: a bit heavier than you, it hunts you (think) and is marked on the leaderboard; eating it pays a bonus */
   rivalTick(dt) {
@@ -2532,6 +2534,7 @@ export class AgarMode {
   showTitle() {
     this._tok++;
     this.closedShown = false;
+    if (this.pick && !this.mp && this.state === 'title') this.setMap(this.pick); // (back from a room on another map)
     const c = this.card('', () => this.exit());
     c.classList.add('ag-title');
     const logo = document.createElement('div'); logo.className = 'ag-logo'; logo.innerHTML = 'KARTOPU<br>ARENA'; c.appendChild(logo);
@@ -2545,8 +2548,36 @@ export class AgarMode {
     } catch { /* ignore */ }
     ball.style.setProperty('--bc', hex); ball.innerHTML = '<i class="l"></i><i class="r"></i><s class="l"></s><s class="r"></s><u></u>'; c.appendChild(ball);
     const s = document.createElement('div'); s.className = 'ag-sub'; s.textContent = this.best > 0 ? 'Büyü, yut, hayatta kal! Rekor kütle: ' + fmtM(this.best) + ' · Seviye ' + lvlOf(this.xp) : '4:00 içinde en büyük ol'; c.appendChild(s);   // (no dead 'best mass 0': the goal instead)
+    if (this.pick) this.mapChips(c);
     this.btn(c, '▶ OYNA', () => { this.ensureNick(); this.playSolo(); }, 'go'); // offline vs bots: the one obvious action
     if (!NET_LOCAL) this.btn(c, '🌐 ÇEVRİMİÇİ', () => this.onlineGate(() => this.onlineScreen()), 'blue');
+  }
+
+  /** the map choice: the title card previews the chosen map behind itself; locked maps say at which level they open */
+  mapChips(card) {
+    const row = document.createElement('div'); row.className = 'ag-maps';
+    const today = mapOfDay(this.playerLv), open = unlockedMaps(this.playerLv);
+    const name = document.createElement('div'); name.className = 'ag-sub ag-mapname';
+    const upd = () => {
+      const m = mapById(this.pick);
+      name.textContent = m.name;
+      if (m.id === today) { const tag = document.createElement('em'); tag.textContent = 'GÜNÜN HARİTASI'; name.appendChild(tag); }
+      for (const b of row.children) { b.classList.toggle('on', b.dataset.map === this.pick); b.setAttribute('aria-pressed', b.dataset.map === this.pick); }
+    };
+    for (const m of MAPS) {
+      const ok = open.includes(m), b = document.createElement('button'); b.type = 'button'; b.className = 'ag-map m-' + m.id + (ok ? '' : ' locked'); b.dataset.map = m.id;
+      b.setAttribute('aria-label', t(m.name)); b.innerHTML = '<i></i>';
+      if (!ok) { const lv = document.createElement('small'); lv.textContent = 'Sv ' + m.unlock; b.appendChild(lv); }
+      b.addEventListener('click', () => {
+        this.audio?.init?.(); this.audio?.ui?.('click');
+        if (!ok) { this.toast(t(m.name) + ' · Sv ' + m.unlock); return; }
+        this.pick = m.id; upd();
+        if (this.state === 'title' && !this.mp) this.setMap(m.id);
+      });
+      row.appendChild(b);
+    }
+    card.append(row, name);
+    upd();
   }
 
   /** every way into the online lobby passes here: ?net=local blocks it, the first use shows a short notice once */
@@ -2603,6 +2634,7 @@ export class AgarMode {
     const c = this.card('ODA KUR', () => this.onlineScreen());
     const s = document.createElement('div'); s.className = 'ag-sub'; s.textContent = 'Oda hemen açılır, oyun başlar. Herkes istediği an katılabilir (en fazla ' + MAX_HUMANS + ' kişi), boşlukları botlar doldurur.'; c.appendChild(s);
     this.nickInput(c);
+    if (this.pick) this.mapChips(c);
     const tg = this.btn(c, '', () => { this.privRoom = !this.privRoom; upd(); }, 'blue');
     const note = document.createElement('div'); note.className = 'ag-sub'; c.appendChild(note);
     const upd = () => {
@@ -2632,6 +2664,7 @@ export class AgarMode {
       const code = await this.net.host(nick);
       if (this.disposed || tok !== this._tok) { this.closeNet(); return; }
       this.net.pub = !!pub;
+      if (this.pick) this.setMap(this.pick);
       this.hostStart();
       if (pub) this.announceRoom(); else this.stopPresence();
       this.toast(pub ? '🌐 Herkese açık oda kuruldu · ' + code : '🔒 Özel oda · kod: ' + code);
@@ -2650,7 +2683,7 @@ export class AgarMode {
     p.announce(() => {
       const n = this.net;
       if (!n || n.dead) return null;
-      return { code: n.code, name: n.nick + ' odası', host: n.nick, n: n.clients.size + 1, max: MAX_HUMANS, map: R, v: VERSION };
+      return { code: n.code, name: n.nick + ' odası', host: n.nick, n: n.clients.size + 1, max: MAX_HUMANS, map: this.mapId, v: VERSION };
     });
   }
 
@@ -2691,7 +2724,7 @@ export class AgarMode {
         const full = r.n >= r.max;
         const b = document.createElement('button'); b.type = 'button'; b.className = 'ag-btn blue room';
         b.style.cssText = 'display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:8px 12px;margin:0 0 6px;opacity:' + (full ? '.55' : '1');
-        const nm = document.createElement('span'); nm.style.cssText = 'flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px'; nm.textContent = (full ? '⛔ ' : '🟢 ') + r.name;
+        const nm = document.createElement('span'); nm.style.cssText = 'flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px'; nm.textContent = (full ? '⛔ ' : '🟢 ') + r.name + ' · ' + t(mapById(r.map).name);
         const bar = document.createElement('span'); bar.style.cssText = 'flex:none;width:54px;height:7px;border-radius:4px;background:rgba(255,255,255,.25);overflow:hidden';
         const fill = document.createElement('i'); fill.style.cssText = 'display:block;height:100%;width:' + Math.round(100 * Math.min(1, r.n / r.max)) + '%;background:' + (full ? '#ff6b6b' : '#7dff9a'); bar.appendChild(fill);
         const cnt = document.createElement('span'); cnt.style.cssText = 'flex:none;font-size:13px;min-width:40px;text-align:right'; cnt.textContent = r.n + '/' + r.max;
@@ -2723,9 +2756,9 @@ export class AgarMode {
     const t0 = performance.now();
     const step = () => {
       if (tok !== this._tok || this.disposed) return;
-      const open = p.list(VERSION).filter((r) => r.n < r.max);
+      const today = mapOfDay(this.playerLv), open = p.list(VERSION).filter((r) => r.n < r.max).sort((a, b) => (b.map === today) - (a.map === today)); // today's map first
       if (open.length) { st.textContent = open[0].name + ' odasına giriliyor...'; this.doJoin(open[0].code, () => this.openBrowser()); return; }
-      if (p.failed || performance.now() - t0 > 3000) { st.textContent = 'Açık oda yok, yenisi kuruluyor...'; this.createRoom(true); return; }
+      if (p.failed || performance.now() - t0 > 3000) { st.textContent = 'Açık oda yok, yenisi kuruluyor...'; if (this.pick) this.pick = today; this.createRoom(true); return; }
       setTimeout(step, 300);
     };
     step();
