@@ -391,7 +391,7 @@ export class Obstacles {
     this.paceK = opts.paceK || 1;               // the authored opening is laid out for the tutorial pace: a faster start stretches it, so every row keeps its seconds
     this.teachEnd = TEACH_END * this.paceK;
     this.opening = this.tutorial ? LESSON : OPENINGS[(track.seed >>> 0) % OPENINGS.length].map((o) => ({ s: Math.round(o.s * this.paceK), pat: o.pat }));
-    this.nextAurora = this.teachEnd;
+    this.nextAurora = this.teachEnd - 16;      // (the opening rows end ~376 m at the fast pace: the first sweep can take the piece right behind them)
     this.endless = opts.endless ?? !track.level;
     this.scarves = opts.scarves ?? false;       // season hunt: scarf tokens (endless runs only)
     this.boxes = !!opts.boxes;                  // surprise boxes / letters on the track (off: the endless run credits rewards silently)

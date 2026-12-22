@@ -1538,13 +1538,13 @@ Object.assign(Track.prototype, {
   _lmAt(s0) {
     if (this.level || !this.chapterAt || !this.allows('skiJump')) return null;
     const seg = this.chapterAt(s0);
-    return seg.bonus || this._lmSeg === seg ? null : { seg, at: this._lmStart(seg) };
+    return seg.bonus || this._lmSeg === seg || (seg.forkNext && seg.n === 1) ? null :   // (chapter 1 ends on the first choice alone: a jump there had no room that the teaching rows did not need)
+       { seg, at: this._lmStart(seg) };
   },
   _lmStart(seg) {
     const L = LM_KICK, sl = seg.s1 - 90, lip = sl + L.lead + L.rampLen, vs = this.speedAt(lip), vh = Math.max(T.RAMP_MIN_VH, vs * (L.rampH / L.rampLen) * T.RAMP_BOOST);
     const len = L.lead + L.rampLen + Math.max(5, Math.floor(flightDist(vs, vh, L.rampH, this.gravity(lip)) * L.frac)) + L.land;
     // a fork right behind: the landing gets ~3 s of rows first, the big jump and the choice never come back to back
-    // (chapters 1-2 are made that much longer by goals.js, so their jump stays clear of the teaching rows)
     const pad = seg.forkNext ? Math.round(2.8 * this.speedAt(seg.s1)) : LM_PAD;
     return Math.max(seg.s0 + 20, seg.s1 - pad - len);
   },

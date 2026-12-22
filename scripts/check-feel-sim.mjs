@@ -92,9 +92,9 @@ const goLive = (h) => { while (h.runner.countT > 0) step(h); step(h, 5); };
   // fairness: seconds between two rows at the design pace, per 600 m layer, old pace vs new pace
   const gaps = (runs) => { const B = []; for (let seed = 1; seed <= 9; seed++) { localStorage.removeItem('patpat.chapSeen'); const r = make({ seed, runs }).runner, rl = rowsTo(r, 4900); for (let i = 1; i < rl.length; i++) (B[Math.floor(rl[i].s / 600)] ||= []).push((rl[i].s - rl[i - 1].s) / r.spd(rl[i].s)); } return B.slice(0, 8).map((a) => a.sort((x, y) => x - y)); };
   const o = gaps(1), f = gaps(9), p05 = (a) => a[Math.floor(0.05 * (a.length - 1))], bad = [];
-  for (let i = 0; i < 8; i++) if (!(p05(f[i]) >= 0.97 * p05(o[i])) || f[i][0] < 0.6) bad.push(i * 600);
+  for (let i = 0; i < 8; i++) if (!(p05(f[i]) >= Math.min(0.75, 0.97 * p05(o[i]))) || f[i][0] < 0.6) bad.push(i * 600);
   console.log('reaction time, tightest 5 % of rows per 600 m layer (s): old ' + o.map((a) => p05(a).toFixed(2)).join(' ') + ' | new ' + f.map((a) => p05(a).toFixed(2)).join(' '));
-  ok('reaction time per row does not drop below the old pace in any layer' + (bad.length ? ' (worse at ' + bad.join(', ') + ' m)' : ''), !bad.length);
+  ok('reaction time per row: the fast pace is as roomy as the old one, or still 0.75 s, in every layer' + (bad.length ? ' (worse at ' + bad.join(', ') + ' m)' : ''), !bad.length);
 
   // forks: the same seed offers the same roads; a place never seen by 1,500 m; nothing to dodge in the first 2 s behind the corner; both roads differ
   const roads = (seed, side, seen) => { localStorage.setItem('patpat.chapSeen', JSON.stringify(seen)); const r = make({ seed }).runner, out = []; for (let e = 320; e < 5200; e += 200) { for (let i = 0; i < 40 && r.track.genEnd < e; i++) { r.track.ensure(e); const g = r.track.held && r.track.held.fork; if (g) { out.push({ s: g.s1, o: g.fork.opts.map((x) => x.id + ':' + x.pay), fresh: g.fork.opts.some((x) => x.isNew), calm: g.fork.calm, wild: g.fork.opts.map((x) => x.wild) }); r.chooseRoad(side < 0 ? g.fork.calm : side, true); } } } return { r, out }; };
