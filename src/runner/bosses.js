@@ -63,7 +63,7 @@ const CSS = `.rn-boss{position:fixed;left:0;right:0;top:calc(env(safe-area-inset
 .rn-boss b{font-size:14px;letter-spacing:.04em;padding:2px 12px;border-radius:12px;background:rgba(13,31,60,.82);text-shadow:none}
 .rn-boss .hp{display:flex;gap:4px;width:min(50vw,240px)}.rn-boss .hp i{flex:1;height:11px;border-radius:6px;background:#ff5a4d;box-shadow:0 0 0 2px #14264d}.rn-boss .hp i.off{background:#3b4a72}
 .rn-boss .me{position:absolute;right:10px;top:26px;font-size:15px;letter-spacing:1px}
-.rn-boss em{position:fixed;left:0;right:0;top:60%;font-style:normal;font-size:23px;color:#ffe45c;min-height:28px;text-align:center;padding:0 10px}`;
+.rn-boss em{position:fixed;left:0;right:0;top:80%;font-style:normal;font-size:23px;color:#ffe45c;min-height:28px;text-align:center;padding:0 10px}`;
 function panel(name, hp) {
   if (typeof document === 'undefined') return null;
   if (!document.getElementById('rn-boss-css')) { const s = document.createElement('style'); s.id = 'rn-boss-css'; s.textContent = CSS; document.head.appendChild(s); }

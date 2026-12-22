@@ -2826,7 +2826,7 @@ Object.assign(Obstacles.prototype, {
     const hw = p.hw || hwFor(NL), jump = p.s0 + Math.min(24, p.len * 0.4);
     for (let s = p.s0 + 6; s < p.s1 - 12; s += 2.6) this._pickup('flake', s, 0, 0.95 + (Math.abs(s - jump) < 6 ? 1.5 * (1 - Math.abs(s - jump) / 6) : 0));
     if (p.len > 40) this._static(plan, 'fence', jump, 0, { uMin: LANES[0] - 1.2, uMax: LANES[NL - 1] + 1.2 });
-    for (let s = p.s0 + 4; s < p.s1 - 10; s += 6) for (const sg of [-1, 1]) this._static(plan, 'snowman', s + (sg > 0 ? 3 : 0), sg * (hw + 0.3), { skin: null });
+    for (let s = p.s0 + 4; s < p.s1 - 10; s += 18) for (const sg of [-1, 1]) this._static(plan, 'snowman', s + (sg > 0 ? 9 : 0), sg * (hw + 0.6), { skin: null });
   },
 
   /** SPRINT (and the side road in front of it): no rows until the chapter's r0, flakes in one snake from edge lane to edge lane (a swing right across every ~1.6 s: something to steer for, nothing for a ball that just sits in the middle), what the chosen road pays */
@@ -2852,7 +2852,7 @@ Object.assign(Obstacles.prototype, {
         plan.rows.push(row); this.rowsLog.push(row);
       } else this._mk(plan, { kind: 'gate', s, u: LANES[laneOf(uAt(s))], ext: 2, flagA: 0xffc83a, flagB: k & 2 ? 0xff6a3a : 0x3ad0ff, rhythm: k });
     }
-    for (let s = a0 + Math.ceil(Math.max(0, p.s0 - a0) / 7) * 7; s < Math.min(p.s1, end); s += 7) for (const sg of [-1, 1]) this._static(plan, 'snowman', s + (sg > 0 ? 3.5 : 0), sg * (hw + 0.25), { skin: null });      // (snowmen in every world)
+    for (let s = a0 + Math.ceil(Math.max(0, p.s0 - a0) / 28) * 28; s < Math.min(p.s1, end); s += 28) for (const sg of [-1, 1]) this._static(plan, 'snowman', s + (sg > 0 ? 14 : 0), sg * (hw + 0.6), { skin: null });      // (snowmen in every world)
     this._carry = null; this._clock = Math.max(this._clock, seg.r0);
   },
 

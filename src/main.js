@@ -229,7 +229,7 @@ function showVillage(on) {
   village.group.visible = on;
   if (on) village.group.position.set(0, ball.y - ball.r * 0.92, -ball.d);
 }
-let menuHot = 0;   // the lobby draws at 15 fps; 30 for 2 s after a touch (a hop, a swipe) so motion stays smooth
+let menuHot = 0;   // (touch devices draw calm screens at half rate; full rate for 2 s after a touch)
 window.addEventListener('pointerdown', () => { menuHot = performance.now() + 2000; }, { passive: true, capture: true });
 const rig = new BallRig();      // effect-ball particles + rings + the hat: rides on the ball group, does not spin with it
 ball.group.add(rig.root);
@@ -1758,8 +1758,28 @@ let camR = 0;
 let camBank = 0;
 let camZoom = 0;   // extra zoom-out after a tier-up (decays)
 // what cigFraming (cigcam.js, the ÇIĞ camera) and village.framing (the lobby camera) are told; one reused object each
-const camS = { r: 0, rc: 0, d: 0, x: 0, speed: 0, dt: 0, state: '', crushT: 0, finalBroken: false, plan: null, town: null, boss: null, fx: null, aspect: 1 };
+const camS = { fov: 60, r: 0, rc: 0, d: 0, x: 0, speed: 0, dt: 0, state: '', crushT: 0, finalBroken: false, plan: null, town: null, boss: null, fx: null, aspect: 1 };
 const menuS = { r: 0, gapTop: 0, gapH: 0, H: 0, W: 0, fov: 0, t: 0, dt: 0 };
+const camOff = { x: 0, y: 0, ang: 0, gy: 0, on: false };   // the ÇIĞ lens, relative to the ball: smoothed there, so speed never pulls it away
+/** ÇIĞ in play: the lens rides with the ball. Only sideways and up/down moves are eased. */
+function cigPlayCamera(dt, snap, r, rc) {
+  const b = ball;
+  camS.r = r; camS.rc = rc; camS.d = b.d; camS.x = b.x; camS.speed = b.speed; camS.dt = dt; camS.state = G.state; camS.crushT = G.crushT; camS.finalBroken = !!G.finalBroken;
+  camS.plan = G.lv; camS.town = world.townInfo || null; camS.boss = world.bossProp || null; camS.fx = plus?.bossFx || null; camS.aspect = camera.aspect; camS.fov = Math.max(60, baseFov);
+  const F = cigFraming(camS), first = snap || !camOff.on, k = (rate) => (first ? 1 : 1 - Math.exp(-dt * rate));
+  camOff.on = true;
+  const base = world.baseY(b.d) + r;                            // the slope under the ball without its bumps: hops and dents move the ball in the picture, not the picture
+  camOff.y += (clamp(b.y - base, -0.5 * r, 4 * r) * 0.45 - camOff.y) * k(5);
+  camOff.x += (b.x * 0.9 - camOff.x) * k(9);
+  camBack = F.back;
+  const cz = b.d - F.back, want = base + camOff.y + F.up, floor = world.groundY(camOff.x, cz) + (1.5 + 0.8 * r);
+  camOff.gy += (Math.max(0, floor - want) - camOff.gy) * k(floor > want + camOff.gy ? 12 : 3);
+  camera.position.set(camOff.x, want + camOff.gy, -cz);
+  const dy = camera.position.y - (base + camOff.y * 1.2), th = Math.tan(camera.fov * Math.PI / 360);
+  camOff.ang += (Math.atan2(dy, F.back) - Math.atan((2 * F.Y - 1) * th) - camOff.ang) * k(8);
+  camLook.set(camOff.x + (b.x - camOff.x) * 0.7, camera.position.y - Math.tan(camOff.ang) * 20, camera.position.z - 20);
+  return F;
+}
 function updateCamera(dt, snap = false) {
   if (shake) { shake.step(dt, camera); return; }
   const b = ball;
@@ -1805,27 +1825,24 @@ function updateCamera(dt, snap = false) {
     up = 7 + r * 3.2 + et * 0.6;
   }
   let F = null;
-  if (!menu && G.mode === 'cig') {
-    camS.r = r; camS.rc = rc; camS.d = b.d; camS.x = b.x; camS.speed = b.speed; camS.dt = dt; camS.state = G.state; camS.crushT = G.crushT; camS.finalBroken = !!G.finalBroken;
-    camS.plan = G.lv; camS.town = world.townInfo || null; camS.boss = world.bossProp || null; camS.fx = plus?.bossFx || null; camS.aspect = camera.aspect;
-    F = cigFraming(camS);
-    back *= F.backK; up *= F.upK; ox *= F.oxK;
-  }
-  camBack = Math.abs(back);
+  if (!menu && !ending && G.mode === 'cig') F = cigPlayCamera(dt, snap, r, rc); else camOff.on = false;
+  if (!F) camBack = Math.abs(back);
   world.camBack = camBack; world.camXlo = Math.min(camera.position.x, b.x); world.camXhi = Math.max(camera.position.x, b.x);
-  const lead = menu || ending ? 0 : Math.min(3.5, ball.speed * 0.1) * (F ? F.leadK : 1);   // the smoothed camera trails a fast ball by speed/6 m: lead it, or the ball shrinks into the distance
-  camPos.set(ox, b.y + up, -(b.d - back + lead));
-  if (!menu) camPos.y = Math.max(camPos.y, world.groundY(camPos.x, -camPos.z) + (3 + r) * (F ? F.clearK : 1));   // (the lobby stands on YETI KÖYÜ's ledge, not on the slope)
-  const k = snap ? 1 : 1 - Math.exp(-dt * 7);
-  camera.position.lerp(camPos, k);
-  // look down the slope: the look-at point follows the slope's drop, so the pitch stays steep over the ball
-  const ahead = (8 + r * 2.6) * (F ? F.aheadK : 1);
-  _v.set(b.x * 0.92, b.y - (world.baseY(b.d) - world.baseY(b.d + ahead)), -(b.d + ahead));
-  if (L) { _v.set(b.x + L.aimX, b.y + L.aimY, -b.d + L.aimZ); lobbyDy = L.dy; camera.setViewOffset(menuS.W, menuS.H, 0, L.dy, menuS.W, menuS.H); }
-  else if (menu) { _v.set(b.x, b.y, -b.d); frameLobbyBall(k); } else if (camera.view) camera.clearViewOffset();
-  if (ending) _v.set(b.x, b.y, -b.d);
-  if (F) { _v.x += F.aimX; _v.y += F.aimUp; _v.z -= F.aimD; }
-  camLook.lerp(_v, snap ? 1 : 1 - Math.exp(-dt * 8));
+  if (camera.view && !menu) camera.clearViewOffset();
+  if (!F) {
+    const lead = 0;   // the smoothed camera trails a fast ball by speed/6 m: lead it, or the ball shrinks into the distance
+    camPos.set(ox, b.y + up, -(b.d - back + lead));
+    if (!menu) camPos.y = Math.max(camPos.y, world.groundY(camPos.x, -camPos.z) + (3 + r));   // (the lobby stands on YETI KÖYÜ's ledge, not on the slope)
+    const k = snap ? 1 : 1 - Math.exp(-dt * 7);
+    camera.position.lerp(camPos, k);
+    // look down the slope: the look-at point follows the slope's drop, so the pitch stays steep over the ball
+    const ahead = (8 + r * 2.6);
+    _v.set(b.x * 0.92, b.y - (world.baseY(b.d) - world.baseY(b.d + ahead)), -(b.d + ahead));
+    if (L) { _v.set(b.x + L.aimX, b.y + L.aimY, -b.d + L.aimZ); lobbyDy = L.dy; camera.setViewOffset(menuS.W, menuS.H, 0, L.dy, menuS.W, menuS.H); }
+    else if (menu) { _v.set(b.x, b.y, -b.d); frameLobbyBall(k); } else if (camera.view) camera.clearViewOffset();
+    if (ending) _v.set(b.x, b.y, -b.d);
+    camLook.lerp(_v, snap ? 1 : 1 - Math.exp(-dt * 8));
+  }
   plus ? plus.lookAt(camera, camLook) : camera.lookAt(camLook);
   if (spK > 0 && !calmMotion()) {      // bank into a sideways dash, a faint rumble at speed (both fade with it)
     camBank += (clamp(-b.vx * 0.006, -0.04, 0.04) * spK - camBank) * (1 - Math.exp(-dt * 6));
@@ -2023,7 +2040,8 @@ let crownEl = null;
 // ---------- loop ----------
 let last = performance.now();
 let frameErrors = 0, frameErrorShown = false;
-let fpsT = 0, frames = 0, fps = 0, ticks = 0, due = 0, renders = 0;
+let fpsT = 0, frames = 0, fps = 0, ticks = 0, renders = 0, prevRaf = 0, hz = 1000 / 60, skipped = 0;   // hz: ms between two refreshes of this screen (smoothed)
+const TOUCH = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 
 /** A full-screen opaque panel is up (on) / gone (off): the game under it is drawn once more, then nothing runs until it closes. */
 export function setFrozen(on) { frozen = !!on; frozenDrawn = false; }
@@ -2043,16 +2061,17 @@ function frame(now) {
   requestAnimationFrame(frame);
   if (document.hidden) { last = now; return; }   // (a hidden tab / backgrounded app draws and simulates nothing)
   const rawMs = now - last;
-  // 60 fps cap (a 120 Hz phone would burn twice the battery for nothing); the menu and result screens barely move: 30.
-  // A schedule, not a minimum gap: on 90 Hz a 15.5 ms gap would give 45 fps, the schedule gives 60 (2 ms slack for rAF jitter).
-  const calm = G.state === 'menu' || G.state === 'result' || (G.mode === 'runner' && (runner?.state === 'over' || runner?.state === 'finished'));
-  const lobby = G.state === 'menu' && G.mode === 'cig';
-  const step = lobby && now > menuHot ? 1000 / 15 : calm ? 1000 / 30 : 1000 / 60;   // (the lobby is a slow orbit: 15 fps until a touch)
-  if (now < due - 2) return;
-  due = Math.max(due + step, now + step - 8);
+  // Even pacing: every n-th refresh of THIS screen (60, 75, 90 Hz: each one; 120, 144, 165: every second; 240: every fourth). A fixed 16.7 ms cap drew 75-144 Hz
+  // screens in an uneven 1-2-1-2 rhythm that looks like stutter. The menu and result screens run at half that on a touch device (battery).
+  const gap = now - prevRaf; prevRaf = now;
+  if (gap > 3 && gap < 40) hz += (Math.min(gap, hz * 1.5) - hz) * 0.05;
+  const calm = TOUCH && now > menuHot && (G.state === 'menu' || G.state === 'result' || (G.mode === 'runner' && (runner?.state === 'over' || runner?.state === 'finished')));
+  const every = Math.max(1, Math.floor(17.2 / hz + 0.12)) * (calm ? 2 : 1);
+  if (++skipped < every) return;
+  skipped = 0;
   if (frozen) { if (frozenDrawn) { last = now; return; } frozenDrawn = true; }
   ticks++;
-  const dt = Number.isFinite(rawMs) ? Math.max(0, Math.min(0.05, rawMs / 1000)) : 0;   // (the first rAF stamp can be older than `last`: never a negative / NaN step)
+  const even = hz * every, dt = Number.isFinite(rawMs) ? Math.max(0, Math.min(0.05, (Math.abs(rawMs - even) < 0.25 * even ? even : rawMs) / 1000)) : 0;   // (the first rAF stamp can be older than `last`: never a negative / NaN step)
   last = now;
 
   // A bug in one system must never freeze the picture (the pause / menu buttons still need a live page): log and carry on.
@@ -2068,6 +2087,7 @@ function frame(now) {
     frameError('[frame]', e);
   }
 
+  if (camera.view && G.state !== 'menu' && G.mode === 'runner') camera.clearViewOffset();   // (the lobby shifts its picture to fit the ball between the cards; carried into a run it pushed the whole game 22 % up)
   if (cues && G.mode !== 'cig') cues.posts.visible = cues.streaks.visible = false;
   // AGAR owns its scene + camera: skip the normal ÇIĞ / runner render
   if (G.mode === 'agar' && agar) {
@@ -2081,7 +2101,7 @@ function frame(now) {
   if (G.paused) { if (pausedDrawn) return; pausedDrawn = true; } else pausedDrawn = false;
 
   // widen the FOV with speed (endless modes)
-  let wantFov = baseFov + (camera.userData.fovBoost || 0);
+  let wantFov = (G.state === 'menu' ? baseFov : Math.max(60, baseFov)) + (camera.userData.fovBoost || 0);   // (a wide screen: 52 degrees put the ball too big and the road too near)
   if (G.mode === 'cig' && G.state === 'play') {
     const sk = G.lv ? G.lv.speedK : 1;
     wantFov += (12 + (G.lv ? 6 * clamp((sk - 0.92) / 0.35, 0, 1) : 0)) * clamp((ball.speed - 18 * sk) / (27 * sk), 0, 1) + (calmMotion() ? 0 : G.fovKick) + camGrowFov(ball.r, G.lv ? G.lv.r0 : CFG.startR) + (G.crushT > 0.5 ? 6 : 0);
@@ -2158,7 +2178,7 @@ if (DEBUG) {
       return cigSummary();
     },
     step(n = 1) { for (let i = 0; i < n; i++) cigFrame(1 / 60); post.render(scene, camera); },   // (screenshots: exact frames)
-    get shake() { return shake; },
+    get shake() { return shake; }, get cam() { return camera; },
     get music() { return music; },
     start: (a = false) => startCigEndless(typeof a === 'number' ? { seed: a } : { daily: !!a }),
     // ---- ÇIĞ DAĞLAR

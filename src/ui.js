@@ -1102,6 +1102,10 @@ export class UI {
     }
     if (mode && (mChanged || pct !== this.gPct)) this.el.goalFill.style.transform = `scaleX(${pct / 100})`;   // (a width transition made one layout per frame)
     if (text && !mChanged && pct > this.gPct) this.runnerGoalPop();   // mission progress moved: the pill pulses
+    if (mode && (mChanged || text !== this.gTxt)) {   // a mission says what it wants and steps aside: the road is the picture, not the pills
+      g.classList.remove('rest'); clearTimeout(this._gRest);
+      if (text && mode !== 'fury') this._gRest = setTimeout(() => g.classList.add('rest'), 3200);
+    }
     this.gMode = mode; this.gVal = val; this.gPct = pct; this.gTxt = text;
   }
 
@@ -1157,7 +1161,7 @@ export class UI {
   // Checkpoint passed: the strip bounces.
   runnerGoalPop() {
     const g = this.el.goal;
-    g.classList.remove('pop');
+    g.classList.remove('pop', 'rest'); clearTimeout(this._gRest); this._gRest = setTimeout(() => g.classList.add('rest'), 1800);
     requestAnimationFrame(() => g.classList.add('pop'));   // restart the animation one frame later (no forced reflow mid-frame)
     clearTimeout(this.popT);
     this.popT = setTimeout(() => g.classList.remove('pop'), 650); // so the rage / record pulse can take over again

@@ -36,19 +36,18 @@ import { HUNT_LEN, pickGoal1, goal1Text, mboxRoll, PEN_CAP, PEN_PAY, PEN_FULL, P
 // critters can be stomped (Mario). Temporary buff cards arrive on their own — nothing ever pauses the game.
 // Physics live in track-local coordinates: s along the path, u sideways (+right), h above the surface.
 export const RCFG = {
-  startSpeed: 14 * 1.25,   // Temple Run pace: starts quick
-  maxSpeed: 48 * 1.2,    // asymptote of the late ramp (+20% pace)
+  startSpeed: 18,
+  maxSpeed: 38,
   refSpeed: 30,          // "fast" for visuals (FOV, speed lines)
-  speedPerM: 0.0065 * 1.25, // linear ramp up to speedKnee (+25% pace)
-  speedKnee: 2000,
-  speedTau: 2935,        // (maxSpeed - v(knee)) / speedPerM: slope continuous at the knee
+  speedTau: 2400,        // metres of the ease-out from startSpeed to maxSpeed
+  evMax: 0.22,           // sprint, momentum, chapter, hop, drift ... together never add more than this (a rocket or a BLAST: 0.3)
   layerLen: 600,         // a new difficulty layer every 600 m (also a buff-card checkpoint)
   sizeSpeed: 0.025,      // top speed +2.5% per size tier
   hardRamp: 0.1,         // hardness grows by this much per layer (smoothly, every ~60 m)
   bpm0: 100,
   bpmMax: 150,
   bpmPerM: 0.012,
-  accel: 7,
+  accel: 6,
   gravity: 28,
   jumpV: 8.5,
   jumpPadV: 11,
@@ -114,22 +113,10 @@ export const RCFG = {
   closeCall: 4,
 };
 
-export const speedAt = (s) => {
-  const x = Math.max(0, s), K = RCFG.speedKnee;
-  if (x <= K) return RCFG.startSpeed + x * RCFG.speedPerM;
-  const vK = RCFG.startSpeed + K * RCFG.speedPerM;
-  return vK + (RCFG.maxSpeed - vK) * (1 - Math.exp(-(x - K) / RCFG.speedTau));
-};
-/** The Rush pace once the first two runs are behind you: 21 m/s at the start, 27 at 500 m, 32 at 1200 m, then an ease-out into the same top speed. */
-const FAST = { v0: 21, s1: 500, v1: 27, s2: 1200, v2: 32 };
-const FAST_K2 = (FAST.v2 - FAST.v1) / (FAST.s2 - FAST.s1), FAST_TAU = (RCFG.maxSpeed - FAST.v2) / FAST_K2;
-export const rushSpeedAt = (s) => {
-  const x = Math.max(0, s);
-  if (x <= FAST.s1) return FAST.v0 + (x * (FAST.v1 - FAST.v0)) / FAST.s1;
-  if (x <= FAST.s2) return FAST.v1 + (x - FAST.s1) * FAST_K2;
-  return Math.max(speedAt(x), FAST.v2 + (RCFG.maxSpeed - FAST.v2) * (1 - Math.exp(-(x - FAST.s2) / FAST_TAU)));
-};
-export const PACE_K = 1.28;      // the authored opening rows (metres laid out for 17.5 m/s) are stretched by this at the faster start
+/** One smooth curve for everybody: 18 m/s at the start, 22 at 500 m, 25 at 1 km, 29 at 2 km, 34 at 4 km, never above 38. */
+export const speedAt = (s) => RCFG.startSpeed + (RCFG.maxSpeed - RCFG.startSpeed) * (1 - Math.exp(-Math.max(0, s) / RCFG.speedTau));
+export const rushSpeedAt = speedAt;
+export const PACE_K = 1.05;      // the authored opening rows (metres laid out for 17.5 m/s) are stretched by this at the faster start
 export const bpmAt = (s) => Math.min(RCFG.bpmMax, RCFG.bpm0 + Math.max(0, s) * RCFG.bpmPerM);
 /** Turn window (seconds before the corner) the junction accepts a swipe in; shrinks with distance. */
 export const juncWinAt = (s) => 0.8 + 0.3 * Math.min(1, Math.max(0, 1 - (s - 350) / 4650));
@@ -153,8 +140,6 @@ const TAG_KF = [
   { transform: 'translate(-50%,-78%) scale(1)', opacity: 1, offset: 0.62 },
   { transform: 'translate(-50%,-112%) scale(.96)', opacity: 0, offset: 1 },
 ];
-const PLUS_KF = [{ transform: 'scale(.4)', opacity: 0 }, { transform: 'scale(1.35)', opacity: 1, offset: 0.25 }, { transform: 'translateY(-34px) scale(1)', opacity: 0 }];
-const PLUS_OPT = { duration: 520, easing: 'ease-out', fill: 'forwards' };
 let _penMesh = null;      // (module singleton: a retry builds nothing and links nothing)
 // head and shoulders of yeti.glb in model units: height, half width, the height of their middle
 const PEEK_H = 1.8, PEEK_W = 1.45, PEEK_Y = 2.55;
@@ -199,6 +184,7 @@ const snowy = (o) => {
 };
 const groundPal = (base, d) => { let m = _gp.get(d); if (!m) _gp.set(d, m = new Map()); let o = m.get(base); if (!o) { m.set(base, o = Object.assign({}, base, d.ground, d.ground && { checker: false })); snowy(o); } return o; };
 const NO_DEF = {};
+const BALL_Y = 0.36;      // the ball's place in Rush: this share of the half screen below the middle (68 % down)
 const CH_SKY = { orman: 'dawn', ray: 'canyon', rampa: 'canyon', duello: 'night', kaydirak: 'night' };      // chapter -> sky backdrop (biomes.js setBackdrop); the rest keep the procedural sky
 const SP_RMAX = 0.05;      // set-piece camera: the ball's largest on-screen radius, as a share of the screen height
 const ROUND_KINDS = new Set(['helix', 'halfpipe', 'tube', 'loop', 'corkscrew']);
@@ -329,7 +315,7 @@ export class Runner {
     { let nr = 0; try { nr = this.ctx.meta?.stats?.().runs || 0; } catch (e) { nr = 0; } this.obstacles.setPens(this.penOn, nr < 3); }
     this.levelFlakes = 0;
     this.levelSupply = 0;
-    this.recK = 0; this._rvS = undefined; this._rvSI = -1; this.recT = 0; this.sprK = 0; this._spr = null; this.payK = 1; this.route = []; this.forkS = -1; this._fkOpen = false; { const m = signMesh(); if (m) m.visible = false; } this._fkCards(null);
+    this.recK = 0; this._rvS = undefined; this._rvSI = -1; this.recT = 0; this.sprK = 0; this.evK = 0; this.camPitch = undefined; this.camDir = null; this.camLift = 0; this._spr = null; this.payK = 1; this.route = []; this.forkS = -1; this._fkOpen = false; { const m = signMesh(); if (m) m.visible = false; } this._fkCards(null);
     this.lb?.dispose(); this.lb = null;
     const fight = (this.bossLv = bossOf(level));
     this.track.onPiece = (piece) => {
@@ -996,12 +982,15 @@ export class Runner {
     this.duckT -= dt;
 
     // ---- speed: downhill pace + size bonus; rocket overrides ----
-    const top0 = this.spd(b.s) * (1 + (SPRINT_K - 1) * this.sprK) * this.mutSpd * (1 + this.tier * RCFG.sizeSpeed) * (this.rocketT > 0 ? (this.boardOn ? 1.05 : 1.35) : 1) * (this.riskT > 0 ? 1.45 : 1) * (this.cardRiskT > 0 ? 1.04 : 1) * (this.slideT > 0 ? (this.abil === 'buzejder' ? 1.4 + 0.05 * this.cs : 1.2) : 1) * (this.rhythm ? this.rhythm.speedK : 1) * this.chapSpd * this.ride.speedK;
-    // momentum (+15% at a full meter), BLAST (+30%) and the hop chain only ADD to the pace; the Yeti logic keeps reading the plain pace (top0), so a surge never reads as a stumble
-    const top = this.level ? top0 : (top0 * (this.blastT > 0 ? 1.3 : 1 + 0.15 * this.mom) + this.hopV + (this.dashT > 0 ? 0.18 * top0 : 0) + (this.driftT > 0 ? this.driftK * top0 : 0));
+    const base = this.spd(b.s) * this.mutSpd * (1 + this.tier * RCFG.sizeSpeed);
+    // Everything that makes you faster adds up here, is capped together and eases in and out over about a second: you feel a push that swells, never a jerk or a pile of jerks.
+    const flat = (SPRINT_K - 1) * this.sprK + (this.cardRiskT > 0 ? 0.04 : 0) + (this.riskT > 0 ? 0.2 : 0) + (this.slideT > 0 ? 0.15 : 0) + (this.rhythm ? this.rhythm.speedK - 1 : 0) + (this.chapSpd - 1) + (this.ride.speedK - 1)
+      + (this.level ? 0 : 0.1 * this.mom + this.hopV / base + (this.dashT > 0 ? 0.15 : 0) + (this.driftT > 0 ? this.driftK : 0)), big = this.rocketT > 0 ? (this.boardOn ? 0.05 : 0.3) : this.blastT > 0 ? 0.25 : 0;
+    this.evK += (Math.max(big, Math.min(RCFG.evMax, flat)) - this.evK) * (1 - Math.exp(-1.8 * dt));
+    const top0 = base, top = base * (1 + this.evK);      // (the Yeti's logic reads the plain pace top0, so a surge never reads as a stumble)
     this.topV = top;
-    if (b.vs < top) b.vs = Math.min(top, b.vs + (RCFG.accel + 12 * this.sprK + (this.recT > 0 ? 0.7 * top : 0)) * dt);
-    else b.vs = Math.max(top, b.vs - RCFG.accel * 0.6 * dt);
+    if (b.vs < top) b.vs = Math.min(top, b.vs + (this.recT > 0 ? RCFG.accel + 0.7 * top : Math.min(RCFG.accel, 0.8 + 1.6 * (top - b.vs))) * dt);
+    else b.vs = Math.max(top, b.vs - Math.min(4, 0.8 + 1.2 * (b.vs - top)) * dt);
     this.invulnT -= dt; this.recT -= dt;
     this.coyoteT -= dt;
     this.iceT -= dt;
@@ -3149,7 +3138,7 @@ export class Runner {
       b.vh = 0;
       b.h = this.grind.h;
       this.lane = this.laneSnap(this.grind.u / RCFG.laneW);
-      b.vs = Math.max(b.vs, Math.min(this.spd(b.s) + 4, b.vs + 3 * dt));
+      this.dashT = Math.max(this.dashT, 0.3);
       this.score += 30 * dt * this.mult;
       this.addFlow(1.5 * dt);
       this.addMom(0.15 * dt);
@@ -3617,17 +3606,6 @@ export class Runner {
     return true;
   }
 
-  /** '+' beside the ball on a snow pile (one element, one animation: replayed, never rebuilt) */
-  plusPop() {
-    if (typeof document === 'undefined') return;
-    let e = this._plusEl;
-    if (!e) { e = this._plusEl = document.createElement('div'); e.className = 'rn-plus'; e.textContent = '+'; document.body.appendChild(e); }
-    _v2.copy(this.ctx.ball.group.position).project(this.ctx.camera);
-    e.style.left = Math.round((_v2.x * 0.5 + 0.5) * window.innerWidth + 34) + 'px';
-    e.style.top = Math.round((0.5 - _v2.y * 0.5) * window.innerHeight - 30) + 'px';
-    if (!this._plusA) this._plusA = e.animate?.(PLUS_KF, PLUS_OPT); else { this._plusA.cancel(); this._plusA.play(); }
-  }
-
   // KAR SÜRÜSÜ: up to 5 tiny penguins queue behind the ball (each +0.1 on the multiplier); a crash scatters them.
   addPenguin() {
     if ((this.penOn ? this.penWild : this.penN) >= PEN_CAP) { this.score += 50 * this.mult; if (this.penOn) this.float('SÜRÜ DOLU! İGLOYA GİT', 'big'); return; }      // (SÜRÜ SEFERİ: the cap counts rescued chicks, so Penguen Top's starters never block one)
@@ -3909,7 +3887,7 @@ export class Runner {
         break;
       case 'valley':
         if (e.ok && this.diveT > 0 && this.grounded) {
-          b.vs = Math.max(b.vs, Math.min(this.spd(b.s) + 5, b.vs + 3.5));
+          this.dashT = Math.max(this.dashT, 0.9);
           this.score += 80 * this.mult;
           this.gap = Math.min(RCFG.yetiMax, this.gap + 2);
           this.float('SÜPER DALIŞ!', 'big');
@@ -3926,7 +3904,7 @@ export class Runner {
       case 'pad':
         if (e.kind === 'awning') { this.awningBounce(e); break; }
         if (e.kind === 'boost') {
-          b.vs = Math.max(b.vs, Math.min(this.spd(b.s) * 1.3, b.vs + 7 * (e.power || 1)));
+          this.dashT = Math.max(this.dashT, 1.6 * (e.power || 1));
           this.gap = Math.min(RCFG.yetiMax, this.gap + 4);
           this.kick += 5;
           this.addMom(e.onBeat ? 0.35 : 0.25);
@@ -4064,7 +4042,7 @@ export class Runner {
             this.float('MÜKEMMEL SLALOM!', 'big');
             this.score += 500 * this.mult;
             this.addFlow(5);
-            b.vs = Math.max(b.vs, Math.min(this.spd(b.s) * 1.3, b.vs + 8));
+            this.dashT = Math.max(this.dashT, 1.8);
             this.gap = Math.min(RCFG.yetiMax, this.gap + 5);
             this.kick += 5; platform.haptic('success');
           }
@@ -4094,7 +4072,7 @@ export class Runner {
         audio.pop(0.4, Math.min(8, this.snowChain + 3));
         this.squash = -0.24; this.sqV = 0;      // (a swell: you got bigger)
         this.burst(8, 0xffffff, 2);
-        this.plusPop();
+       
         if ((this.snowChain + 1) % 5 === 0) this.skillTag(`KAR SERİSİ x${this.snowChain + 1}`, '', Math.min(3, (this.snowChain + 1) / 5), 3);     // every 5th pile in a row
         break;
       }
@@ -4734,7 +4712,7 @@ export class Runner {
     if (!this.grind) return;
     this.grind = null;
     this.jump(6, true);
-    this.b.vs = Math.max(this.b.vs, Math.min(this.spd(this.b.s) + 4, this.b.vs + 3));
+    this.dashT = Math.max(this.dashT, 0.9);
     this.float('RAY BİTTİ! +HIZ', '');
   }
 
@@ -5084,7 +5062,7 @@ export class Runner {
     if (!el) {
       el = this._tagEl = document.createElement('div');
       el.className = 'rtag';
-      el.style.cssText = 'position:fixed;left:50%;top:60%;z-index:31;pointer-events:none;text-align:center;white-space:nowrap;opacity:0;font-weight:900;font-size:clamp(18px,5.6vw,27px);line-height:1.05;letter-spacing:.03em;' +
+      el.style.cssText = 'position:fixed;left:50%;top:80%;z-index:31;pointer-events:none;text-align:center;white-space:nowrap;opacity:0;font-weight:900;font-size:clamp(18px,5.6vw,27px);line-height:1.05;letter-spacing:.03em;' +
         'text-shadow:0 3px 0 var(--ink,#17345c),2px 2px 0 var(--ink,#17345c),-2px 2px 0 var(--ink,#17345c),2px -2px 0 var(--ink,#17345c),-2px -2px 0 var(--ink,#17345c),0 6px 12px rgba(10,30,60,.35)';
       el.innerHTML = '<div></div><small style="display:block;margin-top:3px;font-size:.6em;letter-spacing:.05em;color:#ffe9a0"></small>';
       this._tagM = el.firstChild; this._tagS = el.lastChild;
@@ -5200,7 +5178,7 @@ export class Runner {
   turboLink() {
     const b = this.b, n = ++this.turboN;
     this.surgeT = 0; this.turboT = 3.2; this.dashT = Math.max(this.dashT, 1.4 + 0.3 * (Math.min(5, n) - 1));
-    b.vs += 3 * Math.min(4, n); this.gap = Math.min(RCFG.yetiMax, this.gap + 2);
+    this.gap = Math.min(RCFG.yetiMax, this.gap + 2);
     this.score += 50 * n * this.mult; this.addMom(0.05 + 0.02 * Math.min(5, n));
     this.fovPunch(2 + Math.min(5, n)); this.kick += 2; this.ctx.audio.star?.(Math.min(2, n - 1)); this.ctx.platform.haptic(n >= 3 ? 'medium' : 'light');
     if (n >= 2) this.float(`TURBO x${n}!`, 'big'); else this.firstTag(32, 'ZİNCİR!', 2);
@@ -5425,7 +5403,7 @@ export class Runner {
       y.peek += ((close ? 1 : 0) - y.peek) * Math.min(1, dt * (close ? 9 : 5));
       y.group.visible = y.peek > 0.03;
     } else if (y) y.peek = 0;
-    this.yetiBadge(peeks && !close && y.peek < 0.05 && this.countT <= 0 && !this.tut && !this.hintOn);
+    this.yetiBadge(peeks && this.gap < 13 && !close && y.peek < 0.05 && this.countT <= 0 && !this.tut && !this.hintOn);
     if (!peeks || !y.group.visible) return;
     const cam = this.ctx.camera, D = 2.4, vh = 2 * D * Math.tan(cam.fov * DEG / 2), vw = vh * cam.aspect, lk = this.lungeT > 0 ? Math.sin(Math.PI * (1 - this.lungeT / 0.9)) : 0;
     const share = 0.15 + 0.025 * lk, sc = (share * vh) / PEEK_H, sd = y.side;
@@ -5613,18 +5591,20 @@ export class Runner {
     let inside = 0;
     if (hk2 > 0.01) { tr.frame(b.s - 4, _f2); _x.copy(_f2.tan); tr.frame(b.s + 8, _f2); _ax.copy(_f2.tan).sub(_x); tr.frame(b.s, _f2); inside = clamp(_ax.dot(_f2.right) * 12, -1, 1); }
     this.camInK += (inside - this.camInK) * kfil(snap, cdt, 3);
-    let backT = 7.6 + r * 2.9 - this.closeK * 1.2 - 0.9 * speedK;      // (closer and lower as the speed climbs: the near ground and the gate posts sweep by faster)
-    let upT = 3.85 + r * 1.5 - 1.15 * speedK - 0.25 * this.sprK + this.closeK * 3.2 + curvK * 1.4 + pitchK * 1.5 + this.camRoundK * 0.8;
+    // One steady rig: height and distance follow only the ball's size and the width of the screen. A surge lets the ball run ahead of the lens a little (evK), nothing else moves it.
+    const wide = cam.aspect > 1 ? 1.18 : 1;
+    let backT = (7.8 + r * 2.4 + 1.6 * this.evK) * wide;
+    let upT = (4.7 + r * 1.3 + this.closeK * 0.5 + this.camRoundK * 0.8 + pitchK * 0.8) * wide;
     const dk = this.state === 'dying' && this.cause !== 'fall' ? clamp(this.deadT / 0.9, 0, 1) : 0;   // death pull-back: ease back and up
     if (dk > 0) { const e = dk * dk * (3 - 2 * dk); backT += 5 * e; upT += 3 * e; }
-    let laT = 11 + 5 * speedK + 2 * this.closeK - 4 * this.cornerK;       // through a sharp corner: look a little shorter, swing a little slower
+    let laT = 13 - 3 * this.cornerK;       // through a sharp corner: look a little shorter, swing a little slower
     if (hk2 > 0.001) { backT += (5.6 + r * 1.8 - backT) * hk2; upT += (Math.min(upT, 2.9 + r * 1.1) - upT) * hk2; laT += (8 - laT) * hk2; }      // (a touch higher and further ahead than before: the turn's track stays in view instead of a green flank)
     if (kind === 'tube') { upT = Math.min(upT, 4.6); backT = Math.min(backT, 7); }   // stay inside the 5.6 m tube (axis 4 m up)
     ncOn.value = kind === 'tube' ? 0 : 1;      // (nearfade.js nearCut: the tube's walls ARE the view)
     // Sonic ring (11-16 m): from ~1 s before it until ~0.8 s after it the camera leaves the chase rig and watches from the SIDE (see below); the chase framing itself is untouched.
     const lv = Math.max(1, b.vs / 32), pa = tr.pieceAt(b.s + 26 * lv), lpC = pc && pc.loop && b.s < pc.loop.s1 + 12 * lv ? pc : null, lp = !dying ? (lpC || (pa && pa.loop ? pa : null)) : null;
     const loopT = lp && b.s > lp.loop.s0 - (lp.loop === this.camLoop || !this.camLoop || lp.loop.s0 - this.camLoop.s1 > 45 ? 26 : 13) * lv && b.s < lp.loop.s1 + 12 * lv ? 1 : 0;      // a ring right behind another one (double loop): the chase rig has the gap, the side view comes back 13 m before the second ring
-    this.camLoopK += (loopT - this.camLoopK) * kfil(snap, cdt, 5);
+    this.camLoopK += (loopT - this.camLoopK) * kfil(snap, cdt, 3.6);
     if (loopT && this.camLoop !== lp.loop) { if (this.camLoop) this.camHiS = this.camLoop.s1 + this.camLoop.R * 0.5; this.loopRig(lp.loop); }
     const lk = this.camLoopK;
     backT *= this.ride.camK; upT *= this.ride.camK;      // (on the Yeti: 25 % farther out)
@@ -5691,7 +5671,9 @@ export class Runner {
     if (pc && (lk > 0.001 || ROUND_KINDS.has(kind) || dying || (playing && b.s > 30)) && this.env?.groundAt) {   // (also while playing past 30 m: a hill flank beside the chase camera filled a Rush frame with flat green; not at the start: the path is not there yet; dying: the death pull-back must not end up inside a slope wall = a white screen)
       // Safety net: never below the terrain under the camera (+2 m), at most 6 m of correction.
       const gy = this.env.groundAt(_v.x, _v.z, b.s);
-      if (gy !== null && _v.y < gy + 2) _v.y += Math.min(6, gy + 2 - _v.y);
+      const lift = gy !== null && _v.y < gy + 2 ? Math.min(6, gy + 2 - _v.y) : 0;
+      this.camLift = snap ? lift : (this.camLift || 0) + (lift - (this.camLift || 0)) * (1 - Math.exp(-cdt * (lift > (this.camLift || 0) ? 14 : 3)));      // (eased: a hill flank coming and going shook the view in the bends)
+      _v.y += this.camLift;
     }
     if (dying && this.cause !== 'fall' && this.yeti?.group?.visible) {
       // never inside the Yeti's bounding sphere: push the camera out (and a touch up), and keep ball + Yeti both in frame
@@ -5713,7 +5695,7 @@ export class Runner {
     // Look target: a point on the track ahead (the lead term cancels the filter's lag at speed).
     const laS = b.s + this.camLa + (snap ? 0 : b.vs * 0.1);
     tr.toWorld(laS, this.camLookU, 0, _look);
-    _look.addScaledVector(_upC, Math.max(b.h * 0.6, 0) + 3.2 - this.closeK * 0.6 - 1.7 * speedK * (1 - lk));   // look a little above the track: the ball sits in the lower-middle of the screen (lower as the speed climbs: more of the near road, the part that rushes)
+    _look.addScaledVector(_upC, Math.max(b.h * 0.6, 0) + 2);
     // Keep the ball horizontally centred: on a curve the track point ahead drifts sideways of the camera->ball line, so the
     // horizontal look direction is blended (85%) toward the camera->ball line, extended past the ball by camLa.
     if (!dying && lk < 0.5 && this.chaseK < 0.5) {
@@ -5721,7 +5703,7 @@ export class Runner {
       const dx = _tp.x - _v.x, dz = _tp.z - _v.z, dl = Math.hypot(dx, dz);
       if (dl > 0.5) { const e = (dl + this.camLa) / dl, bx = _v.x + dx * e, bz = _v.z + dz * e, w = 0.85 * (1 - 2 * lk); _look.x += (bx - _look.x) * w; _look.z += (bz - _look.z) * w; }
     }
-    if (lk > 0.001) _look.lerp(this.camLC, lk * lk * (3 - 2 * lk));
+    if (lk > 0.001) { const e = lk * lk * (3 - 2 * lk); _tp.copy(this.ctx.ball.group.position).lerp(this.camLC, e); _look.lerp(_tp, Math.min(1, lk * 3)); }      // (on the way to the side view the lens first locks on the ball, then opens to the whole ring)
     if (ck > 0.001) { _tp.copy(this.ctx.ball.group.position).addScaledVector(_upC, 1.5); tr.toWorld(b.s - 3, b.u, 0, _ax); _ax.addScaledVector(_upC, 2.2 + Math.max(b.h * 0.7, 0)); _look.lerp(_ax, ck * ck * (3 - 2 * ck)); }
     if (dying) {
       _look.copy(this.ctx.ball.group.position);
@@ -5735,71 +5717,27 @@ export class Runner {
       _tp.copy(lmP._heroAt).sub(_v).normalize();
       if (ll > 1e-3) { _ax.multiplyScalar(1 / ll).addScaledVector(_tp, this.lmK).normalize(); _look.copy(_v).addScaledVector(_ax, ll); }
     } else if (!lmOn) this._lmP = null;
-    if (!dying && lk < 0.5 && this.chaseK < 0.5) {
-      // The look direction never swings more than 25 deg off the track's forward direction at the ball (limits pitch and yaw).
-      tr.frame(b.s, _f2);
-      _ax.copy(_look).sub(_v);
-      const vl = _ax.length();
-      if (vl > 1e-3) {
-        _ax.multiplyScalar(1 / vl);
-        const c = clamp(_ax.dot(_f2.tan), -1, 1);
-        if (c < COS_LOOK) {
-          _tp.copy(_ax).addScaledVector(_f2.tan, -c);
-          const pl = _tp.length();
-          if (pl > 1e-4) {
-            _tp.multiplyScalar(1 / pl);
-            _ax.copy(_f2.tan).multiplyScalar(COS_LOOK).addScaledVector(_tp, SIN_LOOK);
-            _look.copy(_v).addScaledVector(_ax, vl);
-          }
-        }
-      }
+    // PITCH: the ball rests at the same height of the screen (BALL_Y) whatever the road, the speed or the lens do; a jump lifts it a little (the lens follows half the height).
+    const steady = !dying && this.introK <= 0.001 ? (1 - Math.min(1, lk * 2)) * (1 - Math.min(1, ck * 2)) * (1 - this.lmK) : 0;
+    if (steady > 0) {
+      tr.toWorld(b.s, b.u, r + 0.55 * Math.max(0, b.h), _tp);
+      const hd = Math.hypot(_tp.x - _v.x, _tp.z - _v.z), dir = Math.hypot(_look.x - _v.x, _look.z - _v.z), th = Math.tan(cam.fov * 0.00872665);
+      const ang = Math.atan2(_v.y - _tp.y, Math.max(1, hd)) - Math.atan(BALL_Y * th);
+      this.camPitch = snap || this.camPitch === undefined ? ang : this.camPitch + (ang - this.camPitch) * (1 - Math.exp(-cdt * 7));
+      _look.y += (_v.y - Math.tan(clamp(this.camPitch, -0.35, 0.9)) * dir - _look.y) * steady;
     }
     if (this.introK > 0.001 && !dying) this.introCam();
     this.camPos.copy(_v);
-    this.camLook.lerp(_look, snap ? 1 : 1 - Math.exp(-cdt * (10 - 3 * this.cornerK)));
+    // (the DIRECTION is smoothed, not a point in the world: a point lags behind by metres at speed and swung with every bend)
+    _ax.copy(_look).sub(_v).normalize();
+    if (snap || !this.camDir) (this.camDir ||= new THREE.Vector3()).copy(_ax); else this.camDir.lerp(_ax, 1 - Math.exp(-cdt * (9 - 3 * this.cornerK + 40 * lk))).normalize();
+    this.camLook.copy(_v).addScaledVector(this.camDir, 20);
     this.camUp.lerp(_x, snap ? 1 : 1 - Math.exp(-cdt * (7 + 9 * lk)));
     if (this.camUp.lengthSq() < 1e-4) this.camUp.copy(_x);       // (a half-turn between two opposite "ups" would cancel to nothing)
     this.camUp.normalize();
     cam.position.copy(this.camPos);
     cam.up.copy(this.camUp);
     cam.lookAt(this.camLook);
-    if (lk > 0.001 && !dying) {      // ring camera: whatever the blend does, the ball stays inside the frame (the look target is pulled toward the ball until it is)
-      for (let i = 0; i < 5; i++) {
-        cam.updateMatrixWorld(); _v2.copy(this.ctx.ball.group.position).project(cam);
-        if (Math.abs(_v2.x) < 0.7 && Math.abs(_v2.y) < 0.7 && _v2.z < 1) break;
-        this.camLook.lerp(this.ctx.ball.group.position, 0.5); cam.lookAt(this.camLook);
-      }
-    }
-
-    // At the transition into a side-view loop the smoothed look point can
-    // dive under the track. Ease out the normal horizon constraint as the
-    // orbit takes over. Keep the player in frame even on a steep descent.
-    if (playing && lk < 0.6 && this.introK <= 0) {
-      const span = Math.hypot(this.camLook.x - cam.position.x, this.camLook.z - cam.position.z);
-      const half = span * Math.tan(cam.fov * Math.PI / 360);
-      const y = clamp(this.camLook.y, cam.position.y - 0.7 * half, cam.position.y + 0.13 * half);
-      if (span > 0.1 && y !== this.camLook.y) {
-        const old = this.camLook.y;
-        this.camLook.y += (y - old) * clamp((0.6 - lk) / 0.3, 0, 1);
-        cam.lookAt(this.camLook);
-        cam.updateMatrixWorld();
-        _v2.copy(this.ctx.ball.group.position).project(cam);
-        if (Math.abs(_v2.y) > 0.8 || _v2.z > 1) {
-          this.camLook.y = old;
-          cam.lookAt(this.camLook);
-        }
-      }
-    }
-
-    // Airborne: the lens follows half the height (camH) and pitches up so the ball stays low (>= 62% down the screen) and the road ahead stays in view; not in rings, tubes, spirals or on a rope, clamped on a board
-    const airT = playing && !lp && kind !== 'tube' && hk2 < 0.01 && this.camCorkK < 0.01 && this.chaseK < 0.01 && !this.zip && this.introK <= 0 ? clamp((b.h - 0.8) / 2, 0, 1) : 0;
-    this.camAirK += (airT - this.camAirK) * kfil(snap, cdt, 6);
-    if (this.camAirK > 0.001) {
-      cam.updateMatrixWorld(); _v2.copy(this.ctx.ball.group.position).project(cam);
-      const th = Math.tan(cam.fov * 0.00872665), d = Math.atan(_v2.y * th) - Math.atan(-0.24 * th);
-      if (d > 0 && _v2.z < 1) cam.rotateX(Math.min(d, this.rocketT > 0 ? 0.15 : 0.6) * this.camAirK);      // (a rocket / board flight: a gentle clamp, its coin lane is at the ball's height)
-    }
-
     // Lean into lane changes a touch (≤ 3°) and into a committed turn.
     if (this.jnLeanT > 0) this.jnLeanT -= dt;
     const lean = this.jnLeanT > 0 ? this.jnLean * (this.jnLeanT / 0.45) : 0;
@@ -5809,13 +5747,13 @@ export class Runner {
     // look into the bend (the view yaws up to ~3 deg toward it) and bank into it (<= 2.3 deg), fading in with speed
     tr.frame(b.s, _f2); _tp.copy(_f2.right); tr.frame(b.s + 14, _f2);
     this.camTurn += (calm ? 0 : clamp(_f2.tan.dot(_tp), -0.6, 0.6) * sf - this.camTurn) * kfil(snap, cdt, 3);
-    cam.rotateY(-this.camTurn * 0.1); cam.rotateZ(-this.camTurn * 0.07);
+    cam.rotateY(-this.camTurn * 0.08); cam.rotateZ(-this.camTurn * 0.04);
     // boost: pull back, then surge past home and settle (a damped swing along the view); landing: a quick duck; top speed: a faint rumble
     this.surgeT += dt; this.dip *= Math.exp(-9 * dt);
-    const sg = calm ? 0 : 1.3 * Math.sin(this.surgeT * 11) * Math.exp(-this.surgeT * 3) * (this.surgeT < 1.5 ? 1 : 0), rb = calm ? 0 : 0.012 * Math.max(0, sf - 0.5) * 2;
-    if (sg || this.dip > 0.01 || rb) {
+    const sg = calm ? 0 : 0.6 * Math.sin(this.surgeT * 11) * Math.exp(-this.surgeT * 3) * (this.surgeT < 1.5 ? 1 : 0);
+    if (sg || this.dip > 0.01) {
       _ax.subVectors(this.camLook, cam.position).normalize();
-      cam.position.addScaledVector(_ax, -sg).addScaledVector(_upC, -0.5 * this.dip * (calm ? 0 : 1) + rb * Math.sin(this.time * 61));
+      cam.position.addScaledVector(_ax, -sg).addScaledVector(_upC, -0.5 * this.dip * (calm ? 0 : 1));
     }
     if (playing || dying) { cam.updateMatrixWorld(); cam.matrixWorldInverse.copy(cam.matrixWorld).invert(); _v2.copy(this.ctx.ball.group.position).applyMatrix4(cam.matrixWorldInverse); const dp = -_v2.z; _v2.applyMatrix4(cam.projectionMatrix); const th = Math.tan(cam.fov * 0.00872665); if (playing) nfBall.value.set(_v2.x, _v2.y, dp, r / (dp * th)); ppView.on = dp > 0.5 && this.ctx.ball.group.visible; ppView.st = this.state + (dying ? ':' + this.cause : '') + (this.camLoopK > 0.3 ? ':ring' : ''); ppView.r = r; ppView.x = _v2.x; ppView.y = _v2.y; ppView.d = dp; ppView.th = th; ppView.ry = r / (dp * th); ppView.asp = cam.aspect; ppView.hy = Math.tan(Math.asin(cam.matrixWorld.elements[9])) / th; tr.toWorld(b.s + 150, 0, 0, _v2); _v2.project(cam); ppView.vy = _v2.y; ppView.vs = b.vs; } else ppView.on = false;
     // A pickup can happen at the apex of a jump. Let the falling ball push
@@ -5862,7 +5800,7 @@ export class Runner {
     ud.fovKick = (this.kick + this.fovP * 0.35) * rm;
     // main.js low-passes fovBoost at 4/s, which keeps only ~27% of a short pulse: until it applies fovKick itself (and sets
     // fovKickOk) the pulse is sent through fovBoost with a gain that survives that filter (a smash or near miss: ~1.5 degrees).
-    ud.fovBoost = -2 + speedK * 3.5 + this.fovX + 4 * this.introK + (this.rocketT > 0 ? 6 : 0) + (this.riskT > 0 ? 4 : 0) - 6 * this.camLoopK + (ud.fovKickOk ? 0 : (this.kick * 1.6 + this.fovP) * rm) - (this.state === 'dying' ? 5 * (this.deathZoom || 0) : 0);
+    ud.fovBoost = speedK * 2 + this.fovX + 4 * this.introK + (this.rocketT > 0 ? 6 : 0) + (this.riskT > 0 ? 4 : 0) - 6 * this.camLoopK + (ud.fovKickOk ? 0 : (this.kick * 1.6 + this.fovP) * rm) - (this.state === 'dying' ? 5 * (this.deathZoom || 0) : 0);
   }
 
   dispose() {
@@ -5874,7 +5812,6 @@ export class Runner {
     if (_penMesh) { _penMesh.count = 0; this.ctx.scene.remove(_penMesh); }
     this.finger(null);
     this._ybEl?.remove(); this._ybEl = null; this._ybOn = false;
-    this._plusA?.cancel(); this._plusEl?.remove(); this._plusEl = this._plusA = null;
     this._fkCards(null); { const m = signMesh(); if (m) { m.visible = false; m.parent?.remove(m); } }
     this._tagA?.cancel(); clearTimeout(this._tagTm); this._tagEl?.remove(); this._tagEl = this._tagM = this._tagS = this._tagA = null;
     this.stormEl?.remove(); this.stormEl = null;

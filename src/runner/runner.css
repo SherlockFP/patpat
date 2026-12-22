@@ -23,7 +23,6 @@
 #result.fast .slidein, #result.fast .res-tons { animation: none; }
 
 /* snow pile taken: a big '+' beside the ball */
-.rn-plus { position: fixed; z-index: 24; pointer-events: none; opacity: 0; font: 900 34px/1 system-ui, sans-serif; color: #fff; -webkit-text-stroke: 5px #17345c; paint-order: stroke fill; }
 
 /* the Yeti far behind: his face and the distance at the screen edge */
 .rn-yeti { position: fixed; z-index: 23; left: 0; bottom: calc(env(safe-area-inset-bottom, 0px) + 92px); display: flex; align-items: center; gap: 5px; padding: 4px 10px 4px 6px; border-radius: 0 20px 20px 0; background: rgba(23, 52, 92, .78); color: #fff; font: 900 14px/1 system-ui, sans-serif; pointer-events: none; }

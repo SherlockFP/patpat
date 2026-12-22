@@ -1520,7 +1520,7 @@ export class CigGame {
       const G = this.G, K = CFG.lvl;
       v *= this.L.speedK * (plan ? 1 : 1 + K.surgeMul * clamp(G.surgeT / K.surgeT, 0, 1));
       if (!plan && G.stripT > 0) v *= 1 + (K.stripMul - 1) * Math.min(1, G.stripT / 0.5);
-      v *= 1 + 0.2 * clamp(1 - G.t / 20, 0, 1);   // brisk first 20 s
+      v *= 1 - 0.14 * clamp(1 - G.t / 12, 0, 1);   // it gathers pace over the first 12 s (a 20 % faster start felt like being thrown down the hill)
       if (!plan && G.finalBroken && this.L.town) v *= this.L.town.pace || 1;
       v *= 1.15 * (1 + 0.35 * (plan ? 0.5 : G.mom));   // ÇIĞ DAĞLAR: +15% top speed, momentum up to +35%
       if (!plan) v *= (this.tx && this.tx.boost > 0 && this.tx.wave.t <= 0 ? 1.15 : 1) * (this.bx && this.bx.active ? this.bx.pace : 1);   // after the water wave; a boss fight takes its time
