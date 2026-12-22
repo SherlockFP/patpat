@@ -651,7 +651,7 @@ export class UI {
     if (det) html += `<div class="rx-qtoggle">▸ Detaylar</div><div class="rx-qlist hidden">${det}</div>`;
     // the mission line lives IN the stats card (one box, one progress fill) instead of a separate chip under the score
     const mChip = !pg && !!nq && !!rl.goal && rl.goal === p.nextGoalText && p.nextGoalKind === 'mission';
-    if (mChip && !early && !this._nupAfford) html = `<div class="rx-ms" style="--f:${Math.round(clamp01(nf) * 100)}%">${tr(rl.goal)}<span class="rx-pips">${qRows.map((m) => (m.done ? '●' : '○')).join('')}</span></div>` + html;
+    if (mChip && !early && !this._nupAfford) html = `<div class="rx-ms" style="--f:${Math.round(clamp01(nf) * 100)}%">${tr('SIRADAKİ GÖREV:')} ${tr(rl.goal)}<span class="rx-pips">${qRows.map((m) => (m.done ? '●' : '○')).join('')}</span></div>` + html;
     if (!early && pg && pg.lad && (pg.lad.info || !(pg.rv && pg.rv.place))) {      // (no 'SIRA YOK' next to a weekly rank) rank ladder: league badge, 3 step pips filled toward the next step, points to go (the nearest-goal line says it instead when the ladder is the goal)
       const li = pg.lad.info, bestNow = Math.max(this._best || 0, score), col = li ? li.col : '#d9a066';
       const toGo = pg.lad.to >= MAX_TIER ? 0 : TIER_AT[pg.lad.to] - bestNow;
@@ -700,7 +700,8 @@ export class UI {
     this._recReveal = hold ? () => { this.el.resBadge.classList.remove('hidden'); this.el.resTons.textContent = gap; } : null;
     this.el.resTons.classList.toggle('dl', pg && !rl.rec ? !!nearTxt : !!rl.delta && rl.delta[0] !== '+');
     const noMission = !showMs && pg && nearTxt && p.nextGoalKind === 'mission';   // (until missions are back the near line is the one goal)
-    this.el.resSub.textContent = mChip || (noMission && !rl.rec) ? '' : pg && rl.rec ? nearTxt : tr(rl.goal);
+    const sub = mChip || (noMission && !rl.rec) ? '' : pg && rl.rec ? nearTxt : tr(rl.goal);
+    this.el.resSub.textContent = sub && !(pg && rl.rec) && p.nextGoalKind === 'mission' && rl.goal === p.nextGoalText ? `${tr('SIRADAKİ GÖREV:')} ${sub}` : sub;
     this.el.resSub.classList.remove('chip');
     this.el.resSub.style.setProperty('--f', `${Math.round(clamp01(nf) * 100)}%`);
     this.el.resCoins.classList.add('hidden');

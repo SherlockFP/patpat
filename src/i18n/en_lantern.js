@@ -1,7 +1,7 @@
 // English for KÖYÜ IŞIT (lantern.js, lanternui.js, lanternbook.js, the lobby strip).
 export const words = {
   'KÖYÜ IŞIT': 'LIGHT UP THE VILLAGE', 'GİT': 'GO', 'Fener Defteri': 'Lantern Book', 'FENER DEFTERİ': 'LANTERN BOOK', 'FENERLER': 'LANTERNS', 'BÖLÜMLER': 'CHAPTERS', 'HEDEFLE': 'PIN',
-  'Büyük Tipi 100 feneri söndürdü. Yak, Şenlik başlasın!': 'The Great Blizzard put out 100 lanterns. Light them, start the Feast!',
+  'Koş, fener kazan: her fener köyünü aydınlatır': 'Run and win lanterns: each one lights your village',
   'Bütün fenerler yanıyor!': 'Every lantern is lit!', 'Sıradaki fenere git': 'Go to the next lantern', 'Menüde bunu göster': 'Show this one in the menu',
   'ÇIĞ KASABALARI': 'AVALANCHE TOWNS', 'MACERA PATRONLARI': 'ADVENTURE BOSSES', 'YETİ RUSH BÖLGELERİ': 'YETI RUSH LANDS', 'ARENA': 'ARENA', 'KÖY BİNALARI': 'VILLAGE BUILDINGS', 'USTA İŞİ': 'MASTER WORK',
   'Her dağ kasabası 1 fener': '1 lantern for every mountain town', 'Her Yeti patronu 1 fener': '1 lantern for every Yeti boss', 'Gördüğün her bölge 1 fener': '1 lantern for every land you see',

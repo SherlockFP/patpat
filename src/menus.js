@@ -2189,14 +2189,16 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
     const chips = [...new Set((Array.isArray(d.chips) ? d.chips.slice() : []).concat(rewardChips(rw)))].filter((c) => keyOpen('season') || !c.startsWith('🧣'));   // (one flake tile, even when the caller also passes one)
     if (chips.length) {
       const rc = el('div', 'fm-rchips');
-      const nh = chips.length - (/^(⚪|🏘️)/.test(chips[0]) ? 1 : 0), cols = nh <= 3 ? Math.max(1, nh) : (nh % 2 === 0 && nh !== 6 ? 2 : 3);
+      // the hero (size / town) and the reward sentences (loot, trophy, boss prize) own a full row: in a third of a 390 px card they were cut off
+      const hero = /^(⚪|🏘️)/.test(chips[0]) ? 1 : 0, long = chips.filter((c, i) => i >= hero && /^(✨|🏆|👑)/.test(c)), list = chips.filter((c) => !long.includes(c));
+      const nh = list.length - hero, cols = nh <= 3 ? Math.max(1, nh) : (nh % 2 === 0 && nh !== 6 ? 2 : 3);
       rc.style.cssText = `display:grid;grid-template-columns:repeat(${cols},minmax(0,1fr));gap:6px;justify-items:stretch;width:min(calc(100% - 24px),380px);margin-left:auto;margin-right:auto`;
-      chips.forEach((c, i) => {
-        const ch = el('div', `fm-rchip${/^(👕|✨)/.test(c) ? ' gold' : ''}${i === 0 && /^(⚪|🏘️)/.test(c) ? ' hero' : ''}`, c);
+      list.concat(long).forEach((c, i) => {
+        const ch = el('div', `fm-rchip${/^(👕|✨|🏆)/.test(c) ? ' gold' : ''}${i === 0 && hero ? ' hero' : ''}${i >= list.length ? ' wide' : ''}`, c);
         ch.style.animationDelay = `${450 + i * 90}ms`;   // (the stat chips fill the gap under the stars within ~1 s)
         rc.appendChild(ch);
       });
-      if (nh > cols && nh % cols) rc.lastChild.style.gridColumn = `span ${cols - (nh - 1) % cols}`;   // (a ragged last row: the last tile takes the free cells)
+      if (nh > cols && nh % cols) rc.children[list.length - 1].style.gridColumn = `span ${cols - (nh - 1) % cols}`;   // (a ragged last row: the last tile takes the free cells)
       ov.appendChild(rc);
     }
     const sp = [];      // ONE banner for the chest / perfect / unlock lines (one box instead of three stacked bars)
@@ -2729,10 +2731,11 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
     const nx = pickNext(f, { pick: s?.pick, last: srcOfLast(lastGet()), visit: s?.visits | 0, slots: slotsNow(), open: openFor });
     r.lsN.textContent = `${n}/${TOTAL}`;
     r.lsFill.style.width = `${Math.min(100, n)}%`;
-    r.lsText.textContent = n <= 2 ? 'Büyük Tipi 100 feneri söndürdü. Yak, Şenlik başlasın!' : nx ? `Sıradaki: ${nx.text}` : 'Bütün fenerler yanıyor!';
+    r.lsText.textContent = n <= 2 ? 'Koş, fener kazan: her fener köyünü aydınlatır' : nx ? `Sıradaki: ${nx.text}` : 'Bütün fenerler yanıyor!';
     r.lsText.classList.toggle('story', n <= 2);
     r._sgFn = nx ? () => lanternGo(nx) : () => openLanterns();
     r.lsGo.textContent = nx ? 'GİT' : '📖';
+    r.lsGo.style.display = n <= 2 ? 'none' : '';   // (a new player has nowhere to be sent yet: PLAY is the answer)
   }
   const calmMenu = () => mainOpen && !activePanel && !modalEl && !boxEl && !worldEl && !resultEl && !wheelEl && !chCard && !feastUi && !(refs && (refs._ftueBusy || refs.root.classList.contains('fm-starting')));
   function lanternSync() {

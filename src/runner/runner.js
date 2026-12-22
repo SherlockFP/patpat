@@ -4621,7 +4621,7 @@ export class Runner {
     const H = this._hunt, c = [], sc = Math.max(score, best);
     if (best >= 100 && score < best && score > 0) { const m = Math.max(1, Math.ceil((best - score) * dist / score)); c.push({ kind: 'rec', missing: m, frac: score / best, text: t(`Rekora ${NUM(m)} m kaldı`) }); }
     const rv = prog && prog.rv && prog.rv.next;
-    if (rv && rv.gap > 0) c.push({ kind: 'rival', missing: rv.gap, frac: score / (score + rv.gap), text: t(`#${rv.place} ${rv.name}: ${NUM(rv.gap)} puan kaldı`) });
+    if (rv && rv.gap > 0) c.push({ kind: 'rival', missing: rv.gap, frac: score / (score + rv.gap), text: t(`Sıralamada #${rv.place} ${rv.name}: ${NUM(rv.gap)} puan kaldı`) });
     if (mrow && mrow.value > 0) { const k = Math.max(1, Math.ceil(mrow.goal - mrow.value)); c.push({ kind: 'mission', missing: k, frac: mrow.value / mrow.goal, text: `${t(mrow.text)}: ${t(NUM(k) + ' kaldı')}` }); }
     const tr = tierOf(sc); if (tr < MAX_TIER) { const li = tierInfo(tr + 1), gap = TIER_AT[tr] - score, lo = tr ? TIER_AT[tr - 1] : 0; c.push({ kind: 'ladder', missing: gap, frac: Math.max(0, (score - lo) / (TIER_AT[tr] - lo)), text: `${UPL(t(li.name))} ${li.label.slice(li.name.length + 1)}: ${t(NUM(gap) + ' puan kaldı')}` }); }
     if (H && !H.complete && H.found >= 2) { const k = HUNT_LEN - H.found; c.push({ kind: 'letter', missing: k, frac: H.found / HUNT_LEN, text: t(`Kelime: ${k} harf kaldı`) }); }

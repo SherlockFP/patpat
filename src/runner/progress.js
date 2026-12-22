@@ -52,10 +52,10 @@ export function settleRun(save, meta, run, dry = false) {
     if (ok && score > rv.wb) { rv.wb = score; if (!dry) save.setRunnerRv(rv); }
     const p1 = placeOf(sc, rv.wb);
     out.rv = { place: p1, was: p0, wb: rv.wb, last: rv.last || null, rows: tableAround(wk, rv.A, d, rv.wb) };
-    // next rival above this run's score
+    // next rival above this run's score (not in the first runs: a new player has seen no table and the name reads as noise)
     const hi = Math.max(score, rv.wb);
     let i = sc.length - 1; while (i >= 0 && sc[i] <= hi) i--;
-    if (i >= 0) out.rv.next = { place: i + 1, name: rivalName(wk, i + 1), gap: Math.ceil(sc[i] - score) + 1 };
+    if (i >= 0 && (save.runsTotal?.() ?? 99) > 4) out.rv.next = { place: i + 1, name: rivalName(wk, i + 1), gap: Math.ceil(sc[i] - score) + 1 };
   }
   // Günün Rush'ı score goals
   if (run.daily && ok && !dry) {
