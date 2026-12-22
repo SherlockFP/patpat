@@ -77,7 +77,7 @@ export const TOWN_THEMES = [
 ];
 export const townTheme = (n) => TOWN_THEMES.find((t) => t.id === regionOf(n).town) || TOWN_THEMES[0];
 const tNomOf = (n) => Math.min(90, Math.round(45 + 1.5 * (n - 1)));
-export const blitzPar = (n) => Math.round(1.55 * (22 + 0.4 * Math.min(n, 38)) * (1 + TOWN_SECS / tNomOf(n)));
+export const blitzPar = (n) => Math.round(1.55 * (23 + 0.4 * Math.min(n, 38)) * (1 + TOWN_SECS / tNomOf(n)));
 export const TOWN_NEED = 0.7;
 // the town's size ladder in plan balls Rb (the ball radius that smashes each rung): KALE stays just under the size cap (CFG.lvl.capK)
 export const TOWN_LAD = { ev: 0.75, otel: 1.1, kule: 1.3, kale: 1.45 };   // star 2: destroy this share of the town (mass swallowed or smashed / mass placed)

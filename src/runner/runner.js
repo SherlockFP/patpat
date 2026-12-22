@@ -301,7 +301,7 @@ export class Runner {
       speedAt: pace,
       bpmAt,
       biomeIndexAt: (s) => biomeAt(s, _bi).index,
-      vGen: (s) => 1.1 * spd(s),
+      vGen: (s) => 1.2 * spd(s),
       juncWinAt,
       junctionOk: (s) => Biomes.junctionOkAt?.(s) ?? true,
       tutorial: this.tut,
@@ -309,7 +309,7 @@ export class Runner {
     this.rhythm?.dispose();
     if (typeof document !== 'undefined') document.getElementById('hud')?.classList.remove('goal-intro');
     this.rhythm = new RhythmLane(this);
-    this.obstacles = new Obstacles(scene, this.track, { seed: seed ^ 0x9e3779b9, jumpPadV: RCFG.jumpPadV, vGen: (s) => 1.1 * spd(s), tutorial: this.tut, endless: !level, scarves: !level && !this.tut, paceK: fast ? PACE_K : 1 });
+    this.obstacles = new Obstacles(scene, this.track, { seed: seed ^ 0x9e3779b9, jumpPadV: RCFG.jumpPadV, vGen: (s) => 1.2 * spd(s), tutorial: this.tut, endless: !level, scarves: !level && !this.tut, paceK: fast ? PACE_K : 1 });
     // SÜRÜ SEFERİ: penguin chicks only in chapter runs (not the tutorial / Macera levels, which have no chapters, nor the daily: its seed stays comparable). Set before the first ensure() lays pieces.
     this.penOn = !!(chp && !dly);
     { let nr = 0; try { nr = this.ctx.meta?.stats?.().runs || 0; } catch (e) { nr = 0; } this.obstacles.setPens(this.penOn, nr < 3); }
@@ -1384,7 +1384,7 @@ export class Runner {
     if (on && this._spr !== sp) {
       this._spr = sp;
       const { audio, platform } = this.ctx;
-      this.surgeT = 0; this.fovPunch(6); this.kick += 3; this.trauma = Math.min(1, this.trauma + 0.15);
+      this.fovPunch(4);
       audio.gear?.(6); audio.whoosh?.(); platform.haptic('medium'); this.mistBurst(14, 0xffffff, 6, 1.2);
       this.skillTag('DEPAR!', this.payK > 1 ? 'KAR x2' : '', 2, 8);
     }
@@ -1881,10 +1881,8 @@ export class Runner {
     if (layer > this.layer) this.layerUp(layer);
     const tier = Math.floor((this.spd(b.s) - this.spd(0)) / 3.2);
     if (tier > this.speedTier) {
-      this.speedTier = tier;       // a speed step (GEAR SHIFT): a felt kick, a lens stretch, a wind rush that rises a semitone per gear, no flash and no text
-      this.kick += 3;
-      this.trauma = Math.min(1, this.trauma + 0.12);
-      if (!this.level && tier > 0) { this.fovPunch(4); this.surgeT = 0.15; this.warpT = Math.max(this.warpT, 0.12); this.gearT = 0.6; audio.gear?.(tier); platform.haptic('medium'); }
+      this.speedTier = tier;       // a speed step (GEAR SHIFT): a wind rush that rises a semitone per gear. Heard, not seen: the old kick, held beat and shake at every step made the speed come in jerks
+      if (!this.level && tier > 0) { this.gearT = 0.6; audio.gear?.(tier); platform.haptic('light'); }
     }
     this.gustTick(dt);
     this.stormTick(dt);
@@ -5738,6 +5736,14 @@ export class Runner {
     cam.position.copy(this.camPos);
     cam.up.copy(this.camUp);
     cam.lookAt(this.camLook);
+    if (lk > 0.001 && !dying) {      // ring camera: the ball never leaves the frame (small steps: a big one showed as a jump)
+      for (let i = 0; i < 24; i++) {
+        cam.updateMatrixWorld(); _v2.copy(this.ctx.ball.group.position).project(cam);
+        if (Math.abs(_v2.x) < 0.82 && Math.abs(_v2.y) < 0.82 && _v2.z < 1) break;
+        this.camLook.lerp(this.ctx.ball.group.position, 0.12); cam.lookAt(this.camLook);
+      }
+      this.camDir.subVectors(this.camLook, cam.position).normalize();
+    }
     // Lean into lane changes a touch (≤ 3°) and into a committed turn.
     if (this.jnLeanT > 0) this.jnLeanT -= dt;
     const lean = this.jnLeanT > 0 ? this.jnLean * (this.jnLeanT / 0.45) : 0;
@@ -5777,7 +5783,7 @@ export class Runner {
     if (!playing || dying) nfBall.value.z = 0;   // (the shaders in nearfade.js fade what sits between camera and ball)
     // Trauma shake: smooth rotational noise that keeps running through hit-stop (peaks ≈ 3° at trauma 1).
     if (!snap && this.trauma > 0) {
-      const a = Math.min(1, this.trauma) ** 2 * (calmMotion() ? 0.25 : 1), t = (this.shakeClock += dt);
+      const a = Math.min(1, this.trauma) ** 2 * (calmMotion() ? 0.25 : 0.6), t = (this.shakeClock += dt);
       cam.rotateX(a * 0.035 * (Math.sin(t * 23.1) + 0.5 * Math.sin(t * 41.7)));
       cam.rotateY(a * 0.035 * (Math.sin(t * 19.3 + 1) + 0.5 * Math.sin(t * 37.9)));
       cam.rotateZ(a * 0.02 * Math.sin(t * 17.7 + 2));

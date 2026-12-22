@@ -9,7 +9,7 @@
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const ease = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 const F = { back: 0, up: 0, Y: 0.66, townK: 0, fogNear: 0, fogFar: 0 };
-const DIAM = 0.11, WIDE = 0.125, ELEV = 34 * Math.PI / 180, SMALL = 1.25;   // (a ball under 1.25 m is framed as if it had that size: more road for the smallest, fastest-feeling ball)
+const DIAM = 0.11, WIDE = 0.125, ELEV = 34 * Math.PI / 180, SMALL = 0.85;   // (a ball under 0.85 m is framed as if it had that size)
 export const TOWN_CAM = { elev: 25 * Math.PI / 180, Y: 0.68, D: 0.92 };
 const cur = { D: 10, E: ELEV, Y: 0.66, t: 0, th: 0.8 };
 let plan = null, was = '', lastD = 0;

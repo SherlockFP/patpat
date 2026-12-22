@@ -227,6 +227,7 @@ function showVillage(on) {
   if (on) refreshVillage();
   if (!village) return;
   village.group.visible = on;
+  if (scenery?.clouds) scenery.clouds.visible = !on;   // (bright white blocks do not belong to the lobby's evening sky)
   if (on) village.group.position.set(0, ball.y - ball.r * 0.92, -ball.d);
 }
 let menuHot = 0;   // (touch devices draw calm screens at half rate; full rate for 2 s after a touch)
@@ -1759,7 +1760,7 @@ let camBank = 0;
 let camZoom = 0;   // extra zoom-out after a tier-up (decays)
 // what cigFraming (cigcam.js, the ÇIĞ camera) and village.framing (the lobby camera) are told; one reused object each
 const camS = { fov: 60, r: 0, rc: 0, d: 0, x: 0, speed: 0, dt: 0, state: '', crushT: 0, finalBroken: false, plan: null, town: null, boss: null, fx: null, aspect: 1 };
-const menuS = { r: 0, gapTop: 0, gapH: 0, H: 0, W: 0, fov: 0, t: 0, dt: 0 };
+const menuS = { r: 0, gapTop: 0, gapH: 0, gapX: 0, H: 0, W: 0, fov: 0, t: 0, dt: 0 };
 const camOff = { x: 0, y: 0, ang: 0, gy: 0, on: false };   // the ÇIĞ lens, relative to the ball: smoothed there, so speed never pulls it away
 /** ÇIĞ in play: the lens rides with the ball. Only sideways and up/down moves are eased. */
 function cigPlayCamera(dt, snap, r, rc) {
@@ -1800,7 +1801,7 @@ function updateCamera(dt, snap = false) {
   let L = null;   // the village's own lobby camera: ox / up / back and aimX / aimY / aimZ are offsets from the ball, dy is the view offset
   if (menu && village?.framing) {
     menuS.r = r; menuS.H = window.innerHeight; menuS.W = window.innerWidth; menuS.fov = camera.fov; menuS.t = performance.now() / 1000; menuS.dt = dt;
-    menuS.gapTop = lobbyGap ? lobbyGap.top : 0; menuS.gapH = lobbyGap ? lobbyGap.height : menuS.H;
+    menuS.gapTop = lobbyGap ? lobbyGap.top : 0; menuS.gapH = lobbyGap ? lobbyGap.height : menuS.H; menuS.gapX = lobbyGap ? lobbyGap.left + lobbyGap.width / 2 : 0;
     L = village.framing(menuS);
   }
   if (L) {
@@ -1830,15 +1831,14 @@ function updateCamera(dt, snap = false) {
   world.camBack = camBack; world.camXlo = Math.min(camera.position.x, b.x); world.camXhi = Math.max(camera.position.x, b.x);
   if (camera.view && !menu) camera.clearViewOffset();
   if (!F) {
-    const lead = 0;   // the smoothed camera trails a fast ball by speed/6 m: lead it, or the ball shrinks into the distance
-    camPos.set(ox, b.y + up, -(b.d - back + lead));
+    camPos.set(ox, b.y + up, -(b.d - back));
     if (!menu) camPos.y = Math.max(camPos.y, world.groundY(camPos.x, -camPos.z) + (3 + r));   // (the lobby stands on YETI KÖYÜ's ledge, not on the slope)
     const k = snap ? 1 : 1 - Math.exp(-dt * 7);
     camera.position.lerp(camPos, k);
     // look down the slope: the look-at point follows the slope's drop, so the pitch stays steep over the ball
     const ahead = (8 + r * 2.6);
     _v.set(b.x * 0.92, b.y - (world.baseY(b.d) - world.baseY(b.d + ahead)), -(b.d + ahead));
-    if (L) { _v.set(b.x + L.aimX, b.y + L.aimY, -b.d + L.aimZ); lobbyDy = L.dy; camera.setViewOffset(menuS.W, menuS.H, 0, L.dy, menuS.W, menuS.H); }
+    if (L) { _v.set(b.x + L.aimX, b.y + L.aimY, -b.d + L.aimZ); lobbyDy = L.dy; const z = L.zoom; camera.setViewOffset(menuS.W * z, menuS.H * z, (menuS.W * (z - 1)) / 2 + L.dx, (menuS.H * (z - 1)) / 2 + L.dy, menuS.W, menuS.H); }
     else if (menu) { _v.set(b.x, b.y, -b.d); frameLobbyBall(k); } else if (camera.view) camera.clearViewOffset();
     if (ending) _v.set(b.x, b.y, -b.d);
     camLook.lerp(_v, snap ? 1 : 1 - Math.exp(-dt * 8));

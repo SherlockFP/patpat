@@ -99,6 +99,7 @@ export function villagePlan(st, has = () => true) {
     const s = i % 2 ? 1 : -1, d = 16 + rnd() * 92, x = s * (8 + d * 0.17 + rnd() * (4 + d * 0.2));
     if (clear(x, d)) pine(x, d, 2.6 + rnd() * 2.6);
   }
+  for (let i = 0; i < 28; i++) pine((i % 2 ? 1 : -1) * (16 + rnd() * 34), 14 + rnd() * 62, 3 + rnd() * 3);   // (the sides a wide screen sees)
   for (let i = 0; i < 9; i++) pine((i - 4) * 5.5 + rnd() * 3, 96 + rnd() * 14, 4 + rnd() * 3);
   // small things so no patch of snow is bare
   for (let i = 0; i < 34; i++) {
@@ -196,6 +197,7 @@ function groundGeo(shadows, lamps) {
     col[i * 3] = _c.r; col[i * 3 + 1] = _c.g; col[i * 3 + 2] = _c.b;
   }
   g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  g.index.array.reverse();   // (y -> z mirrors the plane: without this the ground faces down and is never drawn)
   g.computeVertexNormals();
   return g;
 }

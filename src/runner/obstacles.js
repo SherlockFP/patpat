@@ -1609,6 +1609,7 @@ const tensionMul = (ph) => 1.22 - 0.38 * smooth(ph / BUILD_T);           // row 
 const lethalK = (d) => (d < 0.18 ? 0 : 0.3 + 1.0 * smooth((d - 0.18) / 0.62));      // multiplier of the lethal blockers' weights (<= ~30% share)
 const HARD_PAT = { double: 1, train: 1, mover: 1, rolling: 1, beat: 1, swing: 1, oncoming: 1, slide: 1, combo: 1, laser: 1, missile: 1, phrase: 1, turret: 1, pensled: 1 };
 const SIG_AT = { oncoming: 0, missile: 0 };      // metres into a chapter at which its signature row may start (the train / missile row places its hazard ~40 m ahead of the row, the rest sit on the row)
+const INTRO_PAT = { oncoming: 'oncoming', duck: 'duck', slideWall: 'slide', lasers: 'laser' };
 const LETHAL_KIND = { oncoming: 1, slidewall: 1, missile: 1 };
 const SINGLE_VERB = { single: 1, low: 1, duck: 1, rest: 1 };            // round sections (loop, corkscrew, helix, half-pipe, tube): one verb per row
 // first 20 s: something every ~2.5 s (was every ~3.5 s from the 5 s mark): a block at 3.5 s, a critter, a hurdle and a second one a hop later (bunny hop), a pad jump over a flake arc (~11 s), a parade to stomp, a BOOST strip (the first speed-rush, ~16 s), a duck bar
@@ -1916,7 +1917,9 @@ Object.assign(Obstacles.prototype, {
       c.s = s; c.vs = vs; c.free0 = free0; c.rm = rm; c.room = room; c.lim = lim; c.prevRoute = prevRoute; c.open3 = open3; c.plain = !hardEnd && (nk0 === 'straight' || nk0 === 'curve'); c.vq = vq;
       const pushOnc = onR < 22 && !ph && s - (this._lastOnc === undefined ? -1e9 : this._lastOnc) > 110 && wfn('oncoming') > 0;      // EKSPRES: a train whenever the rules allow one and the last is > 110 m behind (the rows are too sparse to leave it to the dice)
       const sigNow = sigDue && !ph && wfn(sgP) > 0;
-      const pat = ph ? 'phrase' : sigNow ? sgP : pushOnc ? 'oncoming' : wpick(rng, pats, (p) => wfn(p) * (rockNear && RK_BAN[p] ? 0 : 1) * (zmap ? (zmap[p] !== undefined ? zmap[p] : zmap._) : 1));
+      // a level that introduces something shows it as soon as the rules allow (it used to be left to the dice)
+      const inP = !ph && !this._introDone && INTRO_PAT[T.level?.intro?.feature], pushIn = inP && wfn(inP) > 0; if (pushIn) this._introDone = true;
+      const pat = ph ? 'phrase' : sigNow ? sgP : pushOnc ? 'oncoming' : pushIn ? inP : wpick(rng, pats, (p) => wfn(p) * (rockNear && RK_BAN[p] ? 0 : 1) * (zmap ? (zmap[p] !== undefined ? zmap[p] : zmap._) : 1));
       let free = FULL, ext = 1.5, jump = false, advanceExtra = 0, made = true, phK = 0, phI = 0, rowPat = pat, rext = -1;     // rext: extent the route / snow trails / gems see (a critter group never blocks the route lane: it keeps only the full `ext` in rowsLog)
       switch (pat) {
         case 'single': {
@@ -2845,7 +2848,7 @@ Object.assign(Obstacles.prototype, {
     const hw = p.hw || hwFor(NL);
     for (let k = 1; a0 + (k + 0.25) * step < end - 0.3 * step; k++) {
       const s = a0 + (k + 0.25) * step;
-      if (s < p.s0 || s >= p.s1) continue;
+      if (s < p.s0 || s >= p.s1 || s < a0 + 2.3 * T.vGen(a0)) continue;
       if (k & 1) {
         this._static(plan, 'fence', s, 0, { uMin: LANES[0] - 1.2, uMax: LANES[NL - 1] + 1.2 });
         const row = { s, ext: 1.2, free: 0, jump: true, route: laneOf(uAt(s)), pat: 'low', tm: 0, ph: 0, pi: 0, lethal: false, hard: false, hardN: 0, vert: true };

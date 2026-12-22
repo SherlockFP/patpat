@@ -3048,6 +3048,7 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
     sh(r.crPill.el, 'gems'); sh(r.info, 'tasks'); sh(r.today, 'rails'); sh(r.railR, 'rails');
     sh(r.vil, 'rails'); sh(r.arena, 'arena');
     sh(r.sCig, 'cig'); sh(r.sMap, 'map'); sh(r.sShop, 'shop'); sh(r.sPow, 'shop'); sh(r.sMis, 'tasks');
+    [...(r.root.querySelectorAll?.('.fm-new') || [])].slice(1).forEach((n) => n.classList.remove('fm-new'));   // (one NEW at a time: the next one shows once this is tapped)
     r.sCig.style.display = '';   // (ÇIĞ shows from the first menu, locked: a town to want)
     // one combined toast per unlock moment (run 1: the welcome card does the talking)
     if (fresh.length && runs >= 2 && !popped) {

@@ -285,7 +285,7 @@ function flashDom(c) {
   if (typeof document === 'undefined' || !document.body) return;
   if (!flashEl) { flashEl = document.createElement('div'); flashEl.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:50;opacity:0;'; document.body.appendChild(flashEl); }
   flashEl.style.background = '#' + c.getHexString();
-  flashEl.style.transition = 'none'; flashEl.style.opacity = '0.95';
+  flashEl.style.transition = 'none'; flashEl.style.opacity = '0.4';      // (0.95 painted the whole screen yellow for half a second)
   void flashEl.offsetWidth;      // commit the full flash before the fade starts
   flashEl.style.transition = 'opacity 0.5s ease-out'; flashEl.style.opacity = '0';
 }
