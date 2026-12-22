@@ -1,1 +1,0 @@
-var e={"Çevrimiçi maç sürüyor":`The online match keeps going`},t=[];export{t as patterns,e as words};

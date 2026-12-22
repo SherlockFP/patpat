@@ -1,1 +1,0 @@
-var e={"Bir hata oldu":`Something went wrong`},t=[];export{t as patterns,e as words};

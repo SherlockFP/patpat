@@ -4,7 +4,7 @@
 // that keeps its name but changes (models, sfx ...) is refetched.
 // Hashed /assets/ files live in one cache per deploy ('patpat-a-<entry hash>', read from the page's index-*.js); only the 2 newest deploys are kept,
 // so old bundles do not pile up forever.
-const CACHE = 'patpat-d2860ea8ba';
+const CACHE = 'patpat-v2';
 const STATIC = /\/(assets|models|sfx|sky|ui)\//;
 const ASSETS = /\/assets\//, GEN = 'patpat-a-', GENS = './__gens', KEEP = 2;
 const META = 'patpat-meta';   // the generation list outlives the public/ cache
