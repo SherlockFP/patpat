@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { floorY, streetX } from './villagebuild.js';
 import { calmMotion } from './speedcues.js';
+import { t as tr } from './i18n.js';
 
 const TYPES = [   // kit model, built-in fallback, height in metres
   ['villager_baker', 'person', 1.15], ['villager_grandma', 'person', 1.05], ['villager_child', 'person', 0.85],
@@ -20,6 +21,7 @@ export const LINES = {
   lost: ['Çığ bu, herkesi yakalar. Bir daha!', 'Sıcak çikolata iç, sonra intikam!', 'Az kalmıştı! Ben gördüm.'],
   tap: ['Günaydın, kartopu!', 'Bugün kar tam kıvamında.', 'Köy sana emanet!', 'Ateşin başı sıcacık.', 'Yuvarlan da gel!'],
 };
+const HOSTS = [3, 1, 0];   // who has the day's three wishes (the first four villagers are always out)
 const lastLine = {};
 /** A line of one mood, never the same twice running. */
 export function line(mood, rnd = Math.random) {
@@ -31,7 +33,7 @@ export function line(mood, rnd = Math.random) {
 }
 
 const PUFFS = 5, MAX_SMOKE = 8, DUST = 18;
-const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _u = new THREE.Vector3();
+const _c = new THREE.Color(), _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _u = new THREE.Vector3();
 
 export class VillageLife {
   constructor(village) {
@@ -62,6 +64,8 @@ export class VillageLife {
     this.dust = this._pool(new THREE.IcosahedronGeometry(0.4, 0), 0xf4f8ff, 0.9, DUST);
     this.fire = this._pool(new THREE.ConeGeometry(0.17, 0.6, 5).translate(0, 0.3, 0), 0xffffff, 1, 3);
     [0xff6b4a, 0xffa63a, 0xffe27a].forEach((c, i) => this.fire.setColorAt(i, new THREE.Color(c)));
+    this.marks = this._pool(new THREE.OctahedronGeometry(0.17, 0).scale(1, 1.5, 1), 0xffffff, 1, HOSTS.length);
+    for (let i = 0; i < HOSTS.length; i++) this.marks.setColorAt(i, new THREE.Color(0xffffff));
     this.plan = null;
     this.bubble = null;
   }
@@ -93,7 +97,7 @@ export class VillageLife {
     this.speaker = who; this.sayT = 4;
     this.people[who].wave = 1.2;
   }
-  /** A tap on a villager: a wave and a line. No rewards. */
+  /** A tap on a villager: a wave and today's wish (or a line). A granted one comes back as `claim` (the task index) for the menu to pay. */
   pick(nx, ny, camera) {
     for (let i = 0; i < this.count; i++) {
       const p = this.people[i];
@@ -101,10 +105,15 @@ export class VillageLife {
       _u.set(p.x, p.y + p.h * 0.5, p.z).applyMatrix4(this.v.group.matrixWorld);
       const dist = _u.distanceTo(camera.position);
       _u.project(camera);
-      if (_u.z < 1 && Math.hypot((_u.x - nx) * camera.aspect, _u.y - ny) < Math.max(0.05, p.h / dist)) { this.say(line('tap'), i); return { kind: 'villager', i }; }
+      if (_u.z < 1 && Math.hypot((_u.x - nx) * camera.aspect, _u.y - ny) < Math.max(0.05, p.h / dist)) {
+        const t = this.wish(i);
+        this.say(!t ? line('tap') : t.done ? tr('Dileğim oldu, sağ ol! Hediyen hazır.') : `${tr('Bir dileğim var.')} ${tr(t.text)} (${t.value}/${t.goal})`, i);
+        return { kind: 'villager', i, claim: t?.done ? t.i : undefined };
+      }
     }
     return null;
   }
+  wish(person) { const t = this.v.wishes?.[HOSTS.indexOf(person)]; return t && !t.claimed ? t : null; }
   update(dt, camera) {
     if (!this.plan) return;
     const calm = calmMotion();
@@ -127,6 +136,14 @@ export class VillageLife {
       p.mesh.setMatrixAt(p.at, _m.compose(_p.set(x, p.y + bob, -d), _q.setFromEuler(_e.set(0, yaw, lean)), _s.set(s, s, s)));
       p.mesh.instanceMatrix.needsUpdate = true;
     }
+    // a diamond over whoever still wishes for something: gold when it has come true
+    HOSTS.forEach((i, k) => {
+      const p = this.people[i], w = p && this.wish(i), s = w ? (w.done ? 1.25 : 0.8) : 0;
+      this.marks.setMatrixAt(k, _m.compose(_p.set(p?.x || 0, (p ? p.y + p.h : 0) + 0.45 + (calm ? 0 : Math.sin(t * 3 + k) * 0.08), p?.z || 0), _q.setFromEuler(_e.set(0, calm ? 0 : t * 2, 0)), _s.set(s, s, s)));
+      if (w) this.marks.setColorAt(k, _c.setHex(w.done ? 0xffc21a : 0x8fdcff));
+    });
+    this.marks.instanceMatrix.needsUpdate = true;
+    this.marks.instanceColor.needsUpdate = true;
     // chimney smoke: puffs rise, drift and shrink
     for (let c = 0, i = 0; c < this.smoke.count / PUFFS; c++) {
       const o = this.plan.smoke[c];

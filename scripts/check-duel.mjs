@@ -73,7 +73,8 @@ const road = (p, step) => p.evaluate((st) => {
   const f = (x) => Math.round(x * 100) / 100;
   return { seed: r.seed, pieces: r.track.pieces.filter((q) => q.s0 < 2400).map((q) => [q.kind, f(q.s0), f(q.len), q.n || 3].join()), obs: r.obstacles.obs.filter((q) => q.s < 2300).map((q) => [q.kind, q.type || '', f(q.s), f(q.u)].join()), picks: r.obstacles.picks.filter((q) => q.s < 2300).map((q) => [q.kind, f(q.s), f(q.u)].join()) };
 }, step);
-const records = (p) => p.evaluate(() => { const s = JSON.parse(localStorage.getItem('cig.save.v1') || '{}').runner || {}, m = JSON.parse(localStorage.getItem('freemon.meta.v1') || '{}'); return JSON.stringify([s.best || 0, s.bestDist || 0, s.runs || 0, localStorage.getItem('patpat.rushRuns'), localStorage.getItem('patpat.bestChapter'), localStorage.getItem('patpat.secSeen'), localStorage.getItem('patpat.dailyRush'), m.missions, m.stats]); });
+const records = (p) => p.evaluate(() => { const s = JSON.parse(localStorage.getItem('cig.save.v1') || '{}').runner || {}, m = JSON.parse(localStorage.getItem('freemon.meta.v1') || '{}'); return JSON.stringify([s.best || 0, s.bestDist || 0, s.runs || 0, localStorage.getItem('patpat.rushRuns'), localStorage.getItem('patpat.bestChapter'), localStorage.getItem('patpat.secSeen'), localStorage.getItem('patpat.dailyRush'), m.m, m.st]); });
+const paid = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('freemon.meta.v1') || '{}').du?.n | 0);
 // put a ball somewhere far down the road, or end its run
 const jump = (p, s) => p.evaluate((x) => { const r = window.__duel.runner(); r.invulnT = 1e9; r.gap = 40; r.b.s = x; }, s);
 const die = (p) => p.evaluate(() => window.__duel.runner().die('yeti'));
@@ -97,13 +98,16 @@ const RUN = {
     ok('one seed builds one road', ra.seed === rb.seed && same('pieces') && same('obs') && same('picks') && ra.obs.length > 50, `${ra.pieces.length} pieces, ${ra.obs.length} obstacles, ${ra.picks.length} pickups; differs: ${['pieces', 'obs', 'picks'].filter((k) => !same(k))}`);
     const st = (p) => p.evaluate(() => { const r = window.__duel.runner(); return [r.tier, r.upSize, r.upMelt, r.upMag, r.abil, r.perk, r.bestDist, r.week].join(); });
     ok('same start, nothing bought', (await st(a)) === (await st(b)) && (await st(a)).startsWith('2,0,0,0,,'), await st(a));
-    await jump(a, 700); await a.waitForTimeout(600); await die(b);
+    await jump(a, 700); await jump(b, 300); await a.waitForTimeout(600); await die(b);
     ok('crashed and behind: the other one wins', await card(b, 'KAYBETTİN'), await text(b, '.du-root'));
     ok('passing a crashed rival says so', await until(a, () => document.querySelector('.du-pill:not([hidden])')?.textContent.includes('GEÇTİN')));
     await a.waitForTimeout(300); await shot(a, 'passed-390'); await shot(b, 'lost-1920');
     await die(a);
     ok('the winner gets his card', await card(a, 'KAZANDIN!'), await text(a, '.du-root')); await shot(a, 'won-390');
     ok('both distances are on the card', /Sen\s+7\d\d m[\s\S]*Bora/.test(await text(a, '.du-root')), await text(a, '.du-root'));
+    await a.waitForTimeout(1500);   // (the cards repaint meanwhile)
+    const n = await Promise.all([a, b].map(paid));
+    ok('the duel is counted once for each', n[0] === 1 && n[1] === 1, n.join());
     const after = await Promise.all([a, b].map(records));
     ok('no record, mission or run count moved', after[0] === before[0] && after[1] === before[1], JSON.stringify([before, after]));
     await tap(b, 'TEKRAR');

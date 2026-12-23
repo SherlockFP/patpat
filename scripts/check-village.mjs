@@ -82,5 +82,26 @@ ok([0, 1, 2, 3, 4, 5].map(buyTier).join() === '0,1,2,2,3,3' && growTier(0, 1) ==
   for (let i = 0; i < 300; i++) { const t = line('record'); if (t === prev) again++; prev = t; }
   ok(!again && ['town', 'record', 'lost'].every((m) => LINES[m].length === 3), 'three lines per mood, never the same twice running');
 }
+// ---- KÖY DİLEKLERİ + DÜELLO pay: three wishes from three modes, a granted one counts once, every joy adds props and survives a reload
+{
+  const { VILLAGE_JOYS, DUEL_PAY, DUEL_WIN, DUEL_CAP } = await import('../src/meta.js');
+  let prev = villagePlan({ levels: [0, 0, 0, 0, 0, 0, 0, 0] }).items.length, grows = true;
+  for (let k = 1; k <= VILLAGE_JOYS.length; k++) { const n = villagePlan({ levels: [0, 0, 0, 0, 0, 0, 0, 0], joys: k }).items.length; grows &&= n > prev; prev = n; }
+  ok(grows, 'each of the ' + VILLAGE_JOYS.length + ' joys adds something to the village');
+  db.clear();
+  db.set('freemon.meta.v1', JSON.stringify({ v: 1, xp: 100000, village: { wish: 2 } }));
+  const fresh = async (q) => { const { save } = await import('../src/save.js?' + q); const { meta } = await import('../src/meta.js?' + q); meta.init(save); return { save, meta }; };
+  const a = await fresh('wishA'), tasks = a.meta.dailyTasks().tasks;
+  ok(new Set(tasks.map((t) => t.mode)).size === 3, 'three wishes, three modes: ' + tasks.map((t) => t.id).join());
+  const k = JSON.parse(db.get('patpat.dtask.v1')); k.t[0].v = 1e9; db.set('patpat.dtask.v1', JSON.stringify(k));
+  const { meta: m, save } = await fresh('wishB'), cr = m.crystals;
+  ok(m.claimDailyTask(0) && !m.claimDailyTask(0) && m.villageGoal().n === 3 && m.village().joys === 1 && m.crystals >= cr + 2, 'the third wish pays once and adds the first joy');
+  const w0 = save.coins, st0 = JSON.stringify(JSON.parse(db.get('freemon.meta.v1')).st);
+  for (let i = 0; i < DUEL_CAP + 2; i++) m.track('duel_end', { win: i === 0 });
+  m.flush();
+  ok(save.coins - w0 === DUEL_CAP * DUEL_PAY + DUEL_WIN && JSON.stringify(JSON.parse(db.get('freemon.meta.v1')).st) === st0, `duels pay ${save.coins - w0} with the daily cap and move no run stat`);
+  ok((await fresh('wishC')).meta.villageGoal().n === 3, 'the count survives a reload');
+}
+
 console.log(fails ? `check-village: ${fails} failed` : 'check-village: all ok');
 process.exit(fails ? 1 : 0);

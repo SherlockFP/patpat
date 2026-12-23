@@ -26,7 +26,7 @@ export const growTier = (k, L) => (L >= GROW_AT[k] + 30 ? 3 : L >= GROW_AT[k] + 
 /** What the lobby needs to know, read once per menu build. */
 export function villageState(meta, levelInfo) {
   const v = meta.village();
-  return { levels: v.slots.map((s) => s.level), open: v.slots.map((s) => s.open), cost: v.slots.map((s) => s.cost), unlock: v.slots.map((s) => s.unlock), trophies: v.trophies, level: levelInfo?.level | 0 };
+  return { levels: v.slots.map((s) => s.level), open: v.slots.map((s) => s.open), cost: v.slots.map((s) => s.cost), unlock: v.slots.map((s) => s.unlock), trophies: v.trophies, level: levelInfo?.level | 0, joys: v.joys, wishes: meta.dailyTasks?.().tasks };
 }
 
 let B = null;
@@ -52,6 +52,7 @@ export class Village {
   }
   /** Rebuild for a state; true when it rebuilt now (before villagebuild.js has landed it builds by itself, later). */
   build(st) {
+    this.wishes = st.wishes;
     if (B) return this.rebuild(st);
     if (!this.want) villageReady.then(() => { if (B && !this.dead) this.rebuild(this.want); });
     this.want = st;
