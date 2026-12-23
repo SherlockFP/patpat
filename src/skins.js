@@ -2768,7 +2768,7 @@ const BUILDERS = {
 };
 
 for (const d of EFFECT_BALLS) BUILDERS[d.item.id] = (lv) => buildEffectBall(d, TK, lv);
-Object.assign(BUILDERS, floorBalls({ ...TK, mergeGeos, tint, aim, cone, ball }));   // (these replace the old builders of the same ids)
+Object.assign(BUILDERS, floorBalls({ ...TK, aim, cone }));   // (these replace the old builders of the same ids)
 
 // ---- golden snowball secret (10 quick taps on the lobby ball): the CLASSIC skin turns gold for the rest of the session ----
 let activeSkin = null;
