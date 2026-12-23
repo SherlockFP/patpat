@@ -57,7 +57,7 @@ const BEHIND = 70;        // chunks whose end is more than this behind the ball 
 const SP = 5;             // path sample spacing (m): corridor tests, terrain, flank cross-sections (CH / SP = 10)
 const NS = 2048;          // path sample ring size (10 km)
 const BLEND = 1.5;        // seconds to blend sky/fog/lights between biomes
-const CLEAR = 12;         // corridor half width
+const CLEAR = 9;          // corridor half width
 const CLEAR_PAD = 1.5;    // safety pad on top of CLEAR (path sampling error)
 const BELOW = 3.0;        // solids within the corridor must have their top this far below the track surface ...
 const ABOVE = 34;         // ... or their bottom this far above it (30, plus a pad for slopes between samples)
@@ -82,7 +82,7 @@ const GN = 36;            // ground grid cells per side
 const CELL = 20;          // ground cell size (m)  -> +-360 m
 const GRID_P = 10;        // neon grid line spacing (m)
 const GRID_LIFT = 0.7;
-const NCLOUD = 44;
+const NCLOUD = 9;
 const NPART = 520;
 const NSTAR = 380;
 const DISC_F = 0.3;       // sun disc radius as a fraction of the sprite half size
@@ -91,7 +91,7 @@ const DISC_F = 0.3;       // sun disc radius as a fraction of the sprite half si
 // tiny utils
 // ---------------------------------------------------------------------------------------------
 // chapter sky backdrops -> horizon tint (fog colour while it shows)
-const BACKDROPS = { dawn: 0xa9b6ee, night: 0x3a52c8, canyon: 0xe66e38, volcano: 0xbb361c, sakura: 0xe7c4bd, neon: 0x136f95, space: 0x092b87 };
+const BACKDROPS = { dawn: 0xf0b9cf, night: 0x3a52c8, canyon: 0xe66e38, volcano: 0xbb361c, sakura: 0xe7c4bd, neon: 0x136f95, space: 0x092b87 };
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const lerp = (a, b, t) => a + (b - a) * t;
 function smooth(a, b, x) { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
@@ -127,13 +127,13 @@ export const BIOMES = [
   {
     id: 'snow', name: 'Karlı Zirve', music: 'snow', depth: 56, flank: { U: 120, e: 1.6, top: 0xf6faff, mid: 0x7ea6e0, rock: 0x626c86, rockAmt: 0.9 },
     sky: { top: 0x0f58d6, mid: 0x3f9eee, horizon: 0xb4dcf8 },
-    fog: { color: 0xb0d4f2, near: 62, far: 320 },
+    fog: { color: 0xb0d4f2, near: 38, far: 192 },
     hemi: { sky: 0xb4d4ff, ground: 0x6a88cc, intensity: 1.4 },
     sun: { color: 0xffdca0, intensity: 2.14, az: 2.3, el: 0.88 },
     disc: { color: 0xfff6dc, size: 0.055, az: 0.32, el: 0.62, kind: 'sun' },
     ground: [0xd2e3f7, 0x9dbde8, 0xe6f0fc],
     // white snow (blue shade tiles, deep blue edges): >= 25 luminance points under the white ball
-    track: { tileA: 0xbdd5f6, tileB: 0xa4c2ee, edge: 0x1a50b0, rail: 0x2f86dc, glow: 0x8fe1ff, under: 0x3a6ca4 },
+    track: { tileA: 0x7cc0ff, tileB: 0x68b2fb, edge: 0xffffff, rail: 0xffffff, glow: 0x8fe1ff, under: 0x3a6ca4 },
     clouds: 0xffffff, stars: 0, grid: 0,
     pulse: { sky: 0.035, glow: 0, grid: 0, spark: 0.25, lava: 0 }, glowBase: 1,
     particles: {
@@ -144,12 +144,12 @@ export const BIOMES = [
   {
     id: 'forest', name: 'Çam Ormanı', music: 'forest', depth: 54, flank: { U: 100, e: 1.7, top: 0x7cc95a, mid: 0x3f8a3a, rock: 0x8a7658, rockAmt: 0.6 },
     sky: { top: 0x2c84e2, mid: 0x82c6ee, horizon: 0xd4eaf6 },
-    fog: { color: 0xcfe6f0, near: 62, far: 320 },
+    fog: { color: 0xcfe6f0, near: 38, far: 192 },
     hemi: { sky: 0xdfeeff, ground: 0x8fae78, intensity: 1.51 },
     sun: { color: 0xffe0a8, intensity: 2.15, az: 2.4, el: 0.73 },
     disc: { color: 0xfff0c0, size: 0.06, az: 0.28, el: 0.5, kind: 'sun' },
     ground: [0x4d9a3a, 0x5fae45, 0x3e7f33],
-    track: { tileA: 0x86b250, tileB: 0x6ea43e, edge: 0x2e6a20, rail: 0x7a5a38, glow: 0xbfff8a, under: 0x3d5a2c },
+    track: { tileA: 0xe0a24e, tileB: 0xd29140, edge: 0xffffff, rail: 0xffffff, glow: 0xbfff8a, under: 0x3d5a2c },
     clouds: 0xfffbea, stars: 0, grid: 0,
     pulse: { sky: 0.035, glow: 0, grid: 0, spark: 0.2, lava: 0 }, glowBase: 1,
     particles: {
@@ -161,13 +161,13 @@ export const BIOMES = [
     id: 'greenhill', name: 'Yeşil Tepe', music: 'town', depth: 54,
     flank: { U: 62, e: 1.6, top: 0x4fd12e, mid: 0xb5702e, rock: 0x8a5428, rockAmt: 0.35, kind: 'checker', checkerA: 0x8a5428, checkerB: 0xe0983f },
     sky: { top: 0x0f9df5, mid: 0x55cfff, horizon: 0xcdf3ff },
-    fog: { color: 0xcdf3ff, near: 75, far: 330 },
+    fog: { color: 0xcdf3ff, near: 46, far: 198 },
     hemi: { sky: 0xe2f2ff, ground: 0xbfe39a, intensity: 1.73 },
     sun: { color: 0xfff2c8, intensity: 2.28, az: 2.3, el: 0.88 },
     disc: { color: 0xfffbd0, size: 0.055, az: 0.3, el: 0.62, kind: 'sun' },
     ground: [0x3fcf2a, 0x58dd34, 0x2eb824],
     // checker: true -> the track draws its bank sides as a checkerboard of checkerA / checkerB (brown / orange)
-    track: { tileA: 0x3fa828, tileB: 0x2f9422, edge: 0xf4ffd2, rail: 0x8a5428, glow: 0xfff27a, under: 0x7a4a24, checker: true, checkerA: 0x8a5428, checkerB: 0xe0983f },
+    track: { tileA: 0xe6b04e, tileB: 0xd99d3e, edge: 0xffffff, rail: 0xffffff, glow: 0xfff27a, under: 0x7a4a24, checker: true, checkerA: 0x8a5428, checkerB: 0xe0983f },
     clouds: 0xffffff, stars: 0, grid: 0,
     pulse: { sky: 0.04, glow: 0, grid: 0, spark: 0.35, lava: 0 }, glowBase: 1,
     particles: {
@@ -179,7 +179,7 @@ export const BIOMES = [
     id: 'kapadokya', name: 'Kapadokya', music: 'desert', depth: 56,
     flank: { U: 72, e: 1.7, top: 0xe8b27a, mid: 0xd99468, rock: 0xb77a58, rockAmt: 0.5 },
     sky: { top: 0x5b86d8, mid: 0xff9fa8, horizon: 0xffd9a8 },
-    fog: { color: 0xffcfa4, near: 70, far: 330 },
+    fog: { color: 0xffcfa4, near: 43, far: 198 },
     hemi: { sky: 0xdcdcf0, ground: 0xd9a07a, intensity: 1.58 },
     sun: { color: 0xffc890, intensity: 2, az: 2.3, el: 0.5 },
     disc: { color: 0xffe4a8, size: 0.1, az: 0.25, el: 0.28, kind: 'sun' },
@@ -195,7 +195,7 @@ export const BIOMES = [
   {
     id: 'town', name: 'Kasaba', music: 'town', depth: 48, flank: { U: 46, e: 1.9, top: 0x92d366, mid: 0x6bb04c, rock: 0xa89878, rockAmt: 0.4 },
     sky: { top: 0x2a86ee, mid: 0x78c4f8, horizon: 0xcbe8ff },
-    fog: { color: 0xc4e2fa, near: 66, far: 330 },
+    fog: { color: 0xc4e2fa, near: 41, far: 198 },
     hemi: { sky: 0xe8f2ff, ground: 0xb8c4a0, intensity: 1.71 },
     sun: { color: 0xffeccf, intensity: 2.14, az: 2.3, el: 0.88 },
     disc: { color: 0xfff6e0, size: 0.05, az: 0.3, el: 0.7, kind: 'sun' },
@@ -211,7 +211,7 @@ export const BIOMES = [
   {
     id: 'desert', name: 'Çöl Kanyonu', music: 'desert', depth: 58, flank: { U: 80, e: 2.2, top: 0xf3d594, mid: 0xd9a05a, rock: 0xb4552d, rockAmt: 0.5, kind: 'strata' },
     sky: { top: 0xe0742c, mid: 0xf5a653, horizon: 0xffd9a0 },
-    fog: { color: 0xf7c98f, near: 60, far: 320 },
+    fog: { color: 0xf7c98f, near: 37, far: 192 },
     hemi: { sky: 0xe8dcf0, ground: 0xd09a5c, intensity: 1.48 },
     sun: { color: 0xffcf8a, intensity: 2.1, az: 2.3, el: 0.62 },
     disc: { color: 0xffe3a0, size: 0.1, az: 0.25, el: 0.36, kind: 'sun' },
@@ -228,7 +228,7 @@ export const BIOMES = [
     id: 'icecave', name: 'Buz Mağarası', music: 'volcano', depth: 50, junctionOk: false,
     flank: { U: 55, e: 1.6, top: 0xbfeaff, mid: 0x4a9ad8, rock: 0x2a5ea0, rockAmt: 0.6, kind: 'ice' },
     sky: { top: 0x061a3a, mid: 0x0d3a70, horizon: 0x1b5a9a },
-    fog: { color: 0x0a2a55, near: 20, far: 190 },
+    fog: { color: 0x0a2a55, near: 12, far: 114 },
     hemi: { sky: 0x8ac8ff, ground: 0x1a3a7a, intensity: 1.15 },
     sun: { color: 0xbfe6ff, intensity: 1.3, az: 2.6, el: 0.9 },
     disc: { color: 0xbfe6ff, size: 0.04, az: 0.3, el: 0.6, kind: 'sun' },
@@ -244,7 +244,7 @@ export const BIOMES = [
   {
     id: 'candy', name: 'Şeker Diyarı', music: 'candy', depth: 52, flank: { U: 100, e: 1.7, top: 0xfff0f8, mid: 0xff8fc4, rock: 0x8fe8c4, rockAmt: 0.8 },
     sky: { top: 0xb39cf5, mid: 0xf5b8e6, horizon: 0xfff0f7 },
-    fog: { color: 0xfde6f2, near: 65, far: 330 },
+    fog: { color: 0xfde6f2, near: 40, far: 198 },
     hemi: { sky: 0xf6e8ff, ground: 0xf3b6d8, intensity: 1.66 },
     sun: { color: 0xfff2e8, intensity: 1.8, az: 2.4, el: 0.83 },
     disc: { color: 0xfff4fa, size: 0.07, az: 0.3, el: 0.55, kind: 'sun' },
@@ -261,12 +261,12 @@ export const BIOMES = [
     id: 'sakura', name: 'Sakura Vadisi', music: 'snow', depth: 52,
     flank: { U: 70, e: 1.7, top: 0xf5b8d0, mid: 0xc87a98, rock: 0x9a6a7a, rockAmt: 0.4 },
     sky: { top: 0xe6a6d8, mid: 0xffc6e0, horizon: 0xfff0f4 },
-    fog: { color: 0xffe4ee, near: 65, far: 330 },
+    fog: { color: 0xffe4ee, near: 40, far: 198 },
     hemi: { sky: 0xf4eaff, ground: 0xe8b0c8, intensity: 1.59 },
     sun: { color: 0xffeedd, intensity: 1.99, az: 2.4, el: 0.83 },
     disc: { color: 0xfffaf0, size: 0.06, az: 0.3, el: 0.6, kind: 'sun' },
     ground: [0xa8dc7a, 0xf2c0d6, 0x90cc68],
-    track: { tileA: 0x9a5a48, tileB: 0x7a4638, edge: 0xffe0ea, rail: 0xc03a4a, glow: 0xffb0c8, under: 0x4a2a28 },
+    track: { tileA: 0x7f8fe6, tileB: 0x6c7edb, edge: 0xffffff, rail: 0xffffff, glow: 0xffb0c8, under: 0x4a2a28 },
     clouds: 0xffeef6, stars: 0, grid: 0, cloudAmt: 1,
     pulse: { sky: 0.04, glow: 0, grid: 0, spark: 0.6, lava: 0 }, glowBase: 1,
     particles: {
@@ -278,7 +278,7 @@ export const BIOMES = [
     id: 'istanbul', name: 'İstanbul Boğazı', music: 'desert', depth: 58,
     flank: { U: 64, e: 1.7, top: 0xe0c8a0, mid: 0x9c8a6a, rock: 0x6a6a72, rockAmt: 0.5 },
     sky: { top: 0x3a3a8a, mid: 0xe0608a, horizon: 0xffa860 },
-    fog: { color: 0xf09a78, near: 70, far: 330 },
+    fog: { color: 0xf09a78, near: 43, far: 198 },
     hemi: { sky: 0xd0b4dc, ground: 0x6a7aa8, intensity: 1.66 },
     sun: { color: 0xff9a5a, intensity: 1.8, az: 2.4, el: 0.45 },
     disc: { color: 0xffc070, size: 0.12, az: 0.2, el: 0.18, kind: 'sun' },
@@ -294,7 +294,7 @@ export const BIOMES = [
   {
     id: 'neon', name: 'Neon Gece', music: 'neon', depth: 56, flank: { U: 90, e: 1.7, top: 0x00e5ff, mid: 0x1c0b4a, rock: 0x3d1a80, rockAmt: 0.8, kind: 'neon' },
     sky: { top: 0x04010e, mid: 0x1b0846, horizon: 0x6a1a9c },
-    fog: { color: 0x6a1a9c, near: 50, far: 300 },
+    fog: { color: 0x6a1a9c, near: 31, far: 180 },
     hemi: { sky: 0xa898ff, ground: 0x20104a, intensity: 1.0 },
     sun: { color: 0xdcc8ff, intensity: 1.2, az: 2.8, el: 0.9 },
     disc: { color: 0xffffff, size: 0.2, az: 0.0, el: 0.15, kind: 'retro' },
@@ -311,7 +311,7 @@ export const BIOMES = [
     id: 'moon', name: 'Ay Yüzeyi', music: 'neon', depth: 56,
     flank: { U: 80, e: 1.6, top: 0xb8b8c0, mid: 0x8a8a94, rock: 0x5a5a64, rockAmt: 0.8 },
     sky: { top: 0x000003, mid: 0x01010a, horizon: 0x06061a },
-    fog: { color: 0x05050c, near: 100, far: 320 },
+    fog: { color: 0x05050c, near: 62, far: 192 },
     hemi: { sky: 0x9aa4c8, ground: 0x34343c, intensity: 0.9 },
     sun: { color: 0xffffff, intensity: 2.3, az: 2.2, el: 0.5 },
     disc: { color: 0xffffff, size: 0.12, az: 0.45, el: 0.42, kind: 'earth' },
@@ -328,7 +328,7 @@ export const BIOMES = [
     id: 'pirate', name: 'Korsan Koyu', music: 'forest', depth: 54,
     flank: { U: 70, e: 1.7, top: 0xf2dca0, mid: 0xc8a870, rock: 0x7a6a50, rockAmt: 0.5 },
     sky: { top: 0x1aa0e8, mid: 0x70d8f4, horizon: 0xe8fbff },
-    fog: { color: 0xcdf2f8, near: 80, far: 330 },
+    fog: { color: 0xcdf2f8, near: 50, far: 198 },
     hemi: { sky: 0xe2f8ff, ground: 0x8ae0e0, intensity: 1.66 },
     sun: { color: 0xfff4d0, intensity: 2.1, az: 2.3, el: 0.93 },
     disc: { color: 0xfff0b0, size: 0.06, az: 0.3, el: 0.7, kind: 'sun' },
@@ -344,7 +344,7 @@ export const BIOMES = [
   {
     id: 'volcano', name: 'Volkan', music: 'volcano', depth: 58, flank: { U: 110, e: 1.7, top: 0x3a2a26, mid: 0x1d1615, rock: 0x4a3a33, rockAmt: 0.7, kind: 'lava' },
     sky: { top: 0x2c0a09, mid: 0xc23a14, horizon: 0xe05a1c },
-    fog: { color: 0xb8401a, near: 70, far: 330 },
+    fog: { color: 0xb8401a, near: 43, far: 198 },
     hemi: { sky: 0xffd0b8, ground: 0x3a1410, intensity: 1.15 },
     sun: { color: 0xffc8a4, intensity: 1.6, az: 2.6, el: 0.8 },
     disc: { color: 0xff7a3a, size: 0.13, az: 0.2, el: 0.24, kind: 'sun' },
@@ -364,7 +364,7 @@ export const BIOMES = [
     id: 'aurora', name: 'Kuzey Işıkları', music: 'aurora', depth: 54, aurora: 1,
     flank: { U: 110, e: 1.6, top: 0xcfe0ff, mid: 0x6a86c0, rock: 0x3a4a78, rockAmt: 0.8 },
     sky: { top: 0x040a22, mid: 0x0a2450, horizon: 0x1a5a78 },
-    fog: { color: 0x0c2248, near: 45, far: 260 },
+    fog: { color: 0x0c2248, near: 28, far: 156 },
     hemi: { sky: 0x8fb4ff, ground: 0x203a6a, intensity: 1.05 },
     sun: { color: 0xa8c8ff, intensity: 1.0, az: 2.6, el: 0.7 },
     disc: { color: 0xdfeaff, size: 0.05, az: 0.3, el: 0.5, kind: 'sun' },
@@ -381,7 +381,7 @@ export const BIOMES = [
     id: 'bamboo', name: 'Bambu Ormanı', music: 'bamboo', depth: 48,
     flank: { U: 90, e: 1.7, top: 0x7fcf6a, mid: 0x3f8a48, rock: 0x6a7a5a, rockAmt: 0.5 },
     sky: { top: 0x3aae90, mid: 0x96d9b4, horizon: 0xdcf2c4 },
-    fog: { color: 0xb6e0c0, near: 25, far: 210 },
+    fog: { color: 0xb6e0c0, near: 16, far: 126 },
     hemi: { sky: 0xeaffe0, ground: 0x6a9a70, intensity: 1.3 },
     sun: { color: 0xfff0c8, intensity: 1.5, az: 2.6, el: 0.7 },
     disc: { color: 0xfff6d8, size: 0.06, az: 0.3, el: 0.5, kind: 'sun' },
@@ -398,7 +398,7 @@ export const BIOMES = [
     id: 'glacier', name: 'Buz Krallığı', music: 'glacier', depth: 56,
     flank: { U: 100, e: 1.6, top: 0xe8f8ff, mid: 0x6ab4f0, rock: 0x3a7ac8, rockAmt: 0.7 },
     sky: { top: 0x0a3a8a, mid: 0x4aa8f0, horizon: 0xd0f4ff },
-    fog: { color: 0xbfe8ff, near: 55, far: 300 },
+    fog: { color: 0xbfe8ff, near: 34, far: 180 },
     hemi: { sky: 0xc4e4ff, ground: 0x5a90d0, intensity: 1.64 },
     sun: { color: 0xfff0dc, intensity: 1.84, az: 2.3, el: 0.83 },
     disc: { color: 0xf4fbff, size: 0.05, az: 0.3, el: 0.62, kind: 'sun' },
@@ -415,7 +415,7 @@ export const BIOMES = [
     id: 'carnival', name: 'Lunapark', music: 'carnival', depth: 52,
     flank: { U: 90, e: 1.7, top: 0xc8a0ff, mid: 0x7a52c8, rock: 0x4a3a8a, rockAmt: 0.5 },
     sky: { top: 0x2a1060, mid: 0x7a3aa8, horizon: 0xff8ac0 },
-    fog: { color: 0x6a3a98, near: 40, far: 270 },
+    fog: { color: 0x6a3a98, near: 25, far: 162 },
     hemi: { sky: 0xffc8f0, ground: 0x4a2a80, intensity: 1.2 },
     sun: { color: 0xffd0f0, intensity: 1.3, az: 2.7, el: 0.6 },
     disc: { color: 0xffe0f4, size: 0.08, az: 0.3, el: 0.3, kind: 'sun' },
@@ -444,6 +444,7 @@ for (const b of BIOMES) {
   b.mods = Object.assign({ gravity: 1, grip: 1, fog: 0, wind: 0 }, MODS[b.id]);
   if (b.id === 'snow') b.modsHard = Object.assign({}, b.mods, { fog: 0.3 }); // blizzard on the second lap and later
   if (b.cloudAmt === undefined) b.cloudAmt = 1;
+  b.hemi.intensity *= 1.3;
 }
 
 // Colour grade per biome (the display-space finish in shaders.js cigFinish, blended across portals like the rest of the look):
@@ -471,7 +472,7 @@ const GRADES = {
   glacier: { sat: 1.14, con: 0.2, rimC: 0x2a78d8 },
   carnival: { sat: 1.2, con: 0.24, vig: 0.3, sh: [0.96, 0.92, 1.08], hi: [1.06, 0.99, 0.96], rimC: 0xffe03a, rim: 0.5 },
 };
-for (const b of BIOMES) b.grade = Object.assign({}, GRADE0, GRADES[b.id]);
+for (const b of BIOMES) { b.grade = Object.assign({}, GRADE0, GRADES[b.id]); b.grade.con *= 0.6; b.grade.vig *= 0.25; b.flank && (b.flank.rockAmt *= 0.15); }      // (clean light: no dirty corners, no crushed snow)
 
 /**
  * Lock the world to ONE biome (campaign levels): biomeAt / trackPalette / musicStyleAt / biomeMods / Environment all use it
@@ -1694,387 +1695,43 @@ const gridTexture = () => canvasTex(128, 128, (g, w, h) => {
 //   E._put(name, s, u, sx, sy, sz, yaw, tint, opts)   E._sc(name, count, uMin, uMax, scaleMin, scaleMax, opts)
 // ---------------------------------------------------------------------------------------------
 const FLANK_TAU = [0.04, 0.08, 0.14, 0.22, 0.33, 0.47, 0.65, 0.85, 1.0]; // flank profile points as fractions of the flank width
-const O_ROAD = { lift: 0.25, block: false };
-const O_ROADX = { lift: 0.55, block: false };
-const O_NEAR = { near: true, block: false };
-const O_HILL_SNOW = { rel: false, my: 0.24, pal: P.snowHill, ov: 0.6, lift: -0.4 };
-const O_PEAK_SNOW = { my: 1.8, pal: P.snowPeak, ov: 0.9, block: false };
-const O_PINE = { pal: P.pineTint, clump: 0.3 };
-const O_PINE_V = { pal: P.pineTint, clump: 0.3, rel: true };
 
 // Lateral ranges: absolute (metres from the centre line) = on the mountain flank; { rel: true } = counted from the toe of
 // the flank (valley floor). U = lateral extent of the flank of this chunk's biome.
+// One idea per land: an avenue of ONE thing in a steady rhythm close on both sides (it rushes past), a loose second row of the same, and
+// at most one rare accent far off the road. No clutter: what is not on the road must never compete with it.
+const O_FREE = { block: false };
+function lane(E, names, pal, k0, k1, o = O_FREE, far = 7) {
+  const R = E._r, s0 = E._ch.s0, tint = () => (pal ? pal[(R.next() * pal.length) | 0] : null);
+  for (let j = 0; j < 5; j++) for (const sd of [-1, 1]) {
+    const c = k0 + (k1 - k0) * R.next();
+    const nm = names[(R.next() * names.length) | 0], T = E._type(nm);
+    E._put(nm, s0 + j * 10 + (sd > 0 ? 5 : 0) + R.next() * 3, sd * (CLEAR + CLEAR_PAD + 2.5 + (T ? T.hr * c : 3) + 4 * R.next()), c, c * (o.my || 1), c, o.yaw, tint(), o);
+  }
+  for (let j = 0; j < far; j++) { const c = (k0 + (k1 - k0) * R.next()) * 1.35; E._put(names[(R.next() * names.length) | 0], s0 + R.next() * CH, (R.next() < 0.5 ? -1 : 1) * (24 + 40 * R.next()), c, c * (o.my || 1), c, o.yaw, tint(), o); }
+}
+const accent = (E, p, name, k0, k1, o) => { if (E._r.next() < p) E._sc(name, 1, 34, 60, k0, k1, o); };
+const FACE = { yaw: 'face' };
 const GEN = {
-  snow(E, R) {
-    const U = E._cU + 3.5;
-    E._sc('peak', 0.5, 145, 215, 45, 85, O_PEAK_SNOW);
-    E._sc('hill', 2.4, 130, 195, 24, 46, O_HILL_SNOW);
-    if (R.next() < 0.35) E._sc('pond', 1, 18, 70, 14, 32, { rel: true, floor: true, mz: 0.75, pal: P.ice, lift: 0.5, ov: 0.9 });
-    // the run cuts through pines on the slope ...
-    E._sc('pine', 11, 17, U - 4, 1.0, 1.7, O_PINE);
-    E._sc('pine_big', 3, 20, U - 4, 1.0, 1.5, O_PINE);
-    E._sc('boulder', 2.5, 16, U, 0.9, 1.9, { pal: P.pineTint });
-    E._sc('snowman', 0.7, 17, 55, 2.2, 3.0, { yaw: 'face' });
-    E._sc('igloo', 0.45, 17, 60, 2.0, 2.8, { yaw: 'face' });
-    // ... and the valley below is forest with a few chalets
-    E._sc('pine', 12, 6, 75, 1.2, 2.0, O_PINE_V);
-    E._sc('pine_big', 4, 6, 75, 1.2, 1.9, O_PINE_V);
-    E._sc('cabin', 1.1, 8, 85, 1.3, 1.7, { rel: true, yaw: 'face', pal: P.bld });
-    E._sc('boulder', 1.5, 6, 80, 1.2, 2.4, { rel: true, pal: P.pineTint });
-  },
-
-  forest(E, R) {
-    const s0 = E._ch.s0, U = E._cU + 3.5;
-    const side = biomeIdx(s0) & 1 ? 1 : -1;
-    E._sc('hill', 2.8, 120, 190, 26, 50, { my: 0.27, pal: P.grassHill, ov: 0.6, lift: -0.4 });
-    // a river winding along the valley floor
-    for (let j = 0; j < 2; j++) {
-      const s = s0 + 12 + j * 25;
-      const u = side * (U + 34 + 20 * Math.sin(s / 140 + 1.1) + 7 * Math.sin(s / 47));
-      const k = side * ((20 / 140) * Math.cos(s / 140 + 1.1) + (7 / 47) * Math.cos(s / 47));
-      E._put('pond', s, u, 8.5, 1, 18, 'path', P.water[(R.next() * 3) | 0], { yo: -Math.atan(k), lift: 0.5, ov: 0.9, floor: true });
-    }
-    if (R.next() < 0.3) E._sc('pond', 1, 15, 80, 14, 30, { rel: true, floor: true, pal: P.water, mz: 0.8, lift: 0.5, ov: 0.9 });
-    // slope forest
-    E._sc('pineBigG', 4, 18, U - 4, 1.0, 1.6, { pal: P.pineTint, clump: 0.3 });
-    E._sc('pineG', 12, 17, U - 4, 1.1, 1.8, { pal: P.pineTint, clump: 0.3 });
-    E._sc('roundtree', 7, 17, U - 4, 1.0, 1.7, { pal: P.treeTint, clump: 0.3 });
-    E._sc('rock', 2, 16, U, 0.9, 2.2, { pal: P.rockGrey });
-    E._sc('stump', 4, 16, U - 4, 1.5, 2.4, {});                 // stumps + log piles along the slope
-    E._sc('logs', 1.6, 16, U - 4, 1.5, 2.1, {});
-    E._sc('mushroom', 1.3, 16, U - 4, 1.3, 2.3, {});
-    // valley forest
-    E._sc('pineBigG', 4, 6, 85, 1.2, 1.9, { pal: P.pineTint, clump: 0.3, rel: true });
-    E._sc('pineG', 9, 6, 85, 1.4, 2.2, { pal: P.pineTint, clump: 0.3, rel: true });
-    E._sc('roundtree', 8, 6, 85, 1.3, 2.1, { pal: P.treeTint, clump: 0.3, rel: true });
-  },
-
-  town(E, R) {
-    const s0 = E._ch.s0, U = E._cU + 3.5; // U: toe of the (short, steep, grassy) slope; the village lies on the valley floor
-    for (let side = -1; side <= 1; side += 2) {
-      // a road hugging the foot of the mountain, two parallel streets, a cross street per chunk
-      for (let k = 0; k < 3; k++) {
-        const u = side * (U + 5 + k * 44);
-        for (let j = 0; j < 4; j++) E._put('road', s0 + 6.25 + j * 12.5, u, 9.6, 1, 14.5, 'path', null, O_ROAD);
-      }
-      E._put('road', s0, side * (U + 5 + 60), 9.6, 1, 124, 'right', null, O_ROADX);
-      // traffic
-      for (let k = 0; k < 3; k++) {
-        for (let j = 0; j < 4; j++) {
-          if (R.next() > 0.09) continue;
-          const sgn = R.next() < 0.5 ? -1 : 1;
-          E._put(R.next() < 0.5 ? 'car' : 'car_blue', s0 + 6.25 + j * 12.5, side * (U + 5 + k * 44) + sgn * 2.3, 1.55, 1.55, 1.55, sgn > 0 ? 'path' : 'pathR', null, O_CAR);
-        }
-      }
-      // blocks
-      for (let kb = 0; kb < 3; kb++) {
-        const uc = side * (U + 5 + 22 + 44 * kb);
-        const near = kb < 2;
-        for (let row = -1; row <= 1; row += 2) {
-          for (let j = 0; j < 2; j++) {
-            const s = s0 + 15 + j * 20 + (R.next() - 0.5) * 4;
-            const u = uc + row * 9.5;
-            const face = row < 0 ? 'left' : 'right';
-            const r = R.next();
-            if (near ? r < 0.3 : r < 0.07) {
-              const q = R.next();
-              const name = q < 0.34 ? 'house' : q < 0.58 ? 'house_tall' : q < 0.82 ? 'shop' : 'apartment';
-              const sc = 1.3 + R.next() * 0.35;
-              E._put(name, s, u, sc, sc, sc, face, P.bld[(R.next() * P.bld.length) | 0], O_BLD);
-            } else if (near ? r < 0.88 : r < 0.8) {
-              const sc = 8.5 + R.next() * 3.5;
-              E._put('hut', s, u, sc, sc * (0.9 + R.next() * 0.3), sc, face, P.hutWall[(R.next() * P.hutWall.length) | 0], O_BLD);
-            }
-          }
-        }
-        const sc = 1.0 + R.next() * 0.7;
-        E._put(R.next() < 0.7 ? 'roundtree' : 'pineG', s0 + 6 + R.next() * 38, uc + (R.next() - 0.5) * 6, sc, sc, sc, undefined, P.treeTint[(R.next() * P.treeTint.length) | 0]);
-      }
-    }
-    // grassy mountain slope above the village: fences, street lamps
-    E._sc('fence', 3.5, 16, U - 6, 1.6, 2.2, {});
-    E._sc('lampost', 3, 16, U - 6, 1.6, 2.2, {});
-    E._sc('pineG', 6, 17, U - 6, 1.1, 1.7, { pal: P.pineTint, clump: 0.3 });
-    E._sc('roundtree', 4, 17, U - 6, 1.1, 1.7, { pal: P.treeTint, clump: 0.3 });
-    if (R.next() < 0.2) E._sc('clocktower', 1, 15, 80, 1.3, 1.6, { rel: true, yaw: 'face' });
-    E._sc('roundtree', 1.5, 100, 140, 1.4, 2.2, { rel: true, pal: P.treeTint });
-  },
-
-  greenhill(E, R) {
-    const s0 = E._ch.s0, U = E._cU + 3.5;
-    // a lake with an earth tower beside it and a waterfall pouring in
-    if (R.next() < 0.4) {
-      const side = R.next() < 0.5 ? -1 : 1;
-      const s = s0 + 8 + R.next() * 34, u = side * (U + 22 + R.next() * 34), rr = 13 + R.next() * 8;
-      if (E._put('pond', s, u, rr, 1, rr * 0.85, undefined, P.ghWater[(R.next() * 2) | 0], { lift: 0.5, ov: 1, floor: true, fm: 8 })) {
-        const a = R.next() * 6.283, d = rr + 7;
-        const ts = s + Math.cos(a) * d, tu = u + Math.sin(a) * d, tk = 6 + R.next() * 2, th = 14 + R.next() * 7;
-        if (E._put('islet', ts, tu, tk, th, tk, undefined, P.ghEarth[0], { ov: 0.9, floor: true, fm: 4 })) {
-          const f = E._f; // frame at the tower's s (left there by _put)
-          const ds = s - ts, du = u - tu, dl = Math.hypot(ds, du) || 1;
-          const yaw = Math.atan2(f.tan.x * ds + f.right.x * du, f.tan.z * ds + f.right.z * du); // face the lake
-          E._put('waterfall', ts + (ds / dl) * tk * 0.96, tu + (du / dl) * tk * 0.96, 3.2 + R.next() * 1.5, th * 1.5, 1, yaw, null, { block: false, lift: 0.5 });
-        }
-      }
-    }
-    // rounded bushy hills far away
-    E._sc('hill', 3, 85, 170, 16, 30, { rel: true, my: 0.5, pal: P.ghHill, ov: 0.6, lift: -0.4 });
-    // slope: tall palms, sunflowers facing the runner, round bushes
-    E._sc('palm', 3.5, 17, U - 4, 1.8, 2.8, { pal: P.ghTree });
-    E._sc('sunflower', 11, 15, U - 3, 1.5, 2.4, { pal: P.ghSun, yaw: 'pathR' });
-    E._sc('roundtree', 4, 17, U - 4, 0.9, 1.5, { pal: P.ghTree, clump: 0.3 });
-    // valley
-    E._sc('palm', 4, 6, 90, 2.2, 3.4, { rel: true, pal: P.ghTree });
-    E._sc('sunflower', 9, 6, 90, 1.7, 2.7, { rel: true, pal: P.ghSun, yaw: 'pathR' });
-    E._sc('roundtree', 6, 6, 90, 1.3, 2.1, { rel: true, pal: P.ghTree, clump: 0.3 });
-    // floating islands with grass tops
-    E._sc('islet', 1.1, 15, 100, 5, 9, { rel: true, floor: true, fm: 4, pal: P.ghEarth, liftR: [14, 32], ov: 0.9 });
-  },
-
-  kapadokya(E, R) {
-    const U = E._cU + 3.5;
-    E._sc('hill', 3, 25, 110, 22, 42, { rel: true, my: 0.3, pal: P.ochreHill, ov: 0.6, lift: -0.4 });
-    E._sc('chimney', 6, 17, U - 4, 2.4, 4.5, { pal: P.ochre, clump: 0.25 });
-    E._sc('chimney', 7, 6, 95, 5, 10, { rel: true, pal: P.ochre, clump: 0.25, ov: 0.8 });
-    E._sc('rock', 4, 15, U, 1.0, 2.6, { pal: P.sandRock });
-    E._sc('rock', 3, 6, 100, 1.4, 3.4, { rel: true, pal: P.sandRock });
-    E._sc('balloon', 6, 18, 170, 3.5, 6, { pal: P.balloon, liftR: [10, 85], block: false });
-  },
-
-  icecave(E, R) {
-    const U = E._cU + 3.5;
-    E._sc('hill', 2, 40, 110, 22, 40, { rel: true, my: 0.3, pal: P.iceHill, ov: 0.6, lift: -0.4 });
-    if (R.next() < 0.4) E._sc('pond', 1, 15, 80, 12, 26, { rel: true, floor: true, pal: P.ice, mz: 0.8, lift: 0.5, ov: 0.9 });
-    E._sc('crystal', 9, 15, U - 2, 1.4, 3.2, { pal: P.iceGlow });
-    E._sc('stalag', 6, 15, U - 2, 1.6, 3.0, { pal: P.iceRock });
-    E._sc('seal', 2.2, 16, U - 4, 2.2, 3.2, {});
-    E._sc('crystal', 8, 6, 90, 2.2, 5, { rel: true, pal: P.iceGlow, ov: 0.8 });
-    E._sc('rock', 5, 15, U, 1.0, 2.6, { pal: P.iceRock });
-    E._sc('rock', 4, 6, 100, 1.4, 3.6, { rel: true, pal: P.iceRock });
-  },
-
-  sakura(E, R) {
-    const U = E._cU + 3.5;
-    if (R.next() < 0.5) { // a pond with a little red bridge
-      const side = R.next() < 0.5 ? -1 : 1;
-      const s = E._ch.s0 + 10 + R.next() * 30, u = side * (U + 18 + R.next() * 40), rr = 10 + R.next() * 5;
-      if (E._put('pond', s, u, rr, 1, rr * 0.8, undefined, P.water[0], { lift: 0.5, ov: 1, floor: true, fm: 6 })) {
-        const k = rr * 0.22;
-        E._put('rbridge', s, u, k, k, k, 'path', null, { lift: 0.5, block: false });
-      }
-    }
-    E._sc('hill', 2.5, 30, 120, 22, 42, { rel: true, my: 0.3, pal: P.sakHill, ov: 0.6, lift: -0.4 });
-    E._sc('sakuratree', 9, 17, U - 4, 1.1, 1.9, { pal: P.sakTree, clump: 0.25 });
-    E._sc('sakuratree', 14, 6, 95, 1.5, 2.7, { rel: true, pal: P.sakTree, clump: 0.25 });
-    E._sc('pavilion', 0.5, 15, 90, 1.8, 2.6, { rel: true, floor: true, yaw: 'face' });
-    E._sc('rock', 2, 15, U, 1.0, 2.2, { pal: P.rockGrey });
-  },
-
-  istanbul(E, R) {
-    const s0 = E._ch.s0, U = E._cU + 3.5;
-    // hillside above the strait: houses, carts, cypresses, Galata Tower
-    E._sc('hut', 9, 17, U - 4, 7.5, 10.5, { pal: P.hutWall, yaw: 'face', ov: 0.8 });
-    E._sc('stall', 3, 17, U - 4, 2.4, 3.4, { yaw: 'face' });
-    E._sc('roundtree', 4, 17, U - 4, 0.9, 1.5, { pal: P.cypress });
-    if (R.next() < 0.3) E._sc('galata', 1, 17, U - 6, 4.5, 6, { yaw: 'face' });
-    // the strait: ferries, Maiden's Tower, the suspension bridge, gulls
-    E._sc('ferry', 1.6, 6, 110, 2.8, 4, { rel: true, floor: true, yaw: 'path', ov: 0.9 });
-    E._sc('ferry', 1.2, 6, 110, 2.8, 4, { rel: true, floor: true, yaw: 'pathR', ov: 0.9 });
-    if (R.next() < 0.25) E._sc('kiz', 1, 25, 100, 3, 4, { rel: true, floor: true });
-    if (R.next() < 0.3) {
-      const side = R.next() < 0.5 ? -1 : 1, k = 0.9 + R.next() * 0.25;
-      E._put('susp', s0 + 25, side * (U + 100 + R.next() * 20), k, k, k, 'right', null, { floor: true, fm: 20, block: false });
-    }
-    E._sc('gull', 7, 15, 160, 3, 5, { liftR: [10, 55], block: false });
-    E._sc('rock', 2, 6, 100, 1.5, 3.5, { rel: true, floor: true, pal: P.rockGrey });
-  },
-
-  moon(E, R) {
-    const U = E._cU + 3.5;
-    E._sc('crater', 9, 6, 110, 6, 16, { rel: true, floor: true, pal: P.moonRock, lift: 0.15, ov: 0.9 });
-    E._sc('hill', 2, 30, 130, 24, 46, { rel: true, my: 0.28, pal: P.moonHill, ov: 0.6, lift: -0.4 });
-    E._sc('rock', 7, 15, U, 1.0, 3.2, { pal: P.moonRock });
-    E._sc('rock', 8, 6, 110, 1.2, 4.2, { rel: true, pal: P.moonRock });
-    if (R.next() < 0.6) E._sc('dome', 1, 15, 90, 3.5, 6, { rel: true, floor: true, pal: P.white, ov: 0.9 });
-    E._sc('flag', 1.2, 15, U, 1.5, 2.5, {});
-    E._sc('rover', 0.9, 8, 100, 2, 3, { rel: true, floor: true });
-  },
-
-  pirate(E, R) {
-    const s0 = E._ch.s0, U = E._cU + 3.5;
-    // palm islands in the turquoise sea
-    if (R.next() < 0.9) {
-      const side = R.next() < 0.5 ? -1 : 1;
-      const s = s0 + 8 + R.next() * 34, u = side * (U + 22 + R.next() * 60), rr = 9 + R.next() * 9;
-      if (E._put('hill', s, u, rr, rr * 0.22, rr, undefined, P.sandIsle[(R.next() * 3) | 0], { lift: -0.3, ov: 0.9, floor: true, fm: 6 })) {
-        for (let p = 0; p < 3; p++) {
-          const a = R.next() * 6.28, d = rr * (0.1 + R.next() * 0.5), sc = 1.8 + R.next() * 0.9;
-          E._put('palm', s + Math.cos(a) * d, u + Math.sin(a) * d, sc, sc, sc);
-        }
-      }
-    }
-    E._sc('ship', 1.1, 10, 100, 2.5, 3.4, { rel: true, floor: true, ov: 0.9 });
-    if (R.next() < 0.3) E._sc('lighthouse', 1, 25, 90, 4, 5.5, { rel: true, floor: true });
-    E._sc('palm', 4, 17, U - 4, 1.3, 2.2, { pal: P.ghTree });
-    E._sc('chest', 2, 17, U - 4, 2, 3, { yaw: 'face' });
-    E._sc('rock', 5, 15, U, 1.0, 2.6, { pal: P.sandRock });
-  },
-
-  desert(E, R) {
-    const s0 = E._ch.s0, U = E._cU + 3.5;
-    // valley: dunes, mesas, cacti; slope: rocks and a few cacti
-    E._sc('hill', 5, 8, 100, 14, 28, { rel: true, my: 0.15, mz: 1.7, pal: P.sandHill, ov: 0.5, lift: -0.4 });
-    E._sc('hill', 1.2, 40, 120, 40, 70, { rel: true, my: 0.2, mz: 1.5, pal: P.sandHill, ov: 0.5, lift: -0.4 });
-    const canyon = vnoise(E._ch.id * 0.33 + 4.1, 2.7);
-    if (canyon > 0.5) { // canyon walls rise from the valley floor on both sides
-      for (let side = -1; side <= 1; side += 2) {
-        for (let j = 0; j < 2; j++) {
-          const sc = 19 + R.next() * 9;
-          E._put('mesa', s0 + 10 + j * 26 + R.next() * 6, side * (U + 14 + R.next() * 26), sc, 40 + R.next() * 32, sc, undefined, P.mesaTint[(R.next() * 3) | 0], { ov: 0.8 });
-        }
-      }
-    } else {
-      E._sc('mesa', 0.55, 20, 100, 18, 36, { rel: true, my: 2.4, pal: P.mesaTint, ov: 0.8 });
-    }
-    E._sc('cactus', 4, 17, U - 6, 1.3, 2.1, { pal: P.treeTint });
-    E._sc('skullrock', 2.2, 16, U - 4, 2.0, 3.2, {});
-    E._sc('rock', 6, 15, U - 4, 1.0, 2.8, { pal: P.sandRock });
-    E._sc('cactus', 8, 6, 100, 1.6, 2.7, { rel: true, pal: P.treeTint });
-    E._sc('rock', 4, 6, 100, 1.2, 3.4, { rel: true, pal: P.sandRock });
-    if (E._ch.id % 4 === 1) { // caravan on the valley floor
-      const side = R.next() < 0.5 ? -1 : 1;
-      const u = side * (U + 15 + R.next() * 30);
-      for (let c = 0; c < 5; c++) E._put('camel', s0 + 5 + c * 8.5, u + (R.next() - 0.5) * 2, 1.9, 1.9, 1.9, 'path', null, O_CAR);
-    }
-    if (R.next() < 0.22) { // oasis
-      const side = R.next() < 0.5 ? -1 : 1;
-      const s = s0 + 10 + R.next() * 30, u = side * (U + 20 + R.next() * 60), rr = 12 + R.next() * 8;
-      if (E._put('pond', s, u, rr, 1, rr, undefined, P.water[0], { lift: 0.5, ov: 1, floor: true })) {
-        for (let p = 0; p < 5; p++) {
-          const a = R.next() * 6.28, d = rr * (1.05 + R.next() * 0.4), sc = 1.7 + R.next() * 0.8;
-          E._put('palm', s + Math.cos(a) * d, u + Math.sin(a) * d, sc, sc, sc);
-        }
-      }
-    }
-  },
-
-  candy(E, R) {
-    const U = E._cU + 3.5;
-    E._sc('hill', 3, 20, 90, 22, 44, { rel: true, my: 0.32, pal: P.candyHill, ov: 0.6, lift: -0.4 });
-    E._sc('hill', 5, 17, U, 3.5, 8.5, { my: 0.9, pal: P.candyHill, lift: -0.4 }); // gumdrops on the slope
-    E._sc('cane', 8, 17, U - 4, 1.6, 2.8, { pal: P.candyAny, tilt: 0.16 });
-    E._sc('lollipop', 5, 17, U - 4, 1.0, 2.0, { pal: P.candyHill });
-    E._sc('jellycube', 6, 16, U - 4, 1.8, 3.2, { pal: P.candyHill });
-    E._sc('cane', 7, 6, 90, 1.8, 3.2, { rel: true, pal: P.candyAny, tilt: 0.16 });
-    E._sc('lollipop', 7, 6, 90, 1.1, 2.3, { rel: true, pal: P.candyHill });
-    E._sc('lollipop', 0.5, 20, 90, 6, 9, { rel: true, pal: P.candyHill, ov: 0.8 });
-    E._sc('donut', 4, 8, 90, 3, 7, { rel: true, pal: P.candyAny, tilt: 0.45 });
-    E._sc('icecream', 0.4, 15, 90, 2.2, 4.0, { rel: true, yaw: 'face' });
-    if (R.next() < 0.35) E._sc('pond', 1, 15, 80, 14, 30, { rel: true, floor: true, pal: P.syrup, mz: 0.8, lift: 0.5, ov: 0.9 });
-  },
-
-  neon(E, R) {
-    const s0 = E._ch.s0;
-    // glowing posts lining the run, standing on the slope
-    for (let j = 0; j < 4; j++) {
-      for (let side = -1; side <= 1; side += 2) {
-        if (R.next() < 0.5) continue;
-        const h = 10 + R.next() * 22;
-        E._put('pillar', s0 + j * 12.5 + R.next() * 6, side * (18 + R.next() * 8), 2.2, h, 2.2, 0, (side < 0 ? P.neonCyan : P.neonPink)[(R.next() * 2) | 0], { ov: 0.9 });
-      }
-    }
-    E._sc('ring', 1.4, 26, 70, 7, 13, { yaw: 'path', pal: P.neonHot, ov: 0.9 }); // gates beside the run
-    E._sc('robot', 2.4, 17, 60, 3.0, 4.6, { yaw: 'face', pal: P.neon, ov: 0.9 });    // patrol robots on the slope
-    E._sc('pillar', 3, 6, 90, 2.4, 3.6, { rel: true, my: 9, pal: P.neon, ov: 0.9 });
-    E._sc('tower', 6, 5, 90, 4, 9, { rel: true, my: 5, pal: P.neon, ov: 0.9 });
-    E._sc('pyramid', 1.8, 15, 100, 18, 48, { rel: true, pal: P.neonHot, ov: 0.9 });
-    E._sc('peak', 0.8, 50, 130, 50, 90, { rel: true, my: 1.2, pal: P.neonMtn, ov: 0.9, block: false });
-  },
-
-  aurora(E, R) {
-    const U = E._cU + 3.5;
-    E._sc('peak', 0.5, 145, 215, 45, 85, { my: 1.8, pal: P.nightPeak, ov: 0.9, block: false });
-    E._sc('hill', 2.4, 130, 195, 24, 46, { rel: false, my: 0.24, pal: P.nightHill, ov: 0.6, lift: -0.4 });
-    if (R.next() < 0.4) E._sc('pond', 1, 18, 70, 14, 32, { rel: true, floor: true, mz: 0.75, pal: P.ice, lift: 0.5, ov: 0.9 });
-    E._sc('pine', 11, 17, U - 4, 1.0, 1.7, { pal: P.nightPine, clump: 0.3 });
-    E._sc('pine_big', 3, 20, U - 4, 1.0, 1.5, { pal: P.nightPine, clump: 0.3 });
-    E._sc('crystal', 4, 15, U - 2, 1.2, 2.6, { pal: P.auroraGlow });
-    E._sc('boulder', 2.5, 16, U, 0.9, 1.9, { pal: P.nightHill });
-    E._sc('arch', 0.5, 17, 70, 1.6, 2.4, { yaw: 'face' });
-    E._sc('pine', 12, 6, 75, 1.2, 2.0, { pal: P.nightPine, clump: 0.3, rel: true });
-    E._sc('crystal', 5, 6, 90, 1.8, 4, { rel: true, pal: P.auroraGlow, ov: 0.8 });
-    E._sc('boulder', 1.5, 6, 80, 1.2, 2.4, { rel: true, pal: P.nightHill });
-  },
-
-  bamboo(E, R) {
-    const s0 = E._ch.s0, U = E._cU + 3.5;
-    const side = biomeIdx(s0) & 1 ? 1 : -1;
-    E._sc('hill', 2.8, 100, 170, 26, 50, { my: 0.27, pal: P.bamHill, ov: 0.6, lift: -0.4 });
-    for (let j = 0; j < 2; j++) {
-      const s = s0 + 12 + j * 25;
-      const u = side * (U + 30 + 16 * Math.sin(s / 120 + 0.7) + 6 * Math.sin(s / 43));
-      const k = side * ((16 / 120) * Math.cos(s / 120 + 0.7) + (6 / 43) * Math.cos(s / 43));
-      E._put('pond', s, u, 7.5, 1, 16, 'path', P.bamWater[(R.next() * 3) | 0], { yo: -Math.atan(k), lift: 0.5, ov: 0.9, floor: true });
-    }
-    E._sc('bamboo', 8, 15, U - 3, 1.3, 2.4, { pal: P.bamTint, clump: 0.25 });
-    E._sc('bamboo', 10, 6, 80, 1.6, 2.8, { rel: true, pal: P.bamTint, clump: 0.25 });
-    E._sc('rock', 3, 15, U, 1.0, 2.4, { pal: P.rockGrey });
-    if (R.next() < 0.35) E._sc('pavilion', 1, 15, 70, 2.4, 3.2, { rel: true, yaw: 'face', pal: P.bld });
-    E._sc('roundtree', 2, 6, 80, 1.2, 1.9, { rel: true, pal: P.treeTint });
-  },
-
-  glacier(E, R) {
-    const U = E._cU + 3.5;
-    E._sc('peak', 0.6, 145, 215, 45, 85, { my: 1.8, pal: P.glacHill, ov: 0.9, block: false });
-    E._sc('hill', 2.2, 20, 100, 22, 44, { rel: true, my: 0.3, pal: P.glacHill, ov: 0.6, lift: -0.4 });
-    if (R.next() < 0.5) E._sc('pond', 1, 15, 80, 12, 26, { rel: true, floor: true, pal: P.glacWater, mz: 0.8, lift: 0.5, ov: 0.9 });
-    E._sc('icespire', 5, 15, U - 4, 1.8, 3.4, { pal: P.glacSpire });
-    E._sc('crystal', 7, 15, U - 2, 1.4, 3.0, { pal: P.iceGlow });
-    E._sc('stalag', 4, 15, U - 2, 1.6, 3.0, { pal: P.iceRock });
-    E._sc('icespire', 4, 6, 90, 2.6, 5.2, { rel: true, pal: P.glacSpire, ov: 0.9 });
-    E._sc('crystal', 6, 6, 90, 2.2, 5, { rel: true, pal: P.iceGlow, ov: 0.8 });
-    E._sc('seal', 1.2, 16, U - 4, 2.2, 3.2, {});
-  },
-
-  carnival(E, R) {
-    const U = E._cU + 3.5;
-    E._sc('hill', 4, 17, U, 3.5, 8.5, { my: 0.9, pal: P.carnHill, lift: -0.4 });
-    E._sc('ferris', 0.9, 20, 95, 3.4, 5.2, { rel: true, yaw: 'face', pal: P.carnAny, ov: 0.9 });
-    E._sc('tent', 2.2, 17, U - 3, 2.2, 3.4, { yaw: 'face', pal: P.carnAny });
-    E._sc('tent', 2.5, 6, 80, 2.6, 4.4, { rel: true, yaw: 'face', pal: P.carnAny });
-    E._sc('balloon', 4, 6, 18, 3.5, 6, { pal: P.balloon, liftR: [10, 85], block: false });
-    E._sc('lollipop', 5, 17, U - 4, 1.0, 2.0, { pal: P.carnHill });
-    E._sc('tower', 5, 17, U - 4, 1.4, 2.4, { pal: P.neon, ov: 0.9 });
-    E._sc('ring', 1.2, 26, 70, 7, 13, { yaw: 'path', pal: P.neonHot, ov: 0.9 });
-    E._sc('lollipop', 6, 6, 90, 1.1, 2.3, { rel: true, pal: P.carnHill });
-  },
-
-  volcano(E, R) {
-    const s0 = E._ch.s0, U = E._cU + 3.5;
-    const side = biomeIdx(s0) & 1 ? 1 : -1;
-    E._sc('hill', 2.5, 20, 100, 22, 44, { rel: true, my: 0.3, pal: P.volcHill, ov: 0.6, lift: -0.4 });
-    E._sc('volcano', 0.6, 25, 110, 42, 72, { rel: true, my: 1.5, pal: P.volcRock, ov: 0.9, block: false });
-    // a lava river down the valley
-    for (let j = 0; j < 2; j++) {
-      const s = s0 + 12 + j * 25;
-      const u = side * (U + 32 + 18 * Math.sin(s / 130 + 2.4) + 6 * Math.sin(s / 41));
-      const k = side * ((18 / 130) * Math.cos(s / 130 + 2.4) + (6 / 41) * Math.cos(s / 41));
-      E._put('lava', s, u, 7.5, 1, 18, 'path', P.lava[(R.next() * 3) | 0], { yo: -Math.atan(k), lift: 0.5, ov: 0.9, floor: true });
-    }
-    if (R.next() < 0.5) E._sc('lava', 1, 15, 80, 12, 26, { rel: true, floor: true, pal: P.lava, mz: 0.8, lift: 0.5, ov: 0.9 });
-    E._sc('rock', 6, 15, U - 4, 1.0, 3.0, { pal: P.volcRock });
-    E._sc('fire', 3, 16, U - 4, 1.8, 3.0, {});
-    E._sc('spire', 3, 20, U - 4, 2.0, 4.5, { my: 2.2, pal: P.volcRock });
-    E._sc('rock', 6, 6, 100, 1.2, 4.2, { rel: true, pal: P.volcRock });
-    E._sc('spire', 3, 8, 100, 2.4, 6, { rel: true, my: 2.2, pal: P.volcRock });
-  },
+  snow(E) { lane(E, ['pine', 'pine', 'pine_big'], P.pineTint, 0.85, 1.35); accent(E, 0.25, 'cabin', 1.4, 1.7, { yaw: 'face', pal: P.bld }); },
+  forest(E) { lane(E, ['roundtree'], P.treeTint, 1.0, 1.6); },
+  greenhill(E) { lane(E, ['palm', 'roundtree'], P.ghTree, 1.1, 1.7); accent(E, 0.3, 'hill', 12, 18, { my: 0.5, pal: P.ghHill, lift: -0.4 }); },
+  town(E) { lane(E, ['roundtree'], P.treeTint, 1.0, 1.6, O_FREE, 3); E._sc('house', 1.6, 26, 40, 1.3, 1.6, { yaw: 'face', pal: P.bld }); },
+  kapadokya(E) { lane(E, ['chimney'], P.ochre, 2.2, 4.2); accent(E, 0.5, 'balloon', 4, 6, { pal: P.balloon, liftR: [18, 45], block: false }); },
+  desert(E) { lane(E, ['cactus', 'cactus', 'rock'], P.treeTint, 1.4, 2.2); accent(E, 0.35, 'mesa', 14, 20, { my: 1.6, pal: P.mesaTint }); },
+  icecave(E) { lane(E, ['crystal', 'stalag'], P.iceGlow, 1.8, 3.4); },
+  sakura(E) { lane(E, ['sakuratree'], P.sakTree, 1.4, 2.2, O_FREE, 9); accent(E, 0.25, 'pavilion', 2.2, 2.8, FACE); },
+  istanbul(E) { lane(E, ['roundtree'], P.cypress, 1.3, 1.9, { block: false, my: 1.5 }, 4); E._sc('hut', 2, 26, 42, 8, 10.5, { pal: P.hutWall, yaw: 'face' }); accent(E, 0.15, 'galata', 4.5, 6, FACE); },
+  moon(E) { lane(E, ['rock'], P.moonRock, 1.4, 3.2); accent(E, 0.3, 'dome', 3.5, 5, { pal: P.white }); },
+  pirate(E) { lane(E, ['palm'], P.ghTree, 1.6, 2.5); accent(E, 0.2, 'ship', 2.6, 3.4, { yaw: 'path' }); },
+  candy(E) { lane(E, ['lollipop', 'cane'], P.candyAny, 1.6, 2.6); },
+  neon(E) { lane(E, ['pillar'], P.neon, 1.6, 2.2, { block: false, my: 6, yaw: 0 }); accent(E, 0.4, 'pyramid', 16, 26, { pal: P.neonHot }); },
+  aurora(E) { lane(E, ['pine', 'pine', 'crystal'], P.nightPine, 1.2, 1.9); },
+  bamboo(E) { lane(E, ['bamboo'], P.bamTint, 1.6, 2.6, O_FREE, 10); },
+  glacier(E) { lane(E, ['icespire', 'crystal'], P.glacSpire, 1.8, 3.4); },
+  carnival(E) { lane(E, ['lollipop'], P.carnHill, 1.6, 2.4, O_FREE, 3); E._sc('tent', 1.2, 26, 40, 2.6, 3.6, { yaw: 'face', pal: P.carnAny }); accent(E, 0.2, 'ferris', 3.6, 5, { yaw: 'face', pal: P.carnAny }); },
+  volcano(E) { lane(E, ['spire', 'rock'], P.volcRock, 1.6, 3.2); accent(E, 0.35, 'lava', 10, 16, { pal: P.lava, mz: 0.8, lift: 0.5, floor: true }); },
 };
-const O_CAR = { block: true, ov: 0.9 };
-const O_BLD = { ov: 0.8 };
-const riverU = (s) => 46 * Math.sin(s / 165 + 1.1) + 18 * Math.sin(s / 61);
-const riverSlope = (s) => (46 / 165) * Math.cos(s / 165 + 1.1) + (18 / 61) * Math.cos(s / 61);
-const lavaU = (s) => 52 * Math.sin(s / 150 + 2.4) + 16 * Math.sin(s / 53 + 1);
-const lavaSlope = (s) => (52 / 150) * Math.cos(s / 150 + 2.4) + (16 / 53) * Math.cos(s / 53 + 1);
 
 // CHAPTER-END LANDMARKS (track.js: the last kicker of a chapter flies in slow motion towards one hero prop of the chapter's biome, the runner names it on a card).
 // d / u: metres ahead of the lip along its heading and to the side (+ = the hero's side); parts: [type, ahead, side, lift, scale, yaw] from that anchor. Existing decor
@@ -2206,7 +1863,7 @@ export class Environment {
     this.fogPress = 0;    // 0..1 extra fog (blizzard / zones), written by the runner every frame; the runner never writes scene.fog
     this._vk = 0;         // eased speed amount (0..1) for the vignette
     this.ballVs = 0;      // ball speed (m/s), written by the runner every frame: the fog never closes in nearer than 2 s of running
-    this._bDepth = BIOMES.map((b) => b.depth);
+    this._bDepth = BIOMES.map((b) => b.depth * 0.2);      // (the land lies close to the road: trees stand beside it, not in a valley below)
     this._bU = BIOMES.map((b) => b.flank.U);
     this._bE = BIOMES.map((b) => b.flank.e);
 
@@ -2334,7 +1991,7 @@ export class Environment {
     const w = this._bdWant, rec = w ? this._bdTex[w] : null;
     if (this._bdCur !== w && (this._bdK <= 0 || !this._bdCur)) {         // faded out: swap (only to a ready texture; a failed load stays procedural)
       if (!w) this._bdCur = null;
-      else if (rec && rec.tex) { this._bdCur = w; this.bdMat.map = rec.tex; this.bdMat.needsUpdate = true; if (rec.tint) this._bdTint.copy(rec.tint); else this._bdTint.setHex(BACKDROPS[w]); }
+      else if (rec && rec.tex) { this._bdCur = w; this.bdMat.map = rec.tex; this.bdMat.needsUpdate = true; this._bdTint.setHex(BACKDROPS[w]); }
     }
     const goal = this._bdCur && this._bdCur === w ? 1 : 0, k0 = this._bdK;
     this._bdK = clamp(k0 + (goal ? dt : -dt) * 2.2, 0, 1);
@@ -2553,7 +2210,7 @@ export class Environment {
     this.flank.name = 'flanks';
     this.group.add(this.flank);
     this._fl = BIOMES.map((b) => ({
-      top: new THREE.Color(b.flank.top), mid: new THREE.Color(b.flank.mid), rock: new THREE.Color(b.flank.rock),
+      top: new THREE.Color(b.flank.top), mid: b.flank.kind ? new THREE.Color(b.flank.mid) : new THREE.Color(b.flank.mid).lerp(new THREE.Color(b.flank.top), 0.65), rock: new THREE.Color(b.flank.rock),
       cA: new THREE.Color(b.flank.checkerA || 0), cB: new THREE.Color(b.flank.checkerB || 0),
     }));
     this._gLip = [new THREE.Color(0x52d92f), new THREE.Color(0x3fc424)];
@@ -2960,29 +2617,6 @@ export class Environment {
   }
 
   /** The first 150 m of a run that starts on the snow: start arch, chalets, snowman spectators, a landmark and two big peaks ahead. */
-  _opening(ch) {
-    if (ch.id === 0) {
-      if (!this._gate) {
-        this._gate = new THREE.Mesh(BUILD.startgate(), this.matLit);
-        this.group.add(this._gate);
-      }
-      const f = this._f;
-      this.track.frame(48, f);
-      this._gate.position.copy(f.pos);
-      this._gate.rotation.y = Math.atan2(f.tan.x, f.tan.z);
-      // close to the run (near: past the camera corridor rule; these sit beside a straight start, never over the track)
-      for (const [s, u] of [[6, -6.5], [10, 6.5], [32, 7.5], [40, -7]]) this._put('snowman', s, u, 2, 2, 2, 'face', null, O_NEAR);
-      for (const [s, u] of [[2, -9], [4, 8.5], [28, 10], [36, -11], [46, 9]]) this._put('pine', s, u, 1.5, 1.5, 1.5, undefined, null, O_NEAR);
-      for (const [s, u] of [[46, -12], [48, 14]]) this._put('cabin', s, u, 1.3, 1.3, 1.3, 'face', P.bld[1], O_NEAR);
-    } else if (ch.id === 1) {
-      for (const [s, u] of [[76, -12], [96, 12]]) this._put('cabin', s, u, 1.3, 1.3, 1.3, 'face', P.bld[0], O_NEAR);
-      for (const [s, u] of [[62, 7.5], [70, -7.5], [88, -8]]) this._put('snowman', s, u, 2, 2, 2, 'face', null, O_NEAR);
-      for (const [s, u] of [[56, -10], [66, 10.5], [82, 9], [92, -13]]) this._put('pine', s, u, 1.5, 1.5, 1.5, undefined, null, O_NEAR);
-    } else if (ch.id === 2) {
-      this._put('h_palace', 135, 24, 1.3, 1.3, 1.3, 'face', null, O_NEAR);
-      for (const [u, k] of [[150, 80], [-170, 95]]) this._put('peak', 140, u, k, k * 1.6, k, 0, null, { block: false });
-    }
-  }
 
   // ------------------------------------------------------------------------------------------
   // path sample cache (10 m): basis of the corridor tests, the terrain function and the flank cross-sections
@@ -3386,7 +3020,6 @@ export class Environment {
     this._genFlank(ch);
     this._genWall(ch);
     this._genCeil(ch);
-    if (ch.id < 3 && b.id === 'snow') this._opening(ch);
     GEN[b.id](this, this._r);
     this._chunks.push(ch);
     for (let i = 0; i < this._types.length; i++) this._types[i].dirty = false; // (the meshes are refilled every frame by _cullDecor)
@@ -3638,7 +3271,7 @@ export class Environment {
     const rnd = (k) => ihash(sd, k, 77); // deterministic per s
     const along = init ? -50 + rnd(1) * (AHEAD - 20) : 140 + rnd(1) * (AHEAD - 170);
     const sSp = clamp(s + along, 0, this._frontier - 1);
-    const high = rnd(2) < 0.3; // 30%: high above the run; 70%: banks of cloud drifting over the slopes and the valley
+    const high = true;
     const r = high ? 11 + rnd(3) * 9 : 8 + rnd(3) * 9;
     const f = this._f;
     this.track.frame(sSp, f);

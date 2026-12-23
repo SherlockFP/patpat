@@ -530,7 +530,6 @@ export class Runner {
     this.cannonN = 0; this.cannonCd = 0; this.cannonT = 0; this.slideT = 0; this.slideMsgT = 0; this.tunnelMsgT = 0;
     this.fogK = 0;
     this.fogTarget = 0;
-    this.lmNext = undefined; this.lmLabel = null; this.lmPassed = false;   // 500 m landmark gate: a longer previous run left lmNext far ahead, so a new run never saw its early gates
     this._nmAt = -9; this.ringChain = 0; this.slalom = null; this.deathZoom = 0;
     this.auroraId = -1; this.auroraN = 0; this.auroraWins = 0;
 
@@ -1937,7 +1936,6 @@ export class Runner {
     this.recordTick(dt);
     ui.runnerRecord?.(this.bestScore);       // one-argument form: a plain "REKOR <score>" label
     this.placeRecordFlag();
-    this.landmarkTick();
     this.iglooTick();
     this.ghostTick();
     this.bossIntroTick();
@@ -2257,60 +2255,6 @@ export class Runner {
     this._stormShown = true;
   }
 
-  // Distance landmark: one reusable gate across the track, re-labelled for the next 500 m milestone (endless only).
-  landmarkTick() {
-    if (this.level) return;
-    const s = this.b.s;
-    let next = this.lmNext;
-    if (next === undefined || s > next + 25) next = this.lmNext = (Math.floor(s / 500) + 1) * 500;
-    const ds = next - s;
-    let g = this.lmGate;
-    if (ds > 260 || ds < -25 || next > this.track.genEnd) { if (g) g.visible = false; return; }
-    if (!g) {
-      g = this.lmGate = new THREE.Group();
-      const m = nearCut(new THREE.MeshLambertMaterial({ color: 0xffffff }), 5, 10);   // (nearCut on all three: the chase camera rides through the gate at 6-8 m up and used to fill the screen with the flat sign)
-      const pl = new THREE.CylinderGeometry(0.22, 0.22, 8, 6).translate(0, 4, 0);
-      g.add(new THREE.Mesh(pl, m));
-      this.lmPr = new THREE.Mesh(pl, m); g.add(this.lmPr);
-      this.lmBeam = new THREE.Mesh(new THREE.BoxGeometry(1, 0.5, 0.5).translate(0.5, 8, 0), nearCut(new THREE.MeshLambertMaterial({ color: 0xe8322a }), 5, 10));
-      g.add(this.lmBeam);
-      const cv = this.lmCv = document.createElement('canvas'); cv.width = 256; cv.height = 96;
-      this.lmTex = new THREE.CanvasTexture(cv);
-      this.lmBan = new THREE.Mesh(new THREE.PlaneGeometry(5, 1.9).translate(0, 6.9, 0), nearCut(new THREE.MeshBasicMaterial({ map: this.lmTex, side: THREE.DoubleSide }), 8, 16));      // (read from afar; gone before it can cover the ball)
-      g.add(this.lmBan);
-      this.ctx.scene.add(g);
-    }
-    if (this.lmLabel !== next) {
-      this.lmLabel = next;
-      const c = this.lmCv.getContext('2d');
-      c.fillStyle = '#17345c'; c.fillRect(0, 0, 256, 96);
-      c.lineWidth = 6; c.strokeStyle = '#ffd23a'; c.strokeRect(3, 3, 250, 90);
-      c.fillStyle = '#fff'; c.font = '900 58px system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
-      c.fillText(next % 1000 ? next + ' m' : next / 1000 + ' km', 128, 50);
-      this.lmTex.needsUpdate = true;
-      this.lmPassed = false;
-    }
-    g.visible = true;
-    const tr = this.track, hw = (tr.halfWidth(next) || 3.8) + 0.8;
-    tr.frame(next, _f);
-    tr.toWorld(next, -hw, 0, _v);
-    g.position.copy(_v);
-    _x.copy(_f.right).negate();
-    _m.makeBasis(_f.right, _f.up, _x.crossVectors(_f.right, _f.up));
-    g.quaternion.setFromRotationMatrix(_m);
-    this.lmPr.position.x = hw * 2;
-    this.lmBeam.scale.x = hw * 2;
-    this.lmBan.position.x = hw;
-    if (ds <= 0 && !this.lmPassed) {
-      this.lmPassed = true;
-      this.kick += 1; this.ctx.audio.milestone?.(2);
-      // gentle environment shift per 500 m (lerped by env.setRadio): snowfall -> clear -> sunset -> night
-      const W = [[0xcfe3ff, 0.28, 0.35], [0xffffff, 0, 0], [0xff8a5a, 0.3, 0], [0x1a2a6a, 0.34, 0]], w = W[(next / 500) % 4 | 0];
-      if (!this._lookOn) this.env?.setRadio?.(w[0], w[1]);
-      this.wxFog = w[2]; this.wxT = w[2] ? 14 : 0;
-    }
-  }
-
   // SÜRÜ SEFERİ: the igloo at the end of the chapter (left edge, off the lanes) where the herd is banked, with a sign naming the next chapter and up to 6 village penguins
   iglooTick() {
     if (!this.penOn) return;
@@ -2319,12 +2263,9 @@ export class Runner {
     const at = this._igS ?? -1e9, ds = at - s;
     let g = this.igloo;
     if (ds > 260 || ds < -25) { if (g) g.visible = false; return; }
-    if (!g) {      // 3 draws: the igloo (dome + door tunnel + door in one geometry), the sign, the village penguins (one instanced mesh)
+    if (!g) {      // 2 draws: the igloo (dome + door tunnel + door in one geometry), the village penguins (one instanced mesh)
       g = this.igloo = new THREE.Group(); g.matrixAutoUpdate = false;      // (the transform is set once per igloo, below)
       g.add(new THREE.Mesh(merge([[new THREE.SphereGeometry(2.6, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), 0xffffff], [new THREE.CylinderGeometry(0.95, 0.95, 1.2, 10), 0xffffff, 2.5, 0.55, 0, 0, 0, Math.PI / 2], [new THREE.CircleGeometry(0.7, 12), 0x1d3a66, 3.11, 0.6, 0, 0, Math.PI / 2, 0]], false), nearFade(new THREE.MeshLambertMaterial({ vertexColors: true }))));      // the door tunnel points at the road
-      const cv = this.igCv = document.createElement('canvas'); cv.width = 512; cv.height = 96;
-      this.igTex = new THREE.CanvasTexture(cv);
-      g.add(new THREE.Mesh(new THREE.PlaneGeometry(6, 1.125).translate(0, 3.6, 0), nearFade(new THREE.MeshBasicMaterial({ map: this.igTex, side: THREE.DoubleSide }), 3, 9)));
       const P = this.iglooPens = new THREE.InstancedMesh(this.obstacles.G.peng, this.obstacles.mats.glow, 6); P.count = 0; P.frustumCulled = false; g.add(P);      // (the chick's own geometry / material: owned by the obstacles, never disposed here)
       for (let i = 0; i < 6; i++) { _m.makeRotationY(Math.PI / 2).scale(_v.setScalar(0.9)).setPosition(1.6, 0.55, 3 + 0.9 * i); P.setMatrixAt(i, _m); }
       for (const o of g.children) o.matrixAutoUpdate = false;
@@ -2332,14 +2273,6 @@ export class Runner {
     }
     if (this._igL !== at) {
       this._igL = at;
-      const nx = this.chapters.at(at + 1), d = nx.def, name = UPL(nx.fork ? t('YOL AYRIMI') : nx.bonus ? t('ALTIN DAMAR') : d.parts ? d.parts.map(t).join(' × ') : t(d.name));
-      const c2 = this.igCv.getContext('2d'), txt = t('İGLO · SIRADAKİ:') + ' ' + name;
-      c2.fillStyle = '#17345c'; c2.fillRect(0, 0, 512, 96);
-      c2.lineWidth = 6; c2.strokeStyle = '#ffd23a'; c2.strokeRect(3, 3, 506, 90);
-      c2.fillStyle = '#fff'; c2.font = '900 40px system-ui, sans-serif'; c2.textAlign = 'center'; c2.textBaseline = 'middle';
-      const w = c2.measureText(txt).width; if (w > 480) c2.font = '900 ' + Math.floor(40 * 480 / w) + 'px system-ui, sans-serif';
-      c2.fillText(txt, 256, 50);
-      this.igTex.needsUpdate = true;
       this.iglooPens.count = Math.min(6, Math.floor((this._village + this.penRun) / 10));
       const tr = this.track, hw = (tr.halfWidth(at) || 3.8) + 3.2;
       tr.frame(at, _f);
@@ -4835,7 +4768,7 @@ export class Runner {
     // Ribbon trail pressed into the snow (uses the equipped trail's material).
     this.updateTrail(f, pos);
     // world cues: gate posts + ground streaks slide past at the real speed (the rhythm of the posts is what the eye counts)
-    const cues = this.cues || (this.cues = new SpeedCues(this.ctx.scene));
+    const cues = this.cues || (this.cues = new SpeedCues(this.ctx.scene, null));
     if (!cues.onPass) cues.onPass = (k, sd) => { if (this.state === 'play') this.ctx.audio.pass?.(k, sd); };
     if (this._cueTr !== this.track || b.s < (this._cueS || 0) - 60) { this._cueTr = this.track; cues.reset(); }
     this._cueS = b.s;
@@ -5448,7 +5381,6 @@ export class Runner {
       y.peek += ((close ? 1 : 0) - y.peek) * Math.min(1, dt * (close ? 9 : 5));
       y.group.visible = y.peek > 0.03;
     } else if (y) y.peek = 0;
-    this.yetiBadge(peeks && this.gap < 13 && !close && y.peek < 0.05 && this.countT <= 0 && !this.tut && !this.hintOn);
     if (!peeks || !y.group.visible) return;
     const cam = this.ctx.camera, D = 2.4, vh = 2 * D * Math.tan(cam.fov * DEG / 2), vw = vh * cam.aspect, lk = this.lungeT > 0 ? Math.sin(Math.PI * (1 - this.lungeT / 0.9)) : 0;
     const share = 0.15 + 0.025 * lk, sc = (share * vh) / PEEK_H, sd = y.side;
@@ -5465,16 +5397,6 @@ export class Runner {
     y.mesh.quaternion.copy(_q).multiply(_q2);
     y.mesh.scale.setScalar(sc * (1 + y.roar * 0.05));
     y.mesh.position.copy(_v).sub(_s.set(0, PEEK_Y, 0.5).multiplyScalar(sc).applyQuaternion(y.mesh.quaternion));
-  }
-
-  yetiBadge(on) {
-    if (typeof document === 'undefined') return;
-    let el = this._ybEl;
-    if (!on) { if (el && this._ybOn) { this._ybOn = false; el.style.display = 'none'; } return; }
-    if (!el) { el = this._ybEl = document.createElement('div'); el.className = 'rn-yeti'; el.innerHTML = YETI_FACE + '<b></b>'; document.body.appendChild(el); this._ybM = -1; }
-    if (!this._ybOn) { this._ybOn = true; el.style.display = ''; }
-    const m = Math.round(this.gap);
-    if (m !== this._ybM && el.lastChild) { this._ybM = m; el.lastChild.textContent = m + ' m'; }
   }
 
   updateYeti(dt) {
@@ -5656,8 +5578,8 @@ export class Runner {
     this.camInK += (inside - this.camInK) * kfil(snap, cdt, 3);
     // One steady rig: height and distance follow only the ball's size and the width of the screen. A surge lets the ball run ahead of the lens a little (evK), nothing else moves it.
     const wide = cam.aspect > 1 ? 1.18 : 1;
-    let backT = (7.8 + r * 2.4 + 1.6 * this.evK) * wide;
-    let upT = (4.7 + r * 1.3 + this.closeK * 0.5 + this.camRoundK * 0.8 + pitchK * 0.8) * wide;
+    let backT = (6.9 + r * 2.2 + 1.6 * this.evK) * wide;
+    let upT = (4.1 + r * 1.15 + this.closeK * 0.5 + this.camRoundK * 0.8 + pitchK * 0.8) * wide;
     const dk = this.state === 'dying' && this.cause !== 'fall' ? clamp(this.deadT / 0.9, 0, 1) : 0;   // death pull-back: ease back and up
     if (dk > 0) { const e = dk * dk * (3 - 2 * dk); backT += 5 * e; upT += 3 * e; }
     let laT = 13 - 3 * this.cornerK;       // through a sharp corner: look a little shorter, swing a little slower
@@ -5875,12 +5797,10 @@ export class Runner {
     this.disposeTwin();
     if (_penMesh) { _penMesh.count = 0; this.ctx.scene.remove(_penMesh); }
     this.finger(null);
-    this._ybEl?.remove(); this._ybEl = null; this._ybOn = false;
     this._fkCards(null); { const m = signMesh(); if (m) { m.visible = false; m.parent?.remove(m); } }
     this._tagA?.cancel(); clearTimeout(this._tagTm); this._tagEl?.remove(); this._tagEl = this._tagM = this._tagS = this._tagA = null;
     this.stormEl?.remove(); this.stormEl = null;
     if (this.igloo) { this.ctx.scene.remove(this.igloo); this.igloo.traverse((o) => { if (o.isMesh && o !== this.iglooPens) { o.geometry.dispose(); o.material.map?.dispose(); o.material.dispose(); } }); this.iglooPens.dispose(); this.igloo = null; this.iglooPens = null; }
-    if (this.lmGate) { this.ctx.scene.remove(this.lmGate); this.lmGate.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.material.map?.dispose(); o.material.dispose(); } }); this.lmGate = null; }
     document.getElementById('rcol')?.remove(); this._baitEl = this._scarfEl = this._cannonEl = this._breadEl = null;
     this.introEl?.remove(); this.introEl = null; this._introPend = false; this.accGroup?.parent?.remove(this.accGroup); this.accGroup = null;
     this.closeOut();

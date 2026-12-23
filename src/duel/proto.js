@@ -2,7 +2,7 @@
 import { cleanName, CODE_RE } from '../agar/validate.js';
 
 // shortcut: a number, not a build hash; raise it whenever a change to the runner / track / obstacles alters what one seed builds
-export const DUEL_V = 2;
+export const DUEL_V = 3;
 export const RATE = 30; // messages a second from one peer (an honest one sends ~10)
 
 const isN = (v, lo, hi) => typeof v === 'number' && v >= lo && v <= hi;

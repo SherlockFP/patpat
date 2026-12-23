@@ -387,7 +387,7 @@ export class Obstacles {
     this.rowsLog = [];         // {s, ext, free} of every row (used to keep boulders from trapping the player)
     this._hk = null;           // explicit hardness override (else track.hardness)
     this.nextBoulder = 1e9;
-    this.powerW = { cannon: 1, magnet: 1, x2: 1, superjump: 1, rocket: 1, helmet: 1, timewarp: 1, ghost: 1, risk: 1, clone: 1, board: 1 };
+    this.powerW = { magnet: 1, x2: 1, superjump: 1, rocket: 1, helmet: 1, cannon: 0, timewarp: 0, ghost: 0, risk: 0, clone: 0, board: 0 };      // (five a player knows at a glance; a chapter may still hand out another)
     this._cid = 'main';
     this.rng = makeRng((this.seed ^ 0xa5a5a5a5) >>> 0);
     this.next = { power: 260, gem: 520, box: 340, letter: 300, scarf: 140, chain: 420, yeti: 330, plow: 1000, tunnel: 900, slide: 380, dl: LETTER_FIRST, mbox: MBOX_FIRST, pen: 0 };   // distance accumulators for rare pickups
@@ -2873,7 +2873,6 @@ Object.assign(Obstacles.prototype, {
     const hw = p.hw || hwFor(NL), jump = p.s0 + Math.min(24, p.len * 0.4);
     for (let s = p.s0 + 6; s < p.s1 - 12; s += 2.6) this._pickup('flake', s, 0, 0.95 + (Math.abs(s - jump) < 6 ? 1.5 * (1 - Math.abs(s - jump) / 6) : 0));
     if (p.len > 40) this._static(plan, 'fence', jump, 0, { uMin: LANES[0] - 1.2, uMax: LANES[NL - 1] + 1.2 });
-    for (let s = p.s0 + 4; s < p.s1 - 10; s += 18) for (const sg of [-1, 1]) this._static(plan, 'snowman', s + (sg > 0 ? 9 : 0), sg * (hw + 0.6), { skin: null });
   },
 
   /** SPRINT (and the side road in front of it): no rows until the chapter's r0, flakes in one snake from edge lane to edge lane (a swing right across every ~1.6 s: something to steer for, nothing for a ball that just sits in the middle), what the chosen road pays */
@@ -2897,9 +2896,8 @@ Object.assign(Obstacles.prototype, {
         this._static(plan, 'fence', s, 0, { uMin: LANES[0] - 1.2, uMax: LANES[NL - 1] + 1.2 });
         const row = { s, ext: 1.2, free: 0, jump: true, route: laneOf(uAt(s)), pat: 'low', tm: 0, ph: 0, pi: 0, lethal: false, hard: false, hardN: 0, vert: true };
         plan.rows.push(row); this.rowsLog.push(row);
-      } else this._mk(plan, { kind: 'gate', s, u: LANES[laneOf(uAt(s))], ext: 2, flagA: 0xffc83a, flagB: k & 2 ? 0xff6a3a : 0x3ad0ff, rhythm: k });
+      }
     }
-    for (let s = a0 + Math.ceil(Math.max(0, p.s0 - a0) / 28) * 28; s < Math.min(p.s1, end); s += 28) for (const sg of [-1, 1]) this._static(plan, 'snowman', s + (sg > 0 ? 14 : 0), sg * (hw + 0.6), { skin: null });      // (snowmen in every world)
     this._carry = null; this._clock = Math.max(this._clock, seg.r0);
   },
 

@@ -25,7 +25,6 @@
 /* snow pile taken: a big '+' beside the ball */
 
 /* the Yeti far behind: his face and the distance at the screen edge */
-.rn-yeti { position: fixed; z-index: 23; left: 0; bottom: calc(env(safe-area-inset-bottom, 0px) + 92px); display: flex; align-items: center; gap: 5px; padding: 4px 10px 4px 6px; border-radius: 0 20px 20px 0; background: rgba(23, 52, 92, .78); color: #fff; font: 900 14px/1 system-ui, sans-serif; pointer-events: none; }
 
 /* daily word and SET chips: shown when a letter is taken, then gone */
 #hud.rush #hud-hunt, #hud.rush #hud-ident { animation: rnChip 2.2s both; }
@@ -42,3 +41,6 @@
 
 /* ONE VOICE: "+25" under the score only repeats the score */
 #hud.rush .score-pop { display: none !important; }
+
+/* the run shows score, coins and the road: nothing else */
+#hud.rush #hud-row2 .cmb .ch.k small, #hud.rush #hud-row2 .cmb .ch.s small { display: none; }

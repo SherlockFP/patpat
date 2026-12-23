@@ -38,7 +38,7 @@ export function zoneRoll(seed) {
   return null;
 }
 /** nobody waits 7 km for the first one: whoever has never found a zone meets one at chapter 2, from the second run */
-export const zoneDue = (r) => (r.depth >= 1 && !r.duel && !zonesFound().length ? { n: 2, id: ZONES[(r.seed >>> 0) % ZONES.length].id } : zoneRoll(r.seed));
+export const zoneDue = (r) => zoneRoll(r.seed);
 /** Endless chapter runs only: no campaign level, tutorial or daily. (The weekly mutator is a normal Rush: allowed, the zone is look-only.) */
 export const zoneAllowed = (r) => !!(r && r.chapters && !r.level && !r.tut && !r.daily);
 

@@ -31,6 +31,7 @@ export class SpeedCues {
     const pm = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
     this.posts = new THREE.InstancedMesh(postGeo(flag), pm, NP * 2);
     const gm = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    this.bare = flag === null;      // no posts at all (Rush: the trees rush past)
     this.streaks = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), gm, NS);
     for (const m of [this.posts, this.streaks]) { m.frustumCulled = false; m.renderOrder = 1; scene.add(m); m.count = 0; }
     this.pk = new Int32Array(NP * 2).fill(-1e9); this.sk = new Int32Array(NS).fill(-1e9); this.px = new Float64Array(NP * 2).fill(1e9);
@@ -47,7 +48,7 @@ export class SpeedCues {
   /** s: the ball's position along the course, v: speed m/s, k: 0..1 speed strength, sc: size scale, on: show at all */
   update(s, v, k, sc, on, place, size = 1, bx = 0, keep = 0) {   // size: post scale; keep > 0: posts closer than that to the ball's line (bx, z = -s) step aside, so none ever stands in front of it
     const P = this.posts, S = this.streaks;
-    P.visible = on; S.visible = on && k > 0.02;
+    P.visible = on && !this.bare; S.visible = on && k > 0.02;
     if (!on) return;
     if (Math.abs(sc - this.sc) > 0.25 * this.sc) { this.sc = sc; this.reset(); }
     sc = this.sc;
