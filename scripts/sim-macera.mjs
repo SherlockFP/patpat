@@ -59,8 +59,9 @@ function make(level) {
   const runner = new Runner({ scene, camera, lib, ball, fx, ui, audio: quiet, platform: { haptic() {} }, save, input, meta, menus: { confetti() {} }, noTut: true, noMut: true, noForks: true });
   localStorage.setItem('patpat.rushRuns', '9');
   runner.start(level.seed, level, {});
-  const swipe = (dx, dy) => { fire('pointerdown', 200, 500); G.clock.now += 1; fire('pointermove', 200 + dx, 500 + dy); fire('pointerup', 200 + dx, 500 + dy); };
-  return { runner, scene, swipe };
+  const sent = [];
+  const swipe = (dx, dy) => { sent.push([runner.b.s, dx, dy]); fire('pointerdown', 200, 500); G.clock.now += 1; fire('pointermove', 200 + dx, 500 + dy); fire('pointerup', 200 + dx, 500 + dy); };
+  return { runner, scene, swipe, sent };
 }
 
 // ---------- the player ----------
@@ -125,7 +126,8 @@ function player(p, seed) {
   let t = 0, nextLane = 0, lastJump = -9, lastDuck = -9, turned = null, want = 0, wantAt = -1;
   const gauss = () => (R() + R() + R() - 1.5) * 1.15;
   // one slip roll per row of things (the same 3 m of road): the player simply does not register it
-  const slipped = (s) => { const k = Math.round(s / 3); let v = slips.get(k); if (v === undefined) slips.set(k, v = R() < p.slip); return v; };
+  const slipped = (s) => { const k = typeof s === 'number' ? Math.round(s / 3) : s;      // (a moving thing is its own roll: one slip must not blind him to every train of a lane)
+  let v = slips.get(k); if (v === undefined) slips.set(k, v = R() < p.slip); return v; };
   const timing = (s) => { const k = Math.round(s / 3); let v = jit.get(k); if (v === undefined) jit.set(k, v = gauss() * p.delay * 0.25); return v; };
   return (h, dt) => {
     const r = h.runner, b = r.b, tr = r.track;
@@ -143,7 +145,7 @@ function player(p, seed) {
     const vis = hz.filter((q) => {
       let at = seen.get(q.key);
       if (at === undefined) seen.set(q.key, at = t);
-      return t - at >= p.delay && !slipped(q.v ? q.len + q.lo * 7 : q.s);
+      return t - at >= p.delay && !slipped(q.v ? q.key : q.s);
     });
     const vs = Math.max(8, b.vs), m = r.laneMax(), W = G.RCFG.laneW;
     const cur = r.lane;
@@ -160,6 +162,7 @@ function player(p, seed) {
         c += (q.act === 'go' ? 1000 : q.act === 'any' ? 25 : 8) / (0.25 + tc);
       }
       const ho = hole(r, u, vs * 1.2);
+      if (l !== cur && ho && ho.d < 0.5 && r.groundAt(b.s + 0.3, cur * W) !== -Infinity) c += 9000;      // no road beside: the edge is in plain sight (narrow bridge)
       if (ho && ho.len > vs * 0.55) c += 2000 / (0.3 + ho.d / vs); else if (ho) c += 6;
       const cr = cracked(r, u, vs * 0.9);
       if (cr >= 0) c += 600 / (0.3 + cr / vs);
@@ -168,13 +171,15 @@ function player(p, seed) {
         if (k.alive && d > 1 && d < vs * 0.9 && Math.abs(k.u - u) < 1) c -= (k.kind === 'snow' && r.tier === 0 ? 10 : FLAKE_W[k.kind] || (k.kind in r.obstacles.powerW ? 12 : 0)) * 0.35;      // ("ERİYORSUN!": a small ball goes for snow)
       }
       // getting there must not cross something that is about to be level with the ball
-      if (l !== cur) for (const q of vis) if (q.act === 'go' && u * 0 === 0) { const step = (cur + Math.sign(l - cur)) * W; if (step >= q.lo - 0.35 && step <= q.hi + 0.35 && tta(q) < 0.25 && q.s + q.len > b.s - 0.5) c += 900; }
+      if (l !== cur) for (const q of vis) if (q.act === 'go' && u * 0 === 0) { const step = (cur + Math.sign(l - cur)) * W; if (step >= q.lo - 0.35 && step <= q.hi + 0.35 && tta(q) < 0.55 && q.s + q.len > b.s - 0.5) c += 900; }      // (nobody steps across the nose of something about to arrive)
       cost[l + m] = c;
     }
     let best = cur;
     for (let l = -m; l <= m; l++) if (cost[l + m] < cost[best + m] - 0.3) best = l;
     if (best !== cur && t >= nextLane) {
       const inv = r.chaseK > 0.5 || r.mutInv ? -1 : 1;
+      const over = hole(r, (cur + Math.sign(best - cur)) * W, vs * 0.3);      // a gap between him and that lane: hop across it
+      if (over && over.len > 3 && r.grounded) { h.swipe(0, -40); lastJump = t; }
       h.swipe(Math.sign(best - cur) * inv * 40, 0); nextLane = t + 0.12 + p.delay * 0.3;
     }
     const u = r.lane * W;
@@ -221,7 +226,8 @@ function bossMove(h, p, slipped, timing, dt) {
 }
 
 /** one attempt at a level */
-export async function play(id, who, seed, maxT = 400) {
+export { hazards, hole };
+export async function play(id, who, seed, maxT = 400, probe) {
   await boot();
   const lv = G.C.levelById(id), h = make(lv), r = h.runner, act = player(PLAYERS[who], seed * 7919 + id);
   const hits = [];
@@ -235,6 +241,7 @@ export async function play(id, who, seed, maxT = 400) {
       G.clock.now += 1000 * DT;
       act(h, DT);
       r.update(DT);
+      probe?.(h, t);
       if (r.lb && !r.lb.ready) for (let i = 0; i < 50 && !r.lb.ready; i++) await new Promise((res) => setImmediate(res));
       else if (r.bossLv && !r.lb) await new Promise((res) => setTimeout(res, 2));
     }
