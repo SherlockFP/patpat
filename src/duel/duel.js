@@ -16,6 +16,7 @@ const randomCode = () => { let s = ''; for (let i = 0; i < 5; i++) s += CHARS[(M
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
 const btn = (text, fn, cls = '') => { const b = el('button', 'du-btn ' + cls, text); b.type = 'button'; b.addEventListener('click', fn); return b; };
 const metres = (d) => Math.round(d) + ' m';
+let leaving = null; // the last lobby's leave(): joining before it ran hands back that same, dying room
 
 /** o: { scene, audio, runner(), warm(), race(run), exit() } */
 export function openDuel(o) {
@@ -107,7 +108,8 @@ export function openDuel(o) {
 
   // ---- discovery: waiting hosts and friend calls (Trystero)
   function getLobby() {
-    lobbyP ||= import('trystero').then((m) => {
+    lobbyP ||= import('trystero').then(async (m) => {
+      await leaving;
       if (dead) return null;
       const room = (m.joinRoom || m.default.joinRoom)({ appId: 'patpat-duel' }, 'patpat-duel-lobby-v1');
       const act = room.makeAction('duel');
@@ -327,7 +329,7 @@ export function openDuel(o) {
       o.scene.remove(ball, tag);
       ball.geometry.dispose(); ball.material.dispose(); tag.material.dispose(); tex.dispose();
       const l = lobby;
-      setTimeout(() => { try { l?.room.leave(); } catch { /* ignore */ } }, 200);
+      if (l) leaving = new Promise((res) => setTimeout(res, 200)).then(() => l.room.leave()).catch(() => { /* ignore */ });
     },
     expire: () => { since = -1e9; }, // (tests: the search has waited long enough)
     debug: () => ({ state, round, mode, code: myCode, host: !!link?.host, online: !!link?.open, rivalName, rival: rival && { ...rival, px: undefined }, seed: run?.seed }),

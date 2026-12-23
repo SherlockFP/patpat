@@ -2,10 +2,10 @@
 //   search  two players press OYUNCU ARA at the same moment -> one match      friends  each types the other's nickname -> one match
 //   migrate the host of a room of three leaves -> the other two carry on in one room, each in their own ball
 //   drop    a client's link dies -> back into the same ball      hidden  the host's tab is hidden -> the room keeps running
-//   bytes   what the host uploads per client
+//   bytes   what the host uploads per client            podium  the host leaves under the podium -> the next round opens
 //   match   a friends' room plays a clock out: podium on both, TEKRAR OYNA keeps the room, TAKIM friends cannot eat each other
 //   call    one types the nickname of a player who only has the Arena open -> that player gets the call, taps KATIL -> one match
-// Usage: NODE_PATH=$(npm root -g) node scripts/check-arena-net.mjs [search|friends|match|call|migrate|drop|hidden|bytes ...]     (needs a global playwright)
+// Usage: NODE_PATH=$(npm root -g) node scripts/check-arena-net.mjs [search|friends|match|call|migrate|drop|hidden|podium|bytes ...]     (needs a global playwright)
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -83,7 +83,7 @@ const RUN = {
     await safe(h); ok('migrate: three in one room', await until(40000, async () => (await mine(b)).people === 'Ada,Bora,Can'));
     await safe(h); await sleep(2000); const before = [await mine(a), await mine(b)], t0 = Date.now();
     await h.context().close();
-    const good = await until(40000, async () => { const [x, y] = [await mine(a), await mine(b)]; return x.role && y.role && x.role !== y.role && x.code === y.code && x.code !== code && ![x, y].some((v) => v.card.includes('BAĞLANTI')) && [x, y].every((v) => v.people.includes('Bora') && v.people.includes('Can')); });
+    const good = await until(40000, async () => { const [x, y] = [await mine(a), await mine(b)]; return x.role && y.role && x.role !== y.role && x.code === y.code && x.code !== code && ![x, y].some((v) => v.card.includes('BAĞLANTI')) && [x, y].every((v) => v.people.includes(a.nick) && v.people.includes(b.nick)); });
     const after = [await mine(a), await mine(b)];
     ok('migrate: the two go on together after the host leaves', good, `${((Date.now() - t0) / 1000).toFixed(1)} s ` + JSON.stringify(after.map((v) => [v.role, v.code, v.slot, v.people, v.card])));
     ok('migrate: each keeps their ball', after.every((v, i) => v.slot === before[i].slot), JSON.stringify([before.map((v) => [v.slot, v.mass]), after.map((v) => [v.slot, v.mass])]));
@@ -105,6 +105,14 @@ const RUN = {
     await h.evaluate(() => { Object.defineProperty(document, 'hidden', { get: () => true, configurable: true }); });
     const t1 = (await mine(c)).mt; await sleep(10000); const v = await mine(c);
     ok('hidden: the room keeps running while the host is away from the tab', v.mt - t1 > 7 && v.role === 'client' && !v.card.includes('BAĞLANTI'), `${(v.mt - t1).toFixed(1)} s of 10, ${v.card}`);
+  },
+  async podium() {
+    const [h, c] = await meet('Ada', 'Bora'); await sleep(1500);
+    await h.evaluate(() => { window.cig.agarMode.rm.end = performance.now() + 500; });
+    await c.waitForFunction(() => window.cig.agarMode.matchDone, null, { timeout: 15000 });
+    await h.context().close();
+    const v = () => c.evaluate(() => { const A = window.cig.agarMode; return { role: A.mp, done: A.matchDone, left: A.rm && Math.round((A.rm.end - performance.now()) / 1000), result: !!A.resultEl, alive: A.owners[A.me].alive }; });
+    ok('podium: a host lost under the podium hands on a new round', await until(40000, async () => { const x = await v(); return x.role === 'host' && !x.done && x.left > 200 && !x.result && x.alive; }), JSON.stringify(await v()));
   },
   async bytes() { const [h] = await meet('Ada', 'Bora'); await h.waitForTimeout(3000); await h.evaluate(() => { window.__tx = 0; }); await h.waitForTimeout(10000); const n = await h.evaluate(() => window.__tx / 10); ok('bytes: host upload per client', n < 14000, Math.round(n) + ' B/s'); },
   async search() { const [a, b] = await Promise.all([player('Ada'), player('Bora')]); await Promise.all([tap(a, 'OYUNCU ARA'), tap(b, 'OYUNCU ARA')]); await together('search: two players who search together share a match', a, b); },
