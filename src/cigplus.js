@@ -1570,7 +1570,7 @@ export class CigGame {
   // all growth goes through here: a mountain has a hard size cap (rCap)
   _grow(r3) {
     const b = this.ball, L = this.L;
-    if (L) { const m = Math.max(b.r ** 3, L.rEnd ** 3); if (r3 > m) r3 = m + (r3 - m) * 0.5 * Math.sqrt(clamp((L.rCap - Math.cbrt(m)) / (L.rCap - L.rEnd), 0, 1)); }   // above the plan's end size eating helps less and less: the cap is approached, never sat on
+    if (L) { const m = Math.max(b.r ** 3, L.rEnd ** 3); if (r3 > m) r3 = m + (r3 - m) * 0.5 * clamp((L.rCap - Math.cbrt(m)) / (L.rCap - L.rEnd), 0, 1) ** (L.mod?.id === 'blitz' ? 1 / 3 : 0.5); }   // (a timed mountain keeps more of its size: size is speed)   // above the plan's end size eating helps less and less: the cap is approached, never sat on
     if (L && L.town && this.G.finalBroken && r3 > b.r ** 3) r3 = b.r ** 3 + (r3 - b.r ** 3) * TOWN_GROW;   // the town is a size ladder: the size you bring decides it, smashing it must not climb it for you
     b.setRadius(Math.min(Math.cbrt(r3), this.L ? this.L.rCap : Infinity), true);   // (eaten props stay on the ball until the next size pop buries them)
     // overflow at the size cap: dead bites fill a meter, full = a short rampage (never past the final gate: the town score stays the same)
