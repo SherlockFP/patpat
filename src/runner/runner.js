@@ -306,7 +306,7 @@ export class Runner {
       seed,
       chapterAt: chp ? (s) => chp.at(s) : null,
       gravityAt: chp ? (s) => (chp.at(s).def.lowg ? RCFG.gravity * 0.5 : RCFG.gravity) : null,      // AY ZIPLAMASI: pad / spring arcs and flake arcs match the floaty jump
-      palette: chp ? (s) => { const q = this.track?.secAt?.(s), d = q && SECS[q.k].ground ? SECS[q.k] : chp.at(s).def; return groundPal(trackPalette(s), d); } : (s) => groundPal(trackPalette(s), NO_DEF),      // (a running section may repaint the road)
+      palette: chp ? (s) => { const q = this.track?.secAt?.(s), d = q && SECS[q.k].ground ? SECS[q.k] : chp.at(s).def; return groundPal(trackPalette(s), d); } : (s) => { const q = this.track?.secAt?.(s); return groundPal(trackPalette(s), q && SECS[q.k].ground ? SECS[q.k] : NO_DEF); },      // (a running section may repaint the road)
       forkPalette: (d) => { const b = (Biomes.BIOMES[BIO_IX[d.biome]] || Biomes.BIOMES[0]).track; return groundPal(b, d); },
       plainTo: fast ? 400 : 300, lenK: fast ? 1.2 : 1,
       speedAt: pace,
@@ -903,7 +903,7 @@ export class Runner {
     this._secPc = pc;
     if (pc.secName && !this.level && !this.daily) this.markSection(pc.secK);
     const nm = pc.secName || SECTION_NAME[pc.kind];      // (track.js SECS: a set-piece section names its first piece)
-    if (!nm || pc.loop || this.level || this.state !== 'play' || this.tut) return;      // (a ring: its DÖNGÜ! call-out says it, a strip would sit on the ball at the top)
+    if (!nm || pc.loop || (this.level && !pc.secName) || this.state !== 'play' || this.tut) return;      // (a ring: its DÖNGÜ! call-out says it, a strip would sit on the ball at the top)
     if ((this.lmEnd || 0) > this.time) { this.after(this.lmEnd - this.time + 0.2, () => { if (this._secPc === pc && this.b.s < pc.s1) this.sectionStrip(pc); }); return; }      // (the landmark card sits in the same place)
     if (this.chap && this.b.s < this.chap.s0 + 30) return;      // the chapter pill + first-entry sentence own the first 30 m (one message at a time)
     if (ROUND_KINDS.has(pc.kind) || this.peak()) this.slot(7.5, true);      // the set piece's name always shows (a small pill) and holds the centre slot: flavour and skill tags wait (its own DÖNGÜ! call-out, 11, still lands)
@@ -2692,9 +2692,10 @@ export class Runner {
     ui.chaseVig?.(this._vigK);   // (opening 3 s: a red edge even before the Yeti is close, so the chase reads from the first frame)
     this.ctx.audio.yetiNear?.(near);        // chase layer: rumble + footfalls speeding up as the Yeti closes in (fades out on its own)
     if (this.chapters && this.state === 'play' && this.countT <= 0) this.chapterTick();
-    else if (this.level?.rule && !this.bossLv && this.countT <= 0 && this.b.s > 90) this.rainTick(this.level.rule, true);
+    else if (this.level && !this.bossLv && this.countT <= 0 && this.b.s > 90) this.rainTick(this._secPc?.secDef || this.level.rule || NO_DEF, true);
     this.worldTick();
     this.updateGoal();
+    this.roadTick();
     const bi = biomeAt(this.b.s, _bi);
     if (!this.level) {
       if (bi.biome.id !== this._pcId) { this._pcId = bi.biome.id; this.postcard(bi.biome); }
@@ -2864,6 +2865,24 @@ export class Runner {
       this._air = 0;
     }
     this.rainTick(this._secPc?.secDef || seg.def, !!seg.def.rain);
+  }
+
+  // the run's road event and the themed tense stretches (obstacles.js ROADS / THEMES): a small tag, a sound, a payout for a clean one
+  roadTick() {
+    const O = this.obstacles, b = this.b;
+    if (this.state !== 'play' || this.countT > 0 || (this.lmEnd || 0) > this.time) return;      // (not under the landmark card: the tag would be dropped)
+    const r = O.roadAt;
+    if (r && !r.told && b.s >= r.s - 40) { r.told = true; this.skillTag(r.name, '', 2, 8); this.ctx.audio.milestone?.(2); }
+    const q = O.themes[0];
+    if (!q) return;
+    if (q.c0 === undefined) { if (b.s >= q.a - 35) { q.c0 = this.crashes; this.skillTag(q.name, '', 2, 8); this.ctx.audio.milestone?.(1); music.mood?.('tense', Math.min(10, (q.b - b.s) / b.vs)); } }
+    else if (b.s > q.b + 12) {
+      O.themes.shift();
+      music.mood?.('calm', 4);      // the breather
+      if (this.crashes !== q.c0 || q.b - q.a < 40) return;
+      const pts = Math.round(300 * this.mult);
+      this.score += pts; this.addFlow(3); this.skillTag('TERTEMİZ!', '+' + pts, 2, 7); this.ctx.audio.milestone?.(3);
+    }
   }
 
   // HEYELAN and the Macera acts with `rain`: a boulder lands ~1.9 s ahead, a red disc shows where
@@ -4264,6 +4283,10 @@ export class Runner {
     if (e.stomp) {
       obs.killCritter?.(e.id);
       if (e.kind === 'penguin') this.addPenguin();
+      if (e.kind === 'altin') {      // the rare guest pays
+        const pts = Math.round(500 * this.mult);
+        this.score += pts; this.coins += 15; this.skillTag('ALTIN!', '+' + pts, 3, 8); this.mistBurst(14, 0xffd24a, 6, 1.3); audio.milestone?.(3);
+      }
       this.stompN += this.abil === 'kirpi' ? 2 : 1;
       if (this.stompN >= 2) this.addFury(0.06);
       this.stompTotal++;
