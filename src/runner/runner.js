@@ -306,7 +306,7 @@ export class Runner {
       seed,
       chapterAt: chp ? (s) => chp.at(s) : null,
       gravityAt: chp ? (s) => (chp.at(s).def.lowg ? RCFG.gravity * 0.5 : RCFG.gravity) : null,      // AY ZIPLAMASI: pad / spring arcs and flake arcs match the floaty jump
-      palette: chp ? (s) => { const q = this.track?.secAt?.(s), d = q && SECS[q.k].ground ? SECS[q.k] : chp.at(s).def; return groundPal(trackPalette(s), d); } : (s) => groundPal(trackPalette(s), NO_DEF),      // (a running section may repaint the road)
+      palette: chp ? (s) => { const q = this.track?.secAt?.(s), d = q && SECS[q.k].ground ? SECS[q.k] : chp.at(s).def; return groundPal(trackPalette(s), d); } : (s) => { const q = this.track?.secAt?.(s); return groundPal(trackPalette(s), q && SECS[q.k].ground ? SECS[q.k] : NO_DEF); },      // (a running section may repaint the road)
       forkPalette: (d) => { const b = (Biomes.BIOMES[BIO_IX[d.biome]] || Biomes.BIOMES[0]).track; return groundPal(b, d); },
       plainTo: fast ? 400 : 300, lenK: fast ? 1.2 : 1,
       speedAt: pace,
@@ -903,7 +903,7 @@ export class Runner {
     this._secPc = pc;
     if (pc.secName && !this.level && !this.daily) this.markSection(pc.secK);
     const nm = pc.secName || SECTION_NAME[pc.kind];      // (track.js SECS: a set-piece section names its first piece)
-    if (!nm || pc.loop || this.level || this.state !== 'play' || this.tut) return;      // (a ring: its DÖNGÜ! call-out says it, a strip would sit on the ball at the top)
+    if (!nm || pc.loop || (this.level && !pc.secName) || this.state !== 'play' || this.tut) return;      // (a ring: its DÖNGÜ! call-out says it, a strip would sit on the ball at the top)
     if ((this.lmEnd || 0) > this.time) { this.after(this.lmEnd - this.time + 0.2, () => { if (this._secPc === pc && this.b.s < pc.s1) this.sectionStrip(pc); }); return; }      // (the landmark card sits in the same place)
     if (this.chap && this.b.s < this.chap.s0 + 30) return;      // the chapter pill + first-entry sentence own the first 30 m (one message at a time)
     if (ROUND_KINDS.has(pc.kind) || this.peak()) this.slot(7.5, true);      // the set piece's name always shows (a small pill) and holds the centre slot: flavour and skill tags wait (its own DÖNGÜ! call-out, 11, still lands)
@@ -2692,7 +2692,7 @@ export class Runner {
     ui.chaseVig?.(this._vigK);   // (opening 3 s: a red edge even before the Yeti is close, so the chase reads from the first frame)
     this.ctx.audio.yetiNear?.(near);        // chase layer: rumble + footfalls speeding up as the Yeti closes in (fades out on its own)
     if (this.chapters && this.state === 'play' && this.countT <= 0) this.chapterTick();
-    else if (this.level?.rule && !this.bossLv && this.countT <= 0 && this.b.s > 90) this.rainTick(this.level.rule, true);
+    else if (this.level && !this.bossLv && this.countT <= 0 && this.b.s > 90) this.rainTick(this._secPc?.secDef || this.level.rule || NO_DEF, true);
     this.worldTick();
     this.updateGoal();
     const bi = biomeAt(this.b.s, _bi);

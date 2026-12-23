@@ -2504,7 +2504,7 @@ Object.assign(Obstacles.prototype, {
       rows: [], batch: [], zone: T.zoneAt ? T.zoneAt(piece.s0 + piece.len / 2) : null, lethalOk: true, rowLethal: false, rowRock: false, rockOk: false,
       chap: !T.level && T.chapterAt ? T.chapterAt(piece.s0 + piece.len / 2) : null };      // Rush chapter (goals.js): its rule fields steer rows, fog / wind, pads, ice, coin rain
     if (plan.chap && plan.chap.def.bonus) plan.zone = 'coinRain';      // ALTIN DAMAR: the coin-rain relief zone, with no rows at all
-    const cd = plan.chap ? piece.secDef || plan.chap.def : T.level?.rule || null;      // (a set-piece section: track.js SECS merged over the chapter rule)
+    const cd = piece.secDef || (plan.chap ? plan.chap.def : T.level?.rule || null);      // (a set-piece section: track.js SECS merged over the chapter rule)
     const n0 = this.picks.length;
     const kind = piece.kind, s0 = piece.s0, s1 = piece.s1, F = T.features || {};
     if (kind === 'finish') {

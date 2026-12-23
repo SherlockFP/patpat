@@ -264,7 +264,8 @@ export class Track {
 
   /** Rush set-piece section covering s ({ k, name, def, s0, s1 }, planned once per chapter, pure in (seed, chapter)) or null */
   secAt(s) {
-    if (this.level || !this.chapterAt) return null;
+    if (this.level) { const q = this.level.sec; return q && s >= q.s0 && s < q.s1 ? q : null; }
+    if (!this.chapterAt) return null;
     const c = this.chapterAt(s), a = c._secS === this.seed ? c._sec : this._secPlan(c);
     for (let i = 0; i < a.length; i++) if (s >= a[i].s0 && s < a[i].s1) return a[i];
     return null;
@@ -317,6 +318,8 @@ export class Track {
     for (const p of this.pieces) this._drop(p);
     this.pieces.length = 0;
     this.level = cfg ? { length: Math.max(120, Math.round(cfg.length || 1000)), boss: !!cfg.boss, id: cfg.id ?? cfg.levelId ?? null, rule: cfg.rule || null, intro: cfg.intro || null, plain: !!cfg.plain } : null;
+    const cs = cfg?.course?.sec;      // Macera may stage one section by hand (no bio / no() filter): { k, from, until }
+    if (cs && SECS[cs.k]) this.level.sec = { k: cs.k, name: SECS[cs.k].name, def: Object.assign({}, this.level.rule, SECS[cs.k].def), s0: cs.from, s1: cs.until };
     this.levelFeatures = cfg && cfg.features ? new Set(cfg.features) : null;
     if (cfg && cfg.hardness != null) this.setHardness(cfg.hardness);
     else if (!cfg) this.setHardness(1);
@@ -682,7 +685,7 @@ Object.assign(Track.prototype, {
     // Keep an approach and recovery piece around the featured move. Give it
     // priority over the distance lottery, which can exclude the entire lesson
     // on short, low-hardness courses. The regular queue still sets pitch etc.
-    if (L?.opener && sEst >= 200) {
+    if (L?.opener && sEst >= 200 && !this.secAt(sEst)) {
       if (this._qSince === 0) { this._qSince++; return 'straight'; }
       const kind = L.opener;
       L.opener = null;
@@ -697,7 +700,7 @@ Object.assign(Track.prototype, {
       kind = this._qSince >= 2 && this.chapterAt(sEst + SET_LEN[cs] + 30) === this.chapterAt(sEst) ? cs : 'straight';
       if (kind === cs) { this._lastSet = cs; this._nextSet = Math.max(this._nextSet, sEst + SET_LEN[cs] + 60); }
     }
-    if (!kind && !L && this.secAt(sEst)) { this._qSince++; return 'straight'; }      // set-piece section: _gen plays its rhythm (SECS seq) at the real start; the queue only guesses
+    if (!kind && this.secAt(sEst)) { this._qSince++; return 'straight'; }      // set-piece section: _gen plays its rhythm (SECS seq) at the real start; the queue only guesses
     const chapSoon = !L && this.chapterAt && this.chapterAt(sEst + 140) !== this.chapterAt(sEst);      // a chapter starts within ~140 m: no long set piece across the border (its first metres must show the chapter's rule)
     if (!kind) kind = sEst >= this._nextSet && !this.zoneAt(sEst) && !(cd && cd.plain) && !chapSoon && this.rng.chance(0.8) ? this._pickSet(sEst, diff) : null;      // (endless: no other set piece before the first ring, it must have its chance in the first chapters)
     if (!kind) kind = this._pickKind(sEst, diff, this._qSince);
