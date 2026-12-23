@@ -25,7 +25,7 @@ import { tierOf, tierInfo, TIER_AT, MAX_TIER, REC_POP, pbBeats, PB_NAME, PB_ICON
 import { rivalScores, rivalName, nextAbove, weekDay, weekKey, weekInfo, RIVAL_ICON } from './rivals.js';
 import { rollWeek, settleRun } from './progress.js';
 import { makeFork, placeIcon, PAYS, paintSigns, signMesh } from './forks.js';
-import { YetiRide, RODE_KEY } from './yetiride.js';
+import { YetiRide } from './yetiride.js';
 import { Voice, voiceUi } from './voice.js';
 import { HUNT_LEN, pickGoal1, goal1Text, mboxRoll, PEN_CAP, PEN_PAY, PEN_FULL, PEN_COIN, PEN_GOAL, penTarget } from './hunt.js';
 
@@ -1057,7 +1057,6 @@ export class Runner {
     this.sonicTick(dt);
 
     this.bossTick(dt);
-    this.rideGift();
     this.ride.tick(dt);
     this.lb?.tick(dt);
     if (this.finishAt && this.b.s >= this.finishAt) this.finish();      // (the fight could not load)
@@ -2823,7 +2822,7 @@ export class Runner {
 
   // ---------- chapters (PLAN_V3 §9; plan, rules and pieces: goals.js CHAPTERS) ----------
   chapterInit() {
-    this.chap = null; this.voice.reset(); this._gave = false; this._lookP = null; this.chapSpd = 1; this.lowG = false; this._lookOn = false; this._words = {}; this.rainT = 0; this.chapCrash0 = 0; this.chapDone = 0; this.chapClean = 0; this.chapXp = 0; this.duelNear = 0; this._air = 0; this._armed = null; this.x2Up = 0;
+    this.chap = null; this.voice.reset(); this._lookP = null; this.chapSpd = 1; this.lowG = false; this._lookOn = false; this._words = {}; this.rainT = 0; this.chapCrash0 = 0; this.chapDone = 0; this.chapClean = 0; this.chapXp = 0; this.duelNear = 0; this._air = 0; this._armed = null; this.x2Up = 0;
     this.upOn = !!((this.perm.speed | 0) || this.upTier > 0);
     this.bestChapter = this.chapters ? this.readBestChapter() : 0;
     this.nextBossS = this.chapters ? Infinity : 1800;      // (with chapters the Yeti boss is the duel chapter's: chapterTick arms it)
@@ -2900,18 +2899,6 @@ export class Runner {
       const pts = Math.round(300 * this.mult);
       this.score += pts; this.addFlow(3); this.skillTag('TERTEMİZ!', '+' + pts, 2, 7); this.ctx.audio.milestone?.(3);
     }
-  }
-
-  // the Yeti ride is otherwise a duel prize 4 km out: whoever has never ridden him is offered it once a run, from the third run, after 900 m
-  rideGift() {
-    const b = this.b;
-    if (this._gave || this.level || this.duel || this.daily || this.tut || !this.chap || this.chap.def.duel || this.depth < 2 || b.s < 900 || this.boss || this.ride.busy || this.chase || !this.grounded || this.jnOpen || this.jnJ || this.zip || this.grind || this.rocketT > 0 || this.stumbleT > 0) return;
-    const far = b.s + Math.max(b.vs, 20) * 6, h = this.track.held;      // (a fork well ahead is fine: the ride sets him down short of it)
-    if ((h && h.s1 < far) || this.track.pieces.some((p) => p.s1 > b.s && p.s0 < far && (p.gapS0 !== undefined || p.junction || ROUND_KINDS.has(p.kind)))) return;
-    try { if (localStorage.getItem(RODE_KEY)) { this._gave = true; return; } } catch { return; }
-    this._gave = true;
-    this.hushText(); this.voice.reset();
-    this.ride.offer();
   }
 
   // HEYELAN and the Macera acts with `rain`: a boulder lands ~1.9 s ahead, a red disc shows where

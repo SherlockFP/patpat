@@ -186,12 +186,6 @@ const goLive = (h) => { while (h.runner.countT > 0) step(h); step(h, 5); };
   }
   ok('nothing to decide or collect never lasts 4 s (' + worst.toFixed(1) + ' s), nor 1.6 s before a jump (' + run.toFixed(2) + ' s)', worst < 4 && run < 1.6);
 
-  const drive = (seed, to) => { localStorage.removeItem('patpat.chapSeen'); const h = make({ seed }), r = h.runner; goLive(h); let k = 0; while (!r.ride.busy && r.state === 'play' && r.b.s < to && k++ < 9000) { if (r.grounded && r.gapEdgeAhead(r.b.s, r.b.vs * 0.3)) r.jumpBufT = 0.15; step(h); } return r; };
-  localStorage.removeItem('patpat.rodeYeti');
-  let got = null, tried = 0; for (let seed = 1; seed <= 12 && !got; seed++) { const r = drive(seed, 2600); tried = seed; if (r.ride.busy) got = r; }
-  ok('reach: a player who never rode the Yeti is offered him in an ordinary run (seed ' + tried + ', ' + (got ? got.b.s | 0 : '-') + ' m)', !!got);
-  localStorage.setItem('patpat.rodeYeti', '1');
-  ok('reach: once ridden, the ride is the duel prize again', !drive(tried, 1800).ride.busy);
   const { zoneDue } = await import('../src/runner/secretzones.js');
   localStorage.removeItem('patpat.secretZones');
   ok('reach: the first secret zone comes at chapter 2 from the second run, never in the first nor in a duel', zoneDue({ depth: 1, seed: 5 }).n === 2 && zoneDue({ depth: 0, seed: 5 })?.n !== 2 && zoneDue({ depth: 3, seed: 5, duel: {} })?.n !== 2);
