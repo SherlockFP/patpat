@@ -1,6 +1,7 @@
 // cigmid.js — the mid-mountain event, between two gates (lazy, with the town chunk): HALKA (weave through gold rings) or KAÇAK KARTOPU (run down a
 // fleeing golden ball). Winning it buys MID_TOWN_SECS more seconds of town. Nothing to hit, nothing lost by ignoring it.
 export const MID_TOWN_SECS = 3, MID_RINGS = 5;
+export const RUN_T = 3.6, DODGE_T = 0.9, DODGE_X = 0.42;
 
 // pure: where on the mountain the event runs, or null (bosses, the daily, TERS, ŞİMŞEK and the train mountains keep their own shape)
 export function midSlot(L) {
@@ -26,7 +27,10 @@ export class Mid {
     this.R = 1.4 * b.r + 1.5;
     const step = Math.min(0.8 * b.speed, this.len / (MID_RINGS + 0.5));   // (about 0.8 s from ring to ring where the stage is long enough)
     if (this.kind === 'rings') this.rings = Array.from({ length: MID_RINGS }, (_, i) => ({ d: b.d + (i + 1) * step, x: this._x(i), got: false, passed: false }));
-    else { this.R = 0.7 * b.r + 0.4; this.gap = 14 + 6 * b.r; this.d = b.d + this.gap; this.x = this._x(0); }
+    else {
+      this.R = 0.7 * b.r + 0.4; this.gap0 = this.gap = 14 + 6 * b.r; this.d = b.d + this.gap; this.dodged = false; this.near = 0;
+      this.x = this.to = (b.x > 0 ? -1 : 1) * 0.4 * g.world.halfWidth(b.d);   // it waits on the other side
+    }
     g._msg(3, this.kind === 'rings' ? '⭕ HALKALAR: hepsinden geç, kasabada +3 SN!' : '🌟 KAÇAK KARTOPU! Yakala, kasabada +3 SN!');
     g._h('sfx', 'milestone', 1);
   }
@@ -63,12 +67,26 @@ export class Mid {
       if (!left) this._end(this.got === MID_RINGS);
       return;
     }
-    // the runaway: the gap closes over 3.5 s, then it stays just ahead and dodges; line up with it to take it
-    this.gap = Math.max(0.6 * (b.r + this.R), this.gap - dt * (14 + 6 * b.r) / 3.5);
-    this.d = b.d + this.gap;
-    this.x = this._x(1.5 * this.t);
-    if (this.gap < b.r + this.R && Math.abs(b.x - this.x) < 0.4 * b.r + this.R) { g._h('burst', this.x, b.y + b.r, this.d, 20, 0xffd45a, 8 + b.r, 0.2 * b.r + 0.2, 8); this._end(true); }
-    else if (this.t > 7) this._end(false);
+    // the runaway: it closes in for RUN_T s; DODGE_T s before you touch it jumps away from your side, and you get that one chance
+    const hw = g.world.halfWidth(b.d);
+    if (this.gap > 0) {
+      this.gap = Math.max(0, this.gap0 * (1 - this.t / RUN_T));
+      if (!this.dodged && this.t >= RUN_T - DODGE_T) {
+        this.dodged = true;
+        let side = this.x >= b.x ? 1 : -1;
+        if (Math.abs(this.x + side * DODGE_X * hw) > 0.7 * hw) side = -side;
+        this.to = this.x + side * DODGE_X * hw;
+        g._h('sfx', 'whoosh');
+      }
+      this.x += (this.to - this.x) * Math.min(1, 7 * dt);
+      this.d = b.d + this.gap;
+      if (Math.abs(b.x - this.x) < 1.3 * b.r + this.R) this.near += dt;   // (you have to have chased it, not only be crossed by it)
+      if (this.gap > 0) return;
+      const won = Math.abs(b.x - this.x) < 0.55 * b.r + 0.3 * this.R && this.near > 0.4 * RUN_T;
+      if (won) g._h('burst', this.x, b.y + b.r, this.d, 20, 0xffd45a, 8 + b.r, 0.2 * b.r + 0.2, 8);
+      this.won = won;
+      this._end(won);
+    }
   }
 
   draw(S, Gl, TP, t) {
@@ -79,7 +97,7 @@ export class Mid {
       return;
     }
     const y = w.groundY(this.x, this.d) + R;
-    Gl.emit(TP.sphere, this.x, y, -this.d, 0, R, R, R, 0, 0, 1, 0.78, 0.1, 1);
+    S.emit(TP.sphere, this.x, y, -this.d, 0, R, R, R, 0, 0, 1, 0.72, 0.05, 1);   // (solid: a glow sphere vanishes into the snow)
     Gl.emit(TP.ring, this.x, y, -this.d, 0, 1.5 * R, 1.5 * R, 1.5 * R, 0, t * 3, 1, 0.9, 0.5, 0.9);
     Gl.emit(TP.beam, this.x, y, -this.d, 0, 0.4 * R, 8 * R + 3 * b.r, 0.4 * R, 0, 0, 1, 0.8, 0.2, 0.7);
   }

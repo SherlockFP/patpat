@@ -1570,11 +1570,11 @@ export class CigGame {
   // all growth goes through here: a mountain has a hard size cap (rCap)
   _grow(r3) {
     const b = this.ball, L = this.L;
-    if (L) { const m = Math.max(b.r ** 3, L.rEnd ** 3); if (r3 > m) r3 = m + (r3 - m) * 0.5; }   // above the plan's end size eating still helps, half as much
+    if (L) { const m = Math.max(b.r ** 3, L.rEnd ** 3); if (r3 > m) r3 = m + (r3 - m) * 0.5 * Math.sqrt(clamp((L.rCap - Math.cbrt(m)) / (L.rCap - L.rEnd), 0, 1)); }   // above the plan's end size eating helps less and less: the cap is approached, never sat on
     if (L && L.town && this.G.finalBroken && r3 > b.r ** 3) r3 = b.r ** 3 + (r3 - b.r ** 3) * TOWN_GROW;   // the town is a size ladder: the size you bring decides it, smashing it must not climb it for you
     b.setRadius(Math.min(Math.cbrt(r3), this.L ? this.L.rCap : Infinity), true);   // (eaten props stay on the ball until the next size pop buries them)
     // overflow at the size cap: dead bites fill a meter, full = a short rampage (never past the final gate: the town score stays the same)
-    if (this.L && !this.G.finalBroken && Math.cbrt(r3) > this.L.rCap && this.powerT <= 0 && ++this._ovfN >= OVF_N) { this._ovfN = 0; this._power(); this._msg(2, 'TAŞIYOR! ÇIĞ ÖFKESİ'); }
+    if (this.L && !this.G.finalBroken && b.r > 0.96 * this.L.rCap && r3 > 0 && this.powerT <= 0 && ++this._ovfN >= OVF_N) { this._ovfN = 0; this._power(); this._msg(2, 'TAŞIYOR! ÇIĞ ÖFKESİ'); }
     if (b.r >= this._stepR) {   // growth you can see: a size pop every x1.22 of radius, the camera steps out with it (camStepR)
       this._stepR = b.r * 1.22; this.camStepR = b.r;
       b.bury();
@@ -1722,6 +1722,7 @@ export class CigGame {
     if (G.gateSlow <= 0 && b.speed < target * CFG.minSpeedFrac) b.speed = target * CFG.minSpeedFrac;
 
     this._melt(dt);
+    if (!this.tx && TOWN && G.finalBroken && w.townInfo) this.tx = new TOWN.Town(this);   // (before the first hit: it marks the next target)
     this.tx?.tick(dt);
     this.mx?.tick(dt);
     this.L?.week?.tick?.(this, dt);   // HAFTANIN KASABASI's rule

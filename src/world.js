@@ -585,11 +585,11 @@ export class World {
     const gr = P.r0, sk = clamp(gr * 0.7, 1, 3);
     for (let i = 0; i < 9; i++) {
       const d = (6 + i * 2.8) * sk, hw = this.halfWidth(d);
-      this.food1(R.range(0.3, 0.55), gr, Math.sin(i * 0.55) * 1.6 * sk, d, hw, { spacing: 0.1 });
+      this.food1(R.range(0.3, 0.55), gr, Math.sin(i * 0.75) * Math.min(0.55 * hw, Math.max(1.8 * sk, 2.6 * gr)), d, hw, { spacing: 0.1 });   // (the bend is measured in balls: a big one must steer for it too)
     }
     for (let i = 0; i < 12; i++) {
       const d = (36 + i * 3.4) * sk, hw = this.halfWidth(d);
-      this.food1(R.range(0.3, 0.55), gr, Math.cos(i * 0.7) * (3 + i * 0.35) * sk, d, hw, { spacing: 0.1 });
+      this.food1(R.range(0.3, 0.55), gr, Math.cos(i * 0.7) * Math.min(0.6 * hw, Math.max((3 + i * 0.35) * sk, (2.5 + 0.25 * i) * gr)), d, hw, { spacing: 0.1 });
     }
     // food lanes: arcs of small props leading the eye down the first 300 m (off the centre line, so an idle ball misses them)
     if (P.n <= 8) {
