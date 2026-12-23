@@ -196,7 +196,6 @@ const CH_SKY = { orman: 'dawn', ray: 'canyon', rampa: 'canyon', duello: 'night',
 const SP_RMAX = 0.05;      // set-piece camera: the ball's largest on-screen radius, as a share of the screen height
 const ROUND_KINDS = new Set(['helix', 'halfpipe', 'tube', 'loop', 'corkscrew']);
 // set pieces that get a name strip when the ball enters them ("BUZ TÜNELİ", no number: CHAPTER n is the only counted noun): variety you can read, not only see
-const SECTION_NAME = { helix: 'GİRDAP', waves: 'DALGALAR', skiJump: 'ATLAYIŞ RAMPASI', chasm: 'UÇURUM', zipline: 'HALAT', iceBridge: 'BUZ KÖPRÜ', halfpipe: 'YARIM BORU', tube: 'BUZ TÜNELİ', loop: 'DÖNGÜ', corkscrew: 'BURGU', junction: 'KAVŞAK', stairs: 'BASAMAKLAR' };
 const DEG = Math.PI / 180;
 const MAX_ROLL = 12 * DEG;                                            // chase camera roll limit (banked / twisted track)
 const COS_LOOK = Math.cos(25 * DEG), SIN_LOOK = Math.sin(25 * DEG);   // look direction limit off the track's forward
@@ -907,7 +906,7 @@ export class Runner {
   sectionStrip(pc) {
     this._secPc = pc;
     if (pc.secName && !this.level && !this.daily) this.markSection(pc.secK);
-    const nm = pc.secName || SECTION_NAME[pc.kind];      // (track.js SECS: a set-piece section names its first piece)
+    const nm = pc.secName;      // (track.js SECS: a section names its first piece; a plain set piece needs no name, it is in view)
     if (!nm || pc.loop || (this.level && !pc.secName) || this.state !== 'play' || this.tut) return;      // (a ring: its DÖNGÜ! call-out says it, a strip would sit on the ball at the top)
     if (this.chap && this.b.s < this.chap.s0 + 30) return;      // the chapter pill + first-entry sentence own the first 30 m (one message at a time)
     if (ROUND_KINDS.has(pc.kind) || this.peak()) this.slot(7.5, true);      // the set piece's name always shows (a small pill) and holds the centre slot: flavour and skill tags wait (its own DÖNGÜ! call-out, 11, still lands)
