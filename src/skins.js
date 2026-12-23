@@ -15,6 +15,7 @@ import { newRx } from './ballreact.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as THREE from 'three';
 import { EFFECT_BALLS, buildEffectBall } from './effectballs.js';
+import { floorBalls } from './skinfloor.js';
 import { SKIN_SETS, SET_ROWS, BUILT_ROWS } from './skinpacks/catalog.js';
 export { SKIN_SETS, SET_ROWS };
 
@@ -960,20 +961,6 @@ function skinMaviKar() {
 }
 function skinNane() {
   return paintSkin((x, y, z, col, a, b) => { a.set(0xffffff); b.set(0xff4d6a); col.copy(Math.sin(Math.atan2(z, x) * 4 + y * 5) > 0 ? b : a); }, 0xff8fa3);
-}
-function skinCilek() {
-  return paintSkin((x, y, z, col, a, b, c) => {
-    a.set(0xff7aa0); b.set(0xfff2c8);
-    const n = noise3(x * 6, y * 6, z * 6);
-    col.copy(n > 0.72 ? b : a);
-  }, 0xff7aa0);
-}
-function skinGunBatimi() {
-  return paintSkin((x, y, z, col, a, b, c) => {
-    a.set(0xffb347); b.set(0x7a2fd0); c.set(0xff5a7a);
-    const t = (y + 1) / 2;
-    col.copy(t < 0.5 ? a.lerp(c, t * 2) : c.lerp(b, (t - 0.5) * 2));
-  }, 0xff9a6a);
 }
 
 // -- disko: mirror tiles on a dark core, colour cycling in update() ------------------------------
@@ -2567,17 +2554,6 @@ function skinPeynir() {
   const hole = (x, y, z) => smooth(0.64, 0.72, noise3(x * 3.2 + 1, y * 3.2 + 5, z * 3.2 + 2));
   return skinCustom({ detail: 7, puff: 0xf6d34a, shape: (x, y, z) => -0.1 * hole(x, y, z), paint: (x, y, z, c) => c.copy(Y).lerp(D, hole(x, y, z)) });
 }
-function skinSabun() {
-  const m = skinCustom({ detail: 6, puff: 0xdff6ff, shape: (x, y, z) => (noise3(x * 2, y * 2, z * 2) - 0.5) * 0.06, perFace: false,
-    paint: (x, y, z, c) => c.setHSL((0.5 + 0.5 * x + 0.3 * y + 1) % 1, 0.55, 0.82), mat: { transparent: true, opacity: 0.6, shininess: 140, specular: 0xffffff, depthWrite: false } });
-  m.update = (dt, t) => { m.material.color.setHSL((t * 0.15) % 1, 0.3, 0.96); };
-  return m;
-}
-function skinKarKuresi() {
-  const A = K(0xcfeaff), W = K(0xffffff);
-  return skinCustom({ detail: 6, puff: 0xe6f6ff, perFace: false, shape: () => 0,
-    paint: (x, y, z, c) => c.copy(noise3(x * 9 + 2, y * 9 + 7, z * 9 + 1) > 0.7 ? W : A).lerp(W, y < -0.7 ? 0.8 : 0), mat: { transparent: true, opacity: 0.68, shininess: 150, specular: 0xffffff, emissive: 0x20304a, depthWrite: false } });
-}
 function skinMisir() {
   const A = K(0xfff3c8), Y = K(0xf2c14a);
   return skinCustom({ detail: 6, puff: 0xfff3c8, shape: (x, y, z) => (noise3(x * 3.4, y * 3.4, z * 3.4) - 0.4) * 0.3 + (noise3(x * 7, y * 7, z * 7) - 0.5) * 0.08,
@@ -2590,26 +2566,12 @@ function skinElmas() {
   m.update = (dt, t) => { m.material.emissive.setRGB(0.05 + 0.06 * Math.sin(t * 3), 0.2 + 0.1 * Math.sin(t * 3 + 1), 0.28 + 0.1 * Math.sin(t * 3 + 2)); };
   return m;
 }
-function skinHologram() {
-  const A = K(0x3ae8ff), B = K(0x147a98), E = K(0xff5ac8);
-  const m = skinCustom({ detail: 8, puff: 0x7ff4ff, shape: () => 0, mat: { transparent: true, opacity: 0.72, emissive: 0x0a5a6a, shininess: 10, depthWrite: false },
-    paint: (x, y, z, c) => { c.copy(Math.sin(y * 34) > 0 ? A : B); if (Math.abs(x) > 0.93 || Math.abs(z) > 0.95) c.lerp(E, 0.7); } });
-  m.update = (dt, t) => { m.material.opacity = 0.6 + 0.12 * Math.sin(t * 40) * (Math.sin(t * 7) > 0.8 ? 1 : 0.25) + 0.08 * Math.sin(t * 3); };
-  return m;
-}
 function skinMagma() {
   const dark = K(0x1a0806), mid = K(0x6a1a0a), hot = K(0xff7a10);
   const sp = (x, y, z) => Math.pow(clamp01(noise3(x * 3.5 + 4, y * 3.5, z * 3.5 + 9) * 2 - 0.55), 1.3);
   const m = skinCustom({ detail: 6, puff: 0xff7a2a, shape: (x, y, z) => sp(x, y, z) * 0.3, mat: { shininess: 20, emissive: 0x240800 },
     paint: (x, y, z, c) => { const s = sp(x, y, z); c.copy(dark).lerp(mid, clamp01(s * 2)).lerp(hot, clamp01((s - 0.55) * 3.5)); } });
   m.update = (dt, t) => { m.material.emissive.setRGB(0.14 + 0.08 * Math.sin(t * 4), 0.03, 0); };
-  return m;
-}
-function skinTesla() {
-  const dark = K(0x0a0a1e), arc = K(0xb0a0ff), core = K(0xffffff);
-  const m = skinCustom({ detail: 7, puff: 0xb0a0ff, mat: { shininess: 140, specular: 0x8878ff, emissive: 0x20184a },
-    paint: (x, y, z, c) => { const v = Math.pow(1 - Math.abs(2 * noise3(x * 3 + 1, y * 3 + 5, z * 3 + 2) - 1), 10); c.copy(dark).lerp(arc, clamp01(v * 1.2)).lerp(core, clamp01(v - 0.7)); } });
-  m.update = (dt, t) => { const k = 0.6 + 0.4 * Math.sin(t * 22) * Math.sin(t * 5.3); m.material.emissive.setRGB(0.16 * (1 + k), 0.1 * (1 + k), 0.3 * (1 + k)); };
   return m;
 }
 function skinAyTopu() {
@@ -2740,19 +2702,15 @@ const skinRekorAtesi = () => sprout({ puff: 0xffb070, mat: { shininess: 20, emis
 const BUILDERS = {
   kr_cicek: skinCicek, kr_kehribar: skinKehribar, kr_kutup: skinKutup, kr_yumak: skinYumak, tac_kabus: skinTacKabus, tac_perde: skinTacPerde,
   lahmacun: () => skinGen('dots', 0xe9b26a, 0xb5501f, 0x6fb23c, 0xf0b070),
-  kiraz: () => skinGen('dots', 0xff3b5c, 0x8a0820, 0xffe0e6, 0xff7a8a),
   kavun: () => skinGen('stripes', 0xf7e27a, 0x6aa84f, 0x6aa84f, 0xffef9a),
   konfeti: () => skinGen('dots', 0xffffff, 0xff5ca8, 0x3ad0ff, 0xffd6ea),
   zumrut: () => skinGen('facets', 0x3ee08a, 0x0a7a4a, 0x9ff5c4, 0x7fe8b0),
-  lokum: () => skinGen('bands', 0xfff5f7, 0xf2a6c0, 0xffffff, 0xffd8e6),
   gokkusagi: () => skinGen('swirl', 0xff4d4d, 0x7a5cff, 0xffd23a, 0xffb0b0),
   nebula: () => skinGen('swirl', 0x2b0a4a, 0xff5ac8, 0x7ae7ff, 0xb070ff),
-  karprens: () => skinGen('dots', 0xf4fbff, 0x9fd8ff, 0xffffff, 0xe6f6ff),
   altinkral: skinAltinKral,
   kristal: skinKristal,
   gunestaci: skinGunesTaci,
   kombo_top: () => skinGen('swirl', 0xff9a1a, 0xfff3a0, 0x7a2a00, 0xffc070),
-  gunluk_kar: () => skinGen('dots', 0xffffff, 0x9fd8ff, 0xc6f0ff, 0xe6f6ff),
   gece_topu: () => skinGen('stripes', 0x0b1640, 0x3a4fa0, 0xc8d8ff, 0x5a6ec0),
   arena_kral: () => skinGen('facets', 0x9fd8ff, 0x2a6fb8, 0xffffff, 0xcfeaff),
   lg_buz: () => skinGen('facets', 0xd6f8ff, 0x33b2e8, 0xffffff, 0xaee8ff),
@@ -2760,20 +2718,18 @@ const BUILDERS = {
   lg_avci: skinAvci,
   lg_efsane: () => skinGen('facets', 0xffe681, 0xc8780c, 0xfff6c8, 0xffefa0),
   rs_ates: skinRekorAtesi,
-  tac_top: () => skinGen('bands', 0xffe681, 0xd8940c, 0x7a4a00, 0xffef9a),
   cam_top: () => skinGen('facets', 0x1f6b3a, 0x0f4a28, 0xe8f6ff, 0xcfe8d6),
   balon_top: () => skinGen('swirl', 0xff5a3a, 0xffd23a, 0x3a8cff, 0xffc08a),
-  kiremit: () => skinGen('stripes', 0xd2562a, 0x9a3418, 0xf2c9a0, 0xe09a70),
   kaktus: () => skinGen('dots', 0x4fae4a, 0xff5ca8, 0xffe45a, 0xa8e090),
   inek: () => skinGen('blotch', 0xffffff, 0x20232b, 0xffb7c8, 0xffffff),
   mantar: () => skinGen('dots', 0xe8262f, 0xffffff, 0xfff1d0, 0xff8a8a),
   leopar: () => skinGen('blotch', 0xf4b53f, 0x3b2412, 0xffd877, 0xffd070),
   kaplan: skinKaplan, mumya: skinMumya, armadillo: skinArmadillo, geod: skinGeod, piksel: skinPiksel, goz_kuresi: skinGoz, peynir: skinPeynir,
-  sabun: skinSabun, kar_kuresi: skinKarKuresi, misir: skinMisir, elmas: skinElmas, hologram: skinHologram, magma: skinMagma, tesla: skinTesla, ay_topu: skinAyTopu,
+  misir: skinMisir, elmas: skinElmas, magma: skinMagma, ay_topu: skinAyTopu,
   mavikar: skinMaviKar,
   nane: skinNane,
-  cilek: skinCilek,
-  gunbatimi: skinGunBatimi,
+
+  
   classic: skinClassic,
   ice: skinIce,
   kofte: skinKofte,
@@ -2812,6 +2768,7 @@ const BUILDERS = {
 };
 
 for (const d of EFFECT_BALLS) BUILDERS[d.item.id] = (lv) => buildEffectBall(d, TK, lv);
+Object.assign(BUILDERS, floorBalls({ ...TK, mergeGeos, tint, aim, cone, ball }));   // (these replace the old builders of the same ids)
 
 // ---- golden snowball secret (10 quick taps on the lobby ball): the CLASSIC skin turns gold for the rest of the session ----
 let activeSkin = null;
