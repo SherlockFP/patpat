@@ -54,7 +54,8 @@ export class DuelLink {
       if (this.dead || this.conn !== c) return;
       const now = performance.now();
       if (now - w0 > 1000) { w0 = now; n = 0; }
-      const m = ++n > RATE ? null : vMsg(d);
+      if (++n > RATE) { if (n > RATE * 20) this._lost(c, 'closed'); return; } // (a stall delivers its backlog at once: dropped, not held against an honest peer)
+      const m = vMsg(d);
       if (!m) { if (++bad > 60) this._lost(c, 'closed'); return; }
       if (m.t === 'full' || m.t === 'ver') return this._lost(c, m.t);
       if (m.t === 'bye') return this._lost(c, 'closed');

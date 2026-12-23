@@ -12,6 +12,7 @@ export class Presence {
   /** onChange(): called whenever the room list / online count changes */
   constructor(onChange) {
     this.onChange = onChange || (() => {});
+    this.heard = new Map(); // peer -> messages this second
     this.rooms = new Map(); // code -> { code, name, host, n, max, map, v, ts, peer }
     this.online = 1;
     this.ok = false;
@@ -40,6 +41,7 @@ export class Presence {
       this.room.onPeerJoin = (id) => { this._count(); this._beat(id); };
       this.room.onPeerLeave = (id) => {
         for (const [k, r] of this.rooms) if (r.peer === id) this.rooms.delete(k);
+        this.heard.delete(id);
         this._count();
       };
       this.ok = true;
@@ -61,6 +63,8 @@ export class Presence {
   }
 
   _onMsg(d, peer) {
+    const t = Date.now(), h = this.heard.get(peer);
+    if (!h || t - h.t > 1000) this.heard.set(peer, { t, n: 1 }); else if (++h.n > 8) return; // (every message redraws the list: an honest host sends one in 2 s)
     const r = vPresence(d);
     if (!r) return;
     const old = this.rooms.get(r.code);

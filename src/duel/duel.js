@@ -4,7 +4,7 @@ import './duel.css';
 import * as THREE from 'three';
 import { DuelLink } from './link.js';
 import { DUEL_V, vWait, outcome } from './proto.js';
-import { cleanName, nickKey, pairCode, vCall, CHARS } from '../agar/validate.js';
+import { cleanName, nickKey, pairCode, vCall, nickTag, maskCode, CHARS } from '../agar/validate.js';
 import { generateNames } from '../agar/names.js';
 import { t } from '../i18n.js';
 
@@ -22,7 +22,7 @@ let leaving = null; // the last lobby's leave(): joining before it ran hands bac
 export function openDuel(o) {
   let state = 'menu', nick = lsGet(NICK_KEY).slice(0, 12), friend = '';
   let lobby = null, lobbyP = null, link = null, attempt = 0, since = 0, nextTry = 0, lastBeat = 0, myCode = '', mode = '';
-  let round = 0, run = null, rival = null, rivalName = '', deadAt = 0, againMe = false, againThem = 0, sendT = 0, wonAt = 0, dead = false;
+  let round = 0, run = null, rival = null, rivalName = '', deadAt = 0, againMe = false, againThem = 0, sendT = 0, wonAt = 0, startAt = 0, dead = false;
   const waiting = new Map(), bad = new Set(); // peer -> { code, ts }; codes that refused us
 
   const root = el('div', 'du-root');
@@ -68,7 +68,7 @@ export function openDuel(o) {
     drop();
     state = 'menu'; mode = '';
     if (lsGet(OK_KEY) !== '1') {
-      screen('DÜELLO', el('p', '', 'Çevrimiçi oyunda başka oyuncularla doğrudan bağlanırsın. Yalnızca takma adın ve koşudaki yerin paylaşılır.'),
+      screen('DÜELLO', el('p', '', 'Çevrimiçi oyunda başka oyuncularla doğrudan bağlanırsın. Takma adını ve koşudaki yerini görürler; IP adresin de görünebilir.'),
         btn('ANLADIM', () => { lsSet(OK_KEY, '1'); showMenu(); }, 'go'), back());
       return;
     }
@@ -117,7 +117,7 @@ export function openDuel(o) {
         const w = vWait(d), peer = meta && meta.peerId;
         if (w) { if (w.v === DUEL_V && (waiting.has(peer) || waiting.size < 40)) waiting.set(peer, { code: w.code, ts: performance.now() }); return; }
         const c = vCall(d);
-        if (c && c.v === DUEL_V && c.to === nickKey(nick) && state === 'menu') showCall(c.from);
+        if (c && c.v === DUEL_V && c.to === nickTag(nick) && state === 'menu') showCall(c.from);
       };
       room.onPeerLeave = (id) => waiting.delete(id);
       lobby = { room, act };
@@ -190,7 +190,7 @@ export function openDuel(o) {
     } else if (mode === 'search' && link.host && !link.conn && open.length && open[0] < myCode) connect(open[0], false); // two waiting hosts: the later code gives way
     if (link?.host && link.peer && now - lastBeat > BEAT_MS && lobby) {
       lastBeat = now;
-      try { lobby.act.send(mode === 'search' ? { t: 'wait', code: myCode, v: DUEL_V } : { to: friend, from: nick, code: myCode, v: DUEL_V }); } catch { /* ignore */ }
+      try { lobby.act.send(mode === 'search' ? { t: 'wait', code: myCode, v: DUEL_V } : { to: nickTag(friend), from: nick, code: maskCode(myCode, friend, nick), v: DUEL_V }); } catch { /* ignore */ }
     }
   }
   const timer = setInterval(tick, 500);
@@ -204,7 +204,7 @@ export function openDuel(o) {
   }
 
   function begin(m) {
-    round = m.r;
+    round = m.r; startAt = performance.now();
     run = { seed: m.seed };
     rival = { d: 0, u: 0, h: 0, v: 0, alive: true, gone: false, at: performance.now(), got: false, px: null };
     state = 'race'; deadAt = 0; againMe = false; wonAt = 0; sendT = 0;
@@ -220,9 +220,9 @@ export function openDuel(o) {
     } else if (m.t === 'again') {
       if (m.r === round) { againThem = round; if (link.host && againMe) go(); else if (state === 'done') paintResult(); }
     } else if (m.t === 'p' && m.r === round && rival) {
-      const now = performance.now(), dt = (now - rival.at) / 1000;
-      // nobody runs faster than this: a peer cannot jump ahead
-      const d = Math.min(m.d, rival.d + 60 + 120 * Math.min(dt, SILENT_MS / 1000));
+      const now = performance.now();
+      // nobody runs faster than this since the start (not since the last message: a flood would add its margin every time)
+      const d = Math.min(m.d, 60 + 120 * (now - startAt) / 1000);
       rival.px = { d: rival.got ? rival.d : d, u: rival.got ? rival.u : m.u, h: rival.got ? rival.h : m.h, at: rival.got ? rival.at : now };
       if (!rival.alive) return; // dead stays dead
       Object.assign(rival, { d, u: m.u, h: m.h, v: m.v, alive: m.a === 1, at: now, got: true });

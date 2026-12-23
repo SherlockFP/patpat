@@ -64,7 +64,7 @@ export const maskCode = (code, to, from, sign = 1) => Array.from(code, (c, i) =>
 export function vCall(d) {
   if (!d || typeof d !== 'object' || typeof d.code !== 'string' || !CODE_RE.test(d.code)) return null;
   const to = nickKey(d.to), from = cleanName(d.from, '');
-  return to && from ? { to, from, code: d.code, v: isI(d.v, 0, 1000) ? d.v : -1 } : null;
+  return to && from ? { to, from, code: d.code, v: isI(d.v, 0, 1000) ? d.v : -1, n: isI(d.n, 1, LIM.MAXH) ? d.n : 1 } : null;
 }
 
 // ---- host side: first message of a connection

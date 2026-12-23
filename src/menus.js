@@ -3036,7 +3036,7 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
   function applyFtue(r) {
     if (mainOpen && !WHEEL_FORCE && ftueRuns() >= 1 && (lsGet('patpat.ftue') !== '1' || wheelPending())) ftueFirstRun();
     const gate = lsGet('patpat.ftueGate') === 'on';
-    if (!gate) { if (r.arena) r.arena.style.display = meta.unlocked('arena') ? '' : 'none'; return; }   // (a level-1 save never shows the Arena pill, gate flag or not: it opens at player level 5)
+    if (!gate) return;
     const runs = ftueRuns();
     const lvl = (() => { try { return meta.level; } catch { return UNLOCK_LV_MAX; } })();
     if (runs >= UNLOCK_END && lvl >= UNLOCK_LV_MAX) lsSet('patpat.ftueGate', 'off'); // the gate ends once the last level unlock (SEZON) is reached
@@ -3054,7 +3054,7 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
       }
     };
     sh(r.crPill.el, 'gems'); sh(r.info, 'tasks'); sh(r.today, 'rails'); sh(r.railR, 'rails');
-    sh(r.vil, 'rails'); sh(r.arena, 'arena'); sh(r.duel, 'rails');
+    sh(r.vil, 'rails'); sh(r.arena, meta.unlocked('arena') ? 'arena' : 'rails'); sh(r.duel, 'rails');   // (playing with a friend must not wait for player level 5)
     sh(r.sCig, 'cig'); sh(r.sMap, 'map'); sh(r.sShop, 'shop'); sh(r.sPow, 'shop'); sh(r.sMis, 'tasks');
     [...(r.root.querySelectorAll?.('.fm-new') || [])].slice(1).forEach((n) => n.classList.remove('fm-new'));   // (one NEW at a time: the next one shows once this is tapped)
     r.sCig.style.display = '';   // (ÇIĞ shows from the first menu, locked: a town to want)

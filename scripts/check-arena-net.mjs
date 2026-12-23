@@ -2,10 +2,12 @@
 //   search  two players press OYUNCU ARA at the same moment -> one match      friends  each types the other's nickname -> one match
 //   migrate the host of a room of three leaves -> the other two carry on in one room, each in their own ball
 //   drop    a client's link dies -> back into the same ball      hidden  the host's tab is hidden -> the room keeps running
+//   lag     150 ms (+-50) added to every send -> a client's ball still follows its own stick
 //   bytes   what the host uploads per client            podium  the host leaves under the podium -> the next round opens
 //   match   a friends' room plays a clock out: podium on both, TEKRAR OYNA keeps the room, TAKIM friends cannot eat each other
+//   trio    two friends wait alone, the third types both names -> one room of three
 //   call    one types the nickname of a player who only has the Arena open -> that player gets the call, taps KATIL -> one match
-// Usage: NODE_PATH=$(npm root -g) node scripts/check-arena-net.mjs [search|friends|match|call|migrate|drop|hidden|podium|bytes ...]     (needs a global playwright)
+// Usage: NODE_PATH=$(npm root -g) node scripts/check-arena-net.mjs [search|friends|match|call|trio|migrate|drop|hidden|podium|lag|bytes ...]     (needs a global playwright)
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -19,7 +21,7 @@ ok('other friends, other code', new Set(Array.from({ length: 400 }, (_, i) => pa
 ok('a call is cleaned or refused', vCall({ to: 'VELİ', from: '<b>Ali', code: 'ABCDE', v: 6 })?.from === 'b Ali' && !vCall({ to: '', from: 'x', code: 'ABCDE' }) && !vCall({ to: 'x', from: 'y', code: '<img>' }) && nickKey('İPEK') === 'ipek');
 
 const code = maskCode('ABCDE', 'Veli', 'Ali');
-ok('a call hides its code and target', code !== 'ABCDE' && CODE_RE.test(code) && maskCode(code, 'VELİ', 'Ali', -1) === 'ABCDE' && vCall({ to: nickTag('Veli'), from: 'Ali', code, v: 8 })?.to === nickTag('veli'));
+ok('a call hides its code and target', code !== 'ABCDE' && CODE_RE.test(code) && maskCode(code, 'VELİ', 'Ali', -1) === 'ABCDE' && vCall({ to: nickTag('Veli'), from: 'Ali', code, v: 8 })?.to === nickTag('veli') && vCall({ to: 'x', from: 'y', code, n: 99 }).n === 1);
 ok('match messages are checked', vClientMsg({ t: 'm', k: 'clk', s: 12 }, {}) && !vClientMsg({ t: 'm', k: 'clk', s: 1e9 }, {}) && !vClientMsg({ t: 'm', k: 'end', r: 1, s: 15, pod: [1, 2, 3, 4] }, {}) && !vClientMsg({ t: 'm', k: 'end', r: 1, s: 15, pod: [null] }, {}) && !vClientMsg({ t: 'm', k: 'ate', n: '', g: 5 }, {}));
 
 const { chromium } = createRequire(import.meta.url)('playwright');
@@ -51,7 +53,8 @@ async function player(nick) {
   await c.routeWebSocket(/^wss:/, (ws) => (ws.url().includes('peerjs') ? broker(ws) : relay(ws)));
   await c.route(/^https:/, (r) => (/peerjs.*\/id/.test(r.request().url()) ? r.fulfill({ body: 'c' + Math.random().toString(36).slice(2), headers: { 'access-control-allow-origin': '*' } }) : r.abort()));
   await c.addInitScript((n) => { for (const [k, v] of [['patpat_lang', 'tr'], ['patpat.ftue', '1'], ['patpat.agar.netok', '1'], ['patpat.agar.nick', n]]) localStorage.setItem(k, v);
-    window.__tx = 0; const send = RTCDataChannel.prototype.send; RTCDataChannel.prototype.send = function (d) { window.__tx += d.byteLength ?? d.size ?? d.length; return send.call(this, d); }; }, nick);
+    window.__tx = 0; const send = RTCDataChannel.prototype.send; RTCDataChannel.prototype.send = function (d) { window.__tx += d.byteLength ?? d.size ?? d.length; if (!window.__lag) return send.call(this, d);
+      const at = this.__at = Math.max(performance.now() + window.__lag + (Math.random() - 0.5) * 100, (this.__at || 0) + 0.1), copy = d.slice(0); setTimeout(() => { try { send.call(this, copy); } catch { /* closed */ } }, at - performance.now()); }; }, nick);
   const p = await c.newPage(); p.nick = nick; p.on('console', (m) => m.type() === 'error' && !/WebSocket|net::/.test(m.text()) && console.log(nick, m.text().slice(0, 300))); p.on('pageerror', (e) => ok(nick + ' page error', false, e.message));
   await p.goto(`http://127.0.0.1:${port}/?debug`);
   await p.waitForFunction(() => window.cig, null, { timeout: 60000 }); await p.waitForTimeout(1500);
@@ -110,9 +113,22 @@ const RUN = {
     const [h, c] = await meet('Ada', 'Bora'); await sleep(1500);
     await h.evaluate(() => { window.cig.agarMode.rm.end = performance.now() + 500; });
     await c.waitForFunction(() => window.cig.agarMode.matchDone, null, { timeout: 15000 });
+    const coins = () => c.evaluate(() => JSON.stringify([window.cig.agarMode.xp, window.cig.agarMode.save.coins])), paid = await coins();
+    await c.evaluate(() => { window.__r = window.cig.agarMode.resultEl; window.cig.agarMode.net.conn.close(); });
+    ok('podium: dropped and back under it, not paid twice', await until(12000, () => c.evaluate(() => { const A = window.cig.agarMode; return A.matchDone && A.resultEl && A.resultEl !== window.__r; })) && (await coins()) === paid && !paid.includes('null'), paid + ' ' + await coins());
     await h.context().close();
     const v = () => c.evaluate(() => { const A = window.cig.agarMode; return { role: A.mp, done: A.matchDone, left: A.rm && Math.round((A.rm.end - performance.now()) / 1000), result: !!A.resultEl, alive: A.owners[A.me].alive }; });
     ok('podium: a host lost under the podium hands on a new round', await until(40000, async () => { const x = await v(); return x.role === 'host' && !x.done && x.left > 200 && !x.result && x.alive; }), JSON.stringify(await v()));
+  },
+  async lag() {
+    const [h, c] = await meet('Ada', 'Bora');
+    const turn = async () => {
+      await h.evaluate(() => { const A = window.cig.agarMode; for (const q of A.owners) if (!q.bot) q.shield = 1e9; for (const b of A.cells) if (b.on && !A.owners[b.o].bot && b.o !== A.me) { b.x = b.z = 0; b.vx = b.vz = b.mvx = b.mvz = 0; } });
+      await sleep(1500);
+      return c.evaluate(async () => { const A = window.cig.agarMode, i = A.inp, me = () => A.cells.find((q) => q.on && q.o === A.me), nap = (ms) => new Promise((r) => setTimeout(r, ms)); A.mouseSteer = () => {}; i.dx = -1; i.dz = 0; i.mag = 1; await nap(1500); const x = me().x; i.dx = 1; await nap(1200); const d = me().x - x; i.mag = 0; return +d.toFixed(1); });
+    };
+    const near = await turn(); for (const p of [h, c]) await p.evaluate(() => { window.__lag = 150; }); const far = await turn();
+    ok('lag: 150 ms each way, my ball still turns when I steer', far > near * 0.6, `${far} units in 1.2 s, ${near} without delay`);
   },
   async bytes() { const [h] = await meet('Ada', 'Bora'); await h.waitForTimeout(3000); await h.evaluate(() => { window.__tx = 0; }); await h.waitForTimeout(10000); const n = await h.evaluate(() => window.__tx / 10); ok('bytes: host upload per client', n < 14000, Math.round(n) + ' B/s'); },
   async search() { const [a, b] = await Promise.all([player('Ada'), player('Bora')]); await Promise.all([tap(a, 'OYUNCU ARA'), tap(b, 'OYUNCU ARA')]); await together('search: two players who search together share a match', a, b); },
@@ -144,6 +160,13 @@ const RUN = {
     if (process.env.SHOTS) for (const [w, ht] of [[390, 844], [1920, 940]]) { await h.setViewportSize({ width: w, height: ht }); await c.setViewportSize({ width: w, height: ht }); await c.waitForTimeout(1500); await c.screenshot({ path: `${process.env.SHOTS}/play-${w}.png` }); await h.evaluate(() => { const A = window.cig.agarMode; if (A.ghost) A.ghostEnd(true); A.setPaused(true); }); await h.waitForTimeout(500); await h.screenshot({ path: `${process.env.SHOTS}/pause-${w}.png` }); await h.evaluate(() => window.cig.agarMode.setPaused(false)); }
     await c.evaluate(() => window.cig.agarMode.exit());
     ok('match: the host is told the friend left', !!(await h.waitForFunction(() => window.cig.agarMode.feed.some((f) => f.t.includes('oyundan ayrıldı')), null, { timeout: 15000 }).catch(() => null)));
+  },
+  async trio() {
+    const [a, b, c] = await Promise.all([player('Ada'), player('Bora'), player('Can')]);
+    for (const p of [b, c]) { await tap(p, 'ARKADAŞLA'); await friend(p, 'Ada'); await tap(p, 'BİRLİKTE'); }
+    await sleep(7000);      // (both are alone in a room of their own by now)
+    await a.evaluate(() => { if (document.querySelector('.ag-caller')) window.cig.agarMode.showTitle(); }); await tap(a, 'ARKADAŞLA'); await friend(a, 'Bora, Can'); await tap(a, 'BİRLİKTE');
+    ok('trio: two friends wait alone, the third names both: one room', await until(45000, async () => (await Promise.all([a, b, c].map(mine))).every((v) => v.people === 'Ada,Bora,Can')), JSON.stringify((await Promise.all([a, b, c].map(mine))).map((v) => [v.role, v.code, v.people])));
   },
   async call() {
     const [a, b] = await Promise.all([player('Deniz'), player('Ece')]); await tap(a, 'ARKADAŞLA'); await friend(a, 'ece, Nil'); await tap(a, 'BİRLİKTE');

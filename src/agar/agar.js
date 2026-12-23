@@ -267,7 +267,7 @@ export class AgarMode {
   // ------------------------------------------------------------------ data
   initData() {
     this.cells = [];
-    for (let i = 0; i < CAP; i++) this.cells.push({ on: false, o: 0, x: 0, z: 0, vx: 0, vz: 0, m: 0, r: 0, merge: 0, tx: 0, tz: 0, killer: -1, mvx: 0, mvz: 0, qx: 0, qy: 0, qz: 0, qw: 1, px0: 0, pz0: 0, lsx: 0, lsz: 0, rampT: 0, pcd: 0, bt: 0, pop: 0, avId: -1, hs: new Float64Array(NS * 3), hn: 0 }); // (every field declared up front: one hidden class, so simulate stays optimised)
+    for (let i = 0; i < CAP; i++) this.cells.push({ on: false, o: 0, x: 0, z: 0, vx: 0, vz: 0, m: 0, r: 0, merge: 0, tx: 0, tz: 0, killer: -1, mvx: 0, mvz: 0, qx: 0, qy: 0, qz: 0, qw: 1, px0: 0, pz0: 0, lsx: 0, lsz: 0, rampT: 0, pcd: 0, bt: 0, pop: 0, avId: -1, hs: new Float64Array(NS * 3), hn: 0, tr: [], tt: 0 }); // (every field declared up front: one hidden class, so simulate stays optimised)
     this.act = new Int16Array(CAP);
     this.tmpIdx = new Int16Array(CAP);
     this.owners = [];
@@ -891,11 +891,13 @@ export class AgarMode {
   finishMatch(rank, podium) {
     const o = this.owners[this.me];
     this.matchRank = rank;
-    if (o.alive) { this.bank(o); o.shield = 1e9; o.mag = 0; } // frozen and untouchable under the result card
+    const again = !!this.mp && performance.now() - (this.paidAt ?? -1e9) < 60000; if (this.mp && !again) this.paidAt = performance.now();      // (dropped and back under the same podium: already paid)
+    if (again) { this.earned = 0; this.xpGain = 0; }
+    if (o.alive) { if (!again) this.bank(o); o.shield = 1e9; o.mag = 0; } // frozen and untouchable under the result card
     this.inp.mag = 0; this.stickId = null; this.hud.stick.style.display = 'none';
     this.endMass = o.alive ? o.mass : 0;
     this.podium = podium;
-    const bonus = rank === 1 ? 100 : rank <= 3 ? 50 : rank <= 10 ? 25 : 0;
+    const bonus = again ? 0 : rank === 1 ? 100 : rank <= 3 ? 50 : rank <= 10 ? 25 : 0;
     this.matchBonus = bonus;
     if (bonus > 0) { this.earned = (this.earned || 0) + bonus; try { if (this.save && typeof this.save.addCoins === 'function') this.save.addCoins(bonus); } catch { /* ignore */ } }
     this.state = 'dead'; this.deadT = 0;
@@ -2802,14 +2804,14 @@ export class AgarMode {
 
   async playWith(friends) {
     const tok = ++this._tok, keys = friends.map(nickKey), back = () => this.friendScreen(), c = this.card('ARKADAŞLA OYNA');
-    this.seek = { keys, tok };
+    this.seek = { keys, friends, tok };
     const st = this.statusEl(c); st.textContent = friends.join(', ') + ' aranıyor...';
     this.btn(c, 'İPTAL', () => { this._tok++; back(); });
     const p = await this.ensurePresence(), t0 = performance.now();
     while (p && !p.failed && performance.now() - t0 < 2500) {      // already in an open room of their own? go there
       if (tok !== this._tok || this.disposed) return;
       const r = p.list(VERSION).find((x) => keys.includes(nickKey(x.host)) && x.n < x.max);
-      if (r) { this.doJoin(r.code, back, back); return; }
+      if (r) { this.doJoin(r.code, back, back, friends); return; }
       await new Promise((res) => setTimeout(res, 250));
     }
     if (tok === this._tok && !this.disposed) this.createRoom(false, friends);
@@ -2820,12 +2822,12 @@ export class AgarMode {
     if (this.disposed || r.v !== VERSION || !this.nick || r.to !== nickTag(this.nick) || this.callMute.has(nickKey(r.from)) || this.callMute.has(peer)) return;
     const from = nickKey(r.from), code = maskCode(r.code, this.nick, r.from, -1), n = this.net;
     if (n) { // two friend rooms (more than two friends): the alone host with the larger code joins the other
-      if (n.role === 'host' && n.wants?.includes(from) && !n.clients.size && !n.dead && code < n.code) { this.resetToMenu(); this.doJoin(code, () => this.friendScreen()); }
+      if (n.role === 'host' && n.wants?.includes(from) && !n.clients.size && !n.dead && code !== n.code && (r.n > 1 || code < n.code)) { const w = n.friends; this.resetToMenu(); this.doJoin(code, () => this.friendScreen(), undefined, w); }
       return;
     }
     if (this.state !== 'title' || document.activeElement?.tagName === 'INPUT') return;
     if (this.seek && this.seek.tok === this._tok) {      // looking for a friend myself: when it is this one, go straight in (a card would stop the search)
-      if (this.seek.keys.includes(from)) this.doJoin(code, () => this.friendScreen());
+      if (this.seek.keys.includes(from)) this.doJoin(code, () => this.friendScreen(), undefined, this.seek.friends);
       return;
     }
     if (!this.screenEl?.dataset.idle || performance.now() < this.callQuiet) return;      // (only over a resting menu: while a room is being opened or joined a card would cancel it)
@@ -2868,7 +2870,7 @@ export class AgarMode {
       this.net = new ArenaNet(this.hostHandlers());
       const code = await this.net.host(nick, fixed);
       if (this.disposed || tok !== this._tok) { this.closeNet(); return; }
-      this.net.pub = !!pub; this.net.friend = !!friends; this.net.wants = friends ? friends.map(nickKey) : null;
+      this.net.pub = !!pub; this.net.friend = !!friends; this.net.wants = friends ? friends.map(nickKey) : null; this.net.friends = friends;
       if (this.pick) this.setMap(this.pick);
       this.hostStart();
       if (pub) { if (pub === 'quick') this.net.quickT = performance.now(); this.announceRoom(); } else if (friends) this.callFriend(friends); else this.stopPresence();
@@ -2876,21 +2878,24 @@ export class AgarMode {
     } catch (e) {
       this.closeNet();
       if (tok !== this._tok) return;
-      if (fixed && e && e.type === 'unavailable-id') { this.doJoin(fixed, () => { if (this.retry++ < 2) this.playWith(friends); else this.friendScreen('Oda şu an açılamadı, birkaç saniye sonra tekrar dene.'); }); return; }
+      if (fixed && e && e.type === 'unavailable-id') { this.doJoin(fixed, () => { if (this.retry++ < 2) this.playWith(friends); else this.friendScreen('Oda şu an açılamadı, birkaç saniye sonra tekrar dene.'); }, undefined, friends); return; }
       const c2 = this.card('ODA KURULAMADI');
       const s2 = this.statusEl(c2); s2.textContent = 'İnternet bağlantını kontrol et ve tekrar dene.';
       this.btn(c2, 'GERİ', () => this.showTitle());
     }
   }
 
+  /** ring the friends who are not in the room yet; a friend who joined rings too, or somebody only he named would wait alone */
   async callFriend(friends) {
     const p = await this.ensurePresence(), n = this.net;
     if (!p || !n) return;
     p.call(() => {
       if (this.net !== n || n.dead) return null;
-      if (n.clients.size >= friends.length) { setTimeout(() => this.stopPresence(), 0); return null; }      // they are here
-      const here = new Set([...n.clients.values()].map((r) => nickKey(r.nick)));
-      return friends.filter((f) => !here.has(nickKey(f))).map((f) => ({ to: nickTag(f), from: n.nick, code: maskCode(n.code, f, n.nick), v: VERSION }));
+      if (!this.mp) return [];
+      const host = n.role === 'host', here = new Set((host ? [n, ...n.clients.values()] : this.owners.filter((o) => !o.bot)).map((q) => nickKey(host ? q.nick : q.name)));
+      const missing = friends.filter((f) => !here.has(nickKey(f)));
+      if (!missing.length) { setTimeout(() => this.stopPresence(), 0); return null; }      // they are here
+      return missing.map((f) => ({ to: nickTag(f), from: n.nick, code: maskCode(n.code, f, n.nick), v: VERSION, n: here.size }));
     });
   }
 
@@ -2985,7 +2990,7 @@ export class AgarMode {
   }
 
   // ---- join a room by code (from the browser list, quick play or the code screen)
-  async doJoin(code, back, cancel = () => this.showTitle()) {
+  async doJoin(code, back, cancel = () => this.showTitle(), friends = null) {
     if (NET_LOCAL) return;
     const nick = this.ensureNick();
     const tok = ++this._tok;
@@ -3006,7 +3011,7 @@ export class AgarMode {
         }
       }
       if (this.disposed || tok !== this._tok) { this.closeNet(); return; }
-      this.stopPresence(); // players leave the discovery mesh once they are in a room
+      if (friends) this.callFriend(friends); else this.stopPresence(); // players leave the discovery mesh once they are in a room
       st.textContent = 'Katıldın, oyun yükleniyor...';
     } catch (e) {
       this.closeNet();
@@ -3515,7 +3520,7 @@ export class AgarMode {
       const q = cells[c[k]];
       if (!q) continue;
       const x = c[k + 2] / 10, z = c[k + 3] / 10, mass = (c[k + 4] / 100) ** 2;
-      if (!q.on || q.o !== c[k + 1]) { q.on = true; q.x = x; q.z = z; q.r = KR * Math.sqrt(mass); q.vx = q.vz = q.mvx = q.mvz = 0; q.px0 = x; q.pz0 = z; q.lsx = x; q.lsz = z; q.qx = q.qy = q.qz = 0; q.qw = 1; q.hn = 0; }
+      if (!q.on || q.o !== c[k + 1]) { q.on = true; q.x = x; q.z = z; q.r = KR * Math.sqrt(mass); q.vx = q.vz = q.mvx = q.mvz = 0; q.px0 = x; q.pz0 = z; q.lsx = x; q.lsz = z; q.qx = q.qy = q.qz = 0; q.qw = 1; q.hn = 0; q.tr.length = 0; }
       q.o = c[k + 1]; q.tx = x; q.tz = z; q.m = mass; q.killer = 1;
       const h = q.hs;
       if (q.hn === NS) h.copyWithin(0, 3); else q.hn++;
@@ -3571,9 +3576,21 @@ export class AgarMode {
     const sp = speedFor(c.m) * (o.speed > 0 ? 1.45 : 1) * (zone === Z_DEEP ? 0.62 : 1) * (on ? i.mag : 0), ik = zone === 1 ? Math.min(1, dt * 0.9) : 1;
     c.mvx += (i.dx * sp - c.mvx) * ik; c.mvz += (i.dz * sp - c.mvz) * ik;
     c.x += c.mvx * dt; c.z += c.mvz * dt;
-    const ex = c.tx - c.x, ez = c.tz - c.z, e = hyp(ex, ez), k = e > 30 ? 1 : Math.min(1, dt * (3 + e * 0.15)); // far off = a jump (split, respawn): go there
+    // the host's position is a round trip behind mine: only what lies off my recent path is an error (easing to the raw position undid every turn)
+    const tr = c.tr;
+    let ax = c.x, az = c.z, ex = c.tx - ax, ez = c.tz - az, best = ex * ex + ez * ez;
+    for (let j = tr.length - 2; j >= 0; j -= 2) {
+      const bx = tr[j], bz = tr[j + 1], dx = bx - ax, dz = bz - az, u = clampN(((c.tx - ax) * dx + (c.tz - az) * dz) / (dx * dx + dz * dz || 1), 0, 1);
+      const qx = c.tx - ax - dx * u, qz = c.tz - az - dz * u, d = qx * qx + qz * qz;
+      if (d < best) { best = d; ex = qx; ez = qz; }
+      ax = bx; az = bz;
+    }
+    const e = Math.sqrt(best), k = e > 30 ? 1 : Math.min(1, dt * (3 + e * 0.15)); // far off = a jump (split, respawn): go there
+    if (e > 30) tr.length = 0;
     c.x += ex * k; c.z += ez * k;
+    for (let j = 0; j < tr.length; j += 2) { tr[j] += ex * k; tr[j + 1] += ez * k; }
     if (this.terrain.walls) this.terrain.resolve(c);
+    if ((c.tt += dt) >= 0.05) { c.tt = 0; tr.push(c.x, c.z); if (tr.length > 40) tr.splice(0, 2); }      // (about a second of path)
   }
 
   // ------------------------------------------------------------------ feed

@@ -3,7 +3,7 @@ export const words = {
   'DÜELLO': 'DUEL',
   'Düello: arkadaşınla yarış': 'Duel: race a friend',
   'Düello yüklenemedi': 'Could not load the duel',
-  'Çevrimiçi oyunda başka oyuncularla doğrudan bağlanırsın. Yalnızca takma adın ve koşudaki yerin paylaşılır.': 'Online play connects you directly to other players. Only your nickname and your place in the run are shared.',
+  'Çevrimiçi oyunda başka oyuncularla doğrudan bağlanırsın. Takma adını ve koşudaki yerini görürler; IP adresin de görünebilir.': 'Online play connects you directly to other players. They see your nickname and your place in the run, and may be able to see your IP address.',
   'Aynı pist, aynı anda. Daha uzağa giden kazanır.': 'Same road, same time. Whoever gets farther wins.',
   'Takma adın': 'Your nickname',
   'Arkadaşının takma adı': 'Your friend’s nickname',

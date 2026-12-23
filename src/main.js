@@ -33,6 +33,7 @@ import { Village, villageState } from './village.js';
 import { affordItem, nextGoal } from './menus.js';   // (the wardrobe, shop.js, is a lazy chunk: openWardrobe imports it)
 import { levelById, evalGoals, countStars } from './campaign.js';
 import { setIcon } from './uiicons.js';
+import { NET_LOCAL } from './agar/proto.js';
 import { t as tr } from './i18n.js';
 import { dagPlan, kabusPlan, DAG_COUNT, KABUS_COUNT, evalStars, validatePlan, fmtD } from './cigplan.js';
 // (the save file decides how many mountains can be unlocked / recorded: never offer one it cannot store)
@@ -693,6 +694,7 @@ function pinPrograms() { for (const p of renderer.info.programs || []) if (!pinn
 // DÜELLO (src/duel, lazy): the screens and the rival; the run itself is an ordinary YETİ RUSH on an agreed seed
 let duel = null;
 async function openDuel() {
+  if (NET_LOCAL) return; // ?net=local: the duel is online only
   const my = ++startGen;
   let mod;
   try { mod = await import('./duel/duel.js'); } catch (e) { console.error(e); ui.toast('Düello yüklenemedi'); return; }
