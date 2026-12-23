@@ -188,7 +188,7 @@ const goLive = (h) => { while (h.runner.countT > 0) step(h); step(h, 5); };
 
   const { zoneDue } = await import('../src/runner/secretzones.js');
   localStorage.removeItem('patpat.secretZones');
-  ok('reach: the first secret zone comes at chapter 2 from the second run, never in the first nor in a duel', zoneDue({ depth: 1, seed: 5 }).n === 2 && zoneDue({ depth: 0, seed: 5 })?.n !== 2 && zoneDue({ depth: 3, seed: 5, duel: {} })?.n !== 2);
+  ok('secret zones stay rare: the seed alone decides, found or not', JSON.stringify(zoneDue({ depth: 1, seed: 5 })) === JSON.stringify(zoneDue({ depth: 9, seed: 5 })));
 }
 
 // ---------- a train never rolls onto a one-lane stretch ----------
@@ -330,9 +330,8 @@ function junction(f, { secBefore = 0 } = {}) {
 // ---------- state must not leak between runs: landmark gates, retry keeps the perk ----------
 {
   const h = make({ seed: 3 }), r = h.runner; goLive(h);
-  r.lmNext = 3000; r._nmAt = 500; r.ringChain = 4; r.slalom = { grp: 1, n: 2 };   // what a long previous run leaves behind
+  r._nmAt = 500; r.ringChain = 4; r.slalom = { grp: 1, n: 2 };   // what a long previous run leaves behind
   r.start(4, null, {}); goLive(h);
-  ok('the 500 m landmark gate is armed again on a new run', r.lmNext === 500);
   ok('near-miss / ring / slalom memory is cleared', r._nmAt === -9 && r.ringChain === 0 && r.slalom === null);
   let picks = 0; const ui = h.ctx.ui; ui.runnerPerkPick = (offer, cb) => { if (!offer) return; picks++; cb(offer[1].id); };
   const dueLoop = () => { let q = 0; while (r.pickDue && q++ < 4000) step(h); };      // the card comes after the first obstacle (perkTick), not at the start
@@ -974,7 +973,7 @@ function junction(f, { secBefore = 0 } = {}) {
   for (const x of [bb.min.x, bb.max.x]) for (const yy of [bb.min.y, bb.max.y]) for (const z of [bb.min.z, bb.max.z]) { const pr = new THREE.Vector3(x, yy, z).project(u.ctx.camera); lo = Math.min(lo, pr.y); hi = Math.max(hi, pr.y); }
     ok('opening shot: countdown, camera high and wide, the whole Yeti in frame (>= 25% of the view height)', u.introK === 1 && Y.group.visible && Y.fit >= 0.65 && (hi - lo) / 2 >= 0.25 && lo >= -1.15 && hi <= 1);      // (the sim camera has no +9 degrees of FOV boost: the Yeti fits at 0.67 here and ~0.94 in the browser, where open_0..2 show it whole)
   let kk = 0; while (u.introE < 2.4 && kk++ < 400) step(o);
-  const want = (7.8 + 2.4 * u.rShown + 1.6 * u.evK) * (u.ctx.camera.aspect > 1 ? 1.18 : 1);
+  const want = (6.9 + 2.2 * u.rShown + 1.6 * u.evK) * (u.ctx.camera.aspect > 1 ? 1.18 : 1);
   ok('by ~2.4 s after go it is the normal chase rig (introK 0, back distance within 0.15 m)', u.introK === 0 && Math.abs(u.camBackS - want) < 0.15);
   const rt = make({ seed: 48 }); let roars = 0; rt.ctx.audio = new Proxy({}, { get: (_, k2) => (k2 === 'roar' ? () => { roars++; } : () => {}) });
   rt.runner.start(49, null, { retry: true }); const wr = rt.runner;

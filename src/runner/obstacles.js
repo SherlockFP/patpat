@@ -387,7 +387,8 @@ export class Obstacles {
     this.rowsLog = [];         // {s, ext, free} of every row (used to keep boulders from trapping the player)
     this._hk = null;           // explicit hardness override (else track.hardness)
     this.nextBoulder = 1e9;
-    this.powerW = { magnet: 1, x2: 1, superjump: 1, rocket: 1, helmet: 1, cannon: 0, timewarp: 0, ghost: 0, risk: 0, clone: 0, board: 0 };      // (five a player knows at a glance; a chapter may still hand out another)
+    this.powerW = { magnet: 1, x2: 1, superjump: 1, rocket: 1, helmet: 1, cannon: 1, timewarp: 1, ghost: 1, risk: 1, clone: 1, board: 1 };
+    if (opts.endless ?? !track.level) for (const k of ['cannon', 'timewarp', 'ghost', 'risk', 'clone', 'board']) this.powerW[k] = 0;      // (an endless run: the five a player knows at a glance)
     this._cid = 'main';
     this.rng = makeRng((this.seed ^ 0xa5a5a5a5) >>> 0);
     this.next = { power: 260, gem: 520, box: 340, letter: 300, scarf: 140, chain: 420, yeti: 330, plow: 1000, tunnel: 900, slide: 380, dl: LETTER_FIRST, mbox: MBOX_FIRST, pen: 0 };   // distance accumulators for rare pickups

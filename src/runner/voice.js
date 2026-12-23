@@ -42,7 +42,7 @@ export function voiceUi(ui, voice) {
     stompCombo: (n) => { if (!(n > 0)) return ui.stompCombo(n); voice.say(1, 0.95, () => ui.stompCombo(n)); },
   };
   return new Proxy(ui, {
-    get: (t, k) => { if (k in route && has(k)) return route[k]; const v = t[k]; return typeof v === 'function' ? v.bind(t) : v; },
+    get: (t, k) => { if (k in route && has(k)) return route[k]; const v = t[k]; return typeof v === 'function' ? (...a) => t[k](...a) : v; },
     set: (t, k, v) => { t[k] = v; return true; },
   });
 }

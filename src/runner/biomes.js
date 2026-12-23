@@ -133,7 +133,7 @@ export const BIOMES = [
     disc: { color: 0xfff6dc, size: 0.055, az: 0.32, el: 0.62, kind: 'sun' },
     ground: [0xd2e3f7, 0x9dbde8, 0xe6f0fc],
     // white snow (blue shade tiles, deep blue edges): >= 25 luminance points under the white ball
-    track: { tileA: 0x7cc0ff, tileB: 0x68b2fb, edge: 0xffffff, rail: 0xffffff, glow: 0x8fe1ff, under: 0x3a6ca4 },
+    track: { tileA: 0x7cc0ff, tileB: 0x68b2fb, edge: 0x1a50b0, rail: 0x2f86dc, glow: 0x8fe1ff, under: 0x3a6ca4 },
     clouds: 0xffffff, stars: 0, grid: 0,
     pulse: { sky: 0.035, glow: 0, grid: 0, spark: 0.25, lava: 0 }, glowBase: 1,
     particles: {
@@ -149,7 +149,7 @@ export const BIOMES = [
     sun: { color: 0xffe0a8, intensity: 2.15, az: 2.4, el: 0.73 },
     disc: { color: 0xfff0c0, size: 0.06, az: 0.28, el: 0.5, kind: 'sun' },
     ground: [0x4d9a3a, 0x5fae45, 0x3e7f33],
-    track: { tileA: 0xe0a24e, tileB: 0xd29140, edge: 0xffffff, rail: 0xffffff, glow: 0xbfff8a, under: 0x3d5a2c },
+    track: { tileA: 0xcf8e3a, tileB: 0xc07f2e, edge: 0xffffff, rail: 0xffffff, glow: 0xbfff8a, under: 0x3d5a2c },
     clouds: 0xfffbea, stars: 0, grid: 0,
     pulse: { sky: 0.035, glow: 0, grid: 0, spark: 0.2, lava: 0 }, glowBase: 1,
     particles: {
@@ -167,7 +167,7 @@ export const BIOMES = [
     disc: { color: 0xfffbd0, size: 0.055, az: 0.3, el: 0.62, kind: 'sun' },
     ground: [0x3fcf2a, 0x58dd34, 0x2eb824],
     // checker: true -> the track draws its bank sides as a checkerboard of checkerA / checkerB (brown / orange)
-    track: { tileA: 0xe6b04e, tileB: 0xd99d3e, edge: 0xffffff, rail: 0xffffff, glow: 0xfff27a, under: 0x7a4a24, checker: true, checkerA: 0x8a5428, checkerB: 0xe0983f },
+    track: { tileA: 0xcf8e3a, tileB: 0xc07f2e, edge: 0xffffff, rail: 0xffffff, glow: 0xfff27a, under: 0x7a4a24, checker: true, checkerA: 0x8a5428, checkerB: 0xe0983f },
     clouds: 0xffffff, stars: 0, grid: 0,
     pulse: { sky: 0.04, glow: 0, grid: 0, spark: 0.35, lava: 0 }, glowBase: 1,
     particles: {
