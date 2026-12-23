@@ -1,18 +1,23 @@
 // Arena online, end to end: real browsers with real WebRTC, but the public servers (PeerJS broker, Nostr relays) are played by this script, so nothing leaves the machine.
 //   search  two players press OYUNCU ARA at the same moment -> one match      friends  each types the other's nickname -> one match
+//   match   a friends' room plays a clock out: podium on both, TEKRAR OYNA keeps the room, TAKIM friends cannot eat each other
 //   call    one types the nickname of a player who only has the Arena open -> that player gets the call, taps KATIL -> one match
-// Usage: NODE_PATH=$(npm root -g) node scripts/check-arena-net.mjs [search|friends|call ...]     (needs a global playwright)
+// Usage: NODE_PATH=$(npm root -g) node scripts/check-arena-net.mjs [search|friends|match|call ...]     (needs a global playwright)
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import net from 'node:net';
-import { nickKey, pairCode, vCall, CODE_RE } from '../src/agar/validate.js';
+import { nickKey, pairCode, vCall, vClientMsg, nickTag, maskCode, CODE_RE } from '../src/agar/validate.js';
 
 let fails = 0;
 const ok = (n, v, extra = '') => { console.log((v ? 'ok   ' : 'FAIL ') + n + (extra ? ': ' + extra : '')); if (!v) fails++; };
 ok('a friends code is the same from both sides', pairCode('Ali', 'Işıl Su') === pairCode(' ışıl  su', 'ALİ') && CODE_RE.test(pairCode('a', 'b')));
 ok('other friends, other code', new Set(Array.from({ length: 400 }, (_, i) => pairCode('Ali', 'veli' + i))).size === 400);
 ok('a call is cleaned or refused', vCall({ to: 'VELİ', from: '<b>Ali', code: 'ABCDE', v: 6 })?.from === 'b Ali' && !vCall({ to: '', from: 'x', code: 'ABCDE' }) && !vCall({ to: 'x', from: 'y', code: '<img>' }) && nickKey('İPEK') === 'ipek');
+
+const code = maskCode('ABCDE', 'Veli', 'Ali');
+ok('a call hides its code and target', code !== 'ABCDE' && CODE_RE.test(code) && maskCode(code, 'VELİ', 'Ali', -1) === 'ABCDE' && vCall({ to: nickTag('Veli'), from: 'Ali', code, v: 8 })?.to === nickTag('veli'));
+ok('match messages are checked', vClientMsg({ t: 'm', k: 'clk', s: 12 }, {}) && !vClientMsg({ t: 'm', k: 'clk', s: 1e9 }, {}) && !vClientMsg({ t: 'm', k: 'end', r: 1, s: 15, pod: [1, 2, 3, 4] }, {}) && !vClientMsg({ t: 'm', k: 'end', r: 1, s: 15, pod: [null] }, {}) && !vClientMsg({ t: 'm', k: 'ate', n: '', g: 5 }, {}));
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const port = await new Promise((r) => { const s = net.createServer().listen(0, () => { const p = s.address().port; s.close(() => r(p)); }); });
@@ -67,8 +72,34 @@ const RUN = {
   async friends() { const [a, b] = await Promise.all([player('Cem'), player('Işıl')]); for (const [p, n] of [[a, 'ışıl'], [b, 'CEM']]) { await tap(p, 'ARKADAŞLA'); await friend(p, n); } await Promise.all([a, b].map((p) => tap(p, 'BİRLİKTE'))); await together('friends: both type the nickname and meet', a, b);
     const r = await a.evaluate(() => { const A = window.cig.agarMode, h = A.owners.filter((o) => !o.bot && o.alive); return { d: h[1] ? Math.round(Math.hypot(h[0].cx - h[1].cx, h[0].cz - h[1].cz)) : 1e9, camH: Math.round(A.camH) }; }); ok('friends: start near each other', r.d < 90, JSON.stringify(r));
     await a.evaluate(() => { const A = window.cig.agarMode; A.camX += 600; A.matesTick(A.owners[A.me]); window.__m = [...document.querySelectorAll('.ag-mate')].some((e) => e.style.display === 'block' && e.lastChild.textContent); }); ok('friends: an arrow points to a friend out of view', await a.evaluate(() => window.__m)); },
+  async match() {
+    const [a, b] = await Promise.all([player('Fil'), player('Gül')]);
+    for (const [p, n] of [[a, 'gül'], [b, 'fil']]) { await tap(p, 'ARKADAŞLA'); await friend(p, n); } await Promise.all([a, b].map((p) => tap(p, 'BİRLİKTE'))); await together('match: in one room', a, b);
+    const [h, c] = (await look(a)).role === 'host' ? [a, b] : [b, a];
+    const pause = await h.evaluate(() => { const A = window.cig.agarMode; A.setPaused(true); const q = () => A.pauseEl.innerText; const first = q(); [...A.pauseEl.querySelectorAll('button')].find((e) => e.textContent.includes('MENÜ')).click(); const warned = !!A.pauseEl && /herkes için kapanır/.test(q()); [...A.pauseEl.querySelectorAll('button')].find((e) => e.textContent.includes('HERKES TEK')).click(); A.setPaused(false); return { first, warned }; });
+    ok('match: the pause card shows the code and an invite', /Oda kodu: [A-Z2-9]{5}/.test(pause.first) && /davet et/.test(pause.first), JSON.stringify(pause.first));
+    ok('match: the host is asked before closing the room', pause.warned);
+    const team = await h.evaluate(() => { const A = window.cig.agarMode, me = A.owners[A.me], o = A.owners.find((q) => q.human && q.id !== A.me); const mine = A.cells.find((x) => x.on && x.o === me.id), his = A.cells.find((x) => x.on && x.o === o.id); me.shield = o.shield = 0; mine.m = 900; mine.r = 90; his.x = mine.x; his.z = mine.z; A.simulate(1 / 60); A.accumulate(); return { alive: his.on && his.o === o.id, rows: A.standings().filter((e) => e.n === 'TAKIM').length }; });
+    ok('match: TAKIM friends cannot eat each other and score as one', team.alive && team.rows === 1, JSON.stringify(team));
+    const timer = await c.waitForFunction(() => /⏱ [0-4]:\d\d · 🤝/.test(document.querySelector('.ag-room')?.textContent), null, { timeout: 15000 }).catch(() => null);
+    ok('match: the client sees the clock and the team score', !!timer);
+    await h.evaluate(() => { window.cig.agarMode.rm.end = performance.now() + 1500; });
+    for (const p of [h, c]) ok('match: podium and TEKRAR OYNA for ' + p.nick, !!(await p.waitForFunction(() => document.querySelector('.ag-result .ag-pod') && /TEKRAR OYNA/.test(document.querySelector('.ag-result').textContent) && /TAKIM/.test(document.querySelector('.ag-pod').textContent), null, { timeout: 15000 }).catch(() => null)));
+    if (process.env.SHOTS) for (const p of [h, c]) for (const [w, ht] of [[390, 844], [1920, 940]]) { await p.setViewportSize({ width: w, height: ht }); await p.waitForTimeout(1200); await p.screenshot({ path: `${process.env.SHOTS}/end-${p === h ? 'host' : 'client'}-${w}.png` }); }
+    const t0 = Date.now();
+    for (const p of [c, h]) await p.evaluate(() => [...document.querySelectorAll('.ag-result button')].find((e) => e.textContent === 'TEKRAR OYNA').click());
+    await together('match: TEKRAR OYNA keeps the room together', a, b);
+    ok('match: both taps start the next round before the countdown', Date.now() - t0 < 12000 && (await Promise.all([h, c].map((p) => p.evaluate(() => !window.cig.agarMode.matchDone && !window.cig.agarMode.resultEl && window.cig.agarMode.rm.tm === 1)))).every(Boolean));
+    // free for all again: the client swallows the host and is told
+    await c.evaluate(() => { const A = window.cig.agarMode, f = A.pushFeed; window.__f = []; A.pushFeed = function (x, y) { window.__f.push(x); return f.call(this, x, y); }; });
+    await h.evaluate(() => { const A = window.cig.agarMode; A.rm.tm = 0; const me = A.owners[A.me], o = A.owners.find((q) => q.human && q.id !== A.me); const mine = A.cells.find((x) => x.on && x.o === me.id), his = A.cells.find((x) => x.on && x.o === o.id); me.shield = o.shield = 0; his.m = 900; his.r = 90; mine.x = his.x; mine.z = his.z; });
+    ok('match: the client is told it swallowed the host', !!(await c.waitForFunction((n) => window.__f.some((x) => x.startsWith('Sen ➜ ' + n)), h.nick, { timeout: 15000 }).catch(() => null)));
+    if (process.env.SHOTS) for (const [w, ht] of [[390, 844], [1920, 940]]) { await h.setViewportSize({ width: w, height: ht }); await c.setViewportSize({ width: w, height: ht }); await c.waitForTimeout(1500); await c.screenshot({ path: `${process.env.SHOTS}/play-${w}.png` }); await h.evaluate(() => { const A = window.cig.agarMode; if (A.ghost) A.ghostEnd(true); A.setPaused(true); }); await h.waitForTimeout(500); await h.screenshot({ path: `${process.env.SHOTS}/pause-${w}.png` }); await h.evaluate(() => window.cig.agarMode.setPaused(false)); }
+    await c.evaluate(() => window.cig.agarMode.exit());
+    ok('match: the host is told the friend left', !!(await h.waitForFunction(() => window.cig.agarMode.feed.some((f) => f.t.includes('oyundan ayrıldı')), null, { timeout: 15000 }).catch(() => null)));
+  },
   async call() {
-    const [a, b] = await Promise.all([player('Deniz'), player('Ece')]); await tap(a, 'ARKADAŞLA'); await friend(a, 'ece'); await tap(a, 'BİRLİKTE');
+    const [a, b] = await Promise.all([player('Deniz'), player('Ece')]); await tap(a, 'ARKADAŞLA'); await friend(a, 'ece, Nil'); await tap(a, 'BİRLİKTE');
     const got = await b.waitForFunction(() => document.querySelector('.ag-caller')?.textContent.includes('Deniz'), null, { timeout: 45000 }).catch(() => null);
     ok('call: the friend on the title screen is called', !!got); if (got) { await tap(b, 'KATIL'); await together('call: KATIL joins the friend', a, b); }
   },
