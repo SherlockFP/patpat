@@ -195,7 +195,8 @@ function build() {
     const hardness = early
       ? Math.round((0.55 + 0.3 * ((id - 1) / (LEVELS_PER_ACT - 1)) + (boss ? 0.05 : 0)) * 100) / 100
       : Math.round(Math.max(0.7, Math.min(1.8, lerp(0.7, 1.8, t) + 0.06 * (u - 0.5) + (boss ? 0.05 : 0))) * 100) / 100;
-    const startTier = id <= 20 ? 1 : act >= 3 && idx === 7 ? 2 : 0;
+    // never 0: a level ball with nothing on it melted to death at the end of the 4 s grace (runner.js hungerTick) unless snow lay in the first 85 m
+    const startTier = act >= 3 && idx === 7 ? 2 : 1;
 
     const features = FEATURE_ORDER.filter((f) => FEATURE_INTRO[f] <= id);
     const A = ACTS[act - 1], T = A.then && idx >= THEN_FROM ? A.then : A;
@@ -239,7 +240,7 @@ export const BONUS = BONUS_BASE.map((baseId, i) => {
   const type = levelType(false, goals, id);
   return {
     ...b, id, bonus: true, bonusN: i + 1, after: baseId, name: `Gizli Rota ${i + 1}`, boss: false, seed: seedFor(id * 7 + 13),
-    length: Math.round((b.length * 1.15) / 10) * 10, hardness: Math.round(Math.min(2.2, b.hardness * 1.3 + 0.1) * 100) / 100, startTier: 0,
+    length: Math.round((b.length * 1.15) / 10) * 10, hardness: Math.round(Math.min(2.2, b.hardness * 1.3 + 0.1) * 100) / 100, startTier: 1,
     course: COURSES[id], rule: PLAIN.has(id) ? null : b.rule, intro: null, goals, type, goal: levelGoal(type, goals),
   };
 });
