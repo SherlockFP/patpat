@@ -3027,7 +3027,7 @@ export class AgarMode {
     let rank = 1;
     for (let k = 0; !hosted && ro && k < ro.length; k += 2) if (ro[k] === this.me) rank = k / 2;
     this.rj = tok; this.mp = 'client';
-    old.close(true); this.net = null; this.stopPresence(); this.inp.mag = 0; this.stickId = null; this.hud.stick.style.display = 'none'; this.closeResult();
+    old.close(true); this.net = null; this.stopPresence(); this.inp.mag = 0; this.stickId = null; this.hud.stick.style.display = 'none'; this.closeResult(); this.clearBanner();
     const c = this.card('BAĞLANTI KOPTU');
     this.statusEl(c).textContent = why === 'closed' ? 'Oda sahibi ayrıldı, birlikte devam ediliyor...' : 'Yeniden bağlanılıyor...';
     this.btn(c, 'MENÜ', () => { this._tok++; this.resetToMenu(); this.showTitle(); });
