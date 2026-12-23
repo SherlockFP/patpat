@@ -2312,6 +2312,7 @@ if (DEBUG) {
     cigEndlessDebug: () => startCigEndless(),
     cigEndless: (opts = {}) => startCigEndless(opts),
     endless: () => startEndless(),
+    menu: () => toMenu(),
     level: (id) => startEndless(levelById(id)),
     skipTutorial() { debugNoTut = true; if (runner) runner.ctx.noTut = true; },
     simEndless(seconds, step = 1 / 60) {
