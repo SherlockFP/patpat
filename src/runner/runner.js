@@ -161,6 +161,7 @@ const _x = new THREE.Vector3();
 const _ax = new THREE.Vector3();
 const _upC = new THREE.Vector3();
 const WORLD_UP = new THREE.Vector3(0, 1, 0);
+const DUEL_META = { stats: () => ({ runs: 9 }) };      // a DÜELLO run moves no mission, record or gem: the runner sees a meta with nothing to write to
 const Z_AXIS = new THREE.Vector3(0, 0, 1);
 const _qs = new THREE.Quaternion();
 const _bc = new THREE.Color();
@@ -269,14 +270,19 @@ export class Runner {
     this.level = level;
     // GÜNÜN RUSH'I: the menu sets window.__patpatDailyRush = true right before startEndless(); retries of a daily stay daily
     let dly = null;
-    if (!level && (window.__patpatDailyRush || (opts.retry && this.daily))) { dly = dailyInfo(); seed = dly.seed; }
+    // DÜELLO (src/duel): both players must get the same road and the same start, so it runs like a daily (nothing of the save in it) on the seed the two agreed on
+    const duel = this.duel = opts.duel || null;
+    if (this.meta0 === undefined) this.meta0 = this.ctx.meta;
+    this.ctx.meta = duel ? DUEL_META : this.meta0;
+    if (duel) { dly = { duel: true }; seed = duel.seed >>> 0; }
+    else if (!level && (window.__patpatDailyRush || (opts.retry && this.daily && !this.daily.duel))) { dly = dailyInfo(); seed = dly.seed; }
     window.__patpatDailyRush = false;
     this.daily = dly;
     if (level) seed = level.seed >>> 0;
     this.seed = seed;
     this.tut = !level && !dly && !this.ctx.noTut && !(save.runnerTutDone?.() ?? true);
     this.lesson = this.tut ? { step: 0, passed: 0, crashes: 0, acted: false, until: 0 } : null;
-    this.depth = level ? DEPTH_FULL : rushDepth(save, true);
+    this.depth = level || duel ? DEPTH_FULL : rushDepth(save, true);
     // HAFTALIK MUTATÖR: normal Rush only (not daily / campaign / tutorial), not in the first runs
     this.week = (!level && !dly && !this.tut && !this.ctx.noMut && depthFull(this.depth)) ? weekInfo() : null;      // ctx.noMut: sims stay date-independent
     this.mut = this.week ? this.week.mut : null;
@@ -293,7 +299,7 @@ export class Runner {
     this.sOff = sc > 1 ? chapterStartS(seed, best, runs, sc, pace) : 0; this.startCh = sc;
     const spd = this.sOff ? (s) => pace(s + this.sOff) : pace; this.spd = spd;
     // YOL AYRIMI (forks.js): "never seen" and the hunt letter are this player's own, so a daily offers its roads without them
-    const mine = !dly, plan = fast ? { len1: 470, lenK: 1.3, sprint: 1, fork: this.ctx.noForks ? null : makeFork, seen: mine ? (id) => this.chapterSeen(id) : null, letter: mine && !!this.ctx.meta?.letterHunt?.()?.letter } : {};
+    const mine = !dly, plan = fast ? { len1: 470, lenK: 1.3, sprint: 1, fork: this.ctx.noForks || duel ? null : makeFork, seen: mine ? (id) => this.chapterSeen(id) : null, letter: mine && !!this.ctx.meta?.letterHunt?.()?.letter } : {};
     const chp = this.chapters = !level && !this.tut ? opts.chapterPlan || new ChapterPlan(seed, best, spd, runs, sc, plan) : null;       // (opts.chapterPlan: a hand-made plan for tests)
     Biomes.setBiomeMap?.(chp ? (s) => { const bm = chapterBiome(chp, s); return bm ? BIO_IX[bm] : -1; } : null);      // every chapter pins its biome (the bonus keeps the one before): portals only at chapter borders
     this.track = new Track(scene, {
@@ -314,6 +320,7 @@ export class Runner {
     this.rhythm?.dispose();
     if (typeof document !== 'undefined') document.getElementById('hud')?.classList.remove('goal-intro');
     this.rhythm = new RhythmLane(this);
+    if (duel) this.rhythm.nextS = Infinity;      // (its pads are placed by Math.random and the player's speed)
     this.obstacles = new Obstacles(scene, this.track, { seed: seed ^ 0x9e3779b9, jumpPadV: RCFG.jumpPadV, vGen: (s) => 1.2 * spd(s), tutorial: this.tut, endless: !level, scarves: !level && !this.tut, paceK: fast ? PACE_K : 1 });
     // SÜRÜ SEFERİ: penguin chicks only in chapter runs (not the tutorial / Macera levels, which have no chapters, nor the daily: its seed stays comparable). Set before the first ensure() lays pieces.
     this.penOn = !!(chp && !dly);
@@ -327,6 +334,7 @@ export class Runner {
       if (piece.fork) this.forkSigns(piece);
       const bi = biomeAt(piece.s0, _bi);
       const picks = this.obstacles.picks, first = picks.length;
+      if (duel) { const k = Math.min(3, 1 + RCFG.hardRamp * piece.s0 / RCFG.layerLen); this.obstacles.setHardness(k); this.track.setHardness(k); }      // hardness by the piece, not by the frame the ball crossed a line
       if (fight) return;      // ON PATRON: the road is bare, the boss brings every hazard and every flake
       this.obstacles.spawn(piece, piece.diff ?? Math.min(1, piece.s0 / 5000), piece.biome ?? bi.index, bi.biome.id);
       // Only count flakes actually laid on the course. Spawn appends each new
@@ -359,7 +367,7 @@ export class Runner {
     this.tier = level ? Math.max(0, Math.min(4, level.startTier ?? 1)) : (this.mut?.tier || 2);
     this.grow = level ? 0 : 0.5;            // progress to the next tier (0..1)
     // permanent upgrades (meta, GÜÇ / TOP branch; 0 when meta cannot say): start size, melt resistance, magnet range
-    this.upSize = this.upVal('topSize', 1.2); this.upMelt = this.upVal('topMelt', 0.45); this.upMag = this.upVal('topMagnet', 3);      // (values, village perks folded in: tiers added, share of the melt removed, metres of magnet)
+    this.upSize = duel ? 0 : this.upVal('topSize', 1.2); this.upMelt = duel ? 0 : this.upVal('topMelt', 0.45); this.upMag = duel ? 0 : this.upVal('topMagnet', 3);      // (values, village perks folded in: tiers added, share of the melt removed, metres of magnet)
     { const t0 = this.tier, add = this.upSize; if (add > 0) { const tot = Math.min(TIERS - 1.001, this.tier + this.grow + add); this.tier = Math.floor(tot); this.grow = tot - this.tier; } this.upTier = this.tier - t0; }
     const b = (this.b = { s: RUN_START, u: 0, h: 0, r: RCFG.tierR[this.tier], vs: opts.retry ? spd(0) : RCFG.startSpeed * 0.6, vu: 0, ve: 0, vh: 0, size: 2 });
     this.buffs.reset();
@@ -405,7 +413,7 @@ export class Runner {
     this.hopN = 0; this.hopV = 0; this.hopWinT = 0; this.holdT = 0; this.diveAir = false; this.diveN = 0; this._tagSeen = 0;
     this.mom = 0; this.momIdle = 0; this.blastT = 0; this._momQ = -1; this.gearT = 0; this.yFall = 0; this.topV = 0; this.gapV = 0;
     this.lungeT = 0; this.lungeCd = rand(7, 10);
-    this.introK0 = level || opts.retry || this._introSeen ? 0 : 1; if (this.introK0) this._introSeen = true; this.introK = this.introK0 > 0 ? 1 : 0; this.introE = 0; this._introPuff = this.introK0 === 1;
+    this.introK0 = level || duel || opts.retry || this._introSeen ? 0 : 1; if (this.introK0) this._introSeen = true; this.introK = this.introK0 > 0 ? 1 : 0; this.introE = 0; this._introPuff = this.introK0 === 1;
 
     // ---- the Yeti ----
     this.gap = RCFG.yetiStart;
@@ -459,7 +467,7 @@ export class Runner {
     // endless Rush: nothing kills in one touch (only gaps and the Yeti); campaign keeps its level gates
     this.lethalOn = level ? { base: RCFG.lethal && lid >= 16, car: RCFG.lethal && lid >= 30, wall: RCFG.lethal && lid >= 60 } : { base: false, car: false, wall: false };
     this.state = 'play';
-    this.countT = opts.retry ? 0 : this.introK0 === 1 ? 0.6 : level ? 0.9 : 0.3;     // the Yeti's opening shot only once a session; a retry is already rolling when the first frame shows
+    this.countT = duel ? 3.05 : opts.retry ? 0 : this.introK0 === 1 ? 0.6 : level ? 0.9 : 0.3;     // the Yeti's opening shot only once a session; a retry is already rolling when the first frame shows
     this.countQuiet = !!opts.retry;
     this.layer = 0; this.layerCrash0 = 0;
     this.speedTier = 0;
@@ -468,8 +476,8 @@ export class Runner {
     this._lblKey = null; this._stormShown = false; this._flowL = -1; this._flowF = -1;
     this.flowT = 0; this.cmbN = 0; this.cmbAt = 0; this.cmbT = 0; this.stormKm = undefined; this.stormOn = false; this.stormHit = false;
     this.gustK = 0; this.gustDir = 1; this.gustWarn = false; this.gustSndT = 0;
-    this.bestDist = save.runnerBestDist?.() ?? 0;
-    this.bestScore = save.runnerBest?.() ?? 0;
+    this.bestDist = duel ? 0 : save.runnerBestDist?.() ?? 0;
+    this.bestScore = duel ? 0 : save.runnerBest?.() ?? 0;
     this.passedDist = this.bestDist < 50;
     this.passedScore = this.bestScore < 100;
     // goal layer: record chase (flag, countdown, pass moment, +10% pops), personal bests, weekly rival ticker
@@ -478,7 +486,7 @@ export class Runner {
     this._rvPend = null; this._rvAt = 0; this._rvI = -1; this._rvKT = -9; this._rvK = 0; this._rvN = 0; this._top10 = false; this._rvTop = false; this._pbT = 0; this._rvPK = -1;
     if (!this._rvSc) this._rvSc = new Float64Array(30);
     this.rvOn = false; this.rvSettle = null;
-    if (!level && save.runnerRv) {
+    if (!level && !duel && save.runnerRv) {
       const wk = weekKey();
       try {
         this.rvSettle = rollWeek(save, this.ctx.meta, wk, this.bestScore);
@@ -494,7 +502,7 @@ export class Runner {
     this.quietRun = nRuns < 2;      // the first two runs: no jargon, no scoring toasts; only what teaches a control (TEACH_MSG)
     this.baseHard = level ? level.hardness : 1;
     this.hardS = -1e9;
-    this.perm = save.perm?.() ?? {};
+    this.perm = duel ? {} : save.perm?.() ?? {};
     this.gateChain = 0;
     this.newRecT = 0;
     this.nearChain = 0;
@@ -522,7 +530,7 @@ export class Runner {
     this.auroraId = -1; this.auroraN = 0; this.auroraWins = 0;
 
     // ---- buff cards ----
-    this.buffT = level ? Infinity : rand(RCFG.buffFirst[0], RCFG.buffFirst[1]);   // campaign levels have no auto cards
+    this.buffT = level || duel ? Infinity : rand(RCFG.buffFirst[0], RCFG.buffFirst[1]);   // campaign levels have no auto cards
     this.lastBuff = '';
     this.buffTickT = 0;
     this.cardRiskT = 0;
@@ -611,7 +619,7 @@ export class Runner {
       if (ts.emit && !this.glyphs) this.glyphs = new Glyphs(this.ctx.scene);
       if (this.glyphs) this.glyphs.setEmit(ts.emit); }
     // KARAKTER ability (endless Rush only)
-    { let id = null; try { id = this.level ? null : this.ctx.save.selected?.('skin'); } catch (e) { id = null; }
+    { let id = null; try { id = this.level || duel ? null : this.ctx.save.selected?.('skin'); } catch (e) { id = null; }
       this.abil = ABILITIES[id] ? (ABILITIES[id].as || id) : null; this.simitUsed = false; this.simitN = 0; this.gapBonus = 0; this._gemNext = 0;
       let cl = 1; try { cl = this.ctx.meta?.charLevel?.(id) ?? 1; } catch (e) { cl = 1; }       // KARAKTER level 1..5 strengthens the passive (step 0..4)
       this.cs = this.abil ? charStep(cl) : 0; this.simitMax = 1 + (this.cs >= 3 ? 1 : 0);
@@ -1535,7 +1543,7 @@ export class Runner {
 
   // Hardness grows smoothly with distance (never in one step at a layer boundary).
   hardTick() {
-    if (this.level || this.b.s < this.hardS + 60) return;
+    if (this.level || this.duel || this.b.s < this.hardS + 60) return;
     this.hardS = this.b.s;
     const k = Math.min(3, this.baseHard * (1 + RCFG.hardRamp * this.b.s / RCFG.layerLen));
     this.obstacles.setHardness?.(k);
@@ -2365,7 +2373,7 @@ export class Runner {
   }
 
   pbCheck(k, v) {
-    if (this._pbSeen[k] || !pbBeats(k, this._pb0[k] | 0, v)) return false;
+    if (this.duel || this._pbSeen[k] || !pbBeats(k, this._pb0[k] | 0, v)) return false;
     this._pbSeen[k] = 1; this._pbN++;
     this.ctx.ui.toastSoft?.(`★ ${t(PB_NAME[k])} ${NUM(v)}`, { prio: 1, icon: PB_ICON[k] });
     this.ctx.audio.chime?.(); this.ctx.platform.haptic('light');
@@ -2824,6 +2832,7 @@ export class Runner {
   }
 
   saveBestChapter() {
+    if (this.duel) return;
     try { if (typeof this.ctx.save.setRunnerBestChapter === 'function') this.ctx.save.setRunnerBestChapter(this.bestChapter); else localStorage.setItem('patpat.bestChapter', String(this.bestChapter)); } catch (e) { /* storage may be blocked */ }
   }
 
@@ -2859,7 +2868,7 @@ export class Runner {
 
   // HEYELAN and the Macera acts with `rain`: a boulder lands ~1.9 s ahead, a red disc shows where
   rainTick(def, own) {
-    if (!def.rain || this.state !== 'play' || this.boss || (this.rainT -= this.stepDt || 0.016) > 0) return;
+    if (!def.rain || this.duel || this.state !== 'play' || this.boss || (this.rainT -= this.stepDt || 0.016) > 0) return;
     if (this.level && this.b.s > this.level.length - 120) return;      // (the run-in to the finish is calm)
     const b = this.b, NLn = LANES.length, pl = Math.round(this.lane + (NLn - 1) / 2), lane = Math.random() < 0.55 ? pl : (Math.random() * NLn) | 0;
     this.rainT = this.obstacles.throwBoulder(lane, b.s + b.vs * 1.9 + 9, false, { soft: true, T: 1.9, sStart: b.s + 30, nearOk: !this.rainN && own, shatter: !own }) < 0 ? 0.35 : (this.rainN++, 2.6 + Math.random() * 1.2);      // (the first boulder may land near a row: it is the one that names the rule)
@@ -3432,7 +3441,7 @@ export class Runner {
   }
 
   bossTick(dt) {
-    if (this.level) return;
+    if (this.level || this.duel) return;      // (the Yeti boss and the rain boulders aim with Math.random)
     const b = this.b, tr = this.track;
     let B = this.boss;
     if (!B) {
@@ -4391,6 +4400,7 @@ export class Runner {
     ui.stompCombo?.(0);
     this._fkCards(null); this._fkOpen = false;      // (a revive opens them again)
     this.state = 'dying';
+    this.deadS = this.b.s;
     this.cause = cause;
     if (cause !== 'smash' && cause !== 'wall' && cause !== 'explode') this.killKind = null;       // (killKind only names what a head-on hit / the barrier / the burst was)
     this.deadT = 0;
@@ -4514,7 +4524,7 @@ export class Runner {
     if (this.closed) return;
     this.closed = true; ppView.on = false;
     this.bankCoins();
-    if (this.level || this.recorded) return;
+    if (this.level || this.duel || this.recorded) return;
     // a finished run, or one the player walked away from after real progress (quit / restart from the pause menu keeps the record)
     if (this.state === 'over' || this.state === 'dying' || (this.state === 'play' && this.b.s > 100)) this.recordRun();
   }
@@ -4526,6 +4536,7 @@ export class Runner {
     this.ctx.ball.emote('defeated', 6, 6);
     const meta = this.ctx.meta;
     this.bankCoins();
+    if (this.duel) return;      // src/duel shows its own result card: no revive, no record
     if (this.level) {
       meta?.track?.('endless_end', { distance: Math.round(this.b.s), score: Math.round(this.score), coins: this.coins, crashes: this.crashes, cause: this.cause, maxTier: this.maxTier, campaign: true, turns: this.turns, stumbles: this.stumbles });
       this.onFail?.(this.cause, this.levelStats());
