@@ -29,9 +29,10 @@ import { CigRules } from './cigrules.js';
 import { sfx } from './sfx.js';
 
 // the town effects and the boss fight are a lazy chunk: asked at the first game, first needed half a minute in; without it the mountain plays as before
+let MID = null;
 let TOWN = null, BOSS = null, extrasP = null;
 export function loadCigExtras() {
-  return (extrasP ||= Promise.all([import('./cigtown.js'), import('./cigboss.js')]).then(([a, b]) => { TOWN = a; BOSS = b; }).catch(() => { extrasP = null; }));
+  return (extrasP ||= Promise.all([import('./cigtown.js'), import('./cigboss.js'), import('./cigmid.js')]).then(([a, b, m]) => { TOWN = a; BOSS = b; MID = m; }).catch(() => { extrasP = null; }));
 }
 // (module singletons: a retry must not relink programs)
 let SOLID_MAT = null, GLOW_MAT = null;
@@ -1252,6 +1253,7 @@ export class CigPlus {
     }
     this.obs.draw(S, Gl, TP, t, b);
     this.game?.rx?.draw(S, Gl, TP);
+    this.game?.mx?.draw(S, Gl, TP, t);
     this.game?.tx?.draw(S, Gl, TP, t, dt);
     this.game?.L?.week?.draw?.(this.game, S, Gl, TP, t);
     this.game?.bx?.draw(S, TP, t);
@@ -1455,9 +1457,11 @@ export class CigGame {
     this.wave = { on: false, d: 0, v: 0, t: 0, warned: false, mesh: null, calm: 0, n: 0 };
     this.stats = newStats();
     this.tx = null; this.bx = null; this.rx = null;   // town effects / boss fight / region rule of this run
+    this.mx = MID?.midFor(this) || null;   // the mid-mountain event
     loadCigExtras();
     this.world.onArrive = (q) => this._arrive(q);
     this.world.onTopple = (t) => this._dominoFell(t);
+    this.world.onStage = (q, s) => this._collapseStage(q, s);
     this._wireHooks();
   }
 
@@ -1482,7 +1486,7 @@ export class CigGame {
       onRamp: false, lastRamp: 0, tier: tierOf(r0), peakR: r0, slowT: 0, t: 0, endT: 0, cause: '', result: null,
       townGot: 0, townPct: 0, town70: 0, goldenTons: 0, bonusTons: 0, gatesBroken: 0, gateSlow: 0, comboUiT: 0, sprayT: 0, finalized: false, avl: tierOf(r0),
       // ÇIĞ DAĞLAR
-      mom: 0, momT: 0, hitT: 0, hitPending: false, dn: 0, momMsg: false, hazFloor: 0, hazMsg: null, hazSeen: {}, chain: 0, chainT: 0, chainMul: 1, stripT: 0, stripNew: false, surgeT: 0, knockT: 0, knockV: 0, gateIdx: 0, townT: -1, townEnd: 0, lmkI: 0, tersDone: false, finalBroken: false, finalR: 0, bossFail: null, win: false, lastBounce: null, gateLog: [],
+      mom: 0, momT: 0, hitT: 0, hitPending: false, dn: 0, momMsg: false, hazFloor: 0, hazMsg: null, hazSeen: {}, chain: 0, chainT: 0, chainMul: 1, stripT: 0, stripNew: false, surgeT: 0, knockT: 0, knockV: 0, gateIdx: 0, townT: -1, townEnd: 0, midBonus: 0, lmkI: 0, tersDone: false, finalBroken: false, finalR: 0, bossFail: null, win: false, lastBounce: null, gateLog: [],
     });
     this._startR = r0; this._stepR = r0 * 1.22; this.camStepR = r0; this._ovfN = 0;
     this.charge = 0; this.pulseT = 0; this.pulses = 0;
@@ -1719,6 +1723,7 @@ export class CigGame {
 
     this._melt(dt);
     this.tx?.tick(dt);
+    this.mx?.tick(dt);
     this.L?.week?.tick?.(this, dt);   // HAFTANIN KASABASI's rule
     this.bx?.tick(dt);
     if (this.camStepR && b.r < this.camStepR * 0.9) { this.camStepR = b.r; this._stepR = b.r * 1.22; }   // shrank (melt / hit): the camera step follows down
@@ -1988,6 +1993,14 @@ export class CigGame {
       this._h('debris', b.x, b.y, b.d, 14); this._h('dust', b.x, b.y, b.d, 4 + b.r); this._h('shake', 0.5); this._h('photoFlash');
     }
     if (TOWN) (this.tx ||= new TOWN.Town(this)).hit(p);
+  }
+
+  // a ladder building loses a floor: dust and its own planks at that height (no shake, no extra hit-stop)
+  _collapseStage(q, s) {
+    const y = q.y + q.h * (1 - s / 3), p = q.p;
+    if (s > 1) sfx.crash(Math.min(1, q.r / this.ball.r));
+    this._h('dust', q.x, y, q.d, q.r * (0.7 + 0.25 * s));
+    this._h('rubble', q.x, y, q.d, q.r * 0.8, q.h / 3, this.world.colorOf(p.type), ROOF[((p.id | 0) + s) % ROOF.length], !!this.world.townLook?.night);
   }
 
   // DOMİNO: a smashed corner building knocks over the 2-3 nearest houses of its block (world.topple with a delay); each counts as smashed
@@ -2709,7 +2722,7 @@ export class CigGame {
       this._h('flash', 'gold'); this._h('kick', 0.5, 10); this._h('sfx', 'milestone', 4);
       this._msg(2, L.town ? '🏘️ ' + L.town.name : '⚪ ' + fmtD(2 * b.r) + ' m');
       // the lead on the avalanche buys town time (DAĞ 1-2: a fixed 8 s; TERS and ŞİMŞEK keep their open town: blitz is unchanged)
-      if (L.town && !L.ters && !(L.mod && L.mod.id === 'blitz')) { G.townT = L.n <= 2 ? 8 : clamp(4 + this._gapNow() / 15, 5, 14); this._msg(3, L.n <= 2 ? 'KASABA SENİN! ⏳ 8 SN' : 'KASABAYA ⏳ ' + Math.round(G.townT) + ' SN ÖNDESİN!'); }
+      if (L.town && !L.ters && !(L.mod && L.mod.id === 'blitz')) { G.townT = L.n <= 2 ? 8 : clamp(4 + this._gapNow() / 15, 5, 14) + (G.midBonus || 0); this._msg(3, L.n <= 2 ? 'KASABA SENİN! ⏳ 8 SN' : 'KASABAYA ⏳ ' + Math.round(G.townT) + ' SN ÖNDESİN!'); }
       // ŞOK DALGASI: a ball well over the plan flattens the first buildings it could smash anyway
       if (L.town && b.r / L.rEnd >= 1.15) {
         const near = w.query(b.x, g.d + 10, b.r * 2.5, []);
