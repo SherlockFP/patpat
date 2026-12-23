@@ -124,6 +124,8 @@ const SPECIES = {
     ...eyes(0.08, 0.46, 0.4, 0.05, 0xfff3a0), ['b', 0xffe14a, -0.1, 0.62, 0.34, 0.03, 0.26, 0.03, 0.6, 0, 0.3], ['b', 0xffe14a, 0.1, 0.62, 0.34, 0.03, 0.26, 0.03, 0.6, 0, -0.3],
     ['b', 0x4a1a0e, -0.3, 0.06, 0.12, 0.22, 0.05, 0.05], ['b', 0x4a1a0e, 0.3, 0.06, 0.12, 0.22, 0.05, 0.05], ['b', 0x4a1a0e, -0.3, 0.06, -0.1, 0.22, 0.05, 0.05], ['b', 0x4a1a0e, 0.3, 0.06, -0.1, 0.22, 0.05, 0.05]] },
 };
+// ALTIN MİSAFİR (obstacles.js road event): a golden, oversized penguin
+SPECIES.altin = { name: 'Altın Penguen', rad: 0.55, ht: 1.35, unlit: true, parts: SPECIES.penguin.parts.map(([k, hex, x, y, z, sx, sy, sz, ...r]) => [k, hex === 0x14161c ? hex : hex === 0xeef3f8 ? 0xfff0a0 : 0xffc21a, x * 1.5, y * 1.5, z * 1.5, sx * 1.5, sy * 1.5, sz * 1.5, ...r]) };
 const ORDER = Object.keys(SPECIES);
 // biome id -> species candidates (every biome maps onto one of the nine)
 const BIOME_SET = {

@@ -146,6 +146,22 @@ const goLive = (h) => { while (h.runner.countT > 0) step(h); step(h, 5); };
   ok('the result carries the route and one nearest miss', !!res && Array.isArray(res[1].route) && res[1].route.length >= 1 && !!res[1].nearest && res[1].nearest.missing > 0 && res[1].nearest.frac >= 0 && res[1].nearest.frac < 1);
 }
 
+// ---------- road events and themed stretches ----------
+{
+  let early = 0, themed = 0, same = 0; const kinds = new Set();
+  for (let seed = 1; seed <= 8; seed++) {
+    const run = () => { localStorage.removeItem('patpat.chapSeen'); const r = make({ seed }).runner, th = [], push = r.obstacles.themes.push.bind(r.obstacles.themes); r.obstacles.themes.push = (x) => { th.push(x); return push(x); }; rowsTo(r, 5000); return [r, th.map((q) => q.name + Math.round(q.a)).join()]; };
+    const [a, x] = run(), [b, y] = run();
+    if (a.obstacles.roadAt?.s < 700) early++;
+    if (x === y && a.obstacles.roadAt?.s === b.obstacles.roadAt?.s) same++;
+    if (x.split(',').length >= 2) themed++;
+    kinds.add(a.obstacles.road[0]);
+  }
+  ok('every run meets its road event before 700 m (' + early + '/8), 3+ kinds over 8 seeds', early === 8 && kinds.size >= 3);
+  ok('2+ themed stretches by 5 km, and one seed = one road', themed === 8 && same === 8);
+  localStorage.removeItem('patpat.chapSeen');
+}
+
 // ---------- junction turn: timing tiers and the 120 ms buffer ----------
 function junction(f, { secBefore = 0 } = {}) {
   const h = make({ seed: 778, forks: false }), r = h.runner;      // (without forks the first plain corner comes at ~700 m)
