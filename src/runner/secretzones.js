@@ -37,6 +37,8 @@ export function zoneRoll(seed) {
   for (let n = 2; n <= ZONE_MAX_N; n++) if (hash01(seed, n) < ZONE_P) return { n, id: ZONES[Math.floor(hash01(seed ^ 0x5bd1e995, n) * ZONES.length)].id };
   return null;
 }
+/** nobody waits 7 km for the first one: whoever has never found a zone meets one at chapter 2, from the second run */
+export const zoneDue = (r) => (r.depth >= 1 && !r.duel && !zonesFound().length ? { n: 2, id: ZONES[(r.seed >>> 0) % ZONES.length].id } : zoneRoll(r.seed));
 /** Endless chapter runs only: no campaign level, tutorial or daily. (The weekly mutator is a normal Rush: allowed, the zone is look-only.) */
 export const zoneAllowed = (r) => !!(r && r.chapters && !r.level && !r.tut && !r.daily);
 
@@ -66,7 +68,7 @@ export class SecretZones {
     if (!runner || !runner.track || runner.state === 'idle') { if (this.on) this.exit(false); return; }
     if (runner.track !== this.trk) {      // a new run (start / retry): its own roll; the previous run's objects are gone
       if (this.on) this.exit(true);
-      this.trk = runner.track; this.used = false; this.roll = zoneAllowed(runner) ? zoneRoll(runner.seed) : null;
+      this.trk = runner.track; this.used = false; this.roll = zoneAllowed(runner) ? zoneDue(runner) : null;
       this.dropCache();
     }
     const f = typeof window !== 'undefined' ? window.__forceZone : null;

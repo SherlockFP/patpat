@@ -397,7 +397,7 @@ export class Obstacles {
     this.opening = this.tutorial ? LESSON : OPENINGS[(track.seed >>> 0) % OPENINGS.length].map((o) => ({ s: Math.round(o.s * this.paceK), pat: o.pat }));
     this.nextAurora = this.teachEnd - 16;      // (the opening rows end ~376 m at the fast pace: the first sweep can take the piece right behind them)
     this.endless = opts.endless ?? !track.level;
-    this.road = this.endless && !this.tutorial && !track.level ? ROADS[((Math.imul(this.seed ^ 0x51ed, 2654435761) >>> 0) >>> 16) % ROADS.length] : null;
+    this.road = this.endless && !this.tutorial && !track.level ? ROADS[(opts.roadK ?? (Math.imul(this.seed ^ 0x51ed, 2654435761) >>> 16)) % ROADS.length] : null;
     this.roadAt = null; this.themes = [];      // read by runner.js roadTick
     if (this.road && this.road[0] !== 'kutup') this.nextAurora += 300;      // (the sweep is one of the four events: otherwise it waits its turn)
     this.scarves = opts.scarves ?? false;       // season hunt: scarf tokens (endless runs only)
@@ -1644,6 +1644,7 @@ export const ROADS = [['altin', 'ALTIN MİSAFİR'], ['gecit', 'SÜRÜ GEÇİDİ'
 // TEMALI GERİLİM: from 1.8 km the last 9 s of a build are one kind of trouble (weights: only these patterns), announced and paid when survived
 const THEMES = [['ZIPLAMA YOLU', { low: 1, duck: 1 }], ['SLALOM', { single: 1, double: 2, phrase: 0.4 }], ['HAREKET PARKI', { mover: 2, swing: 2, beat: 2, single: 0.4 }], ['TREN YOLU', { oncoming: 3, train: 3, single: 0.5 }], ['SÜRÜ BASKINI', { critter: 1, low: 1 }]];
 const THEME_FROM = 1800, THEME_T = 9;
+const FILL_S = 2.6, OWN_PICK = { letter: 1, dletter: 1, pen: 1, scarf: 1, mbox: 1, box: 1 }, SCENERY = { portal: 1, slowmo: 1, fog: 1, wind: 1, funnel: 1 };      // see _noDeadRoad
 const TIGHT_OK = ['single', 'low', 'duck', 'slide', 'swing', 'ice', 'conveyor', 'rail', 'rest', 'laser', 'critter', 'icegate'];
 // a row that asks for a jump / duck (a jump needs ~0.6 s of air + landing: no jump or duck row may follow within that time)
 const vertRow = (r) => r.jump === true || r.pat === 'duck' || (r.pat === 'laser' && r.free === FULL);
@@ -1711,7 +1712,17 @@ const PHRASES = [
 
 Object.assign(Obstacles.prototype, {
   // ----- creation helpers -----
-  _mk(plan, ob) { this._addOb(ob); plan.batch.push(ob); if (LETHAL_KIND[ob.kind]) plan.rowLethal = true; return ob; },
+  /** a train rolls back toward the ball: it may only cross road where one other lane stays whole for 0.7 s of driving (never a one-lane hex stretch behind it) */
+  _trainRoom(sP, lane) {
+    const T = this.track, need = 0.7 * T.speedAt(sP), run = LANES.map(() => need);      // (metres of whole lane so far)
+    for (let x = Math.max(0, sP - 75 - need); x < Math.min(sP + 6, T.genEnd); x++) {
+      let ok = false;
+      for (let m = 0; m < LANES.length; m++) { run[m] = m !== lane && T.supportAt(x, LANES[m]) > -Infinity ? run[m] + 1 : 0; if (run[m] >= need) ok = true; }
+      if (!ok && x >= sP - 75) return false;
+    }
+    return true;
+  },
+  _mk(plan, ob) { if (ob.kind === 'oncoming' && !this._trainRoom(ob.sP, ob.lane)) return ob; this._addOb(ob); plan.batch.push(ob); if (LETHAL_KIND[ob.kind]) plan.rowLethal = true; return ob; },
   _static(plan, type, s, u, extra = {}) {
     const d = DEFS[type];
     if (d.lethal) plan.rowLethal = true;
@@ -2509,7 +2520,11 @@ Object.assign(Obstacles.prototype, {
   // ----- main entry -----
   spawn(piece, difficulty, biomeIndex, biomeId) {
     const nPrev = NL; useLanes(piece.n || 3);
-    try { return this._spawn(piece, difficulty, biomeIndex, biomeId); } finally { useLanes(nPrev); }
+    try {
+      const made = this._spawn(piece, difficulty, biomeIndex, biomeId);
+      if (this.endless && !this.tutorial && !this.track.level) this._noDeadRoad(piece);
+      return made;
+    } finally { useLanes(nPrev); }
   },
   _spawn(piece, difficulty, biomeIndex, biomeId) {
     // Runner passes seed ^ salt here. XORing it with the track seed again
@@ -3362,6 +3377,34 @@ Object.assign(Obstacles.prototype, {
     return () => LANES[l0];
   },
 
+  /** NO DEAD ROAD: wherever nothing asks or offers for FILL_S seconds, a short flake line that changes lane. No rng and nothing of the player's own (letters, pens, scarves) counts: one seed stays one road. */
+  _noDeadRoad(p) {
+    const T = this.track, v = T.speedAt(p.s0), from = Math.max(0, p.s0 - FILL_S * (v || 0)), at = [];      // (the last seconds of the piece before are looked at again)
+    const see = (s) => { if (s > from && s < p.s1 + 120) at.push(s); };
+    if (!(v > 0)) return;
+    for (const k of this.picks) if (k.alive !== false && !OWN_PICK[k.kind]) see(k.s);
+    for (const o of this.obs) if (!SCENERY[o.kind]) see(o.s);
+    for (const c of this.critters?.live || []) see(c.s0);
+    if (p.gapS0 !== undefined) at.push(p.gapS0);
+    if (p.junction) at.push(p.junction.sC);
+    at.sort((a, b) => a - b);
+    const jump = p.gapS0 ?? Infinity;
+    let last = from;
+    for (const next of [...at, p.s1]) {
+      // (the run-up to a jump is kept busier: at most ~1.3 s of bare road before the lip)
+      for (;;) {
+        const need = next >= jump - 1 && last < jump ? 1.3 : FILL_S;
+        if (!(next - last > need * v)) break;      // (also stops on a hole in the data)
+        const end = Math.min(next, p.s1), s = Math.max(last + 4, Math.min(last + 0.9 * v, end - 8));      // (may reach back into the piece before: the run-up of a jump starts there)
+        if (s > end - 1) break;
+        const l = (this._fillN = (this._fillN | 0) + 1) % NL;
+        for (let i = 0; i < 4 && s + i * 1.8 < Math.min(next, p.s1) - 1; i++) this._pickup('flake', s + i * 1.8, LANES[l], 1.15);
+        last = s + 5.4;
+      }
+      if (next > last && next <= p.s1 + 120) last = next;
+    }
+  },
+
   _funnel(plan, piece) {
     this._mk(plan, { kind: 'funnel', s: piece.s0 + 3, u: 0, nl: piece.n, ext: 14 });
   },
@@ -3626,7 +3669,7 @@ Object.assign(Obstacles.prototype, {
     for (const b of this.dyn.slice()) this._freeDyn(b);
     for (const d of this.deb) if (d.on) { d.on = false; this._release('box', d.idx); d.idx = -1; }
     this.pending.length = 0; this.platforms.length = 0; this.rowsLog.length = 0; this._lastRockS = undefined; this._lastOnc = undefined; this._sigS = undefined; this._vt = null; this.warnQ.length = 0; this.byId.clear();
-    this.maxExt = 4.6; this.roadAt = null; this.themes.length = 0; this.gateChain = 0; this.nextBoulder = 1e9; this._bArmed = false; this._gateS = -1;
+    this.maxExt = 4.6; this.roadAt = null; this.themes.length = 0; this._fillN = 0; this.gateChain = 0; this.nextBoulder = 1e9; this._bArmed = false; this._gateS = -1;
     this.nextAurora = 320;
     this.next = { power: 260, gem: 520, box: 340, letter: 300, chain: 420, yeti: 330, plow: 1000, tunnel: 900, slide: 380, pen: 0 };
     this._carry = null; this._clock = 0; this._nextCrit = this.track.level ? 130 : 160; this._teach = 0; this._askS = 0; this._baitN = 0; this._breath = null; this._snowOwed = 0; this.tierBias = 0;

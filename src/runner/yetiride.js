@@ -5,6 +5,8 @@
 import * as THREE from 'three';
 import { LANES, laneOf } from './track.js';
 
+export const RODE_KEY = 'patpat.rodeYeti';
+
 export const RIDE = { offer: 2.5, secs: 8, ahead: 14, h: 2.7, speed: 1.2, cam: 1.25, poundCd: 2, poundM: 12, glide: 1.7, launchPts: 1000, gap: 14, calm: 2 };
 
 const _f = { pos: new THREE.Vector3(), tan: new THREE.Vector3(), right: new THREE.Vector3(), up: new THREE.Vector3() };
@@ -54,7 +56,7 @@ export class YetiRide {
     if (this.hop > 0) this.hop = Math.max(0, this.hop - dt * 3);
     r.track.bossHold = true;      // (no corners, loops or set pieces are laid while he owns the road)
     r.gap = Math.max(r.gap, RIDE.gap); r.yetiHoldT = 0; r.stumbleT = 0; r.pulseT = 0; r.lungeT = 0; r.lungeCd = Math.max(r.lungeCd, 8); r.pulseCd = Math.max(r.pulseCd, 8);
-    if ((r.track.held || r.chase) && (this.ph === 'offer' || this.ph === 'ride')) { this.setDown(); return; }      // (a fork or a boulder chase ahead: the ride never fights them)
+    if (((r.track.held && r.track.held.s1 - b.s < b.vs * 3) || r.chase) && (this.ph === 'offer' || this.ph === 'ride')) { this.setDown(); return; }      // (a fork or a boulder chase ahead: the ride never fights them)
     r.jnNear = true;
     if (r.jnJ && r.jnOpen) r.commitTurn(r.jnJ, true);      // (the Yeti takes the corner himself)
     if (this.ph === 'offer') {
@@ -78,6 +80,7 @@ export class YetiRide {
   }
 
   mount() {
+    try { localStorage.setItem(RODE_KEY, '1'); } catch { /* private mode */ }
     const r = this.r, b = r.b;
     this.ph = 'ride'; this.t = 0;
     r.lane = r.laneSnap(LANES[this.lane] / 2.4);

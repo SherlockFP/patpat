@@ -172,6 +172,38 @@ const goLive = (h) => { while (h.runner.countT > 0) step(h); step(h, 5); };
   ok('voice: one at a time, an important one waits, flavour is dropped, act-now cuts in', one === 'a' && two === 'a,c' && got.join() === 'a,c,hush,e' || got.join() === 'a,c,e' && one === 'a');
 }
 
+// ---------- no dead road; reach ----------
+{
+  let worst = 0, run = 0;
+  for (let seed = 1; seed <= 6; seed++) {
+    localStorage.removeItem('patpat.chapSeen');
+    const r = make({ seed }).runner, O = r.obstacles, T = r.track, S = new Set(), J = new Set();
+    const grab = () => { for (const o of O.picks) if (o.alive !== false && !/letter|pen|scarf|box/.test(o.kind)) S.add(o.s); for (const o of O.obs) if (!/portal|slowmo|fog|wind|funnel/.test(o.kind)) S.add(o.s); for (const c of O.critters.live) S.add(c.s0); for (const p of T.pieces) { if (p.gapS0 !== undefined) J.add(p.gapS0); if (p.junction) S.add(p.junction.sC); } };
+    grab(); for (let e = 320; e < 6000; e += 60) { far(r, e); grab(); O.trim(e - 300); T.trim(e - 300); }
+    const a = [...S, ...J].filter((x) => x > 20 && x < 6000).sort((x, y) => x - y);
+    for (let i = 1; i < a.length; i++) worst = Math.max(worst, (a[i] - a[i - 1]) / r.spd(a[i]));
+    for (const j of J) if (j < 6000) run = Math.max(run, (j - (a.filter((x) => x < j - 0.5).pop() ?? 0)) / r.spd(j));
+  }
+  ok('nothing to decide or collect never lasts 4 s (' + worst.toFixed(1) + ' s), nor 1.6 s before a jump (' + run.toFixed(2) + ' s)', worst < 4 && run < 1.6);
+
+  const drive = (seed, to) => { localStorage.removeItem('patpat.chapSeen'); const h = make({ seed }), r = h.runner; goLive(h); let k = 0; while (!r.ride.busy && r.state === 'play' && r.b.s < to && k++ < 9000) { if (r.grounded && r.gapEdgeAhead(r.b.s, r.b.vs * 0.3)) r.jumpBufT = 0.15; step(h); } return r; };
+  localStorage.removeItem('patpat.rodeYeti');
+  let got = null, tried = 0; for (let seed = 1; seed <= 12 && !got; seed++) { const r = drive(seed, 2600); tried = seed; if (r.ride.busy) got = r; }
+  ok('reach: a player who never rode the Yeti is offered him in an ordinary run (seed ' + tried + ', ' + (got ? got.b.s | 0 : '-') + ' m)', !!got);
+  localStorage.setItem('patpat.rodeYeti', '1');
+  ok('reach: once ridden, the ride is the duel prize again', !drive(tried, 1800).ride.busy);
+  const { zoneDue } = await import('../src/runner/secretzones.js');
+  localStorage.removeItem('patpat.secretZones');
+  ok('reach: the first secret zone comes at chapter 2 from the second run, never in the first nor in a duel', zoneDue({ depth: 1, seed: 5 }).n === 2 && zoneDue({ depth: 0, seed: 5 })?.n !== 2 && zoneDue({ depth: 3, seed: 5, duel: {} })?.n !== 2);
+}
+
+// ---------- a train never rolls onto a one-lane stretch ----------
+{
+  const { Obstacles } = await import('../src/runner/obstacles.js');
+  const room = (lane) => Obstacles.prototype._trainRoom.call({ track: { speedAt: () => 20, genEnd: 500, supportAt: (s, u) => (s > 200 && s < 230 && u !== 0 ? -Infinity : 0) } }, 260, lane);
+  ok('train: not down the only lane of a one-lane stretch, fine beside it', room(1) === false && room(0) === true);
+}
+
 // ---------- junction turn: timing tiers and the 120 ms buffer ----------
 function junction(f, { secBefore = 0 } = {}) {
   const h = make({ seed: 778, forks: false }), r = h.runner;      // (without forks the first plain corner comes at ~700 m)
