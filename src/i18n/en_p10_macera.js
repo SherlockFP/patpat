@@ -24,4 +24,5 @@ export const words = {
   'Disko: ritimle sallanan engellerden sıyrıl!': 'Disco: slip past what swings to the beat!',
   'Piksel yağıyor: kırmızı daireden kaç!': 'Pixels are falling: stay off the red circle!',
   'Kül yağmuru: görüş kısa, gök taş döküyor!': 'Ash fall: short sight and rocks from the sky!',
+  'ŞİMDİ ZIPLA!': 'JUMP NOW!', 'ZIPLA VE ÇAK!': 'JUMP AND SLAM!', 'ŞİMDİ EĞİL!': 'DUCK NOW!', 'KUSURSUZ ZAFER!': 'FLAWLESS WIN!',
 };
