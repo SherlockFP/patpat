@@ -552,6 +552,15 @@ M.advance(0.1);
 music.start('snow', 100);
 ok(bus.gain.events.at(-1).v === 0.34 && bus.gain.events.at(-1).t === M.currentTime, 'restarting during a hit immediately releases the dip');
 
+// ---- 10b. a road stretch can ask for tension or rest; it expires by itself
+music.setIntensity(0.6);
+music.mood('calm', 4);
+ok(near(music.bus.k, 0.35, 1e-9), 'calm holds the layers back');
+music.mood('tense', 4);
+ok(near(music.bus.k, 0.97, 1e-9), 'tense brings every layer in');
+music.mood('calm', 0);
+ok(near(music.bus.k, 0.6, 1e-9), 'an expired mood gives the runner value back');
+
 // Follow the actual runner sequence. Count gain events on the path from the
 // music bus to the output: merely creating notes behind a closed gate is silent.
 const lp = bus.out[0], deathGate = lp.out[0].out[0];
