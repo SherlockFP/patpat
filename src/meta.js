@@ -1377,7 +1377,7 @@ export function village(ms) {
   const slots = V.levels.map((level, id) => ({ id, level, unlock: SLOT_LV[id], open: current >= SLOT_LV[id] || level > 0, cost: BUILD_COSTS[level] ?? null, perk: perkOf(id, level) }));
   const daily = V.levels.reduce((sum, l, i) => sum + (i ? l * 4 : hallTax(l)), 20) + Object.keys(V.trophies).length * 5;
   const today = dateKey(ms), days = V.last ? Math.max(0, Math.min(3, dayDiff(V.last, today))) : 1;   // up to 3 days wait to be collected
-  return { slots, trophies: { ...V.trophies }, joys: VILLAGE_JOYS.filter((j) => V.wish >= j.at).length, daily, coins: daily * Math.max(1, days), last: V.last, available: days > 0 };
+  return { slots, trophies: { ...V.trophies }, joys: VILLAGE_JOYS.filter((j) => V.wish >= j.at).length, wish: V.wish, daily, coins: daily * Math.max(1, days), last: V.last, available: days > 0 };
 }
 export function buyVillage(slot) {
   const s = village().slots[slot];

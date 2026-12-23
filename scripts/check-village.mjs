@@ -101,6 +101,48 @@ ok([0, 1, 2, 3, 4, 5].map(buyTier).join() === '0,1,2,2,3,3' && growTier(0, 1) ==
   m.flush();
   ok(save.coins - w0 === DUEL_CAP * DUEL_PAY + DUEL_WIN && JSON.stringify(JSON.parse(db.get('freemon.meta.v1')).st) === st0, `duels pay ${save.coins - w0} with the daily cap and move no run stat`);
   ok((await fresh('wishC')).meta.villageGoal().n === 3, 'the count survives a reload');
+  {   // a claim made anywhere reaches the village on its next frames
+    db.clear(); db.set('freemon.meta.v1', JSON.stringify({ v: 1, xp: 1e5, village: { wish: 2 } }));
+    const x = await fresh('wishD'); x.meta.dailyTasks();
+    const d = JSON.parse(db.get('patpat.dtask.v1')); d.t[0].v = 1e9; db.set('patpat.dtask.v1', JSON.stringify(d));
+    const y = await fresh('wishE'), v = new Village(lib, mat);
+    v.build(villageState(y.meta, y.meta.levelInfo()));
+    const n = v.plan.items.length;
+    y.meta.claimDailyTask(0);
+    v.life = { update() {}, setPlan() {}, pick() {}, dispose() {}, cheer() {} };
+    v.update(0.6, null);
+    ok(v.plan.items.length > n && v.wishes[0].claimed, 'a claim redraws the wishes and the new decoration without a reload');
+    v.dispose();
+  }
+}
+
+// ---- the wishes' decorations, measured with the browser's models: sensible sizes, on the ground, clear of the buildings and the villagers' walks
+{
+  const K = await import('./node-kits.mjs');
+  await K.loadTownKits();
+  const THREE = await import('three');
+  const { streetX } = await import('../src/villagebuild.js');
+  const { WALK } = await import('../src/villagelife.js');
+  const v = new Village(await K.browserLib(), mat);
+  const P = villagePlan({ levels: Array(BUY_N).fill(5), open: Array(BUY_N).fill(true), cost: [], unlock: [], trophies: {}, level: 100, joys: 10 }, (n) => !!v.def(n));
+  const box = (it) => { const g = v.def(it.type).geometry; if (!g.boundingBox) g.computeBoundingBox(); return g.boundingBox.clone().applyMatrix4(v.matrixOf(it, v.def(it.type))); };
+  const meet = (a, b) => a.min.x < b.max.x && a.max.x > b.min.x && a.min.z < b.max.z && a.max.z > b.min.z;
+  const decor = P.items.filter((i) => /^j/.test(i.tag)), houses = P.items.filter((i) => /^s\d/.test(i.tag) && i.type !== 'plot').map(box);
+  const lots = P.slots.map((s) => new THREE.Box3(new THREE.Vector3(s.x - s.w / 2, 0, s.z - s.w / 2), new THREE.Vector3(s.x + s.w / 2, 1, s.z + s.w / 2)));
+  const bad = [];
+  for (const it of decor) {
+    const b = box(it), size = b.getSize(new THREE.Vector3()), far = -it.z >= 60, name = it.tag + ':' + it.type;
+    if (Math.max(size.x, size.z) > (far ? 17 : 3) || size.y > (far ? 17 : 2.8)) bad.push(name + ' too big ' + size.toArray().map((n) => n.toFixed(1)));
+    if (Math.abs(b.min.y - it.y) > 0.15) bad.push(name + ' floats');
+    if ([...houses, ...lots].some((h) => meet(b, h))) bad.push(name + ' covers a building or its lot ' + it.x + ',' + (-it.z) + ' ' + [...houses, ...lots].filter((h) => meet(b, h)).map((h) => [h.min.x, h.max.x, -h.max.z, -h.min.z].map((n) => n.toFixed(1))).join(' '));
+    if (!far && b.min.x < streetX(-it.z) && b.max.x > streetX(-it.z)) bad.push(name + ' stands in the middle of the street');
+    for (const [, x, d, rx, rd] of WALK) for (let a = 0; a < 6.3; a += 0.2) {   // (the same loop as villagelife.update)
+      const pd = d + Math.sin(a) * rd, px = x + Math.cos(a) * rx + (d > 9 ? streetX(pd) * 0.3 : 0);
+      if (px > b.min.x && px < b.max.x && -pd > b.min.z && -pd < b.max.z) { bad.push(name + ' in a walk ' + x + ',' + d); a = 7; }
+    }
+  }
+  ok(decor.length >= 18 && !bad.length, `${decor.length} decorations fit: ${bad.join('; ') || 'ok'}`);
+  v.dispose();
 }
 
 console.log(fails ? `check-village: ${fails} failed` : 'check-village: all ok');

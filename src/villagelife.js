@@ -10,7 +10,7 @@ const TYPES = [   // kit model, built-in fallback, height in metres
   ['villager_mail', 'skier', 1.1], ['critter_penguin', 'penguin', 0.7], ['critter_arcticfox', 'rabbit', 0.55],
 ];
 // [type, x, d, loop radius x, loop radius d, radians / s]; the first four are always there, two more per four buildings
-const WALK = [
+export const WALK = [
   [2, 2.0, 6.4, 0.45, 0.7, 0.8], [1, 3.1, 4.3, 0.12, 0.25, 0.5], [4, -2.3, 8, 0.6, 1.1, 0.6], [0, -3.2, 15, 0.9, 2.4, 0.42],
   [3, 1.2, 19, 0.8, 3.5, 0.36], [5, -3.4, 6.6, 0.4, 0.9, 1.1], [1, 2.6, 25, 1.6, 2, 0.3], [2, -1.4, 31, 2.4, 1.6, 0.55],
   [0, 1.6, 36, 1.8, 2.6, 0.33], [4, 2.8, 15.5, 0.5, 1.4, 0.7], [3, -2.2, 44, 2.4, 3, 0.28], [5, 3.4, 34, 1.2, 1.2, 0.9],

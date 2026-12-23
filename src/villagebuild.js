@@ -38,17 +38,17 @@ const TROPHY_POS = Array.from({ length: TROPHY_N }, (_, i) => [(i < 4 ? -1 : 1) 
 const PLAZA_BASE = [2.4, 30];   // the statue base: the plaza's centrepiece waits there
 
 // what the villagers' granted wishes add, one group per meta VILLAGE_JOYS row: [alternatives, x, d, put options] (inside a phone's view: |x| <= 0.27 (d + 7))
-const DECOR = [
-  [[['bench', 'sled'], 3.3, 5.6, { w: 1.3 }]],
+export const DECOR = [
+  [[['bench', 'sled'], 3.6, 5.8, { h: 0.7 }]],
   [[D.man, -3, 9.6, { h: 1.3 }], [D.man, -3.9, 10.4, { h: 1.0 }], [D.man, -2.3, 10.6, { h: 0.7 }]],
-  [[['sled'], 2.9, 11.6, { w: 1.3, yaw: 0.6 }], [['sled'], 4.2, 12.6, { w: 1.3, yaw: -0.4 }]],
-  [[['gift'], -1.9, 12.4, { h: 0.9 }], [['gift'], -2.7, 12.9, { h: 0.6 }], [['gift'], -1.5, 13.3, { h: 0.6 }]],
-  [[['penguin'], 1.7, 8.2, { h: 0.9 }], [['penguin'], 2.5, 8.8, { h: 0.7 }], [['penguin'], 3.2, 8.3, { h: 0.55 }]],
-  [[['snowmobile', 'sled'], -5.6, 19, { w: 2.2, yaw: 0.9 }], [['snowmobile', 'sled'], -5.2, 22, { w: 2.2, yaw: 0.7 }]],
-  [[D.stall, 3.6, 31, { w: 2.8 }], [D.stall, -3.6, 27, { w: 2.8 }], [['gift'], 2.2, 29, { h: 1 }]],
+  [[['sled'], 4, 11.8, { h: 0.28, yaw: 0.6 }], [['sled'], 4.4, 14.4, { h: 0.28, yaw: -0.4 }]],
+  [[['gift'], -1.4, 13.4, { h: 0.9 }], [['gift'], -0.6, 13.9, { h: 0.6 }], [['gift'], -0.5, 13, { h: 0.6 }]],
+  [[['penguin'], -1.1, 11.4, { h: 0.9 }], [['penguin'], -0.5, 11.9, { h: 0.7 }], [['penguin'], 0, 11.2, { h: 0.55 }]],
+  [[['snowmobile', 'sled'], -5.6, 19.6, { h: 0.8, yaw: 0.9 }], [['snowmobile', 'sled'], -2.9, 20, { h: 0.8, yaw: 0.7 }]],
+  [[D.stall, 4, 29, { w: 2.4 }], [D.stall, -3.4, 34.6, { w: 2.4 }]],
   [[['ferris_wheel', 'radio_tower'], -13, 74, { h: 17, yaw: 0 }]],
-  [[['wind_turbine', 'radio_tower'], 17, 72, { h: 16, yaw: 0 }]],
-  [[D.man, -0.4, 66, { h: 11, yaw: 0 }]],
+  [[['wind_turbine', 'radio_tower'], 23, 79, { h: 16, yaw: 0 }]],
+  [[D.man, -23, 78, { h: 10, yaw: 0.3 }]],
 ];
 
 /** The diorama for a village state: { levels[8], trophies {1..8:1}, level (player), open[8], cost[8], unlock[8] }. has(name) says if a type exists. */
