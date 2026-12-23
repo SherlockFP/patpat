@@ -750,7 +750,8 @@ async function startEndless(level = null, opts = {}) {
   refreshSkin();
   zones?.tick(null, 0);      // GİZLİ BÖLGE: a retry mid-zone restores before start() disposes the old run
   G.lastRun = null;
-  runner.start(undefined, level, { retry: !!opts.retry, startChapter: opts.startChapter | 0, duel: opts.duel });
+  runner.start(level || opts.duel ? undefined : warmSeed, level, { retry: !!opts.retry, startChapter: opts.startChapter | 0, duel: opts.duel });
+  if (!level && !opts.duel) warmSeed = undefined;
   if (!prewarmed) { prewarmed = true; fx.prewarm?.(renderer, scene, camera); }   // compile the streak shader before the first fast frame (the 383 ms hitch)
 }
 let prewarmed = false;
@@ -766,6 +767,29 @@ ui.hooks = {
   levelUp: () => { try { if (meta.pendingLevelUps().length) { fx?.levelUp?.(ball.group.position); menus.openLevelUp(); } } catch { /* optional */ } },
 };
 let debugNoTut = false;
+
+let warmSeed;   // the first endless run takes the warm-up's seed: same road, same materials, nothing left to link
+// The first Rush run of a session linked ~30 shaders on the tap. After 2 s of quiet menu they are built ahead, one step per idle period; any touch stops it.
+function warmRush() {
+  let stopped = false, w = null;
+  const stop = () => { stopped = true; w?.dispose(); w = null; };
+  const idle = () => new Promise((r) => (window.requestIdleCallback || ((f) => setTimeout(f, 50)))(r, { timeout: 500 }));
+  for (const e of ['pointerdown', 'keydown']) window.addEventListener(e, stop, { once: true, capture: true });
+  setTimeout(async () => {
+    try {
+      if (stopped || G.state !== 'menu' || runner) return;
+      const [{ rushWarmSteps }] = await Promise.all([import('./warm.js'), loadEndless(), modelsP]);
+      await kitsFor('rush');
+      if (stopped || G.state !== 'menu' || runner) return;
+      w = rushWarmSteps({ Runner, music, renderer, camera, lib, propMat, platform, pin: pinPrograms, world: groundless, save, seed: (warmSeed = (Math.random() * 1e9) | 0 || 1) });
+      for (const step of w.steps) {
+        let more = true;
+        while (more) { await idle(); if (stopped || G.state !== 'menu') return stop(); more = step() === true; }
+      }
+    } catch (e) { console.warn('[warm]', e); }
+    stop();
+  }, 2000);
+}
 
 function leaveEndless() {
   endDuel();
@@ -2390,6 +2414,7 @@ async function boot() {
     } catch (e) { console.warn('[boot] compileAsync', e); }
     if (DEBUG) console.log(`[boot] programs before compile ${p0}, after ${renderer.info.programs?.length ?? 0}`);
     lift();
+    if (!direct || params.has('warm')) warmRush();
   }
   if (!ftueNew) loadRules().catch(() => {});
   // the runner chunk (then the kits of the slope modes) is prefetched on the first touch after the models (most touches lead to OYNA; a look-only visit downloads nothing more)
