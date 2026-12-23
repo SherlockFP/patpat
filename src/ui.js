@@ -623,6 +623,7 @@ export class UI {
       if (st && st.place) lines.push(`${tr('Geçen hafta')} #${st.place}: +${fmtN(st.coins)} ❄️`);
       det += lines.map((x) => `<div class="rx-line rx-pg2">${x}</div>`).join('');
     }
+    if (p && p.route && p.route.length > 1) det += `<div class="rn-road">${tr('ROTAN')} <span>${p.route.slice(-9).join('›')}</span></div>`;   // the places this run went through
     if (p && p.synergies) det += `<div class="rx-line">${tr('SİNERJİ:')} ${p.synergies.map((x) => tr(x)).join(' · ')}</div>`;
     const dly = p && p.daily;
     let shareTxt = '';
@@ -657,7 +658,6 @@ export class UI {
       const toGo = pg.lad.to >= MAX_TIER ? 0 : TIER_AT[pg.lad.to] - bestNow;
       html = `<div class="rx-lad${pg.lad.up ? ' up' : ''}" style="--lc:${col}"><span class="lb">${li ? li.icon + ' ' + UP(lgName(li)) : '❄️ ' + UP(tr('SIRA YOK'))}</span><span class="lp">${ladPips(bestNow, pg.lad.to)}</span>${toGo > 0 && !(near && near.k === 'ladder') ? `<small>${tr(fmtN(toGo) + ' kaldı')}</small>` : ''}</div>` + html;
     }
-    if (p && p.route && p.route.length > 1) html = `<div class="rn-road">${tr('ROTAN')} <span>${p.route.slice(-9).join('›')}</span></div>` + html;      // the places this run went through
     if (p && p.nearest) html = `<div class="rn-near"><b>${p.nearest.text}</b><div><i style="width:${Math.round(clamp01(p.nearest.frac) * 100)}%"></i></div></div>` + html;      // the ONE thing this run nearly reached (runner.css)
     this._pillHome(); ex.innerHTML = html;
     { const box = this.el.toastSoft, lad = ex.querySelector('.rx-lad'); box.classList.add('res', 'inres'); if (lad) lad.after(box); else ex.insertBefore(box, ex.firstChild); }   // the quest pill: one row after the league bar
@@ -700,7 +700,7 @@ export class UI {
     }
     this._recReveal = hold ? () => { this.el.resBadge.classList.remove('hidden'); this.el.resTons.textContent = gap; } : null;
     this.el.resTons.classList.toggle('dl', pg && !rl.rec ? !!nearTxt : !!rl.delta && rl.delta[0] !== '+');
-    const noMission = !showMs && pg && nearTxt && p.nextGoalKind === 'mission';   // (until missions are back the near line is the one goal)
+    const noMission = p.nextGoalKind === 'mission' && (!!p.nearest || (!showMs && pg && !!nearTxt));   // (one goal: the near bar or line wins over the mission line)
     const sub = mChip || (noMission && !rl.rec) ? '' : pg && rl.rec ? nearTxt : tr(rl.goal);
     this.el.resSub.textContent = sub && !(pg && rl.rec) && p.nextGoalKind === 'mission' && rl.goal === p.nextGoalText ? `${tr('SIRADAKİ GÖREV:')} ${sub}` : sub;
     this.el.resSub.classList.remove('chip');

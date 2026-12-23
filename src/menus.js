@@ -1019,6 +1019,15 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
   // ---------------------------------------------------------------------------------------------- daily tasks + records
 
   const fmtLeft = (ms) => { const m = Math.max(0, Math.ceil(ms / 60000)); return `${Math.floor(m / 60)} sa ${m % 60} dk`; };
+  function claimTask(i) {
+    const g = meta.claimDailyTask(i);
+    if (!g) return false;
+    sfx('reward');
+    try { cb.onReward?.('daily', g); } catch { /* ignore */ }
+    cb.onVillage?.();
+    if (mainOpen) updateMain();
+    return true;
+  }
   function openDailyTasks() {
     const p = openPanel({ id: 'dtasks', title: 'GÜNLÜK GÖREVLER', pills: ['coins', 'crystals'] });
     function render() {
@@ -1038,11 +1047,8 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
         if (t.claimed) r.appendChild(el('div', 'fm-ok', '✓'));
         else if (t.done) {
           r.appendChild(button('fm-btn sm glow', 'AL', () => {
-            const g = meta.claimDailyTask(t.i);
-            if (!g) { sfx('error'); return; }
-            sfx('reward'); p.refreshPills(true);
-            if (cb.onReward) { try { cb.onReward('daily', g); } catch { /* ignore */ } }
-            render(); if (mainOpen) updateMain();
+            if (!claimTask(t.i)) { sfx('error'); return; }
+            p.refreshPills(true); render();
           }));
         }
         p.list.appendChild(r);
@@ -1389,6 +1395,18 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
       });
       if (!v.available) col.disabled = true;
       p.list.appendChild(col);
+      const vg = meta.villageGoal?.();   // the village's wishes: today's tasks, spoken by the villagers
+      if (vg) {
+        p.list.appendChild(el('div', 'fm-sec', 'KÖY DİLEKLERİ'));
+        const bar = el('div', 'fm-bar'), fill = el('i');
+        setCss(fill, '--p', `${vg.next ? Math.round((vg.n / vg.next.at) * 100) : 100}%`);
+        bar.appendChild(fill);
+        add(p.list, el('div', 'fm-note', vg.next ? `${vg.n}/${vg.next.at} ${tr('dilek')} → ${tr(vg.next.name)}` : 'Köy tamam!'), bar);
+        for (const t of meta.dailyTasks().tasks) {
+          const right = t.claimed ? el('div', 'fm-ok', '✓') : t.done ? button('fm-btn sm glow', 'AL', () => { if (claimTask(t.i)) { p.refreshPills(true); draw(); } else sfx('error'); }) : null;
+          add(p.list, add(el('div', 'fm-row'), el('div', 'fm-aico', t.icon), add(el('div', 'fm-amid'), el('div', 'fm-an', t.text), el('div', 'fm-ad', t.goal > 1 ? `${fmt(t.value)}/${fmt(t.goal)}` : (t.done ? '1/1' : '0/1'))), right));
+        }
+      }
       p.list.appendChild(button('fm-btn blue', '📖 ALBÜM', () => { sfx('open'); closePanel(true); cb.onAlbum?.(); }));
       p.list.appendChild(el('div', 'fm-sec', 'BİNALAR'));
       for (const x of v.slots) {
@@ -1435,6 +1453,7 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
   function villageTap(hit) {
     if (!hit) return false;
     sfx('click');
+    if (hit.kind === 'villager' && hit.claim != null) claimTask(hit.claim);
     if (hit.kind === 'villager') return true;   // (the village answers with a wave and a line)
     if (hit.kind === 'trophy') { trophyToast(hit.w); return true; }
     if (hit.buy) openVillage(hit.id);
