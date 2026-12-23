@@ -17,7 +17,10 @@ try {
     await c.route(/^(?!http:\/\/127\.0\.0\.1)/, (r) => r.abort());
     await c.addInitScript(() => {
       localStorage.setItem('patpat.ftue', '1'); window.__link = 0;
-      const P = WebGL2RenderingContext.prototype, l = P.linkProgram; P.linkProgram = function (p) { window.__link++; return l.apply(this, arguments); };
+      const P = WebGL2RenderingContext.prototype, l = P.linkProgram, ss = P.shaderSource, at = P.attachShader; window.__src = [];
+      P.shaderSource = function (s, x) { s.__x = x; return ss.apply(this, arguments); };
+      P.attachShader = function (p, s) { (p.__s ||= []).push(s.__x); return at.apply(this, arguments); };
+      P.linkProgram = function (p) { window.__link++; window.__src.push(p.__s.join('\n')); return l.apply(this, arguments); };
     });
     const p = await c.newPage(), errors = [];
     p.on('pageerror', (e) => errors.push(e.message));
@@ -30,9 +33,12 @@ try {
     await p.waitForTimeout(6000);
     const more = (await p.evaluate(() => window.__link)) - n;
     console.log(`${mode}: ${more} programs linked after the tap (bar ${max})`);
-    assert.ok(more <= max, mode + ': too many shaders linked after the tap');
+    if (more > max) {   // name what was missed: material type and the switches that pick its variant
+      process.exitCode = 1;
+      console.log('FAIL ' + mode, await p.evaluate((n) => window.__src.slice(n).map((s) => (s.match(/#define SHADER_TYPE (\S*)/)?.[1]) + ' ' + ['USE_INSTANCING', 'USE_INSTANCING_COLOR', 'USE_COLOR_ALPHA', 'USE_MAP', 'USE_SKINNING', 'CIG_SNOW', 'CIG_KIT', 'DOUBLE_SIDED', 'FLIP_SIDED', 'FLAT_SHADED', 'USE_FOG', 'OPAQUE'].filter((d) => new RegExp('#define ' + d + '\\b').test(s)).join(',') + (/uNcOn > 0/.test(s) ? ' nearcut' : '') + (/uHzRim/.test(s) ? ' rim' : '')), n));
+    }
     assert.deepEqual(errors, []);
     await c.close();
   }
-  console.log('check-warm: all ok');
+  console.log(process.exitCode ? 'check-warm: FAILED' : 'check-warm: all ok');
 } finally { await b?.close(); try { process.kill(-srv.pid); } catch { /* gone */ } }

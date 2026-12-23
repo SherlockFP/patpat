@@ -43,7 +43,12 @@ export function rushWarmSteps({ Runner, music, renderer, camera, lib, propMat, p
     return () => quietly(music, () => {
       if (!todo) { before?.(); todo = []; scene.traverse((o) => { if (o.material) todo.push(o); }); run.env?.warmBackdrop?.(renderer, cam, scene); }
       const t = performance.now();
-      while (todo.length && performance.now() - t < 8) renderer.compile(todo.pop(), cam, scene);
+      while (todo.length && performance.now() - t < 8) {
+        const o = todo.pop();
+        renderer.compile(o, cam, scene);
+        // an instanced type gets its colours when the first one is placed, which changes the program: link that one too
+        if (o.isInstancedMesh && !o.instanceColor) { o.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(3), 3); renderer.compile(o, cam, scene); o.instanceColor = null; }
+      }
       pin();
       return todo.length > 0;
     });
