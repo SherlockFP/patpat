@@ -2,9 +2,9 @@
 // fleeing golden ball). Winning it buys MID_TOWN_SECS more seconds of town. Nothing to hit, nothing lost by ignoring it.
 export const MID_TOWN_SECS = 3, MID_RINGS = 5;
 
-// pure: where on the mountain the event runs, or null (bosses, the daily, TERS and ŞİMŞEK keep their own shape)
+// pure: where on the mountain the event runs, or null (bosses, the daily, TERS, ŞİMŞEK and the train mountains keep their own shape)
 export function midSlot(L) {
-  if (!L || L.n < 6 || L.boss || L.daily || L.ters || (L.mod && L.mod.id === 'blitz') || !L.town || L.gates.length < 2) return null;
+  if (!L || L.n < 6 || L.boss || L.daily || L.ters || (L.mod && L.mod.id === 'blitz') || L.rule === 'train' || !L.town || L.gates.length < 2) return null;
   const i = Math.max(1, Math.floor((L.gates.length - 1) / 2)), d0 = L.gates[i - 1].d + 40, len = L.gates[i].d - d0 - 40;
   return len < 120 ? null : { d0, len, kind: L.n % 2 ? 'rings' : 'runaway' };
 }
