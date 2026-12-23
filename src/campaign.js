@@ -108,17 +108,17 @@ const sec = (k, from, until) => ({ sec: { k, from, until } });   // one of Rush'
 const COURSES = {
   4: { opener: 'waves' }, 6: { opener: 'skiJump' },
   11: { corner: 320 }, 12: { opener: 'chasm' }, 13: { opener: 'skiJump', ...sec('merdiven', 340, 520) },
-  14: { opener: 'iceBridge' }, 17: { seed: 729337068 }, 18: { zone: section('coinRain', 280, 490) }, 19: { opener: 'halfpipe' },
-  21: { opener: 'helix' }, 24: { opener: 'halfpipe', ...sec('dolap', 420, 610) }, 27: { zone: section('movers') }, 28: { opener: 'tube' },
-  32: { opener: 'skiJump', ...sec('balon', 700, 880) }, 33: { seed: 1158726186 }, 34: { opener: 'chasm', ...sec('ucurum', 480, 680) }, 36: { opener: 'tube', ...sec('kanyon', 520, 720) }, 38: { seed: 3668339987 }, 39: { opener: 'helix' },
+  14: { opener: 'iceBridge' }, 16: { seed: 2722830069 }, 17: { seed: 729337068 }, 18: { zone: section('coinRain', 280, 490) }, 19: { opener: 'halfpipe' },
+  21: { opener: 'helix' }, 24: { opener: 'halfpipe', ...sec('dolap', 420, 610) }, 27: { zone: section('movers'), seed: 2300714409 }, 28: { opener: 'tube' },
+  32: { opener: 'skiJump', ...sec('balon', 700, 880), seed: 3030574769 }, 33: { seed: 2549919532 }, 34: { opener: 'chasm', ...sec('ucurum', 480, 680) }, 36: { opener: 'tube', ...sec('kanyon', 520, 720) }, 38: { seed: 3906407201 }, 39: { opener: 'helix' },
   42: { zone: section('coinRain') }, 44: { opener: 'zipline' }, 48: { zone: section('movers') },
   51: { zone: section('storm') }, 52: { zone: section('coinRain'), seed: 1013904226 }, 55: { zone: section('narrow') },
   58: { opener: 'loop' }, 59: { opener: 'zipline' },
-  61: { opener: 'iceBridge', ...sec('gol', 600, 800) }, 62: { opener: 'tube' }, 63: { opener: 'skiJump' }, 66: { opener: 'loop' },
+  61: { opener: 'iceBridge', ...sec('gol', 600, 800) }, 62: { opener: 'tube' }, 63: { opener: 'skiJump' }, 66: { opener: 'loop', seed: 3698657921 },
   67: { opener: 'corkscrew' }, 68: { opener: 'tube', zone: section('storm', 780, 1030) },
-  72: { zone: section('coinRain') }, 74: { opener: 'skiJump' }, 76: { opener: 'helix', ...sec('balon', 600, 800) },
+  72: { zone: section('coinRain'), seed: 279523057 }, 74: { opener: 'skiJump' }, 76: { opener: 'helix', ...sec('balon', 600, 800) },
   77: { opener: 'iceBridge' }, 79: { opener: 'corkscrew' },
-  81: { opener: 'loop' }, 83: { zone: section('narrow') }, 85: { zone: section('lasers', 420, 810) },
+  81: { opener: 'loop', seed: 1593271705 }, 83: { zone: section('narrow') }, 85: { zone: section('lasers', 420, 810) },
   86: { opener: 'corkscrew' }, 88: { zone: section('movers') }, 89: { zone: section('lasers', 870, 1250), seed: 2654435761 },
   91: { opener: 'chasm' }, 92: { zone: section('storm') }, 94: { opener: 'skiJump', ...sec('bosluk', 700, 900) },
   95: { opener: 'iceBridge' }, 96: { opener: 'zipline' }, 97: { opener: 'corkscrew', zone: section('storm', 860, 1170) },
@@ -229,8 +229,9 @@ function build() {
       : Math.round((lerp(532, 2500, t) * (0.94 + 0.1 * u)) / 10) * 10;
     const hardness = early
       ? Math.round((0.55 + 0.3 * ((id - 1) / (LEVELS_PER_ACT - 1)) + (boss ? 0.05 : 0)) * 100) / 100
-      : Math.round(Math.max(0.7, Math.min(1.8, lerp(0.7, 1.8, t) + 0.06 * (u - 0.5) + (boss ? 0.05 : 0))) * 100) / 100;
-    const startTier = id <= 20 ? 1 : act >= 3 && idx === 7 ? 2 : 0;
+      : Math.round(Math.max(0.7, Math.min(2.9, lerp(0.7, 2.75, t ** 1.6) + 0.25 * (u - 0.5) + (boss ? 0.05 : 0))) * 100) / 100;      // (gentle first half, steep last acts; each act rises and the next starts a step back)
+    // never 0: a level ball with nothing on it melted to death at the end of the 4 s grace (runner.js hungerTick) unless snow lay in the first 85 m
+    const startTier = act >= 3 && idx === 7 ? 2 : 1;
 
     const features = FEATURE_ORDER.filter((f) => FEATURE_INTRO[f] <= id);
     const A = ACTS[act - 1], T = A.then && idx >= THEN_FROM ? A.then : A;
@@ -255,6 +256,7 @@ function build() {
     out.push({
       id, act, idx, name: NAMES[act - 1][idx - 1], biome: ACTS[act - 1].biome, seed: COURSES[id]?.seed ?? seedFor(id),
       length, hardness, startTier, features, intro, course: COURSES[id] || null, rule,
+      note: INTROS[id] && own ? own[2] : undefined,      // the level's own rule, when the teaching card is taken (menus.js)
       goals, roadGoals, type, goal: fight ? fight.goal : levelGoal(type, goals),
       boss,
     });
@@ -277,7 +279,7 @@ export const BONUS = BONUS_BASE.map((baseId, i) => {
   const type = levelType(false, goals, id);
   return {
     ...b, id, bonus: true, bonusN: i + 1, after: baseId, name: `Gizli Rota ${i + 1}`, boss: false, seed: seedFor(id * 7 + 13),
-    length: Math.round((b.length * 1.15) / 10) * 10, hardness: Math.round(Math.min(2.2, b.hardness * 1.3 + 0.1) * 100) / 100, startTier: 0,
+    length: Math.round((b.length * 1.15) / 10) * 10, hardness: Math.round(Math.min(2.2, b.hardness * 1.3 + 0.1) * 100) / 100, startTier: 1,
     course: COURSES[id], rule: PLAIN.has(id) ? null : b.rule, intro: null, goals, type, goal: levelGoal(type, goals),
   };
 });

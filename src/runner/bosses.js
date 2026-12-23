@@ -84,7 +84,8 @@ export class BossFight {
     this.r = r; this.id = boss.id; this.def = FIGHTS[boss.id];
     this.hard = lv.idx === 5;                 // the level-5 form: fewer waves, closer together, faster
     this.warn = this.hard ? WARN : WARN + 0.2;
-    this.gapT = this.hard ? 1.55 : 1.9;
+    this.cut = lv.act === 1 ? (this.hard ? 3 : 2) : this.hard ? 2 : 0;      // waves left out of each phase (the first act's boss is short)
+    this.gapT = (this.hard ? 1.55 : 1.9) + (lv.act === 1 ? 0.6 : 0);
     this.hp = 3; this.hearts = 3; this.phase = 0; this.wave = 0; this.state = 'wait'; this.t = 0; this.time = 0;
     this.rel = AHEAD; this.u = 0; this.y = 0; this.lane = 1; this.air = false; this.slam = false; this.flash = 0; this.arm = 0; this.shake = 0;
     this.rng = lv.seed >>> 0; this.minWarn = Infinity; this.misses = 0; this.hits = 0; this.counters = 0;
@@ -276,7 +277,7 @@ export class BossFight {
   miss() {
     const n = this.def.phases[this.phase].length;
     this.misses++; this.say('KAÇIRDIN!', 1.2); this.from = this.rel; this.go('stagger');
-    this.wave = Math.max(0, (this.hard ? n - 2 : n) - 2);
+    this.wave = Math.max(0, n - this.cut - 2);
     this.def.end?.(this);
   }
 
@@ -309,7 +310,7 @@ export class BossFight {
       if (k === 1 && !this.landed) { this.landed = true; r.trauma = 1; r.ctx.audio.crash?.(0.8); r.ctx.platform.haptic('heavy'); this.burstAt(this.rel, this.u, 0.3, 20); r.roar?.(false); }
       if (this.t > 2.4) { this.go('attack'); this.next = 0.2; }
     } else if (this.state === 'attack') {
-      const waves = D.phases[this.phase], count = this.hard ? waves.length - 2 : waves.length;
+      const waves = D.phases[this.phase], count = waves.length - this.cut;
       const charging = this.haz.some((h) => h.kind === 'charge');
       if ((this.next -= dt) <= 0 && !charging) {
         if (this.wave < count) { this.next = this.gapT + (this.attack(waves[this.wave++]) || 0); }
