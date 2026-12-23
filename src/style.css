@@ -1704,3 +1704,6 @@ body:has(.cmb.on) #cig-lv .cgl.zn, body.crush .cmb, body.crush #cig-banner, body
 /* short screens: the result card never runs under TEKRAR (it scrolls if it must) and drops its tip line on laptops */
 #result.rr .res-mid { overflow-y: auto; justify-content: safe center; }
 @media (min-aspect-ratio: 4/3) and (max-height: 800px) { #result.rr { gap: 4px; } #result.rr .res-extra { gap: 4px; margin-bottom: 0; } #result.rr .res-extra .rx-dim { display: none; } #result.rr #btn-retry { padding: 11px 0; font-size: 28px; } #result.rr .res-actions { gap: 7px; } #result.rr .res-pct { font-size: 56px; } }
+
+/* a big desktop window: the result column was a sixth of the screen wide; the same layout, a quarter larger */
+@media (min-width: 1200px) and (min-height: 900px) { #result > .res-top, #result > .res-mid, #result > .res-actions { zoom: 1.25; } }

@@ -25,7 +25,7 @@ module.exports = function probe() {
     if (gone) continue;
     if (r.right <= 0 || r.left >= W) continue;   // (a whole page to the side: the next act of a swipe strip)
     if (cut) out.push('CUT ' + name(e));
-    if (r.left < -2 || r.right > W + 2 || r.top < -2 || r.bottom > H + 2) out.push('OFF ' + name(e));
+    if (!e.closest('.fm-toast') && (r.left < -2 || r.right > W + 2 || r.top < -2 || r.bottom > H + 2)) out.push('OFF ' + name(e));   // (toasts slide in from outside)
     // only text the player can really see: the box's centre must hit the element (or something inside it)
     const hit = document.elementFromPoint(Math.min(W - 1, Math.max(0, r.x + r.width / 2)), Math.min(H - 1, Math.max(0, r.y + r.height / 2)));
     if (hit && !(e.contains(hit) || hit.contains(e))) continue;
