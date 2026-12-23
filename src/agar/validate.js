@@ -55,6 +55,11 @@ function codeOf(k) {
 // shortcut: a 32-bit FNV of the rejoin token, enough to stop one room member taking another's ball by accident; use SHA-256 if balls are ever worth stealing
 export const rkHash = (rk) => { let h = 2166136261; for (let i = 0; i < rk.length; i++) h = Math.imul(h ^ rk.charCodeAt(i), 16777619); return h | 0; };
 const RK = /^[A-Za-z0-9]{8,32}$/;
+const fnv = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
+/** what a call carries instead of the target's nickname */
+export const nickTag = (nick) => String(fnv(nickKey(nick)));
+/** a call's room code, readable only by somebody who knows the target's nickname (-1 undoes it); strangers in the lobby hear every call */
+export const maskCode = (code, to, from, sign = 1) => Array.from(code, (c, i) => CHARS[(CHARS.indexOf(c) + sign * (fnv(nickKey(to) + '\n' + from + i) % 32) + 32) % 32]).join('');
 /** "come and play": sent to everybody in the lobby, shown only to the player with that nickname. Returns a clean record or null. */
 export function vCall(d) {
   if (!d || typeof d !== 'object' || typeof d.code !== 'string' || !CODE_RE.test(d.code)) return null;
@@ -79,7 +84,7 @@ export function vHostMsg(d) {
       if (l > 1) { x /= l; z /= l; }
       return { t: 'i', x, z, m: m < 0 ? 0 : m > 1 ? 1 : m };
     }
-    case 'b': case 's': case 'e': case 'respawn': case 'bye': return { t: d.t };
+    case 'b': case 's': case 'e': case 'respawn': case 'bye': case 'again': return { t: d.t };
     case 'chat': return isI(d.q, 0, QUICK_CHAT.length - 1) ? { t: 'chat', x: QUICK_CHAT[d.q] } : null;
     default: return null;
   }
@@ -168,6 +173,21 @@ export function vClientMsg(d, st) {
       if (!isI(d.i, 0, LIM.NOWN - 1) || !isI(d.c, 0, 0xffffff)) return false;
       d.n = cleanName(d.n); d.h = d.h ? 1 : 0; d.sk = cleanId(d.sk); d.tr = cleanId(d.tr); return true;
     case 'dead': d.k = cleanName(d.k, ''); return true;
+    case 'm': return vMatch(d);
+    default: return false;
+  }
+}
+
+/** the online match: clock, end, new round, my own swallow */
+export function vMatch(d) {
+  switch (d.k) {
+    case 'clk': d.tm = d.tm ? 1 : 0; return isI(d.s, 0, 3600);
+    case 'end':
+      if (!isI(d.r, 1, LIM.NOWN) || !isI(d.s, 1, 60) || !isA(d.pod, 3)) return false;
+      for (const p of d.pod) { if (!p || typeof p !== 'object' || !isN(p.m, 0, 1e9)) return false; p.n = cleanName(p.n); p.h = p.h ? 1 : 0; p.y = p.y ? 1 : 0; }
+      return true;
+    case 'new': return true;
+    case 'ate': d.n = cleanName(d.n, ''); return !!d.n && isN(d.g, 0, LIM.MAXM);
     default: return false;
   }
 }

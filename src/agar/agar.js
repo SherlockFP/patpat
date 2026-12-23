@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { VERSION, MAX_HUMANS, NET_LOCAL, pickRival } from './proto.js';
-import { LIM, QUICK_CHAT, cleanText, cleanName, nickKey, pairCode, nextCode, rkHash } from './validate.js';
+import { LIM, QUICK_CHAT, cleanText, cleanName, nickKey, pairCode, nickTag, maskCode, nextCode, rkHash } from './validate.js';
 import { Terrain, NICE, NDEEP, NRAMP, NPAD, PAD_R, PAD_T, PAD_CD } from './terrain.js';
 import { generateNames, BOT_CHAT, RIVALS } from './names.js';
 import { Town } from './town.js';
@@ -61,6 +61,8 @@ const CURRENT = 0.4, FLOW_CAP = 1.35; // BOĞAZ current / KÜRE tilt: share of a
 const TIP_KEY = 'patpat.agar.tip';
 const BEST_KEY = 'patpat.agar.best', XP_KEY = 'patpat.agar.xp', NICK_KEY = 'patpat.agar.nick';
 const FRIENDS_KEY = 'patpat.agar.friends';
+const END_S = 15; // online: how long the podium stays before the next round starts by itself
+const streakBonus = (mass, n) => Math.min(600, Math.round(mass * 0.05 * (n - 1)) + 4 * n);
 const SEARCH_MS = 7000, MERGE_MS = 60000;   // a search looks this long for a room with people; a lonely new room keeps looking this long
 const HOLD_S = 30, IDLE_S = 30;   // a lost person's ball waits this long (a bot drives it); this long without input = gone
 const WAIT_MS = 2000, STALL_MS = 6000, AWAY_MS = 8000;   // client: say "waiting" / give the link up; host: the loop stood still so long that the others have moved on
@@ -210,7 +212,7 @@ export class AgarMode {
     this.state = 'title'; // title | lobby | play | dead
     this.mp = null; // null | 'host' | 'client'
     this.net = null;
-    this.presence = null; this._tok = 0; this.badRooms = new Set(); this.callMute = new Set(); this.privRoom = false; this.humans = 1;
+    this.presence = null; this._tok = 0; this.badRooms = new Set(); this.badPeers = new Set(); this.callMute = new Set(); this.callQuiet = 0; this.rm = null; this.privRoom = false; this.humans = 1;
     this.me = 0;
     this.time = 0;
     this.nick = (lsGet(NICK_KEY, '') || '').slice(0, 12);
@@ -274,7 +276,7 @@ export class AgarMode {
         id: i, name: '', col: 0xffffff, cr: 1, cg: 1, cb: 1, bot: true, human: null, alive: false, wasAlive: false, cellN: 0, mass: 0, cx: 0, cz: 0, lx: 0, lz: 0, maxR: 1, maxM: 0, ext: 0,
         dx: 0, dz: 1, mag: 0, ldx: 0, ldz: 1, boostT: 0, boostCd: 0, boostMul: 2.4, boostCdMax: 2.4, tire: 0, tiring: false, hadThr: false, reactT: 0, trailT: 0, splitCd: 0, shield: 0, magnet: 0, speed: 0, away: false, respawnT: 0, aiT: Math.random(), tx: 0, tz: 0, wanderT: 0, dumbT: 0,
         bc: 0, hideT: 0, burCd: 0, fleeT: 0, bur: -1, kills: 0, xpRun: 0, t0: 0, bestRank: 99, maxMass: 0, seen: 0, killer: -1, spriteName: '', pers: 0, emoteAt: -9, hid: false, side: 1, escT: 0, escX: 0, escZ: 0, stX: 0, stZ: 0, stT: 0,
-        skin: 'classic', trail: 'classic', boss: false, prot: false, key: 0, hold: 0, preyT: 0, hiT: 0, realName: '', chatAt: -9, ejCd: 0, isMeTag: null, // (all fields up front: one hidden class for every owner keeps the hot loops monomorphic)
+        skin: 'classic', trail: 'classic', boss: false, prot: false, key: 0, hold: 0, preyT: 0, hiT: 0, realName: '', chatAt: -9, ejCd: 0, isMeTag: null, lost: 0, ks: 0, kt: -99, // (all fields up front: one hidden class for every owner keeps the hot loops monomorphic)
       };
       this.owners.push(o);
     }
@@ -469,7 +471,7 @@ export class AgarMode {
       g.font = '800 30px "Trebuchet MS", system-ui, sans-serif'; // (rival names: readable on the bright snow at phone size, still quieter than your own)
       g.lineWidth = 7; g.strokeStyle = 'rgba(10,30,60,0.7)';
       const tag = this.icon(o) + name;
-      g.strokeText(tag, 128, 34, 246); g.fillStyle = 'rgba(240,248,255,0.92)'; g.fillText(tag, 128, 34, 246);
+      g.strokeText(tag, 128, 34, 246); g.fillStyle = !o.bot || o.human ? '#9dffb0' : 'rgba(240,248,255,0.92)'; g.fillText(tag, 128, 34, 246);
     }
     g.restore();
     this.tagDirty = true;
@@ -484,7 +486,7 @@ export class AgarMode {
     return Math.min(0.95, 0.35 + 0.3 * Math.max(0, 1 - above / 20) + 0.3 * Math.min(1, me.mass / 3000));
   }
   /** bots are marked as what they are */
-  icon(o) { return !o.bot || o.human || o.id === this.me || o.boss ? '' : '🤖 '; }
+  icon(o) { return o.id === this.me || o.boss ? '' : !o.bot || o.human ? '👤 ' : '🤖 '; }
   /** people other than me in the game? Chat, join and leave lines are only told then */
   peers() { return this.mp === 'client' || (this.mp === 'host' && !!this.net && this.net.clients.size > 0); }
 
@@ -853,7 +855,7 @@ export class AgarMode {
   }
   /** KRAL AVI progress (solo match only): goal k gets n more; completing pays once */
   bountyAdd(k, n) {
-    const b = this.bty; if (!b || b.done || b.k !== k || this.mp || this.matchDone) return;
+    const b = this.bty; if (!b || b.done || b.k !== k || this.matchDone) return;
     b.v += n; if (b.v < BTY[k][1]) return;
     b.done = true; this.toast('🎯 KRAL AVI TAMAM! +' + BTY_PAY + ' ❄️', 2600); this.audio?.milestone?.(4);
     try { this.save?.addCoins?.(BTY_PAY); } catch { /* ignore */ }
@@ -883,11 +885,16 @@ export class AgarMode {
     if (o.alive) {
       rank = 1;
       for (let k = 0; k < NOWN; k++) { const q = this.owners[k]; if (q !== o && q.alive && q.mass > o.mass) rank++; }
-      this.matchRank = rank; this.bank(o); o.shield = 1e9; o.mag = 0; // frozen and untouchable under the result card
     }
+    this.finishMatch(rank, this.owners.filter((q) => q.alive && !q.boss).sort((a, b) => b.mass - a.mass).slice(0, 3).map((q) => ({ n: q.name, m: q.mass, me: q === o })));
+  }
+  finishMatch(rank, podium) {
+    const o = this.owners[this.me];
+    this.matchRank = rank;
+    if (o.alive) { this.bank(o); o.shield = 1e9; o.mag = 0; } // frozen and untouchable under the result card
     this.inp.mag = 0; this.stickId = null; this.hud.stick.style.display = 'none';
-    this.matchRank = rank; this.endMass = o.alive ? o.mass : 0;
-    this.podium = this.owners.filter((q) => q.alive && !q.boss).sort((a, b) => b.mass - a.mass).slice(0, 3).map((q) => ({ n: q.name, m: q.mass, me: q === o }));
+    this.endMass = o.alive ? o.mass : 0;
+    this.podium = podium;
     const bonus = rank === 1 ? 100 : rank <= 3 ? 50 : rank <= 10 ? 25 : 0;
     this.matchBonus = bonus;
     if (bonus > 0) { this.earned = (this.earned || 0) + bonus; try { if (this.save && typeof this.save.addCoins === 'function') this.save.addCoins(bonus); } catch { /* ignore */ } }
@@ -943,10 +950,15 @@ export class AgarMode {
     const el = document.createElement('div'); el.className = 'screen ag-pause';
     el.style.cssText = 'position:absolute;inset:0;z-index:40;pointer-events:auto;background:rgba(12,28,52,.55);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)';
     el.innerHTML = '<div class="pause-card"><div class="pause-title">DURDU</div><div class="pause-stats"></div><button type="button" class="btn big">▶ DEVAM</button><div class="pause-row"><button type="button" class="btn mid alt">⌂ MENÜ</button></div></div>';
-    if (this.mp) el.querySelector('.pause-stats').textContent = 'Çevrimiçi maç sürüyor';
     const [res, menu] = el.querySelectorAll('button');
     res.addEventListener('click', (e) => { e.stopPropagation(); this.audio?.ui?.('confirm'); this.setPaused(false); });
-    menu.addEventListener('click', (e) => { e.stopPropagation(); this.audio?.ui?.('back'); this.setPaused(false); this.exit(); });
+    menu.addEventListener('click', (e) => { e.stopPropagation(); if (this.holdLeave(menu)) return; this.audio?.ui?.('back'); this.setPaused(false); this.exit(); });
+    if (this.mp && this.net) {
+      const st = el.querySelector('.pause-stats');
+      st.textContent = 'Çevrimiçi maç sürüyor';
+      const code = document.createElement('div'); code.className = 'ag-code'; code.textContent = 'Oda kodu: ' + this.net.code; st.after(code);
+      this.roomButtons(res.parentNode, res);
+    }
     for (const k of ['pointerdown', 'pointermove', 'pointerup']) el.addEventListener(k, (e) => e.stopPropagation()); // (taps on the card never steer the ball)
     this.hud.root.appendChild(el); this.pauseEl = el;
     if (this.inp) this.inp.mag = 0;
@@ -1361,6 +1373,7 @@ export class AgarMode {
         if (dx > 150 || dx < -150 || dz > 150 || dz < -150) continue;
         const d2 = dx * dx + dz * dz, rs = ca.r + cb.r;
         if (ca.o !== cb.o && this.terrain.walls && !this.terrain.los(ca.x, ca.z, cb.x, cb.z)) continue; // nothing is eaten or pulled through a wall
+        if (ca.o !== cb.o && this.allies(ca.o, cb.o)) continue;
         if (d2 >= rs * rs) { if (ca.o !== cb.o && this.mp !== 'client' && (ca.m >= 60 || cb.m >= 60)) this.suck(ca, cb, dt); continue; }
         if (ca.o === cb.o) {
           if (ca.merge > 0 || cb.merge > 0) {
@@ -1872,7 +1885,7 @@ export class AgarMode {
     this.owners[pred.o].xpRun += prey.m;
     prey.on = false;
     if (Math.abs(prey.x - this.camX) < this.camH && Math.abs(prey.z - this.camZ) < this.camH) for (let k = 0; k < 8; k++) { const G = this.gulps[k]; if (G.t < 0) { G.t = 0; G.x = prey.x; G.z = prey.z; G.r = prey.r; G.c = this.cells.indexOf(pred); G.o = prey.o; break; } }
-    po.killer = pred.o;
+    po.killer = pred.o; po.lost = prey.m;
     if (prey.o === this.me && pred.o !== this.me) { this.revId = pred.o; this.revT = this.time + 20; }
     else if (pred.o === this.me && prey.o === this.revId && this.time < (this.revT || 0)) { pred.m = Math.min(MAXM, pred.m + prey.m * 0.25); this.revT = 0; this.revId = -1; this.toast('İNTİKAM ALINDI! +bonus', 0, P_SWALLOW); this.audio?.milestone?.(3); }
     if (pred.o === this.me && prey.o !== this.me && prey.m >= 12) this.swallowJuice(pred, prey.m + kb, po);
@@ -2287,7 +2300,7 @@ export class AgarMode {
       o.wasAlive = false;
       const killer = o.killer >= 0 ? this.owners[o.killer] : null;
       if (killer && killer !== o && killer.id === this.me && this.mp !== 'client') this.meKill(o);
-      if (killer && killer !== o) { killer.kills++; if (killer.id !== this.me && (o.id === this.me || o.id === this.kingId || killer.id === this.kingId)) this.pushFeed(killer.name + ', ' + o.name + accSuffix(o.name) + ' yuttu!'); }
+      if (killer && killer !== o) { killer.kills++; if (this.mp === 'host' && (o.human || killer.human)) this.swallowNews(killer, o); else if (killer.id !== this.me && (o.id === this.me || o.id === this.kingId || killer.id === this.kingId)) this.pushFeed(killer.name + ', ' + o.name + accSuffix(o.name) + ' yuttu!'); }
       if (o.bot && !o.human) { o.respawnT = 3 + Math.random() * 3; if (killer) { if (Math.random() < 0.5) this.emote(o, '😭'); else if (killer.bot && Math.random() < 0.3) this.emote(killer, 'gg'); } }
       else if (k === this.me) { this.onMeDead(killer); if (killer && killer !== o) { this.slowT = 0.9; this.toast(killer.name + ' seni yuttu', 2200, P_DANGER); } }
       else if (o.human && o.human !== 'host') this.net && this.net.sendTo(o.human, { t: 'dead', k: killer ? killer.name : '' });
@@ -2349,8 +2362,9 @@ export class AgarMode {
     for (let k = 0; k < NOWN; k++) {
       const o = this.owners[k];
       if (o.human === id) {
+        this.pushFeed(o.name + ' oyundan ayrıldı'); this.toast(o.name + ' oyundan ayrıldı', BANNER_MS, P_EVENT); // (also when the last friend leaves: peers() is false by now)
         o.human = null; o.bot = true; this.botLook(o);
-        this.removeBot(o, true); // slot freed; the population walk may refill it with a new 'player' later
+        this.removeBot(o, false); // slot freed; the population walk may refill it with a new 'player' later
         if (this.net) this.net.broadcast({ t: 'own', i: o.id, n: o.name, c: o.col, h: 0, sk: o.skin, tr: o.trail });
       }
     }
@@ -2376,12 +2390,24 @@ export class AgarMode {
     this.platform?.haptic?.(n > 1 ? 'success' : 'medium');
     this.camKick = Math.max(this.camKick, n > 1 ? 0.12 + 0.04 * Math.min(4, n) : 0.07);
     if (n < 2) return;
-    const bonus = Math.min(600, Math.round(me.mass * 0.05 * (n - 1)) + 4 * n);
+    const bonus = streakBonus(me.mass, n);
     const c = this.cells[me.bc];
     if (c && c.on && c.o === this.me) c.m = Math.min(MAXM, c.m + bonus);
     if (this._sf && this._sf.isConnected && this.time - this._sfT < 0.5) this._sf.textContent += ' 🔥x' + n; else if (c && c.on) this.floatTxt('🔥 x' + n, c.x, c.z, '#ffd24a');
     this.audio?.milestone?.(Math.min(5, n + 1));
     if (n > (this.bestStreak || 0)) this.bestStreak = n;
+  }
+
+  /** online host: people are eaten and eat for everybody to see; the eating client also gets its swallow feel and streak bonus */
+  swallowNews(killer, v) {
+    const line = killer.name + ', ' + v.name + accSuffix(v.name) + ' yuttu!';
+    if (killer.id !== this.me) this.pushFeed(line, true); // (the host's own swallow has its 'Sen ➜' line)
+    for (const id of this.net.clients.keys()) if (id !== killer.human) this.net.sendTo(id, { t: 'k', x: line });
+    if (!killer.human || killer.id === this.me) return;
+    const n = killer.ks = this.time - killer.kt < 6 ? killer.ks + 1 : 1, c = this.cells[killer.bc];
+    killer.kt = this.time;
+    if (n > 1 && c && c.on && c.o === killer.id) c.m = Math.min(MAXM, c.m + streakBonus(killer.mass, n));
+    this.net.sendTo(killer.human, { t: 'm', k: 'ate', n: v.name, g: Math.round(v.lost) });
   }
 
   onMeDead(killer) {
@@ -2523,10 +2549,20 @@ export class AgarMode {
     card.querySelector('.ag-sub').textContent = md ? (elim ? 'Süre dolmadan elendin.' : this.matchRank <= 10 ? 'Madalya bonusu: +' + this.matchBonus + ' ❄️' : "İlk 10'a girersen bonus kazanırsın.") : hook;
     const b1 = document.createElement('button'); b1.type = 'button'; b1.className = 'ag-btn go'; b1.textContent = md ? 'YENİ MAÇ' : 'TEKRAR DOĞ';
     const b2 = document.createElement('button'); b2.type = 'button'; b2.className = 'ag-btn'; b2.textContent = 'MENÜ';
-    b1.addEventListener('click', () => { this.audio?.init?.(); this.audio?.ui?.('confirm'); this.deaths = 0; this.bestStreak = 0; if (this.matchDone) this.retireMe(); this.respawnMe(); this.startMatch(); });
-    b2.addEventListener('click', () => { this.audio?.ui?.('back'); this.exit(); });
+    const room = this.mp && md; // online match over: the room stays together for the next round
+    b1.addEventListener('click', () => {
+      this.audio?.init?.(); this.audio?.ui?.('confirm');
+      if (room) { if (this.mp === 'host') this.rm.again.add('host'); else this.net && this.net.send({ t: 'again' }); b1.textContent = '✔ HAZIR'; b1.disabled = true; return; }
+      this.deaths = 0; this.bestStreak = 0; if (this.matchDone) this.retireMe(); this.respawnMe(); if (!this.mp) this.startMatch(); // (online the clock, town and map belong to the whole room)
+    });
+    b2.addEventListener('click', () => { if (this.holdLeave(b2)) return; this.audio?.ui?.('back'); this.exit(); });
     const lant = lanternLine();
     if (lant) card.append(lant);
+    if (room) {
+      b1.textContent = 'TEKRAR OYNA';
+      const w = document.createElement('div'); w.className = 'ag-sub ag-next'; card.append(w);
+      this.roomButtons(card);
+    }
     card.append(b1, b2);
     el.appendChild(card);
     this.hud.root.appendChild(el);
@@ -2547,7 +2583,7 @@ export class AgarMode {
       const p = P[i]; if (!p) continue;
       const c = document.createElement('div'); c.className = 'pc' + (p.me ? ' me' : '');
       const m = document.createElement('span'), n = document.createElement('b'), s = document.createElement('small'), bar = document.createElement('i');
-      m.textContent = MED[i]; n.textContent = p.n; s.textContent = fmtM(p.m); bar.style.height = H[i] + 'px'; bar.textContent = String(i + 1);
+      m.textContent = MED[i]; n.textContent = (p.h && !p.me ? '👤 ' : '') + p.n; s.textContent = fmtM(p.m); bar.style.height = H[i] + 'px'; bar.textContent = String(i + 1);
       c.append(m, n, s, bar); w.appendChild(c);
     }
     if (this.matchRank > 3 && this.matchRank < NOWN) { const r = document.createElement('div'); r.className = 'pme'; r.innerHTML = '<span>sıran</span><b></b>'; r.lastChild.textContent = '#' + this.matchRank; w.appendChild(r); }
@@ -2597,7 +2633,7 @@ export class AgarMode {
   }
   nickInput(card) {
     const inp = document.createElement('input');
-    inp.className = 'ag-inp'; inp.maxLength = 12; inp.placeholder = t('Takma adın'); inp.value = this.nick; inp.autocomplete = 'off';
+    inp.className = 'ag-inp ag-nick'; inp.maxLength = 12; inp.placeholder = t('Takma adın'); inp.value = this.nick; inp.autocomplete = 'off';
     inp.style.cssText = 'flex:1 1 auto;min-width:0;width:auto;max-width:220px';
     inp.addEventListener('input', () => { this.nick = inp.value.slice(0, 12); lsSet(NICK_KEY, this.nick); });
     if (!inp.value.trim()) { inp.value = generateNames(1, [])[0].slice(0, 12); this.nick = inp.value; lsSet(NICK_KEY, this.nick); }
@@ -2607,7 +2643,13 @@ export class AgarMode {
     row.appendChild(inp); row.appendChild(dice); card.appendChild(row);
     return inp;
   }
-  ensureNick() { if (!this.nick.trim()) { this.nick = 'Yeti' + ((Math.random() * 900 + 100) | 0); lsSet(NICK_KEY, this.nick); } return this.nick.trim(); }
+  ensureNick() {
+    if (!nickKey(this.nick) || /^\*+$/.test(nickKey(this.nick))) { // nothing left after cleaning (or all masked): a friend could never type it
+      this.nick = 'Yeti' + ((Math.random() * 900 + 100) | 0); lsSet(NICK_KEY, this.nick);
+      const i = this.screenEl?.querySelector('.ag-nick'); if (i) i.value = this.nick;
+    }
+    return this.nick.trim();
+  }
 
   showTitle() {
     this._tok++;
@@ -2670,6 +2712,7 @@ export class AgarMode {
     if (lsGet(NET_OK_KEY, '') === '1') { next(); return; }
     const c = this.card('ÇEVRİMİÇİ OYUN', () => this.showTitle());
     const s = document.createElement('div'); s.className = 'ag-sub'; s.textContent = 'Çevrimiçi odalarda başka oyuncularla karşılaşırsın. İsimler filtrelenir, sohbet yalnızca hazır cümlelerle yapılır.'; c.appendChild(s);
+    const ip = document.createElement('div'); ip.className = 'ag-sub'; ip.textContent = 'Bağlantı doğrudan kurulur; diğer oyuncular IP adresini görebilir.'; c.appendChild(ip);
     this.btn(c, 'ANLADIM', () => { lsSet(NET_OK_KEY, '1'); next(); }, 'go');
   }
 
@@ -2694,7 +2737,8 @@ export class AgarMode {
   /** back to the (bot demo) title world after an online session */
   resetToMenu() {
     this.closeNet();
-    this.rj = 0; this.roster = null; this.mp = null; this.me = 0; this.state = 'title';
+    this.rj = 0; this.roster = null; this.rm = null; this.matchDone = false; this.bty = null;
+    this.mp = null; this.me = 0; this.state = 'title';
     this.closeResult();
     this.initWorld();
     this.hud.root.classList.add('ag-menu');
@@ -2705,7 +2749,7 @@ export class AgarMode {
       const { Presence } = await import('./lobby.js');
       if (this.disposed) return null;
       this.presence = new Presence(() => this.onPresence());
-      this.presence.onCall = (r) => this.onCall(r);
+      this.presence.onCall = (r, peer) => this.onCall(r, peer);
     }
     const p = this.presence;
     p.start();
@@ -2721,10 +2765,10 @@ export class AgarMode {
     if (!r) return;
     p.retract(n.code);
     this.resetToMenu();
-    this.doJoin(r.code, () => { this.badRooms.add(r.code); this.quickPlay(); });
+    this.doJoin(r.code, () => { this.badRooms.add(r.code); this.badPeers.add(r.peer); this.quickPlay(); });
   }
 
-  // ---- friends: both type the other's nickname and meet in the same private room; a friend who only has the Arena open gets a call
+  // ---- friends: both type the other's nickname and meet in the same private room; friends who only have the Arena open get a call
   friendScreen(msg) {
     if (NET_LOCAL) { this.showTitle(); return; }
     this._tok++; this.closedShown = false;
@@ -2733,55 +2777,63 @@ export class AgarMode {
     let known = []; try { known = JSON.parse(lsGet(FRIENDS_KEY, '[]')).map((x) => cleanName(x, '')).filter(Boolean).slice(0, 4); } catch { /* ignore */ }
     this.screenEl.dataset.idle = '1';
     label('Senin adın'); this.nickInput(c);
-    label('Arkadaşının adı');
-    const inp = document.createElement('input'); inp.className = 'ag-inp'; inp.maxLength = 12; inp.placeholder = t('Arkadaşının adı'); inp.autocomplete = 'off'; inp.value = known[0] || ''; c.appendChild(inp);
+    label('Arkadaşının adı (birden çoksa virgülle)');
+    const inp = document.createElement('input'); inp.className = 'ag-inp'; inp.maxLength = 60; inp.placeholder = t('Arkadaşının adı'); inp.autocomplete = 'off'; inp.value = known[0] || ''; c.appendChild(inp);
     if (known.length > 1) {
       const row = document.createElement('div'); row.className = 'ag-friends'; c.appendChild(row);
-      for (const f of known) this.btn(row, f, () => { inp.value = f; }, 'blue');
+      for (const f of known) this.btn(row, f, () => { const v = inp.value.trim(); inp.value = v && !v.split(/[,;]/).some((x) => nickKey(x) === nickKey(f)) ? v + ', ' + f : v || f; }, 'blue');
     }
     const st = this.statusEl(c); st.textContent = msg || 'Arkadaşın da Arena\'yı açıp senin adını yazsın: aynı odada buluşursunuz.';
     const go = () => {
-      const f = cleanName(inp.value, '');
-      if (!nickKey(f)) { st.textContent = 'Arkadaşının adını yaz.'; inp.focus(); return; }
-      if (nickKey(f) === nickKey(this.ensureNick())) { st.textContent = 'Bu senin adın. Arkadaşının adını yaz.'; return; }
-      lsSet(FRIENDS_KEY, JSON.stringify([f, ...known.filter((x) => nickKey(x) !== nickKey(f))].slice(0, 4)));
-      this.retry = 0; this.playWith(f);
+      const typed = inp.value.split(/[,;]/).map((x) => cleanName(x, '')).filter((x) => nickKey(x));
+      if (!typed.length) { st.textContent = 'Arkadaşının adını yaz.'; inp.focus(); return; }
+      const mine = nickKey(this.ensureNick()), names = [...new Map(typed.map((x) => [nickKey(x), x])).values()].filter((x) => nickKey(x) !== mine).slice(0, 4);
+      if (!names.length) { st.textContent = 'Bu senin adın. Arkadaşının adını yaz.'; return; }
+      lsSet(FRIENDS_KEY, JSON.stringify([...names, ...known.filter((x) => !names.some((y) => nickKey(y) === nickKey(x)))].slice(0, 4)));
+      this.retry = 0; this.playWith(names);
     };
     inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
     this.btn(c, '👫 BİRLİKTE OYNA', go, 'go');
     const g = document.createElement('div'); g.className = 'ag-grid'; c.appendChild(g);
     this.btn(g, '🔑 KODLA KATIL', () => this.joinScreen(), 'blue');
     this.btn(g, '🌐 AÇIK ODALAR', () => this.openBrowser(), 'blue');
+    const n = document.createElement('div'); n.className = 'ag-status'; n.textContent = 'Adlarınızı bilen başkaları da bu odaya girebilir.'; c.appendChild(n);
   }
 
-  async playWith(friend) {
-    const tok = ++this._tok, key = nickKey(friend), back = () => this.friendScreen(), c = this.card('ARKADAŞLA OYNA');
-    this.seek = { key, tok };
-    const st = this.statusEl(c); st.textContent = friend + ' aranıyor...';
+  async playWith(friends) {
+    const tok = ++this._tok, keys = friends.map(nickKey), back = () => this.friendScreen(), c = this.card('ARKADAŞLA OYNA');
+    this.seek = { keys, tok };
+    const st = this.statusEl(c); st.textContent = friends.join(', ') + ' aranıyor...';
     this.btn(c, 'İPTAL', () => { this._tok++; back(); });
     const p = await this.ensurePresence(), t0 = performance.now();
     while (p && !p.failed && performance.now() - t0 < 2500) {      // already in an open room of their own? go there
       if (tok !== this._tok || this.disposed) return;
-      const r = p.list(VERSION).find((x) => nickKey(x.host) === key && x.n < x.max);
-      if (r) { this.doJoin(r.code, back); return; }
+      const r = p.list(VERSION).find((x) => keys.includes(nickKey(x.host)) && x.n < x.max);
+      if (r) { this.doJoin(r.code, back, back); return; }
       await new Promise((res) => setTimeout(res, 250));
     }
-    if (tok === this._tok && !this.disposed) this.createRoom(false, friend);
+    if (tok === this._tok && !this.disposed) this.createRoom(false, friends);
   }
 
-  /** a friend calls this nickname (menus only, never over a match or while typing) */
-  onCall(r) {
-    if (this.state !== 'title' || this.net || r.v !== VERSION || !this.nick || r.to !== nickKey(this.nick) || this.callMute.has(nickKey(r.from)) || document.activeElement?.tagName === 'INPUT') return;
-    if (this.seek && this.seek.tok === this._tok) {      // looking for a friend myself: when it is this one, go straight in (a card would stop the search)
-      if (this.seek.key === nickKey(r.from)) this.doJoin(r.code, () => this.friendScreen());
+  /** a friend calls this nickname: a card on a resting menu; a host still waiting for that friend just moves over */
+  onCall(r, peer) {
+    if (this.disposed || r.v !== VERSION || !this.nick || r.to !== nickTag(this.nick) || this.callMute.has(nickKey(r.from)) || this.callMute.has(peer)) return;
+    const from = nickKey(r.from), code = maskCode(r.code, this.nick, r.from, -1), n = this.net;
+    if (n) { // two friend rooms (more than two friends): the alone host with the larger code joins the other
+      if (n.role === 'host' && n.wants?.includes(from) && !n.clients.size && !n.dead && code < n.code) { this.resetToMenu(); this.doJoin(code, () => this.friendScreen()); }
       return;
     }
-    if (!this.screenEl?.dataset.idle) return;      // (only over a resting menu: while a room is being opened or joined a card would cancel it)
+    if (this.state !== 'title' || document.activeElement?.tagName === 'INPUT') return;
+    if (this.seek && this.seek.tok === this._tok) {      // looking for a friend myself: when it is this one, go straight in (a card would stop the search)
+      if (this.seek.keys.includes(from)) this.doJoin(code, () => this.friendScreen());
+      return;
+    }
+    if (!this.screenEl?.dataset.idle || performance.now() < this.callQuiet) return;      // (only over a resting menu: while a room is being opened or joined a card would cancel it)
     this._tok++;
-    const no = () => { this.callMute.add(nickKey(r.from)); this.showTitle(); }, c = this.card('ARKADAŞIN ÇAĞIRIYOR', no);
+    const no = () => { this.callMute.add(from); if (peer) this.callMute.add(peer); this.callQuiet = performance.now() + 30000; this.showTitle(); }, c = this.card('ARKADAŞIN ÇAĞIRIYOR', no);
     const b = document.createElement('div'); b.className = 'ag-caller'; b.textContent = '👫 ' + r.from; c.appendChild(b);
     this.audio?.ui?.('confirm');
-    this.btn(c, 'KATIL', () => this.doJoin(r.code, () => this.showTitle()), 'go');
+    this.btn(c, 'KATIL', () => this.doJoin(code, () => this.showTitle()), 'go');
     this.btn(c, 'ŞİMDİ DEĞİL', no);
   }
 
@@ -2802,10 +2854,10 @@ export class AgarMode {
     this.btn(c, 'KUR VE OYNA', () => this.createRoom(!this.privRoom), 'go');
   }
 
-  /** friend: a private room both sides can work out from the two nicknames; when it already exists, the friend is there: join */
-  async createRoom(pub, friend) {
+  /** friends: a private room two sides can work out from the two nicknames; when it already exists, the friend is there: join */
+  async createRoom(pub, friends) {
     if (NET_LOCAL) return;
-    const nick = this.ensureNick(), fixed = friend ? pairCode(nick, friend) : null;
+    const nick = this.ensureNick(), fixed = friends ? pairCode(nick, friends[0]) : null;
     const tok = ++this._tok;
     const c = this.card('ODA KURULUYOR');
     const st = this.statusEl(c); st.textContent = 'Oda açılıyor...';
@@ -2816,28 +2868,29 @@ export class AgarMode {
       this.net = new ArenaNet(this.hostHandlers());
       const code = await this.net.host(nick, fixed);
       if (this.disposed || tok !== this._tok) { this.closeNet(); return; }
-      this.net.pub = !!pub; this.net.friend = !!friend;
+      this.net.pub = !!pub; this.net.friend = !!friends; this.net.wants = friends ? friends.map(nickKey) : null;
       if (this.pick) this.setMap(this.pick);
       this.hostStart();
-      if (pub) { if (pub === 'quick') this.net.quickT = performance.now(); this.announceRoom(); } else if (friend) this.callFriend(friend); else this.stopPresence();
-      this.toast(friend ? friend + ' bekleniyor · o gelene kadar botlarla ısın' : pub === 'quick' ? 'Oyuncu bekleniyor · gelince aynı maçta olacaksınız' : pub ? '🌐 Herkese açık oda kuruldu · ' + code : '🔒 Özel oda · kod: ' + code);
+      if (pub) { if (pub === 'quick') this.net.quickT = performance.now(); this.announceRoom(); } else if (friends) this.callFriend(friends); else this.stopPresence();
+      this.toast(friends ? friends.join(', ') + ' bekleniyor · o gelene kadar botlarla ısın' : pub === 'quick' ? 'Oyuncu bekleniyor · gelince aynı maçta olacaksınız' : pub ? '🌐 Herkese açık oda kuruldu · ' + code : '🔒 Özel oda · kod: ' + code);
     } catch (e) {
       this.closeNet();
       if (tok !== this._tok) return;
-      if (fixed && e && e.type === 'unavailable-id') { this.doJoin(fixed, () => { if (this.retry++ < 2) this.playWith(friend); else this.friendScreen('Oda şu an açılamadı, birkaç saniye sonra tekrar dene.'); }); return; }
+      if (fixed && e && e.type === 'unavailable-id') { this.doJoin(fixed, () => { if (this.retry++ < 2) this.playWith(friends); else this.friendScreen('Oda şu an açılamadı, birkaç saniye sonra tekrar dene.'); }); return; }
       const c2 = this.card('ODA KURULAMADI');
       const s2 = this.statusEl(c2); s2.textContent = 'İnternet bağlantını kontrol et ve tekrar dene.';
       this.btn(c2, 'GERİ', () => this.showTitle());
     }
   }
 
-  async callFriend(friend) {
+  async callFriend(friends) {
     const p = await this.ensurePresence(), n = this.net;
     if (!p || !n) return;
     p.call(() => {
       if (this.net !== n || n.dead) return null;
-      if (n.clients.size) { setTimeout(() => this.stopPresence(), 0); return null; }      // they are here
-      return { to: friend, from: n.nick, code: n.code, v: VERSION };
+      if (n.clients.size >= friends.length) { setTimeout(() => this.stopPresence(), 0); return null; }      // they are here
+      const here = new Set([...n.clients.values()].map((r) => nickKey(r.nick)));
+      return friends.filter((f) => !here.has(nickKey(f))).map((f) => ({ to: nickTag(f), from: n.nick, code: maskCode(n.code, f, n.nick), v: VERSION }));
     });
   }
 
@@ -2895,7 +2948,7 @@ export class AgarMode {
         const go = document.createElement('span'); go.style.cssText = 'flex:none;font-size:12px;padding:3px 9px;border-radius:9px;background:' + (full ? '#5a6b8c' : '#ff7a2f'); go.textContent = full ? 'DOLU' : 'KATIL';
         b.append(nm, bar, cnt, go);
         b.title = t(Math.max(0, Math.round((now - r.ts) / 1000)) + ' sn önce görüldü');
-        b.addEventListener('click', () => { this.audio?.init?.(); this.audio?.ui?.('click'); if (full) { this.toast('Oda dolu'); return; } this.doJoin(r.code, () => this.openBrowser()); });
+        b.addEventListener('click', () => { this.audio?.init?.(); this.audio?.ui?.('click'); if (full) { this.toast('Oda dolu'); return; } this.doJoin(r.code, () => this.openBrowser(), () => this.openBrowser()); });
         list.appendChild(b);
       }
     };
@@ -2906,8 +2959,8 @@ export class AgarMode {
     render();
   }
 
-  // ---- quick play: fullest non-full public room, else create one after ~3 s
-  async quickPlay() {
+  // ---- quick play: a random open public room (a fake listing cannot put itself first), else create one
+  async quickPlay(fails = 0) {
     if (NET_LOCAL) { this.showTitle(); return; } // ?net=local: no online screen is ever reachable
     this.ensureNick();
     const tok = ++this._tok;
@@ -2921,10 +2974,10 @@ export class AgarMode {
     const today = mapOfDay(this.playerLv), t0 = performance.now(); let okT = 0;
     const step = () => {
       if (tok !== this._tok || this.disposed) return;
-      const now = performance.now(), open = p.list(VERSION).filter((r) => r.n < r.max && !this.badRooms.has(r.code)); // fullest room first: go where the people are
-      if (open.length) { const r = open[0]; st.textContent = r.name + ' odasına giriliyor...'; this.doJoin(r.code, () => { this.badRooms.add(r.code); this.quickPlay(); }); return; }
+      const now = performance.now(), open = fails < 2 ? p.list(VERSION).filter((r) => r.n < r.max && !this.badRooms.has(r.code) && !this.badPeers.has(r.peer)) : [];
+      if (open.length) { const r = open[(Math.random() * open.length) | 0]; st.textContent = r.name + ' odasına giriliyor...'; this.doJoin(r.code, () => { this.badRooms.add(r.code); this.badPeers.add(r.peer); this.quickPlay(fails + 1); }); return; }
       if (p.ok && !okT) okT = now;
-      if (p.failed || (okT && now - okT > SEARCH_MS) || now - t0 > SEARCH_MS * 1.6) { st.textContent = 'Açık oda yok, yenisi kuruluyor...'; if (this.pick) this.pick = today; this.createRoom('quick'); return; }
+      if (fails >= 2 || p.failed || (okT && now - okT > SEARCH_MS) || now - t0 > SEARCH_MS * 1.6) { st.textContent = 'Açık oda yok, yenisi kuruluyor...'; if (this.pick) this.pick = today; this.createRoom('quick'); return; }
       st.textContent = p.online > 1 ? 'Oyuncu aranıyor... 🟢 ' + p.online + ' çevrimiçi' : 'Oyuncu aranıyor...';
       setTimeout(step, 300);
     };
@@ -2932,7 +2985,7 @@ export class AgarMode {
   }
 
   // ---- join a room by code (from the browser list, quick play or the code screen)
-  async doJoin(code, back) {
+  async doJoin(code, back, cancel = () => this.showTitle()) {
     if (NET_LOCAL) return;
     const nick = this.ensureNick();
     const tok = ++this._tok;
@@ -2940,7 +2993,7 @@ export class AgarMode {
     this.closeNet();
     const c = this.card('BAĞLANILIYOR');
     const st = this.statusEl(c); st.textContent = 'Odaya bağlanılıyor...';
-    this.btn(c, 'İPTAL', () => { this._tok++; this.closeNet(); back(); });
+    this.btn(c, 'İPTAL', () => { this._tok++; this.closeNet(); cancel(); });
     try {
       const { ArenaNet } = await import('./net.js');
       if (this.disposed || tok !== this._tok) return;
@@ -2996,7 +3049,7 @@ export class AgarMode {
     this.btn(c, 'KATIL', () => {
       const code = inp.value.trim().toUpperCase();
       if (code.length !== 5) { st.textContent = '5 haneli kodu gir.'; return; }
-      this.doJoin(code, () => this.joinScreen());
+      this.doJoin(code, () => this.joinScreen(), () => this.joinScreen());
     }, 'go');
   }
 
@@ -3027,7 +3080,7 @@ export class AgarMode {
     let rank = 1;
     for (let k = 0; !hosted && ro && k < ro.length; k += 2) if (ro[k] === this.me) rank = k / 2;
     this.rj = tok; this.mp = 'client';
-    old.close(true); this.net = null; this.stopPresence(); this.inp.mag = 0; this.stickId = null; this.hud.stick.style.display = 'none'; this.closeResult(); this.clearBanner();
+    this.setPaused(false); old.close(true); this.net = null; this.stopPresence(); this.inp.mag = 0; this.stickId = null; this.hud.stick.style.display = 'none'; this.closeResult(); this.clearBanner();
     const c = this.card('BAĞLANTI KOPTU');
     this.statusEl(c).textContent = why === 'closed' ? 'Oda sahibi ayrıldı, birlikte devam ediliyor...' : 'Yeniden bağlanılıyor...';
     this.btn(c, 'MENÜ', () => { this._tok++; this.resetToMenu(); this.showTitle(); });
@@ -3068,6 +3121,7 @@ export class AgarMode {
     const n = this.net, ro = this.roster;
     this.rj = 0; this.closedShown = false; this.mp = 'host'; n.started = true; n.pub = this.roomPub; n.friend = this.roomFr;
     this.clearScreen();
+    if (this.matchDone) { this.hostStart(); if (n.pub) this.announceRoom(); return; }   // lost under the podium: it is paid out, open the next round
     this.takeWorld();
     const mine = this.owners[this.me];
     mine.human = 'host'; mine.key = rkHash(n.rk);
@@ -3093,7 +3147,7 @@ export class AgarMode {
     for (let i = 0; i < NPUP; i++) if (!this.pon[i]) this.pt[i] = 4 + Math.random() * 8;
     for (const c of this.cells) { c.killer = -1; c.vx = c.vz = c.mvx = c.mvz = 0; c.pop = c.bt = c.rampT = 0; c.merge = 0; c.tx = c.x; c.tz = c.z; c.px0 = c.lsx = c.x; c.pz0 = c.lsz = c.z; }
     this.accumulate();
-    for (const o of this.owners) { o.bot = o.id !== this.me; o.human = null; o.hold = 0; o.boss = false; o.hideT = 0; o.away = false; o.pers = o.bot ? 1 + ((Math.random() * 5) | 0) : 0; o.respawnT = o.alive ? 0 : 3 + Math.random() * 3; o.wasAlive = o.alive; o.killer = -1; o.aiT = 0; }
+    for (const o of this.owners) { o.bot = o.id !== this.me; o.human = null; o.hold = 0; o.boss = false; o.hideT = 0; o.away = false; o.pers = o.bot ? 1 + ((Math.random() * 5) | 0) : 0; o.respawnT = o.alive ? 0 : 3 + Math.random() * 3; o.wasAlive = o.alive; o.killer = -1; o.aiT = 0; if (o.shield > 100) o.shield = 0; }   // (> 100: frozen under a podium)
   }
 
   /** a hidden tab or a switched-away app gets no animation frames: a worker's timer keeps a hosted room running (nothing is drawn) */
@@ -3119,7 +3173,7 @@ export class AgarMode {
   }
   continueSolo() {
     this.clearScreen();
-    this.closedShown = false; this.mp = null; this.net = null;
+    this.closedShown = false; this.mp = null; this.net = null; this.rm = null; this.bty = null;
     this.takeWorld();
     const me = this.owners[this.me];
     this.state = me.alive ? 'play' : 'dead';
@@ -3208,6 +3262,75 @@ export class AgarMode {
     this.state = 'play';
     this.lastLevel = lvlOf(this.xp);
     this.pushFeed('Oda açıldı - katılmak serbest!');
+    this.roomStart();
+  }
+
+  // ------------------------------------------------------------------ online match: clock, end, next round (the host decides; wire: t 'm', vMatch)
+  roomStart() {
+    this.rm = { end: performance.now() + MATCH_T * 1000, s: 0, next: 0, tm: this.rm ? this.rm.tm : 0, again: new Set() };
+    this.matchDone = false; this.deaths = 0; this.bestStreak = 0; this.kStreak = 0; this.chainPts = 0;
+    const n = parseInt(lsGet(BTY_KEY, '0'), 10) || 0; lsSet(BTY_KEY, n + 1); this.bty = { k: 1 + (n % (BTY.length - 1)), v: 0, done: false }; // (no rival online: the other goals)
+    this.closeResult(); if (this.ghost) this.ghostClean(this.ghost);
+  }
+  roomTick(dt) {
+    const M = this.rm, host = this.mp === 'host', now = performance.now();
+    if (this.matchDone) {
+      const w = this.resultEl && this.resultEl.querySelector('.ag-next');
+      if (w) hudText(w, 'Yeni maç ' + Math.max(0, Math.ceil((M.next - now) / 1000)) + ' sn sonra');
+      if (host && this.net && (now >= M.next || (M.again.has('host') && [...this.net.clients.keys()].every((id) => M.again.has(id))))) { this.net.broadcast({ t: 'm', k: 'new' }); this.clearBanner(); this.hostStart(); }
+      return;
+    }
+    if (this.kingId === this.me && this.state === 'play') this.bountyAdd(1, dt);
+    const s = Math.max(0, Math.ceil((M.end - now) / 1000));
+    if (s !== M.s) {
+      M.s = s;
+      if (host && this.net) this.net.broadcast({ t: 'm', k: 'clk', s, tm: M.tm });
+      if (s > 0 && s <= 5) { this.toast(String(s), 700, P_DANGER); this.snd('tick'); }
+    }
+    if (host && this.net && now >= M.end) this.roomEnd();
+  }
+  /** everybody alive, biggest first; in TAKIM all people are one row with their summed mass */
+  standings() {
+    let a = this.owners.filter((q) => (q.alive || (this.rm.tm && q.human)) && !q.boss).map((q) => ({ ids: [q.id], n: q.name, m: q.alive ? Math.round(q.mass) : 0, h: q.human ? 1 : 0 }));
+    if (this.rm.tm) { const team = a.filter((e) => e.h); a = a.filter((e) => !e.h); a.push({ ids: team.flatMap((e) => e.ids), n: 'TAKIM', m: team.reduce((s, e) => s + e.m, 0), h: 1 }); }
+    return a.sort((x, y) => y.m - x.m);
+  }
+  roomEnd() {
+    const all = this.standings();
+    const msg = (o) => { const i = all.findIndex((e) => e.ids.includes(o.id)); return { t: 'm', k: 'end', r: i < 0 ? NOWN : i + 1, s: END_S, pod: all.slice(0, 3).map((e, j) => ({ n: e.n, m: e.m, h: e.h, y: j === i ? 1 : 0 })) }; };
+    this.rm.endMsg = msg;
+    for (const id of this.net.clients.keys()) { const o = this.owners.find((q) => q.human === id); if (o) this.net.sendTo(id, msg(o)); }
+    this.showEnd(msg(this.owners[this.me]));
+  }
+  showEnd(d) {
+    this.matchDone = true;
+    this.rm.next = performance.now() + d.s * 1000; this.rm.again.clear();
+    if (this.ghost) this.ghostClean(this.ghost);
+    this.setPaused(false); this.closeResult(); this.clearScreen();
+    if (!this.owners[this.me].alive) { this.earned = 0; this.xpGain = 0; } // that life was already paid out when it ended
+    this.finishMatch(d.r, d.pod.map((p) => ({ n: p.n, m: p.m, h: p.h, me: !!p.y })));
+    this.showResult();
+  }
+  onMatchMsg(d) {
+    if (d.k === 'clk') { if (!this.rm) return; this.rm.tm = d.tm; if (!this.matchDone) this.rm.end = performance.now() + d.s * 1000; } else if (d.k === 'end') { if (this.rm && !this.matchDone) this.showEnd(d); } else if (d.k === 'new') { if (this.net) this.net.started = false; } // (the next 'start' is accepted again)
+    else if (d.k === 'ate') { const c = this.cells[this.owners[this.me].bc]; if (c && c.on && c.o === this.me) { this.swallowJuice(c, d.g, { name: d.n }); this.meKill(); } }
+  }
+  /** TAKIM: people do not pull or eat each other (host sim) */
+  allies(a, b) { return !!(this.rm && this.rm.tm && this.owners[a].human && this.owners[b].human); }
+  /** pause and end card of a room: invite, and in a friends / private room the host's mode switch */
+  roomButtons(parent, before = null) {
+    const make = (text, fn) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn mid alt ag-room-btn'; b.textContent = text; b.addEventListener('click', (e) => { e.stopPropagation(); this.audio?.ui?.('click'); fn(b); }); parent.insertBefore(b, before); return b; };
+    make('👥 Arkadaşını davet et', () => this.invite(this.net.code));
+    if (this.mp !== 'host' || this.net.pub || !this.rm) return;
+    const label = () => (this.rm.tm ? '🤝 Mod: TAKIM' : '⚔️ Mod: HERKES TEK');
+    make(label(), (b) => { this.rm.tm = this.rm.tm ? 0 : 1; this.rm.s = -1; b.textContent = label(); });
+  }
+  /** the host leaving stalls everybody while the room moves to someone else: ask once */
+  holdLeave(btn) {
+    if (this.mp !== 'host' || !this.net || !this.net.clients.size || btn.dataset.sure) return false;
+    btn.dataset.sure = '1'; btn.textContent = '⌂ YİNE DE ÇIK';
+    const w = document.createElement('div'); w.className = 'ag-warn'; w.textContent = 'Odayı sen kurdun: çıkarsan oda başka oyuncuya geçer'; btn.parentNode.insertBefore(w, btn);
+    return true;
   }
 
   sendStart(id, o) {
@@ -3258,6 +3381,7 @@ export class AgarMode {
     this.net.broadcast({ t: 'own', i: slot.id, n: slot.name, c: slot.col, h: 1, sk: slot.skin, tr: slot.trail });
     const said = nm + (back ? ' geri döndü' : ' oyuna katıldı');
     this.pushFeed(said); this.toast('👋 ' + said, BANNER_MS, P_EVENT);
+    if (this.matchDone && this.rm) this.net.sendTo(id, { ...this.rm.endMsg(slot), s: Math.max(1, Math.ceil((this.rm.next - performance.now()) / 1000)) });
     return true;
   }
 
@@ -3279,7 +3403,8 @@ export class AgarMode {
     else if (msg.t === 's') this.split(o);
     else if (msg.t === 'e') this.eject(o);
     else if (msg.t === 'chat') this.hostChat(o, msg.x);
-    else if (msg.t === 'respawn') { if (!o.alive) this.spawnOwner(o, 24); }
+    else if (msg.t === 'respawn') { if (!o.alive && !this.matchDone) this.spawnOwner(o, 24); }
+    else if (msg.t === 'again') { if (this.rm && this.matchDone) this.rm.again.add(id); }
   }
 
   sendSnapshot() {
@@ -3338,8 +3463,9 @@ export class AgarMode {
     m.owners.forEach((d, i) => {
       const o = this.owners[i];
       this.setSkin(o, d[3], d[4]); this.setColor(o, d[1]);
+      o.bot = !d[2];
       this.setName(o, d[0], i === this.me);
-      o.bot = !d[2]; o.alive = false; o.wasAlive = false; o.boss = false; o.hold = 0;
+      o.alive = false; o.wasAlive = false; o.boss = false; o.hold = 0;
     });
     for (let i = 0; i < FT; i++) { this.gRemove(i); this.fv[i] = 0; }
     this.ghead.fill(-1);
@@ -3353,6 +3479,7 @@ export class AgarMode {
     me.t0 = this.time; me.maxMass = 0; me.bestRank = 99; me.kills = 0; me.xpRun = 0;
     this.state = 'play';
     this.lastLevel = lvlOf(this.xp);
+    this.roomStart();
   }
 
   onClientData(msg) {
@@ -3361,8 +3488,9 @@ export class AgarMode {
     else if (msg.t === 'av') { const a = +msg.a, o = +msg.o; if (isFinite(a) && isFinite(o)) this.avStart(a, clampN(o, -R, R), false); }
     else if (msg.t === 'chat') this.chatAdd(String(msg.n || '').slice(0, 14), msg.c | 0, String(msg.x || '').slice(0, 80));
     else if (msg.t === 'sfx') { if (msg.k === 'chime') this.audio?.chime?.(); else this.snd(String(msg.k), undefined, undefined, +msg.v || 1); }
-    else if (msg.t === 'own') { const o = this.owners[msg.i]; if (o) { this.setSkin(o, msg.sk, msg.tr); this.setColor(o, msg.c); this.setName(o, msg.n, msg.i === this.me); o.bot = !msg.h; } }
-    else if (msg.t === 'dead') { this.deadKiller = msg.k || ''; this.state = 'dead'; this.deadT = 1.1; this.bank(this.owners[this.me]); this.audio?.crash?.(); }
+    else if (msg.t === 'own') { const o = this.owners[msg.i]; if (o) { this.setSkin(o, msg.sk, msg.tr); this.setColor(o, msg.c); o.bot = !msg.h; this.setName(o, msg.n, msg.i === this.me); } }
+    else if (msg.t === 'm') this.onMatchMsg(msg);
+    else if (msg.t === 'dead') { if (this.matchDone) return; this.deadKiller = msg.k || ''; this.state = 'dead'; this.deadT = 1.1; this.bank(this.owners[this.me]); this.audio?.crash?.(); }
   }
 
   applySnapshot(m) {
@@ -3438,7 +3566,7 @@ export class AgarMode {
 
   /** my own balls answer at once: moved by my input, then eased toward where the host last put them */
   predict(c, dt) {
-    const o = this.owners[c.o], i = this.inp, on = this.state === 'play';
+    const o = this.owners[c.o], i = this.inp, on = this.state === 'play' && !this.matchDone;
     const zone = this.terrain.zone(c.x, c.z);
     const sp = speedFor(c.m) * (o.speed > 0 ? 1.45 : 1) * (zone === Z_DEEP ? 0.62 : 1) * (on ? i.mag : 0), ik = zone === 1 ? Math.min(1, dt * 0.9) : 1;
     c.mvx += (i.dx * sp - c.mvx) * ik; c.mvz += (i.dz * sp - c.mvz) * ik;
@@ -3467,17 +3595,18 @@ export class AgarMode {
     if (gap > AWAY_MS && this.mp === 'host' && wall - this.sentW < gap + 2000) { this.rejoin('lost'); return; } // this device slept: the others have moved on
     if (dt > 0.05) dt = 0.05;
     // a slow host takes extra steps instead of putting the whole room into slow motion
-    let late = this.mp === 'host' && this.net?.clients.size ? Math.min(gap / 1000, 0.15) - dt : 0, extra = 0;
+    let late = this.mp === 'host' && this.net?.clients.size && !(this.rm && this.matchDone) ? Math.min(gap / 1000, 0.15) - dt : 0, extra = 0;
     for (; late > 0.01; late -= 0.05) { const h = Math.min(late, 0.05); extra += h; this.time += h; this.simulate(h); this.accumulate(); this.checkDeaths(); }
     if (this.hitT > 0) { this.hitT -= dt; if (!this.mp) dt *= 0.12; } // hit-stop on a big swallow (never online: it would slow everybody)
     if (this.slowT > 0) { this.slowT -= dt; if (!this.mp) dt *= 0.4; } // slow-mo when swallowed
     this.time += dt;
     if (this.state === 'play') this.mouseSteer();
     if (this.mp === 'client') this.clientSmooth(dt);
-    else if (this.state === 'play' || this.state === 'dead' || this.state === 'title' || this.state === 'lobby') this.simulate(dt);
+    else if (!(this.rm && this.matchDone) && (this.state === 'play' || this.state === 'dead' || this.state === 'title' || this.state === 'lobby')) this.simulate(dt); // (a finished room match is frozen under the podium)
     this.props.updatePulls(dt); this.fxTick(dt);
     if (this.match) this.matchTick(dt);
-    this.avTick(dt); this.woTick(dt); this.bossTick(dt); this.bossHud();
+    if (this.rm && this.mp) this.roomTick(dt);
+    if (!(this.rm && this.matchDone)) { this.avTick(dt); this.woTick(dt); this.bossTick(dt); } this.bossHud();
     // radii
     const k = Math.min(1, dt * 9);
     for (let i = 0; i < CAP; i++) { const c = this.cells[i]; if (c.on) c.r += (KR * Math.sqrt(c.m) - c.r) * k; }
@@ -4095,7 +4224,7 @@ export class AgarMode {
         if (me.alive && this.state === 'play') { if (myRank > 0) g = clampN(me.mass / Math.max(1, this.lb[myRank - 1].mass) * 100, 0, 100).toFixed(0) + '%'; else if (myRank === 0) g = '100%'; }
         if (h.rgBar.style.width !== g) h.rgBar.style.width = g; }
       hudText(h.oi, this.mp ? '🟢' : '🤖'); // solo: bots, not people online
-      hudText(h.online, String(this.mp === 'client' && this.presentN ? this.presentN : this.presentCount()));
+      hudText(h.online, String(this.mp === 'host' && this.net ? this.net.clients.size + 1 : this.mp ? this.humans : this.presentCount())); // online: people, not bots
       if (myRank >= 0 && this.state === 'play' && myRank + 1 < me.bestRank) me.bestRank = myRank + 1;
       if (myRank >= 0 && this.state === 'play' && me.alive) {
         const rk = myRank + 1, rb = this.rankBest === undefined ? 99 : this.rankBest;
@@ -4126,8 +4255,8 @@ export class AgarMode {
         this.chatDirty = false;
       }
       for (let i = 0; i < 6; i++) { const m = this.chatLog[this.chatLog.length - 6 + i]; ch.els[i].style.opacity = m && this.time - me.t0 >= 10 ? clampN((m.until - this.time) / 1.5, 0, 1).toFixed(2) : '0'; }
-      if (this.mp && this.net) { const hn = this.mp === 'host' ? this.net.clients.size + 1 : this.humans; h.room.style.display = ''; hudText(h.room, (this.net.pub === false ? '🔒 ' : this.net.pub ? '🌐 ' : '🏠 ') + 'Oda ' + this.net.code + ' · ' + hn + '/' + MAX_HUMANS + ' oyuncu'); } else { h.room.style.display = ''; hudText(h.room, (this.match && !this.matchDone && this.state !== 'title' ? '⏱ ' + fmtT(Math.ceil(Math.max(0, this.match.t))) + ' · ' : '') + (me.prot && me.shield > 0 ? '🛡 ' + fmtT(Math.ceil(me.shield)) : this.match ? '🤖' : t('🤖 Botlarla'))); }   // timer + shield in ONE pill (short: '⏱ 3:57 · 🤖')
-      { const b = this.bty, s = b && !this.mp && this.state !== 'title' ? (b.done ? '✔ ' : '🎯 ') + t(BTY[b.k][0]) + (b.done ? '' : ' ' + Math.floor(b.v) + '/' + BTY[b.k][1]) : ''; if (h.bty._t !== s) { h.bty._t = s; h.bty.textContent = s; h.bty.style.display = s ? '' : 'none'; } }
+      if (this.mp && this.net) { const hn = this.mp === 'host' ? this.net.clients.size + 1 : this.humans; h.room.style.display = ''; let team = 0; if (this.rm && this.rm.tm) for (const o of this.owners) if (!o.bot || o.human) team += o.mass; hudText(h.room, (this.rm && !this.matchDone ? '⏱ ' + fmtT(Math.max(0, this.rm.s)) + ' · ' : '') + (this.rm && this.rm.tm ? '🤝 ' + fmtM(team) : (this.net.pub === false ? '🔒 ' : this.net.pub ? '🌐 ' : '') + '👤' + hn + '/' + MAX_HUMANS)); }   // (short: the code is on the pause card) else { h.room.style.display = ''; hudText(h.room, (this.match && !this.matchDone && this.state !== 'title' ? '⏱ ' + fmtT(Math.ceil(Math.max(0, this.match.t))) + ' · ' : '') + (me.prot && me.shield > 0 ? '🛡 ' + fmtT(Math.ceil(me.shield)) : this.match ? '🤖' : t('🤖 Botlarla'))); }   // timer + shield in ONE pill (short: '⏱ 3:57 · 🤖')
+      { const b = this.bty, s = b && this.state !== 'title' ? (b.done ? '✔ ' : '🎯 ') + t(BTY[b.k][0]) + (b.done ? '' : ' ' + Math.floor(b.v) + '/' + BTY[b.k][1]) : ''; if (h.bty._t !== s) { h.bty._t = s; h.bty.textContent = s; h.bty.style.display = s ? '' : 'none'; } }
       const xp = this.xp + me.xpRun, lv = lvlOf(xp), lo = 60 * (lv - 1) * (lv - 1), hi = 60 * lv * lv;
       hudText(h.lv, 'Sv ' + lv);
       h.bar.style.width = clampN(((xp - lo) / (hi - lo)) * 100, 0, 100).toFixed(0) + '%';
