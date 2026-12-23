@@ -2695,6 +2695,7 @@ export class Runner {
     else if (this.level && !this.bossLv && this.countT <= 0 && this.b.s > 90) this.rainTick(this._secPc?.secDef || this.level.rule || NO_DEF, true);
     this.worldTick();
     this.updateGoal();
+    this.roadTick();
     const bi = biomeAt(this.b.s, _bi);
     if (!this.level) {
       if (bi.biome.id !== this._pcId) { this._pcId = bi.biome.id; this.postcard(bi.biome); }
@@ -2864,6 +2865,24 @@ export class Runner {
       this._air = 0;
     }
     this.rainTick(this._secPc?.secDef || seg.def, !!seg.def.rain);
+  }
+
+  // the run's road event and the themed tense stretches (obstacles.js ROADS / THEMES): a small tag, a sound, a payout for a clean one
+  roadTick() {
+    const O = this.obstacles, b = this.b;
+    if (this.state !== 'play' || this.countT > 0) return;
+    const r = O.roadAt;
+    if (r && !r.told && b.s >= r.s - 40) { r.told = true; this.skillTag(r.name, '', 2, 8); this.ctx.audio.milestone?.(2); }
+    const q = O.themes[0];
+    if (!q) return;
+    if (q.c0 === undefined) { if (b.s >= q.a - 35) { q.c0 = this.crashes; this.skillTag(q.name, '', 2, 8); this.ctx.audio.milestone?.(1); music.mood?.('tense', Math.min(10, (q.b - b.s) / b.vs)); } }
+    else if (b.s > q.b + 12) {
+      O.themes.shift();
+      music.mood?.('calm', 4);      // the breather
+      if (this.crashes !== q.c0 || q.b - q.a < 40) return;
+      const pts = Math.round(300 * this.mult);
+      this.score += pts; this.addFlow(3); this.skillTag('TERTEMİZ!', '+' + pts, 2, 7); this.ctx.audio.milestone?.(3);
+    }
   }
 
   // HEYELAN and the Macera acts with `rain`: a boulder lands ~1.9 s ahead, a red disc shows where
@@ -4264,6 +4283,10 @@ export class Runner {
     if (e.stomp) {
       obs.killCritter?.(e.id);
       if (e.kind === 'penguin') this.addPenguin();
+      if (e.kind === 'altin') {      // the rare guest pays
+        const pts = Math.round(500 * this.mult);
+        this.score += pts; this.coins += 15; this.skillTag('ALTIN!', '+' + pts, 3, 8); this.mistBurst(14, 0xffd24a, 6, 1.3); audio.milestone?.(3);
+      }
       this.stompN += this.abil === 'kirpi' ? 2 : 1;
       if (this.stompN >= 2) this.addFury(0.06);
       this.stompTotal++;

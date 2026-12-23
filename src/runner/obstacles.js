@@ -397,6 +397,9 @@ export class Obstacles {
     this.opening = this.tutorial ? LESSON : OPENINGS[(track.seed >>> 0) % OPENINGS.length].map((o) => ({ s: Math.round(o.s * this.paceK), pat: o.pat }));
     this.nextAurora = this.teachEnd - 16;      // (the opening rows end ~376 m at the fast pace: the first sweep can take the piece right behind them)
     this.endless = opts.endless ?? !track.level;
+    this.road = this.endless && !this.tutorial && !track.level ? ROADS[((Math.imul(this.seed ^ 0x51ed, 2654435761) >>> 0) >>> 16) % ROADS.length] : null;
+    this.roadAt = null; this.themes = [];      // read by runner.js roadTick
+    if (this.road && this.road[0] !== 'kutup') this.nextAurora += 300;      // (the sweep is one of the four events: otherwise it waits its turn)
     this.scarves = opts.scarves ?? false;       // season hunt: scarf tokens (endless runs only)
     this.boxes = !!opts.boxes;                  // surprise boxes / letters on the track (off: the endless run credits rewards silently)
     this.snowK = opts.snowK ?? 1;               // multiplier of the snow supply (tiers / s of snow on offer, see _trails)
@@ -1636,6 +1639,11 @@ const OPENINGS = [      // (a row at least every ~34 m = 2 s: the first runs nev
   [{ s: 40, pat: 'parade' }, { s: 80, pat: 'single' }, { s: 112, pat: 'boost' }, { s: 146, pat: 'low' }, { s: 178, pat: 'duck' }, { s: 210, pat: 'pad' }, { s: 256, pat: 'single' }, { s: 288, pat: 'low' }],
 ];
 // patterns that can never leave a free lane out of reach when the previous row is < 0.5 s behind (see _rows: tightRow)
+// YOL OLAYI: every endless run has one thing of its own early on, picked by the seed (one seed = one road, so a duel meets it together)
+export const ROADS = [['altin', 'ALTIN MİSAFİR'], ['gecit', 'SÜRÜ GEÇİDİ'], ['yaylar', 'YAY YOLU'], ['kutup', 'KUTUP AKIMI']];
+// TEMALI GERİLİM: from 1.8 km the last 9 s of a build are one kind of trouble (weights: only these patterns), announced and paid when survived
+const THEMES = [['ZIPLAMA YOLU', { low: 1, duck: 1 }], ['SLALOM', { single: 1, double: 2, phrase: 0.4 }], ['HAREKET PARKI', { mover: 2, swing: 2, beat: 2, single: 0.4 }], ['TREN YOLU', { oncoming: 3, train: 3, single: 0.5 }], ['SÜRÜ BASKINI', { critter: 1, low: 1 }]];
+const THEME_FROM = 1800, THEME_T = 9;
 const TIGHT_OK = ['single', 'low', 'duck', 'slide', 'swing', 'ice', 'conveyor', 'rail', 'rest', 'laser', 'critter', 'icegate'];
 // a row that asks for a jump / duck (a jump needs ~0.6 s of air + landing: no jump or duck row may follow within that time)
 const vertRow = (r) => r.jump === true || r.pat === 'duck' || (r.pat === 'laser' && r.free === FULL);
@@ -1820,7 +1828,7 @@ Object.assign(Obstacles.prototype, {
       }
       if (okAt && !okAt(s)) { s += 2.5; ph = null; continue; }
       const sgC = T.level || !T.chapterAt ? null : T.chapterAt(s), sgP = sgC && sgC.def.sig, sigAt = SIG_AT[sgP] ?? 30, sg0 = sgC ? (sgC.sp ? sgC.r0 - 20 : sgC.s0) : 0, sigDue = !!sgP && s - sg0 >= sigAt && s - sg0 < 100 && this._sigS !== sgC.s0;      // a new chapter's signature hazard is the first thing after the name strip appears, sigAt-100 m in (~4 s at Rush pace; in view while the banner is up; no breather, no phrase first)
-      let tn = 1;
+      let tn = 1, theme = null, thN = 0;
       if (cyc) {
         const phs = (((T.timeAt(s) - cycT0) % CYCLE_T) + CYCLE_T) % CYCLE_T;     // the first cycle starts where the teaching rows end: calm -> build -> breather
         if (phs >= BUILD_T && !sigDue) {
@@ -1831,6 +1839,11 @@ Object.assign(Obstacles.prototype, {
           s = bEnd; ph = null; continue;
         }
         tn = tensionMul(phs);
+        if (s >= THEME_FROM && phs >= BUILD_T - THEME_T && !sigDue && !plan.zone && !(T.zoneAt && T.zoneAt(s))) {
+          thN = Math.floor((T.timeAt(s) - cycT0) / CYCLE_T);
+          theme = THEMES[((Math.imul(T.seed ^ 0x51ed, 2654435761) >>> 24) + thN * 2) % THEMES.length];      // (step 2 over 5: never the same twice in a row)
+          if (theme[1].critter) this._nextCrit = Math.min(this._nextCrit, s);
+        }
       }
       let tm = 0, tmHard = 0;
       for (const p of persist) {
@@ -1922,7 +1935,11 @@ Object.assign(Obstacles.prototype, {
       const sigNow = sigDue && !ph && wfn(sgP) > 0;
       // a level that introduces something shows it as soon as the rules allow (it used to be left to the dice)
       const inP = !ph && !this._introDone && INTRO_PAT[T.level?.intro?.feature], pushIn = inP && wfn(inP) > 0; if (pushIn) this._introDone = true;
-      const pat = ph ? 'phrase' : sigNow ? sgP : pushOnc ? 'oncoming' : pushIn ? inP : wpick(rng, pats, (p) => wfn(p) * (rockNear && RK_BAN[p] ? 0 : 1) * (zmap ? (zmap[p] !== undefined ? zmap[p] : zmap._) : 1));
+      const pat = ph ? 'phrase' : sigNow ? sgP : pushOnc ? 'oncoming' : pushIn ? inP : (theme && wpick(rng, pats, (p) => wfn(p) * (rockNear && RK_BAN[p] ? 0 : 1) * (theme[1][p] || 0))) || wpick(rng, pats, (p) => wfn(p) * (rockNear && RK_BAN[p] ? 0 : 1) * (zmap ? (zmap[p] !== undefined ? zmap[p] : zmap._) : 1));
+      if (theme && theme[1][pat]) {
+        const q = this.themes[this.themes.length - 1];
+        if (q && q.n === thN) q.b = Math.max(q.b, s); else this.themes.push({ n: thN, name: theme[0], a: s, b: s });
+      }
       let free = FULL, ext = 1.5, jump = false, advanceExtra = 0, made = true, phK = 0, phI = 0, rowPat = pat, rext = -1;     // rext: extent the route / snow trails / gems see (a critter group never blocks the route lane: it keeps only the full `ext` in rowsLog)
       switch (pat) {
         case 'single': {
@@ -2466,24 +2483,26 @@ Object.assign(Obstacles.prototype, {
   /** Gap pieces: flake arc over the gap (rewards the jump), snow after the landing. */
   _gapArc(plan, p) {
     const T = this.track, rng = plan.rng, lane = rng.int(0, NL - 1), u = LANES[lane];
+    const lane2 = p.landmark ? lane : lane === 1 ? (rng.chance(0.5) ? 0 : 2) : 1, u2 = LANES[lane2];      // the second half of the arc sits one lane over: steer in the air
     const vs = T.speedAt(p.gapS0), sp = (vs * 60) / T.bpmAt(p.gapS0) / 2;
     if (p.kind === 'gapRamp') {
       const base = p.rampH + 0.55;
       for (let i = 0, s = p.gapS0 + 0.5; s < p.gapS1 + 2.5; i++, s += sp) {
         const t = (s - p.gapS0) / vs, y = base + p.launchVh * t - 0.5 * AIR_G * t * t;
-        this._pickup('flake', s, u, Math.max(0.9, y));
+        this._pickup('flake', s, t < p.launchVh / AIR_G ? u : u2, Math.max(0.9, y));
       }
     } else if (!p.landmark) {      // (a chapter-end landmark flight is the view's moment: no flake arc, the score rules stay those of the run)
       const s0 = p.gapS0 - 1.0, fl = vs * ((2 * AIR_VH) / AIR_G);
       for (let s = s0; s < s0 + fl; s += sp) {
         const t = (s - s0) / vs, y = 0.55 + AIR_VH * t - 0.5 * AIR_G * t * t;
-        this._pickup('flake', s, u, Math.max(0.9, y));
+        this._pickup('flake', s, t < AIR_VH / AIR_G ? u : u2, Math.max(0.9, y));
       }
+      this._pickup('gem', s0 + fl * 0.75, u2, 0.55 + 0.75 * AIR_VH * AIR_VH / (2 * AIR_G));
     }
     const apex = p.kind === 'gapRamp'
       ? { s: p.gapS0 + vs * (p.launchVh / AIR_G), u, h: p.rampH + 0.55 + (p.launchVh * p.launchVh) / (2 * AIR_G) }
       : { s: p.gapS0 - 1.0 + vs * (AIR_VH / AIR_G), u, h: 0.55 + (AIR_VH * AIR_VH) / (2 * AIR_G) };
-    return { lane, apex };
+    return { lane: lane2, apex };
   },
 
 
@@ -2541,8 +2560,14 @@ Object.assign(Obstacles.prototype, {
           // a calm run-out after turns, loops, round sections and jumps (landing / re-orienting is never punished by a row)
           const calm = prev && (prev.kind === 'junction' || prev.kind === 'loop' || prev.kind === 'corkscrew' || prev.kind === 'helix' || prev.kind === 'halfpipe' || prev.kind === 'tube'
             || prev.kind === 'gapRamp' || prev.kind === 'gapJump' || prev.kind === 'skiJump' || prev.kind === 'chasm' || prev.kind === 'zipline' || prev.kind === 'iceBridge');
-          let rowStart = s0 + (calm ? Math.max(14, 1.1 * vdP) : after ? Math.max(6, 0.4 * vdP + 3) : 3), padFlight = 0;
+          let rowStart = s0 + (calm ? Math.max(14, (/^(gap|ski|chasm)/.test(prev.kind) ? 0.8 : 1.1) * vdP) : after ? Math.max(6, 0.4 * vdP + 3) : 3), padFlight = 0;
           if (piece.secK === 'gol') rowStart = Math.max(rowStart, s0 + 64);      // DONMUŞ GÖL: the sheet's first 64 m stay row-free, room for its ice strip
+          if (this.road && !this.roadAt && this.road[0] !== 'kutup' && s0 >= this.teachEnd && NL === 3 && !piece.secK && !plan.zone && !dense && !forced && !calm && !after && piece.len >= 40
+            && !(cd && (cd.sig || cd.dash || cd.crowd || cd.board || cd.bonus || cd.set || cd.awn || cd.organ || cd.doors || cd.mirror))) {
+            route = this._roadEvent(plan, s0, s1);
+            trailed = true;
+            break;
+          }
           // KUTUP AKIMI. Optional three-lane sweep on a clear piece. One
           // lane per change, with more room at high speed. Reserve the exit
           // too, so both sides are safe even if a player misses the line.
@@ -2561,6 +2586,7 @@ Object.assign(Obstacles.prototype, {
               }
             }
             this.nextAurora = s1 + 650;
+            if (this.road?.[0] === 'kutup') this.roadAt ||= { s: s0 + 8, name: this.road[1] };
             plan.aurora = true;
             this._clock = Math.max(this._clock, s1 + 6);
             this._carry = null;
@@ -3314,6 +3340,28 @@ Object.assign(Obstacles.prototype, {
     return this._arcFlakes(plan, s + 1.2, u, vh);
   },
 
+  /** the run's road event on one plain piece (from s0 to s1, no rows on it); returns the flake route */
+  _roadEvent(plan, s0, s1) {
+    const [k, name] = this.road, rng = plan.rng, T = this.track, l0 = rng.int(0, NL - 1), l1 = (l0 + 1) % NL;
+    this.roadAt = { s: s0 + 8, name };
+    if (k === 'yaylar') {      // springs that trade lanes: steer in the air for the next one
+      for (let s = s0 + 8, i = 0; i < 3; i++) {
+        const l = i & 1 ? l1 : l0, fl = this._spring(plan, s, l);
+        this._pickup('gem', s + fl * 0.5, LANES[l], 5);
+        s += fl + 6;
+        if (s + fl > s1) break;
+      }
+    } else if (this.critters) {
+      const vc = 3.5, sp = clamp(0.54 * (T.speedAt(s0) - vc), 4, 22), gold = k === 'altin';
+      for (let i = 0; i < (gold ? 1 : 3); i++) {
+        this.critters.spawnGroup({ species: gold ? 'altin' : this.critters.speciesFor(plan.biomeId), s: s0 + 14 + i * 2.5 * sp, lane: (l0 + i) % NL, n: gold ? 4 : 3, spacing: sp, vc, hopTo: gold ? l1 : -1, second: -1, seed: (rng.next() * 1e9) | 0, skin: plan.skin });
+      }
+    }
+    for (let x = s0 + 4; x < s0 + 12; x += 2) this._pickup('flake', x, LANES[l0], 1.15);
+    this._clock = Math.max(this._clock, s1 + 6); this._carry = null;
+    return () => LANES[l0];
+  },
+
   _funnel(plan, piece) {
     this._mk(plan, { kind: 'funnel', s: piece.s0 + 3, u: 0, nl: piece.n, ext: 14 });
   },
@@ -3578,7 +3626,7 @@ Object.assign(Obstacles.prototype, {
     for (const b of this.dyn.slice()) this._freeDyn(b);
     for (const d of this.deb) if (d.on) { d.on = false; this._release('box', d.idx); d.idx = -1; }
     this.pending.length = 0; this.platforms.length = 0; this.rowsLog.length = 0; this._lastRockS = undefined; this._lastOnc = undefined; this._sigS = undefined; this._vt = null; this.warnQ.length = 0; this.byId.clear();
-    this.maxExt = 4.6; this.gateChain = 0; this.nextBoulder = 1e9; this._bArmed = false; this._gateS = -1;
+    this.maxExt = 4.6; this.roadAt = null; this.themes.length = 0; this.gateChain = 0; this.nextBoulder = 1e9; this._bArmed = false; this._gateS = -1;
     this.nextAurora = 320;
     this.next = { power: 260, gem: 520, box: 340, letter: 300, chain: 420, yeti: 330, plow: 1000, tunnel: 900, slide: 380, pen: 0 };
     this._carry = null; this._clock = 0; this._nextCrit = this.track.level ? 130 : 160; this._teach = 0; this._askS = 0; this._baitN = 0; this._breath = null; this._snowOwed = 0; this.tierBias = 0;
