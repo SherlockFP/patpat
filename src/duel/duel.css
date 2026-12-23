@@ -1,0 +1,21 @@
+.du-root { position: fixed; inset: 0; z-index: 60; display: flex; overflow: auto; padding: 16px; background: rgba(13, 31, 60, 0.55); }
+.du-root[hidden], .du-pill[hidden], .du-panel[hidden] { display: none; }
+.du-card { margin: auto; width: min(100%, 340px); display: flex; flex-direction: column; align-items: stretch; gap: 10px; padding: 18px 16px; border-radius: 22px; border: 3px solid #17345c; background: #f4faff; color: #17345c; text-align: center; font-weight: 700; }
+.du-card h2 { margin: 0; font-size: 24px; font-weight: 900; }
+.du-card p { margin: 0; font-size: 14px; line-height: 1.35; }
+.du-card .du-note:empty, .du-calls:empty { display: none; }
+.du-calls { display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 14px; background: #ffe9a8; }
+.du-inp { min-height: 44px; padding: 0 12px; border-radius: 12px; border: 2px solid #17345c; background: #fff; color: #17345c; font: inherit; font-size: 16px; text-align: center; }
+.du-btn { min-height: 44px; padding: 6px 16px; border-radius: 14px; border: 2px solid #17345c; background: #fff; color: #17345c; font: inherit; font-size: 16px; font-weight: 900; cursor: pointer; touch-action: manipulation; }
+.du-btn.go { background: #ffd84a; }
+.du-btn.ghost { background: transparent; }
+.du-btn:disabled { opacity: 0.5; }
+.du-row { display: flex; justify-content: space-between; gap: 12px; padding: 8px 14px; border-radius: 12px; background: #dcecfa; font-size: 18px; }
+.du-row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.du-row b { white-space: nowrap; }
+.du-spin { align-self: center; width: 36px; height: 36px; border-radius: 50%; border: 5px solid #cfe3f7; border-top-color: #17345c; animation: duSpin 0.9s linear infinite; }
+@keyframes duSpin { to { transform: rotate(360deg); } }
+.du-pill { position: fixed; z-index: 30; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); transform: translateX(-50%); padding: 5px 14px; border-radius: 14px; border: 2px solid #ff7a3d; background: rgba(13, 31, 60, 0.75); color: #fff; font-size: 16px; font-weight: 900; white-space: nowrap; pointer-events: none; }
+.du-panel { position: fixed; z-index: 45; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 62px); transform: translateX(-50%); width: max-content; max-width: calc(100vw - 24px); display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; padding: 10px 14px; border-radius: 16px; background: rgba(13, 31, 60, 0.85); color: #fff; font-weight: 800; text-align: center; }
+.du-panel .du-btn.ghost { color: #fff; border-color: #fff; }
+.du-panel .du-btn.go { color: #17345c; }
