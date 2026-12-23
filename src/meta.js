@@ -185,6 +185,10 @@ const eatType = (t) => (EAT.has(t) ? t : typeof t !== 'string' || !t.startsWith(
 export const WORLD_TOWN = ['alpine', 'ski', 'harbour', 'castle', 'downtown', 'downtown', 'metro', 'colony'];
 const townOf = (n) => WORLD_TOWN[Math.min(7, Math.floor((n - 1) / 5))];
 
+// ---- KÖY DİLEKLERİ: the daily tasks are the villagers' wishes; every `at` wishes granted add one thing to the village (villagebuild DECOR, same order)
+export const VILLAGE_JOYS = [[3, 'Ateş başı bankı'], [8, 'Kardan adam ailesi'], [15, 'Yarış kızakları'], [24, 'Hediye yığını'], [35, 'Penguen ailesi'],
+  [48, 'Kar motoru garajı'], [64, 'Kış pazarı'], [82, 'Dönme dolap'], [105, 'Rüzgâr gülü'], [135, 'Dev Kardan Adam']].map(([at, name], i, a) => ({ at, name, crystals: i === a.length - 1 ? 5 : 2 }));
+
 // ---- holidays (fixed-date only; moving religious holidays are intentionally not here) ----
 export const HOLIDAYS = [
   { id: 'yilbasi', m: 1, d: 1, name: 'YENİ YIL', emoji: '🎆', msg: 'Mutlu yıllar! Kar dolu bir yıl olsun.', coins: 50 },
@@ -453,10 +457,10 @@ function fresh() {
   for (const k of SET_KEYS) sets[k] = [];
   return {
     v: 1, born: 0, xp: 0, cr: 0, boxes: 0, sleds: 0,
-    village: { levels: [0, 0, 0, 0, 0, 0, 0, 0], trophies: {}, last: '', sled: '' },
+    village: { levels: [0, 0, 0, 0, 0, 0, 0, 0], trophies: {}, last: '', sled: '', wish: 0 },
     paid: {}, eat: {}, town: {}, uv: 2,
     mastery: { kabus: {}, acts: {} },
-    st, sets, a: {}, eggs: {}, hol: {}, sp: {}, po: { day: '', open: 0 },
+    st, sets, a: {}, eggs: {}, hol: {}, sp: {}, po: { day: '', open: 0 }, du: { day: '', n: 0 },
     d: { last: '', streak: 0, pos: 0, total: 0 },
     u: { magnet: 0, x2: 0, jump: 0, rocket: 0, topSize: 0, topMelt: 0, topMagnet: 0, flakes: 0, xp: 0, chest: 0 },
     lp: 1, sh: {}, shT: {}, ug: {}, // lp = highest player level whose level-up reward was claimed; sh = shards per KARAKTER; shT = towns that paid a shard; ug = unlocks kept from the run-count era
@@ -571,6 +575,8 @@ function sanitize(p) {
   const V = s.village, v = p.village;
   if (Array.isArray(v?.levels)) V.levels = V.levels.map((_, i) => Math.min(5, Math.floor(nz(v.levels[i]))));
   if (/^\d{4}-\d{2}-\d{2}$/.test(v?.last)) V.last = v.last;
+  V.wish = Math.floor(nz(v?.wish));
+  if (/^\d{4}-\d{2}-\d{2}$/.test(p.du?.day)) s.du = { day: p.du.day, n: Math.floor(nz(p.du.n)) };
   if (/^\d{4}-\d{2}-\d{2}$/.test(v?.sled)) V.sled = v.sled;
   for (let i = 1; i <= 40; i++) {
     if (p.mastery?.kabus?.[i]) s.mastery.kabus[i] = 1;
@@ -1199,6 +1205,19 @@ function playDay() {
 
 function countEaten(type) { const k = eatType(type); if (k) S.eat[k] = (S.eat[k] || 0) + 1; }
 
+// DÜELLO: flakes for taking part, a little more for winning, at most DUEL_CAP duels a day (two friends cannot farm it)
+export const DUEL_PAY = 40, DUEL_WIN = 20, DUEL_CAP = 3;
+function duelPay(d) {
+  const day = dateKey();
+  if (S.du.day !== day) S.du = { day, n: 0 };
+  if (S.du.n >= DUEL_CAP) return;
+  S.du.n++;
+  const coins = DUEL_PAY + (d.win ? DUEL_WIN : 0);
+  wallet().addCoins(coins);
+  pushNotice({ kind: 'reward', names: [`Düello +${coins} ❄️`] });
+  persistNow();
+}
+
 function handle(ev, d, newly) {
   const st = S.st;
   // The same ÇIĞ SONSUZ run may be reported twice (save.recordCigEndless hook + a direct 'cig_end'): count it once.
@@ -1229,6 +1248,7 @@ function handle(ev, d, newly) {
     case 'arena_end': st.arenaRuns++; break;
     case 'arena_feed': st.arenaFeeds++; break;
     case 'arena_bounty': break; // KRAL AVI done: only the ch_podium3 rule counts it
+    case 'duel_end': duelPay(d); return;   // (no rules, no missions: a duel counts for no Rush record)
     case 'cig_end': {
       onCigEnd(d);
       const lv = Math.floor(num(d.level));
@@ -1357,7 +1377,7 @@ export function village(ms) {
   const slots = V.levels.map((level, id) => ({ id, level, unlock: SLOT_LV[id], open: current >= SLOT_LV[id] || level > 0, cost: BUILD_COSTS[level] ?? null, perk: perkOf(id, level) }));
   const daily = V.levels.reduce((sum, l, i) => sum + (i ? l * 4 : hallTax(l)), 20) + Object.keys(V.trophies).length * 5;
   const today = dateKey(ms), days = V.last ? Math.max(0, Math.min(3, dayDiff(V.last, today))) : 1;   // up to 3 days wait to be collected
-  return { slots, trophies: { ...V.trophies }, daily, coins: daily * Math.max(1, days), last: V.last, available: days > 0 };
+  return { slots, trophies: { ...V.trophies }, joys: VILLAGE_JOYS.filter((j) => V.wish >= j.at).length, wish: V.wish, daily, coins: daily * Math.max(1, days), last: V.last, available: days > 0 };
 }
 export function buyVillage(slot) {
   const s = village().slots[slot];
@@ -1964,7 +1984,10 @@ const DT_TPL = [
   { id: 'c_eat', mode: 'cig', icon: '🍽️', goals: [150, 300, 600], text: (g) => `ÇIĞ: ${fmtN(g)} şey ez`, rw: R3 },
   { id: 'a_xp', mode: 'arena', icon: '⚔️', goals: [300, 800, 2000], text: (g) => `ARENA: ${fmtN(g)} kütle kazan (yem + rakip)`, rw: R3 },
   { id: 'a_mass', mode: 'arena', icon: '🔴', goals: [1, 1, 1], text: () => 'ARENA: kütle rekorunu kır', rw: R3 },
+  { id: 'm_win', mode: 'map', icon: '🗺️', goals: [1, 2, 3], text: (g) => `MACERA: ${g} bölüm bitir`, rw: R3 },
 ];
+// three wishes a day from the four modes: only open ones, a different one rests each day
+const DT_MODES = [['yeti'], ['cig', 'cig'], ['arena', 'arena'], ['map', 'map']];
 let DT = null;
 const dtLs = (k) => { try { const v = globalThis.localStorage && globalThis.localStorage.getItem(k); return v ? parseFloat(v) || 0 : 0; } catch { return 0; } };
 function dtSave() { if (guard.restored) return; try { if (globalThis.localStorage) globalThis.localStorage.setItem(DT_KEY, JSON.stringify(DT)); queueBackup(); } catch { /* ignore */ } }
@@ -1981,8 +2004,11 @@ function dtRoll() {
   h >>>= 0;
   const r = () => { h = (Math.imul(h, 1664525) + 1013904223) >>> 0; return h / 4294967296; };
   const t = [];
-  for (const mode of ['yeti', 'cig', 'arena']) {
-    const pool = DT_TPL.filter((x) => x.mode === mode);
+  const open = DT_MODES.filter(([, lock]) => !lock || meta.unlocked(lock)).map(([m]) => m);
+  const skip = dayNum(key) % open.length;
+  const modes = open.length > 3 ? open.filter((_, i) => i !== skip) : [...open, 'yeti', 'yeti'].slice(0, 3);
+  for (const mode of modes) {
+    const pool = DT_TPL.filter((x) => x.mode === mode && !t.some((k) => k.id === x.id));
     const tpl = pool[Math.floor(r() * pool.length)];
     t.push({ id: tpl.id, g: Math.min(2, Math.floor(r() * 3)), v: 0, c: 0 });
   }
@@ -2010,6 +2036,7 @@ function dtOn(ev, d) {
       case 'y_dist': if (ev === 'endless_end') v = nz(d.distance); break;
       case 'y_stomp': if (ev === 'stomp') v = k.v + 1; break;
       case 'y_turn': if (ev === 'turn') v = k.v + 1; break;
+      case 'm_win': if (ev === 'endless_end' && d.campaign && d.cause === 'finish') v = k.v + 1; break;
       case 'c_tier': if (ev === 'cig_tier') v = Number.isFinite(d.tier) ? d.tier : tierFromName(d.name); else if (ev === 'cig_endless_end') v = Number.isFinite(d.tier) ? d.tier : tierFromName(d.tierName); break;
       case 'c_eat': if (ev === 'swallow') v = k.v + 1; break;
       default: break;
@@ -2048,11 +2075,15 @@ Object.assign(meta, {
       if (!t || !t.done || t.claimed) return null;
       DT.t[i].c = 1;
       const given = grant(t.reward);
+      const n = ++S.village.wish, joy = VILLAGE_JOYS.find((j) => j.at === n);
+      if (joy) { grant({ crystals: joy.crystals }); pushNotice({ kind: 'reward', names: [joy.name] }); }
       dtSave();
       persistNow();
       return given;
     } catch { return null; }
   },
+  // how far the villagers' wishes are: { n, next: { at, name, crystals } | null, got, total }
+  villageGoal() { const n = S.village.wish, got = VILLAGE_JOYS.filter((j) => n >= j.at).length; return { n, next: VILLAGE_JOYS[got] || null, got, total: VILLAGE_JOYS.length }; },
   // per-mode records for the menu records panel
   records() {
     let cig = { tons: 0, dist: 0 };

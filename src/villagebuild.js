@@ -37,6 +37,20 @@ const SLOT_POS = [
 const TROPHY_POS = Array.from({ length: TROPHY_N }, (_, i) => [(i < 4 ? -1 : 1) * (3.6 + (i % 4) * 4.6), 82 + (i % 2) * 7]);
 const PLAZA_BASE = [2.4, 30];   // the statue base: the plaza's centrepiece waits there
 
+// what the villagers' granted wishes add, one group per meta VILLAGE_JOYS row: [alternatives, x, d, put options] (inside a phone's view: |x| <= 0.27 (d + 7))
+export const DECOR = [
+  [[['bench', 'sled'], 3.6, 5.8, { h: 0.7 }]],
+  [[D.man, -3, 9.6, { h: 1.3 }], [D.man, -3.9, 10.4, { h: 1.0 }], [D.man, -2.3, 10.6, { h: 0.7 }]],
+  [[['sled'], 4, 11.8, { h: 0.28, yaw: 0.6 }], [['sled'], 4.4, 14.4, { h: 0.28, yaw: -0.4 }]],
+  [[['gift'], -1.4, 13.4, { h: 0.9 }], [['gift'], -0.6, 13.9, { h: 0.6 }], [['gift'], -0.5, 13, { h: 0.6 }]],
+  [[['penguin'], -1.1, 11.4, { h: 0.9 }], [['penguin'], -0.5, 11.9, { h: 0.7 }], [['penguin'], 0, 11.2, { h: 0.55 }]],
+  [[['snowmobile', 'sled'], -5.6, 19.6, { h: 0.8, yaw: 0.9 }], [['snowmobile', 'sled'], -2.9, 20, { h: 0.8, yaw: 0.7 }]],
+  [[D.stall, 4, 29, { w: 2.4 }], [D.stall, -3.4, 34.6, { w: 2.4 }]],
+  [[['ferris_wheel', 'radio_tower'], -13, 74, { h: 17, yaw: 0 }]],
+  [[['wind_turbine', 'radio_tower'], 23, 79, { h: 16, yaw: 0 }]],
+  [[D.man, -23, 78, { h: 10, yaw: 0.3 }]],
+];
+
 /** The diorama for a village state: { levels[8], trophies {1..8:1}, level (player), open[8], cost[8], unlock[8] }. has(name) says if a type exists. */
 export function villagePlan(st, has = () => true) {
   const pickT = (alts) => alts.find(has) || null;
@@ -77,6 +91,7 @@ export function villagePlan(st, has = () => true) {
   }
   put('pedestal', PLAZA_BASE[0], PLAZA_BASE[1], { w: 2.6 });
   shade(PLAZA_BASE[0], PLAZA_BASE[1], 1.9);
+  for (const [k, group] of DECOR.slice(0, st.joys | 0).entries()) for (const [alts, x, d, o] of group) { put(pickT(alts), x, d, { ...o, tag: 'j' + k }); shade(x, d, (o.w || o.h * 0.6) * 0.6); }
   // --- what stands there before a single purchase ---
   put(pickT(['house_cottage', 'cabin']), -3.9, 14, { w: 3 });   // the first cabin: lit windows, smoke
   shade(-3.9, 14, 2.3);

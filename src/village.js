@@ -26,7 +26,7 @@ export const growTier = (k, L) => (L >= GROW_AT[k] + 30 ? 3 : L >= GROW_AT[k] + 
 /** What the lobby needs to know, read once per menu build. */
 export function villageState(meta, levelInfo) {
   const v = meta.village();
-  return { levels: v.slots.map((s) => s.level), open: v.slots.map((s) => s.open), cost: v.slots.map((s) => s.cost), unlock: v.slots.map((s) => s.unlock), trophies: v.trophies, level: levelInfo?.level | 0 };
+  return { levels: v.slots.map((s) => s.level), open: v.slots.map((s) => s.open), cost: v.slots.map((s) => s.cost), unlock: v.slots.map((s) => s.unlock), trophies: v.trophies, level: levelInfo?.level | 0, joys: v.joys, wishes: meta.dailyTasks?.().tasks, wishNo: v.wish, peek: () => meta.villageGoal().n, fresh: () => villageState(meta, levelInfo) };
 }
 
 let B = null;
@@ -52,6 +52,7 @@ export class Village {
   }
   /** Rebuild for a state; true when it rebuilt now (before villagebuild.js has landed it builds by itself, later). */
   build(st) {
+    this.wishes = st.wishes;
     if (B) return this.rebuild(st);
     if (!this.want) villageReady.then(() => { if (B && !this.dead) this.rebuild(this.want); });
     this.want = st;
@@ -130,6 +131,9 @@ export class Village {
   /** Once per lobby frame. The living layer arrives after the first frame; the village works without it. */
   update(dt, camera) {
     this._t += dt;
+    // a wish claimed anywhere (sheet, BUGÜN, a tap) shows at once: the diamonds and the new decoration, without waiting for a menu rebuild
+    const st = this.st;
+    if (st?.fresh && (this._poll = (this._poll || 0) - dt) <= 0) { this._poll = 0.5; if (st.wishes?.length && st.wishNo !== st.peek()) this.build(st.fresh()); }
     if (B) this._lifeP ||= import('./villagelife.js').then((m) => { if (this.dead) return; this.life = new m.VillageLife(this); this.life.setPlan(this.plan); }).catch((e) => console.warn('[life]', e));
     if (this.life) {
       if (this.pendingReact) { this.life.react(this.pendingReact); this.pendingReact = null; }

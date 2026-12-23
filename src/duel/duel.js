@@ -7,6 +7,7 @@ import { DUEL_V, vWait, outcome } from './proto.js';
 import { cleanName, nickKey, pairCode, vCall, nickTag, maskCode, CHARS } from '../agar/validate.js';
 import { generateNames } from '../agar/names.js';
 import { t } from '../i18n.js';
+import { meta } from '../meta.js';
 
 const NICK_KEY = 'patpat.agar.nick', OK_KEY = 'patpat.agar.netok'; // one nickname and one online notice for the whole game
 const SEARCH_MS = 60000, FRIEND_MS = 90000, BEAT_MS = 1500, FRESH_MS = 4000, WATCH_MS = 8000, SILENT_MS = 10000, FIRST_MS = 30000;
@@ -257,6 +258,8 @@ export function openDuel(o) {
     if (!R || !rival || !R.title.isConnected) return;
     const mine = r?.deadS || 0, res = outcome(mine, rival), online = !!link?.open;
     const set = (e, v) => { if (e.textContent !== v) e.textContent = v; };
+    // paid once a round, on a final result and only when both really raced (the card repaints while the rival runs)
+    if (run && !run.paid && res !== 'running' && Math.min(mine, rival.d) >= 100) { run.paid = true; meta.track('duel_end', { win: res === 'win' }); }
     set(R.title, { win: 'KAZANDIN!', lose: 'KAYBETTİN', tie: 'BERABERE', running: 'RAKİP HÂLÂ KOŞUYOR', left: 'RAKİP AYRILDI' }[res]);
     set(R.mine, metres(mine));
     set(R.theirs, metres(rival.d));
