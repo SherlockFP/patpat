@@ -2870,7 +2870,7 @@ export class Runner {
   // the run's road event and the themed tense stretches (obstacles.js ROADS / THEMES): a small tag, a sound, a payout for a clean one
   roadTick() {
     const O = this.obstacles, b = this.b;
-    if (this.state !== 'play' || this.countT > 0) return;
+    if (this.state !== 'play' || this.countT > 0 || (this.lmEnd || 0) > this.time) return;      // (not under the landmark card: the tag would be dropped)
     const r = O.roadAt;
     if (r && !r.told && b.s >= r.s - 40) { r.told = true; this.skillTag(r.name, '', 2, 8); this.ctx.audio.milestone?.(2); }
     const q = O.themes[0];
