@@ -80,6 +80,7 @@ export class Town {
     this.ship = { t: 0, x: 0, d: 0, vx: 0, r: 0, mesh: null };
     this.rock = { t: 0 };
     this.show = null;                 // gondolas / turrets / dominoes: { kind, t, mesh, p: [] }
+    this.mark = null; this.streak = 0; this.marks = 0;
     this.lap = null; this.lapped = false; this.lastB = null; this.called = false; this.dig = null;
     this._near = [];
     this.ringT = 0; this.ringX = 0; this.ringD = 0;
@@ -90,7 +91,7 @@ export class Town {
     for (const o of [this.wheel, this.ship]) if (o.mesh) { this.game.plus.group.remove(o.mesh); o.mesh = null; }
     for (const s of this.q) { s.on = false; s.q = null; }
     this._drop('show'); this._drop('dig');
-    this.lap = null; this.lastB = null;
+    this.lap = null; this.lastB = null; this.mark = null; this.streak = 0;
     this.wave.t = this.arc.t = this.mill.t = this.wheel.t = this.ship.t = this.rock.t = this.slow = this.boost = this.busyT = 0;
     this.cur = 0;
   }
@@ -340,6 +341,38 @@ export class Town {
     }
   }
 
+  // ---- the next good target: one marker at a time, far enough ahead to steer for; three in a row set off the fireworks
+  _markTick() {
+    const g = this.game, G = g.G, b = g.ball, M = this.mark;
+    if (G.state !== 'play' || this.lapped || this.lastB) { this.mark = null; return; }
+    if (M) {
+      if (M.alive && M.d > b.d - M.r) return;
+      this.mark = null;
+      if (M.alive) this.streak = 0;
+      else if (Math.abs(M.d - b.d) < M.r + 3 * b.r) {
+        this.marks++;
+        g._h('sfx', 'pop', 1, 10 + 4 * (this.streak % 3));
+        if (++this.streak % 3 === 0) {
+          this.maxLink = Math.max(this.maxLink, 3);
+          g.G.bonusTons += 0.06 * g.totalTons();
+          g._msg(3, 'ZİNCİR x3!'); g._h('sfx', 'milestone', 2); g._h('haptic', 'success');
+          this._fire(M, 2);
+        }
+      }
+    }
+    const lead = Math.max(0.7 * b.speed, 3 * b.r);
+    let best = null, bk = 1e18, end = null;
+    for (const q of g.world.statics) {
+      if (!q.alive || !q.twn || q.r > b.r * CFG.smashRatio) continue;
+      const ahead = q.d - b.d;
+      if ((q.kale || q.kule) && ahead > 0) end = q;
+      if (ahead < lead || ahead > 4 * lead || !(q.hot || q.lad) || Math.abs(q.x - b.x) > 0.7 * ahead) continue;
+      const k = ahead - (q.hot ? lead : 0);
+      if (k < bk) { bk = k; best = q; }
+    }
+    this.mark = best || end;   // (nothing left in between: the tower at the end is the point to roll at)
+  }
+
   // ---- 100 %: the last building is called out, then a victory weave through the ruins
   _flat(p) {
     const g = this.game, G = g.G;
@@ -422,6 +455,7 @@ export class Town {
   }
 
   tick(dt) {
+    this._markTick();
     const g = this.game, G = g.G, b = g.ball, w = g.world, U = this.U;
     if (this.tip && !(G.crushT > 0)) { g._msg(3, this.tip); this.tip = null; }
     if (this.boost > 0) this.boost -= dt;
@@ -577,7 +611,7 @@ export class Town {
         S.emit(TP.lane, (a.x + c.x) / 2, (ay + cy) / 2, -(a.d + c.d) / 2, Math.atan2(dx, dz), 0.12 * g.ball.r, 1, Math.hypot(len, cy - ay), -Math.atan2(cy - ay, len), 0, 0.12, 0.12, 0.18, 1);
       }
     }
-    const L = this.lastB;
+    const L = this.lastB || this.mark;
     if (L && L.alive) {   // a gold arrow bobbing over the last building
       const R = Math.max(0.8 * U, 0.35 * L.r), y = L.y + L.h + 2 * R + 0.5 * R * Math.sin(t * 7);
       for (let k = 0; k < 4; k++) Gl.emit(TP.sphere, L.x, y + k * R * 0.55, -L.d, 0, R * (0.25 + 0.22 * k), R * 0.34, R * (0.25 + 0.22 * k), 0, 0, 1, 0.78, 0.05, 1);

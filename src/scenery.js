@@ -355,6 +355,7 @@ const keptTex = (kind) => (TEXS[kind] ||= Object.assign(glowTexture(kind), { use
 const BD_U = { value: 0 };   // the sky photo dissolve (the compiled program holds this object)
 
 // Bank decoration from the kits, drawn instanced through a window along the course.
+const BANK_SEG = 1500;
 const BANK_KITS = ['pine_tall', 'pine_classic', 'birch_single', 'cliff_wall_a', 'cliff_wall_b', 'rock_large', 'snow_bank'];
 const WALL_KITS = ['cliff_wall_a', 'cliff_wall_b', 'rock_large', 'snow_bank'];
 // One landmark on a bank per stage from DAĞ 11: the ones that suit each sky.
@@ -458,7 +459,7 @@ export class Scenery {
     this.initEndlessRidges();
     this.buildBirds();
     // a DAĞ has a known length: it gets the bank groves, rock walls and landmarks.
-    // shortcut: ÇIĞ SONSUZ (no length) has no bank dressing of its own; build it per chunk when it needs one.
+    // ÇIĞ SONSUZ (no length) streams the same dressing in segments (updateEndlessBank)
     if (W && W.lvl && this.planBank(W.lvl.length)) this.planSetPieces();
     if (W && W.lvl) this.dressTodo = !this.planDress(W.lvl);
     this.computeInfo();
@@ -1115,10 +1116,24 @@ export class Scenery {
 
   // ---------------------------------------------------------------- bank decoration (one merged mesh, windowed)
 
-  planBank(dEnd) {
+  // endless: two segments of bank alive at a time, each dressed for the journey band it starts in
+  updateEndlessBank(ball) {
+    const W = this.world, segs = this.segs || (this.segs = []);
+    const i = Math.floor(Math.max(0, ball.d) / BANK_SEG);
+    while (segs.length && segs[0].i < i - 1) for (const B of segs.shift().banks) { this.group.remove(B.mesh); B.mesh.geometry.dispose(); B.mesh.dispose(); this.bank.splice(this.bank.indexOf(B), 1); }
+    for (let k = segs.length ? segs[segs.length - 1].i + 1 : i; k <= i + 1; k++) {
+      const bi = Math.floor((k * BANK_SEG + (W.dOff || 0)) / ENDLESS_BAND);
+      const th = bi > 0 ? THEME_BY_ID[ENDLESS_BANDS[(bi - 1) % ENDLESS_BANDS.length].id] || this.theme : this.theme;
+      const n0 = this.bank?.length | 0;
+      if (!this.planBank((k + 1) * BANK_SEG - (k ? 45 : 0), k ? k * BANK_SEG : -45, th, makeRng((this.seed ^ (k * 977 + 13)) >>> 0))) return;
+      segs.push({ i: k, banks: this.bank.slice(n0) });
+    }
+  }
+
+  planBank(dEnd, from = -45, th = this.theme, rng = this.rng) {
     const defs = BANK_KITS.map(kitDef);
     if (defs.some((d) => !d || !d.geometry)) return false;
-    const W = this.world, rng = this.rng, L = dEnd, th = this.theme;
+    const W = this.world, L = W.lvl ? dEnd : 8000;
     const lists = BANK_KITS.map(() => []);
     const lowest = (x, dd, rx, rd) => Math.min(this.surfaceY(x - rx, dd), this.surfaceY(x + rx, dd), this.surfaceY(x, dd - rd), this.surfaceY(x, dd + rd), this.surfaceY(x, dd));
     const add = (type, x, dd, s, yaw, sink, tint, rx = 1.5 * s, rd = rx) => lists[BANK_KITS.indexOf(type)].push({ d: dd, x, y: lowest(x, dd, rx, rd) - sink, s, yaw, tint });
@@ -1128,9 +1143,9 @@ export class Scenery {
       const s = rng.range(0.85, 1.7) * grow(dd) * (type === 'pine_tall' ? 1 : 1.35), k = rng.range(0.9, 1.08);
       add(type, x, dd, s, rng.range(0, TAU), 0.3 * s, [k, k, k]);
     };
-    const step = Math.max(1, dEnd / 2200);   // (very long mountains: the same number of trees, spread a little wider)
+    const step = Math.max(1, (dEnd - from) / 2200), end = W.lvl ? dEnd + 40 : dEnd;   // (very long mountains: the same number of trees, spread a little wider)
     for (const side of th.bare ? [] : [-1, 1]) {   // (bare: a salt flat has no groves or rock walls)
-      for (let d = -45; d < dEnd + 40; d += rng.range(9, 16) * step) {
+      for (let d = from; d < end; d += rng.range(9, 16) * step) {
         for (let c = rng.int(1, 2); c > 0; c--) {
           const dd = d + rng.range(-5, 5);
           tree(side * Math.min(W.halfWidth(dd) + rng.range(30, 76), 99), dd);
@@ -1138,7 +1153,7 @@ export class Scenery {
       }
       // rock walls that break the smooth bank: a row of tiles (never the same twice in a row), closed by a tree
       const tint = th.id === 'canyon' ? [1.3, 0.82, 0.6] : th.id === 'volcano' || th.id === 'kabus' ? [0.72, 0.62, 0.66] : [1, 1, 1];
-      for (let d = rng.range(30, 70); d < dEnd; d += rng.range(75, 130) * step) {
+      for (let d = Math.max(0, from) + rng.range(30, 70); d < dEnd; d += rng.range(75, 130) * step) {
         const off = rng.range(19, 34), n = rng.int(2, 4);
         let dd = d, last = -1;
         for (let i = 0; i < n; i++) {
@@ -1155,7 +1170,7 @@ export class Scenery {
       }
     }
     const mat = keep('bank-kit', () => kitMaterial({ glow: 0.35 }));
-    this.bank = lists.map((list, k) => {
+    (this.bank ||= []).push(...lists.map((list, k) => {
       if (!list.length) return null;
       list.sort((a, b) => a.d - b.d);
       const n = list.length, d = new Float32Array(n), m = new Float32Array(n * 16), c = new Float32Array(n * 3);
@@ -1170,7 +1185,7 @@ export class Scenery {
       mesh.frustumCulled = false; mesh.count = 0;
       this.group.add(mesh);
       return { mesh, d, m, c, i0: -1, i1: -1 };
-    }).filter(Boolean);
+    }).filter(Boolean));
     return true;
   }
 
@@ -1325,6 +1340,7 @@ export class Scenery {
     if (this.aurora) this.updateAurora(t);
     if (this.snow) this.updateSnow(dt, camera, ball);
     if (this.clouds) this.updateClouds(dt, ball);
+    if (this.world && !this.world.lvl && this.world.endless) this.updateEndlessBank(ball);
     this.updateBank(ball.d - 110 - 7 * ball.r, ball.d + 340 + 14 * ball.r);
     this.updateEndlessRidges(ball);
     this.updateBirds(t, ball);

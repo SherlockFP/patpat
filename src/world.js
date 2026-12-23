@@ -115,6 +115,9 @@ function bankY(ax, Ut) {
 
 const STRUCT = new Set(['lift_pylon', 'water_tower', 'gondola_station', 'hotel', 'clocktower', 'apartment']);
 
+// a collapse in three beats: each third of u drops a floor fast, then holds
+export const stepped = (u) => { const t = Math.min(u, 0.999999) * 3, i = Math.floor(t), f = Math.min(1, (t - i) * 2.2); return u >= 1 ? 1 : (i + f * f) / 3; };
+
 export class World {
   // opts.level = a plan from cigplan.js (ÇIĞ DAĞLAR: finite mountain, items placed from the plan); without it: the endless slope.
   constructor(scene, lib, { seed = 1, level = null } = {}) {
@@ -582,11 +585,11 @@ export class World {
     const gr = P.r0, sk = clamp(gr * 0.7, 1, 3);
     for (let i = 0; i < 9; i++) {
       const d = (6 + i * 2.8) * sk, hw = this.halfWidth(d);
-      this.food1(R.range(0.3, 0.55), gr, Math.sin(i * 0.55) * 1.6 * sk, d, hw, { spacing: 0.1 });
+      this.food1(R.range(0.3, 0.55), gr, Math.sin(i * 0.75) * Math.min(0.55 * hw, Math.max(1.8 * sk, 2.6 * gr)), d, hw, { spacing: 0.1 });   // (the bend is measured in balls: a big one must steer for it too)
     }
     for (let i = 0; i < 12; i++) {
       const d = (36 + i * 3.4) * sk, hw = this.halfWidth(d);
-      this.food1(R.range(0.3, 0.55), gr, Math.cos(i * 0.7) * (3 + i * 0.35) * sk, d, hw, { spacing: 0.1 });
+      this.food1(R.range(0.3, 0.55), gr, Math.cos(i * 0.7) * Math.min(0.6 * hw, Math.max((3 + i * 0.35) * sk, (2.5 + 0.25 * i) * gr)), d, hw, { spacing: 0.1 });
     }
     // food lanes: arcs of small props leading the eye down the first 300 m (off the centre line, so an idle ball misses them)
     if (P.n <= 8) {
@@ -1571,17 +1574,25 @@ export class World {
     const v = Math.hypot(vx, vd), ax = v ? -vd / v : 0, az = v ? -vx / v : -dir;   // axis = up x fall direction (world: x, z = -d)
     const bld = p.twn && (p.kind === 'building' || p.lad);
     if (bld) dur = clamp(0.42 + 0.16 * p.h / p.r, 0.5, 0.9) * (p.lad ? 1.15 : 1);   // (a house goes down in half a second, a tower takes its time)
-    this.falls.push({ type: p.type, def: p.def, kind: p.kind, x: p.x, y: p.y, d: p.d, rot: p.rot, s: p.s, r: p.r, h: p.h,
+    const big = bld && !!(p.lad || p.kule || p.kale);   // the ladder comes down floor by floor, in three beats
+    if (big) dur = p.kule || p.kale ? 1.7 : 1.15;
+    this.falls.push({ big, stage: 0, fly: big ? Math.max(0, vd) : 0, type: p.type, def: p.def, kind: p.kind, x: p.x, y: p.y, d: p.d, rot: p.rot, s: p.s, r: p.r, h: p.h,
       t: 0, delay, dur, dir, ax, az, fired: false, p, tint: null, bld, rb: -1 });
   }
 
-  updateFalls(dt) {
+  updateFalls(dt, ballD = 0) {
     const a = this.falls;
     let n = 0;
     for (let i = 0; i < a.length; i++) {
       const q = a[i];
       q.t += dt;
       if (!q.fired && q.t >= q.delay) { q.fired = true; if (this.onTopple) this.onTopple(q.p); }
+      // a tower the ball runs into is flung ahead and to the side, so its three beats play in view instead of behind the ball
+      if (q.fly && q.fired && q.t < q.delay + q.dur && q.d - ballD < 3 * this.ballR) {
+        q.d += 1.12 * q.fly * dt;
+        q.x += (q.x >= (this.camXlo + this.camXhi) / 2 ? 1 : -1) * (1.6 * this.ballR + q.r) / q.dur * dt;
+      }
+      if (q.big && q.fired) { const s = Math.min(3, 1 + Math.floor(3 * (q.t - q.delay) / q.dur)); if (s > q.stage) { q.stage = s; this.onStage?.(q, s); } }
       if (q.bld) { const u = (q.t - q.delay) / q.dur; if (u > 0.35) this.rubbleAt?.(q, Math.min(1, (u - 0.35) / 0.65)); if (u < 1) a[n++] = q; }
       else if (q.t < q.delay + q.dur + 3.5) a[n++] = q;
     }
@@ -2081,7 +2092,7 @@ export class World {
     this.updateMovers(dt);
     this.pruneEnemies(ballD);
     if (ball) this.updatePulls(dt, ball);
-    if (this.falls.length) this.updateFalls(dt);
+    if (this.falls.length) this.updateFalls(dt, ballD);
     this.updateGateAnim(dt);
     if (this.heats.length) this.animateHeat(ballD);
     this.render(ballD);
@@ -2314,13 +2325,13 @@ export class World {
       if (mesh.count >= MESH_CAP) continue;
       mesh.userData.nd = 0;
       const u = clamp((p.t - p.delay) / p.dur, 0, 1);
-      const ang = !p.fired ? 0 : p.bld ? 0.42 * u * (2 - u) : (Math.PI / 2 - 0.12) * u * u * (3 - 2 * u);
+      const ang = !p.fired ? 0 : p.bld ? (p.big ? 0.16 : 0.42) * u * (2 - u) : (Math.PI / 2 - 0.12) * u * u * (3 - 2 * u);
       const sink = p.t > p.delay + p.dur + 2.5 ? (p.t - p.delay - p.dur - 2.5) * 0.8 : 0;
       _p.set(p.x, p.y - sink, -p.d);
       _q.setFromAxisAngle(_up, p.rot);
       _q2.setFromAxisAngle(_fax.set(p.ax, 0, p.az), ang);
       _q.premultiply(_q2);
-      if (p.bld) { const k = u * u; _s.set(p.s * (1 + 0.28 * k), p.s * p.p.sy * (1 - 0.9 * k), p.s * (1 + 0.28 * k)); }   // (a building sinks into its own footprint: the roof comes down first, the walls spread)
+      if (p.bld) { const k = p.big ? stepped(u) : u * u; _s.set(p.s * (1 + 0.28 * k), p.s * p.p.sy * (1 - 0.9 * k), p.s * (1 + 0.28 * k)); }   // (a building sinks into its own footprint: the roof comes down first, the walls spread)
       else _s.setScalar(p.s);
       _m.compose(_p, _q, _s);
       _m.toArray(mesh.instanceMatrix.array, mesh.count * 16);
