@@ -135,7 +135,7 @@ export function install(World, { kit, clamp, lerp, ROW, LAD_W, ROAD_MAT, MOVE_WA
       p.twn = 1; p.lad = lad ? 1 : 0; p.mass = mass[i];
       if (q.role === 'kule') p.kule = 1; else if (q.role === 'kale') p.kale = 1;
       if (q.hot) {
-        p.hot = q.hot; hots.push(p);
+        p.hot = q.hot; p.phase ||= 0; hots.push(p);
         const l = this.makeLabel(HOT[q.hot][1], '#ffc84a', 116);
         if (l) { const w = 1.05 * U; l.scale.set(w, w * 96 / 116, 1); l.position.set(p.x, p.y + p.h + 0.55 * w, -p.d); this.group.add(l); p.tag = l; (this.labels ||= []).push(p); }
       } else if (night && p.kind === 'building' && !D.town) p.tint = [this.pt0 * 1.3, this.pt1 * 1.1, this.pt2 * 0.78];   // dusk / night: warm lit windows

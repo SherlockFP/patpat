@@ -12,6 +12,8 @@ import { FIGHTS_B } from './bosses_bossesb.js';   // acts 8-10
 
 export const WARN = 1.35;                 // no attack reaches the ball sooner than this after it shows
 const AHEAD = 15;
+// the moment to strike, said once as he closes in: [metres ahead, words] (early enough to react, see the hit windows in tick)
+const CUE = { stomp: [5, 'ŞİMDİ ZIPLA!'], slam: [8.5, 'ZIPLA VE ÇAK!'], duck: [4.5, 'ŞİMDİ EĞİL!'] };
 
 // waves: B = rolling thing in one lane, BB = in two (one lane always free), W = low bar over every lane (jump), R = spikes in two lanes, C = the boss charges a lane
 export const FIGHTS = {
@@ -53,6 +55,7 @@ function gear() {
     shadowGeo: new THREE.CircleGeometry(2.6, 24).rotateX(-Math.PI / 2), shadowMat: flat(0x1b2a4a, 0.3),
     discGeo: new THREE.CircleGeometry(1.35, 24).rotateX(-Math.PI / 2),
     ringGeo: new THREE.TorusGeometry(2.7, 0.2, 6, 40).rotateX(Math.PI / 2), ringMat: new THREE.MeshBasicMaterial({ color: 0x2bea7a, fog: false }),
+    goGeo: new THREE.CircleGeometry(0.75, 3).rotateX(-Math.PI / 2).rotateY(Math.PI / 2),      // points up the road
     starGeo: new THREE.OctahedronGeometry(0.3, 0), starMat: new THREE.MeshBasicMaterial({ color: 0xffd23a, fog: false }),
   };
   return G;
@@ -80,8 +83,9 @@ export class BossFight {
   constructor(r, boss, lv) {
     this.r = r; this.id = boss.id; this.def = FIGHTS[boss.id];
     this.hard = lv.idx === 5;                 // the level-5 form: fewer waves, closer together, faster
-    this.warn = this.hard ? WARN : WARN + 0.2;
-    this.gapT = this.hard ? 1.55 : 1.9;
+    this.warn = (this.hard ? WARN : WARN + 0.2) + (lv.act === 1 ? 0.25 : 0);
+    this.cut = lv.act === 1 ? (this.hard ? 3 : 2) : this.hard ? 2 : 0;      // waves left out of each phase (the first act's boss is short)
+    this.gapT = (this.hard ? 1.55 : 1.9) + (lv.act === 1 ? 0.6 : 0);
     this.hp = 3; this.hearts = 3; this.phase = 0; this.wave = 0; this.state = 'wait'; this.t = 0; this.time = 0;
     this.rel = AHEAD; this.u = 0; this.y = 0; this.lane = 1; this.air = false; this.slam = false; this.flash = 0; this.arm = 0; this.shake = 0;
     this.rng = lv.seed >>> 0; this.minWarn = Infinity; this.misses = 0; this.hits = 0; this.counters = 0;
@@ -116,7 +120,8 @@ export class BossFight {
     this.ring = new THREE.Mesh(g.ringGeo, g.ringMat); this.ring.visible = false;
     this.stars = new THREE.InstancedMesh(g.starGeo, g.starMat, 3); this.stars.visible = false; this.stars.frustumCulled = false;
     this.marks = new THREE.InstancedMesh(g.markGeo, g.markMat, 64); this.marks.count = 0; this.marks.frustumCulled = false; this.marks.renderOrder = 3;
-    this.group.add(this.root, this.shadow, this.ring, this.stars, this.marks);
+    this.guide = new THREE.InstancedMesh(g.goGeo, g.ringMat, 5); this.guide.visible = false; this.guide.frustumCulled = false;
+    this.group.add(this.root, this.shadow, this.ring, this.stars, this.marks, this.guide);
     this.root.visible = false;
     r.ctx.scene.add(this.group);
     this.def.build?.(this, mesh, g);
@@ -140,12 +145,12 @@ export class BossFight {
 
   hide(on) { if (this.el) this.el.hidden = on; }
 
-  go(state) { this.state = state; this.t = 0; if (state !== 'tired') { this.aim = undefined; this.def.clear?.(this); } }
+  go(state) { this.state = state; this.t = 0; this.cued = false; if (state !== 'tired') { this.aim = undefined; this.def.clear?.(this); } }
 
   dispose() {
     this.gone = true;
     this.group?.removeFromParent();
-    this.marks?.dispose(); this.stars?.dispose();
+    this.marks?.dispose(); this.stars?.dispose(); this.guide?.dispose();
     this.el?.remove(); this.el = null;
     this.haz.length = 0;
     if (this.ready) this.def.dispose?.(this);
@@ -272,7 +277,7 @@ export class BossFight {
   miss() {
     const n = this.def.phases[this.phase].length;
     this.misses++; this.say('KAÇIRDIN!', 1.2); this.from = this.rel; this.go('stagger');
-    this.wave = Math.max(0, (this.hard ? n - 2 : n) - 2);
+    this.wave = Math.max(0, n - this.cut - 2);
     this.def.end?.(this);
   }
 
@@ -305,7 +310,7 @@ export class BossFight {
       if (k === 1 && !this.landed) { this.landed = true; r.trauma = 1; r.ctx.audio.crash?.(0.8); r.ctx.platform.haptic('heavy'); this.burstAt(this.rel, this.u, 0.3, 20); r.roar?.(false); }
       if (this.t > 2.4) { this.go('attack'); this.next = 0.2; }
     } else if (this.state === 'attack') {
-      const waves = D.phases[this.phase], count = this.hard ? waves.length - 2 : waves.length;
+      const waves = D.phases[this.phase], count = waves.length - this.cut;
       const charging = this.haz.some((h) => h.kind === 'charge');
       if ((this.next -= dt) <= 0 && !charging) {
         if (this.wave < count) { this.next = this.gapT + (this.attack(waves[this.wave++]) || 0); }
@@ -345,13 +350,18 @@ export class BossFight {
       if (this.t > 1.5 && this.root.visible) {
         this.root.visible = false;
         this.burstAt(this.rel, this.u, this.y, 40);
-        r.ctx.audio.milestone?.(5); r.ctx.menus?.confetti?.(120); r.trauma = 1;
+        const clean = this.hearts === 3;      // (the fight's third star, said out loud as he bursts)
+        if (clean) this.say('KUSURSUZ ZAFER!', 2.6);
+        r.ctx.audio.milestone?.(5); r.ctx.menus?.confetti?.(clean ? 200 : 120); r.trauma = 1;
         // the flake shower he was sitting on
         for (let i = 0; i < 36; i++) r.obstacles._pickup('flake', b.s + 16 + i * 1.6, LANES[((i / 6) | 0) % LANES.length], 1);
         r.levelSupply += 36; r.obstacles._sortPicks?.();
       }
       if (this.t > 4.2) { this.go('done'); this.el?.remove(); this.el = null; r.finish(); return; }
     }
+
+    const cue = this.state === 'tired' && CUE[D.counter];
+    if (cue && !this.cued && this.t > 0.5 && this.rel < cue[0]) { this.cued = true; this.say(cue[1], 1.4); r.ctx.audio.chime?.(); r.ctx.platform.haptic('light'); }
 
     this.hazards(dt);
     this.pose(dt);
@@ -420,6 +430,19 @@ export class BossFight {
     this.shadow.visible = this.root.visible;
     this.ring.visible = tired;
     this.stars.visible = tired;
+    // green arrows from the ball to where it has to be (the mirror has its own, the Yeti leaves footprints)
+    const D = this.def;
+    this.guide.visible = tired && D.counter !== 'mirror' && D.counter !== 'follow';
+    if (this.guide.visible) {
+      const u = D.aim ? D.aim(this) : this.aim ?? this.u;
+      let n = 0;
+      for (let d = 1.6 + (this.time * 5) % 1.5; n < 5 && d < this.rel - 1; d += 1.5) {
+        tr.frame(b.s + d, _f); tr.toWorld(b.s + d, u, 0.11, _v);
+        this.guide.setMatrixAt(n++, _m.compose(_v, _q.setFromRotationMatrix(_m.makeBasis(_x.copy(_f.right), _f.up, _z.copy(_f.tan).negate())), _s.set(1, 1, 1)));
+      }
+      this.guide.count = n;
+      this.guide.instanceMatrix.needsUpdate = true;
+    }
     if (!tired) return;
     place(tr, this.ring, s, this.u, 0.15);
     this.ring.scale.setScalar(1 + 0.12 * Math.sin(this.time * 12));

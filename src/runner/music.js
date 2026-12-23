@@ -65,6 +65,8 @@ let pulse25 = null, pulse12 = null;
 let caps = CAPS_NORMAL;
 let muted = loadMuted();
 let ducked = false;
+let mood_ = '', moodEnd = 0;
+const CALM_I = 0.35, TENSE_I = 0.97;
 let boostAmt = 0, boostT0 = 0; // transient intensity lift from combo tiers
 let paused = false; // suspend() in effect: clock frozen
 let pausedAt = 0;
@@ -1112,9 +1114,16 @@ const lv = (x, thr, w) => (x <= thr ? 0 : x >= thr + w ? 1 : (x - thr) / w);
 
 /** Intensity as the sequencer hears it: the runner's value plus the fading combo boost. */
 function effIntensity() {
+  if (perfSec() < moodEnd) return mood_ === 'calm' ? Math.min(intensity, CALM_I) : Math.max(intensity, TENSE_I);
   if (boostAmt <= 0) return intensity;
   const k = 1 - (perfSec() - boostT0) / BOOST_SEC;
   return k > 0 ? clamp(intensity + boostAmt * k, 0, 1) : intensity;
+}
+
+/** A stretch of the road asks for tension or rest for `sec` seconds; it wins over setIntensity / boost and expires by itself. */
+function mood(kind, sec) {
+  mood_ = kind === 'calm' ? 'calm' : 'tense';
+  moodEnd = perfSec() + clamp(num(sec, 6), 0, 60);
 }
 
 /** Schedule everything that sounds on step n. P = model time, t = audio-clock time. */
@@ -1387,7 +1396,7 @@ function start(id, bpm) {
   if (voices.length) killVoices();
   resetDuck(); // a new run never starts muffled
   openSweep();
-  boostAmt = 0;
+  boostAmt = 0; moodEnd = 0;
   dipEnd = 0; dipAmt = 0;
   if (bus) {
     // Cancel sidechain automation left by a crash or fanfare on a fast retry.
@@ -1860,6 +1869,7 @@ export const music = {
   setBpm: guard(setBpm),
   /** 0..1: 0 kick+bass, 0.4 +hats/perc, 0.7 +arp/chords, 0.9+ +lead counter-melody. */
   setIntensity: guard(setIntensity),
+  mood: guard(mood),
   /** Optional: transient intensity lift 0..0.5 fading over 5 s (audio.comboTier already calls it through __cigMusicBoost). */
   boost: guard(boost),
   /** Beat the player is hearing now: { beat, phase, bpm, time }. Works with no audio. */
@@ -1889,5 +1899,5 @@ export const music = {
   get running() { return running; },
   get voiceCount() { return voices.length; },
   /** Diagnostics: the duck state of the bus (tests check that a new run starts fully open). */
-  get bus() { return { ducked, held, duckGain: duckG ? duckG.gain.value : null, lpFreq: lpF ? lpF.frequency.value : null }; },
+  get bus() { return { k: effIntensity(), ducked, held, duckGain: duckG ? duckG.gain.value : null, lpFreq: lpF ? lpF.frequency.value : null }; },
 };

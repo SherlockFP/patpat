@@ -518,6 +518,7 @@ for (let act = 1; act <= 10; act++) {
 for (const lv of [...LEVELS, ...BONUS]) {
   assert.ok(lv.length > 300 && Number.isFinite(lv.hardness) && lv.seed > 0, `campaign ${lv.id}: numbers`);
   assert.equal(lv.goals.length, 3, `campaign ${lv.id}: goals`);
+  assert.ok(lv.startTier >= 1, `campaign ${lv.id}: starts with nothing to melt (dead 4 s in, before the first snow)`);
   const perfect = { finished: true, flakesPct: 1, flakes: 1e6, crashes: 0, layersLost: 0, maxTier: 4, stumbles: 0, perfects: 99, powerups: 99, stomps: 99 };
   const all = evalGoals(lv, perfect);
   assert.deepEqual(starProgress(lv, perfect), [2, 2, 2], `campaign ${lv.id}: pips do not settle`);
