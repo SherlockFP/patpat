@@ -182,9 +182,10 @@ const FRAG_MAIN = /* glsl */`
         float cigNv = clamp( dot( normal, cigView ), 0.0, 1.0 );
         float cigRim = pow( 1.0 - cigNv, 1.7 );
         float cigWh = smoothstep( 0.55, 0.8, min( cigAlb.r, min( cigAlb.g, cigAlb.b ) ) );
-        // Form light by the sphere direction (the lumps do not break it up): white where the key light falls, snow-blue round the far side and under.
+        outgoingLight = mix( outgoingLight, vec3( 1.0 ), 0.52 * cigWh );
+        // Form light by the sphere direction (the lumps do not break it up): warm white where the key light falls, snow-blue round the far side and under.
         float cigKey = smoothstep( -0.15, 0.92, dot( cigSn, vec3( -0.42, 0.62, 0.66 ) ) );
-        outgoingLight = mix( outgoingLight, mix( vec3( 0.22, 0.37, 0.76 ), vec3( 1.08, 1.04, 0.96 ), cigKey ), 0.76 * cigWh );
+        outgoingLight *= mix( vec3( 1.0 ), mix( vec3( 0.52, 0.66, 0.94 ), vec3( 1.07, 1.04, 0.98 ), cigKey ), cigWh );
         outgoingLight = mix( outgoingLight, uRim, clamp( cigRim * uGrade.w * mix( 0.8, 1.0, uTail ) * 0.5, 0.0, 1.0 ) );
         float cigGl = smoothstep( 0.955, 0.99, dot( cigSn, vec3( -0.42, 0.62, 0.66 ) ) );
         outgoingLight += vec3( 1.0 ) * cigGl * ( 0.55 + 0.45 * sin( uTime * 7.0 ) ) * cigWh;
