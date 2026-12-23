@@ -435,7 +435,7 @@ export class BossFight {
     if (this.guide.visible) {
       const u = D.aim ? D.aim(this) : this.aim ?? this.u;
       let n = 0;
-      for (let d = 3 + (this.time * 5) % 1.8; n < 5 && d < this.rel - 1; d += 1.8) {
+      for (let d = 1.6 + (this.time * 5) % 1.5; n < 5 && d < this.rel - 1; d += 1.5) {
         tr.frame(b.s + d, _f); tr.toWorld(b.s + d, u, 0.11, _v);
         this.guide.setMatrixAt(n++, _m.compose(_v, _q.setFromRotationMatrix(_m.makeBasis(_x.copy(_f.right), _f.up, _z.copy(_f.tan).negate())), _s.set(1, 1, 1)));
       }
