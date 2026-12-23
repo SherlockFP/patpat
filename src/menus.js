@@ -330,7 +330,7 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
     if (!p) return;
     activePanel = null;
     for (const t of p.timers) { clearInterval(t); clearTimeout(t); }
-    p.el.remove();
+    p.el.remove(); p.scrim?.remove();
     cb.onFrozen?.(false);
     if (p.onClose) p.onClose();
     if (!silent && mainOpen) updateMain();
@@ -388,6 +388,11 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
     add(ov, body);
     p.body = body;
     p.list = list;
+    if (id !== 'village') {   // (seen only on a desktop: the dimmed village around the card, a click there closes it)
+      p.scrim = el('div', 'fm-scrim');
+      p.scrim.addEventListener('click', () => { sfx('close'); closePanel(); });
+      host.appendChild(p.scrim);
+    }
     host.appendChild(ov);
     activePanel = p;
     cb.onFrozen?.(id !== 'village');   // an opaque panel hides the 3D lobby: it stops drawing (the village sheet leaves it in view)
@@ -2083,8 +2088,8 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
       const pg = track.children[p.act];
       if (pg && pg.scrollTo) {
         const idx = Math.max(0, Math.min(9, startLv.idx - 1));
-        const y = (PTS[idx][1] / 100) * 480;
-        setTimeout(() => { try { pg.scrollTop = Math.max(0, y - 220); } catch { /* ignore */ } }, 30);
+        const y = (PTS[idx][1] / 100) * 480 * (+getComputedStyle(pg.firstElementChild).zoom || 1);   // (a desktop map is drawn larger)
+        setTimeout(() => { try { pg.scrollTop = Math.max(0, y - Math.min(220, pg.clientHeight * 0.6)); } catch { /* ignore */ } }, 30);
       }
     } catch { /* ignore */ }
     return p;
@@ -2114,7 +2119,7 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
       closeModal();
       if (onDone) { try { onDone(); } catch { /* ignore */ } }
     });
-    add(card, el('div', 'big', lv.intro.icon), el('div', 'mt', lv.boss ? 'BOSS!' : 'YENİ!'), el('div', 'mm', keyText(lv.intro.text)), ok);
+    add(card, el('div', 'big', lv.intro.icon), el('div', 'mt', lv.boss ? 'BOSS!' : 'YENİ!'), el('div', 'mm', keyText(lv.intro.text)), lv.note ? el('div', 'fm-note', keyText(lv.note)) : null, ok);   // (note: the level's own rule, under the teaching card)
     m.appendChild(card);
     host.appendChild(m);
     modalEl = m;
@@ -2134,6 +2139,14 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
   // data: { level (object or id), stars, goalsMet:[bool,bool,bool], rewards (meta.completeLevel result), hasNext }
   // handlers: { onNext, onRetry, onMap }. Rewards are assumed already granted by meta.completeLevel().
   // SONRAKİ ÖDÜL: next shop goal (+ level XP) as a compact progress block
+  // the rest of a mountain / level result, one tap away: under the score only how it went, the next goal and a reward
+  function foldRes(ov, nodes) {
+    nodes = nodes.filter(Boolean);
+    if (!nodes.length) return;
+    const box = add(el('div', 'fm-more hidden'), ...nodes);
+    const t = button('fm-qt', '▸ Detaylar', () => { sfx('click'); const shut = box.classList.toggle('hidden'); t.textContent = tr(shut ? '▸ Detaylar' : '▾ Detaylar'); });
+    add(ov, t, box);
+  }
   function goalBlockEl(gained, compact) {
     gained = Math.max(0, Number(gained) || 0);
     let g = null, li = null;
@@ -2193,6 +2206,7 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
     }
     if (stars === 0) confetti(20);
 
+    const more = [];
     if (lv && !d.simple) {
       const gl = el('div', 'fm-rgoals');
       lv.goals.forEach((g, i) => {
@@ -2201,7 +2215,7 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
         add(row, el('span', 'gs', '★'), el('span', '', g.text), el('span', 'ck', met[i] ? '✓' : '✗'));
         gl.appendChild(row);
       });
-      ov.appendChild(gl);
+      more.push(gl);
     }
 
     const chips = [...new Set((Array.isArray(d.chips) ? d.chips.slice() : []).concat(rewardChips(rw)))].filter((c) => keyOpen('season') || !c.startsWith('🧣'));   // (one flake tile, even when the caller also passes one)
@@ -2217,7 +2231,7 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
         rc.appendChild(ch);
       });
       if (nh > cols && nh % cols) rc.children[list.length - 1].style.gridColumn = `span ${cols - (nh - 1) % cols}`;   // (a ragged last row: the last tile takes the free cells)
-      ov.appendChild(rc);
+      more.push(rc);
     }
     const sp = [];      // ONE banner for the chest / perfect / unlock lines (one box instead of three stacked bars)
     if (rw.chest) { const line = rewardLine(rw.chest); sp.push(`${lv ? ACTS[lv.act - 1].icon : '🎁'} ACT TAMAM! SANDIK${line ? `: ${line}` : ''}`); }
@@ -2226,8 +2240,9 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
     if (sp.length) { const sb = el('div', 'fm-rspecial multi'); sp.forEach((x) => sb.appendChild(el('div', '', x))); ov.appendChild(sb); }
     if (d.special) ov.appendChild(el('div', 'fm-rspecial', d.special));
 
-    { const ll = lanternLine(); if (ll) ov.appendChild(ll); }
+    more.push(lanternLine());
     { const gb = goalBlockEl(rw.coins || d.coins, true); if (gb) ov.appendChild(gb); }
+    foldRes(ov, more);
     const done = (fn) => () => { sfx('confirm'); closeResult(); if (fn) { try { fn(); } catch { /* ignore */ } } };
     const btns = el('div', 'fm-rbtns');
     // score chase: under 3 stars the fastest path is RETRY (big); a perfect clear leads on
@@ -2274,10 +2289,13 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
       bb.appendChild(fill);
       bar.appendChild(bb);
       add(ov, bar, el('div', 'fm-ftip', `%${pct} tamamlandı · bitişe ${fmt(Math.max(0, lv.length - dist))} m kaldı!`));
-      if (pct < 30 || d.title) add(ov, el('div', 'fm-ftip', (dt.tip || TIPS[Math.floor(Math.random() * TIPS.length)])));
-    } else add(ov, el('div', 'fm-ftip', (dt.tip || TIPS[Math.floor(Math.random() * TIPS.length)])));
-    { const ll = lanternLine(); if (ll) ov.appendChild(ll); }
+    }
+    // the advice shows where the run gave nothing else to read (an early death, a named death); otherwise it waits in Detaylar
+    const tip = el('div', 'fm-ftip', (dt.tip || TIPS[Math.floor(Math.random() * TIPS.length)]));
+    const early = !(lv && Number.isFinite(dist) && lv.length > 0) || dist / lv.length < 0.3 || !!d.title;
+    if (early) ov.appendChild(tip);
     { const gb = goalBlockEl(0); if (gb) ov.appendChild(gb); }
+    foldRes(ov, [early ? null : tip, lanternLine()]);
     const done = (fn) => () => { sfx('confirm'); closeResult(); if (fn) { try { fn(); } catch { /* ignore */ } } };
     const btns = el('div', 'fm-rbtns');
     btns.appendChild(button('fm-btn big green', LB.retry || '↻ TEKRAR DENE', done(h.onRetry)));

@@ -506,6 +506,21 @@ export class UI {
   // p: { title?, cause?, killKind?, tip?, distance, score, coins, best, bestDist, isBest, isBestDist, canRevive, reviveCost, crystals,
   //      rank, toRecord, missions?, onRevive? }. No box overlay, no upgrade card, no chained popups.
   /** KÖYÜ IŞIT: the shared lantern line, first under the score */
+  // Read in two seconds: under the score only the nearest goal and one thing to take; the rest moves into Detaylar (nothing is removed).
+  _fold(ex) {
+    const goal = ex.querySelector(':scope > .rn-near, :scope > .rx-up:not(.ok), :scope > .rx-ms') || ex.querySelector(':scope > .rx-lad');
+    const take = ex.querySelector(':scope > .rx-ftue, :scope > .rx-up.ok, :scope > .rx-aff');
+    let qt = ex.querySelector(':scope > .rx-qtoggle'), list = ex.querySelector(':scope > .rx-qlist');
+    const rest = [...ex.children].filter((c) => c !== goal && c !== take && c !== qt && c !== list);
+    if (!rest.length) return;
+    if (!list) {
+      qt = Object.assign(document.createElement('div'), { className: 'rx-qtoggle', textContent: '▸ Detaylar' });
+      list = Object.assign(document.createElement('div'), { className: 'rx-qlist hidden' });
+      ex.append(qt, list);
+    }
+    list.prepend(...rest);
+  }
+
   lanternLine() {
     const l = lanternLine();
     if (l) { this.el.resExtra.prepend?.(l); this.el.resExtra.classList.remove('hidden'); }
@@ -661,6 +676,9 @@ export class UI {
     if (p && p.nearest) html = `<div class="rn-near"><b>${p.nearest.text}</b><div><i style="width:${Math.round(clamp01(p.nearest.frac) * 100)}%"></i></div></div>` + html;      // the ONE thing this run nearly reached (runner.css)
     this._pillHome(); ex.innerHTML = html;
     { const box = this.el.toastSoft, lad = ex.querySelector('.rx-lad'); box.classList.add('res', 'inres'); if (lad) lad.after(box); else ex.insertBefore(box, ex.firstChild); }   // the quest pill: one row after the league bar
+    ex.classList.toggle('hidden', !html);
+    this.lanternLine();
+    this._fold(ex);
     const qt = ex.querySelector('.rx-qtoggle');
     const afEl = ex.querySelector('.rx-aff');
     if (afEl && ai) afEl.onclick = () => { try { this.hooks?.shopItem?.(ai.kind, ai.id); } catch { /* optional */ } };
@@ -670,8 +688,6 @@ export class UI {
     const upEl = ex.querySelector('.rx-up:not(.rx-ftue)');
     if (upEl) upEl.onclick = () => { try { this.hooks?.power?.(nup && nup.id); } catch { /* optional */ } };      // opens GÜÇ at that upgrade's row
     if (qt) qt.onclick = () => { const l = ex.querySelector('.rx-qlist'); const open = l.classList.toggle('hidden'); qt.textContent = qt.textContent.replace(/^[▸▾]/, open ? '▸' : '▾'); const mid = ex.parentNode; if (!open && mid) mid.scrollTop = Math.max(0, qt.offsetTop - mid.offsetTop - 4); };
-    ex.classList.toggle('hidden', !html);
-    this.lanternLine();
     this.lastShareText = shareTxt;  // bottom PAYLAŞ uses it for the daily run
 
     this._fxSkip = false; this.el.result.classList.remove('fast');      // a tap anywhere beside the buttons ends the count-up and the slide-ins
