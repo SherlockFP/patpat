@@ -124,7 +124,7 @@ const COURSES = {
   95: { opener: 'iceBridge' }, 96: { opener: 'zipline' }, 97: { opener: 'corkscrew', zone: section('storm', 860, 1170) },
   98: { opener: 'helix' }, 99: { zone: section('narrow', 850, 1260) }, 100: { opener: 'loop' },
   101: { opener: 'halfpipe' }, 102: { opener: 'helix' }, 103: { opener: 'zipline' },
-  104: { opener: 'loop' }, 105: { opener: 'corkscrew' }, 106: { zone: section('lasers') },
+  104: { opener: 'loop', seed: 655662065 }, 105: { opener: 'corkscrew' }, 106: { zone: section('lasers') },
   29: sec('rampa', 500, 700),
   41: sec('dam', 420, 620),
 };
@@ -280,7 +280,7 @@ export const BONUS = BONUS_BASE.map((baseId, i) => {
   const goals = [{ ...road[0] }, { ...road[1] }, star3Goal(BONUS_CHALLENGES[i], b.act)];
   const type = levelType(false, goals, id);
   return {
-    ...b, id, bonus: true, bonusN: i + 1, after: baseId, name: `Gizli Rota ${i + 1}`, boss: false, seed: seedFor(id * 7 + 13),
+    ...b, id, bonus: true, bonusN: i + 1, after: baseId, name: `Gizli Rota ${i + 1}`, boss: false, seed: COURSES[id]?.seed ?? seedFor(id * 7 + 13),
     length: Math.round((b.length * 1.15) / 10) * 10, hardness: Math.round(Math.min(2.2, b.hardness * 1.3 + 0.1) * 100) / 100, startTier: 1,
     course: COURSES[id], rule: PLAIN.has(id) ? null : b.rule, intro: null, goals, type, goal: levelGoal(type, goals),
   };
