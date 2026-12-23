@@ -183,7 +183,7 @@ function player(p, seed) {
       if (q.act === 'go' || q.s + q.len < b.s) continue;
       if (b.u < q.lo - 0.3 && u < q.lo - 0.3 || b.u > q.hi + 0.3 && u > q.hi + 0.3) continue;
       const tc = tta(q) + timing(q.s);
-      if (q.act === 'duck') { if (tc < 0.32 && tc > -0.1) duck = true; } else if (tc < 0.24 && tc > -0.1) jump = true;
+      if (q.act === 'duck') { if (tc < 0.32 && tc > -0.1) duck = true; } else if (tc < 0.28 && tc > -0.1) jump = true;
     }
     const ho = hole(r, b.u, vs * 0.6);
     if (ho && r.grounded && !slipped(b.s + ho.d) && ho.d / vs + timing(b.s + ho.d) < 0.14 && !(r.lastSlope > 0.08)) jump = true;

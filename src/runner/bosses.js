@@ -83,7 +83,7 @@ export class BossFight {
   constructor(r, boss, lv) {
     this.r = r; this.id = boss.id; this.def = FIGHTS[boss.id];
     this.hard = lv.idx === 5;                 // the level-5 form: fewer waves, closer together, faster
-    this.warn = this.hard ? WARN : WARN + 0.2;
+    this.warn = (this.hard ? WARN : WARN + 0.2) + (lv.act === 1 ? 0.25 : 0);
     this.cut = lv.act === 1 ? (this.hard ? 3 : 2) : this.hard ? 2 : 0;      // waves left out of each phase (the first act's boss is short)
     this.gapT = (this.hard ? 1.55 : 1.9) + (lv.act === 1 ? 0.6 : 0);
     this.hp = 3; this.hearts = 3; this.phase = 0; this.wave = 0; this.state = 'wait'; this.t = 0; this.time = 0;

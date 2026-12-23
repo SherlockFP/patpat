@@ -161,6 +161,8 @@ const OWN = {
   92: [{ rain: 1, dens: 0.8 }, '🌋', 'Kül yağmuru: görüş kısa, gök taş döküyor!'],
 };
 
+// levels the level bot (scripts/sim-macera.mjs) found far harder than both neighbours: hardness set by hand
+const HARD = { 48: 1.0, 68: 0.9, 92: 2.0, 99: 2.3 };
 const lerp = (a, b, t) => a + (b - a) * t;
 const round5 = (x) => Math.round(x / 5) * 5;
 
@@ -227,9 +229,9 @@ function build() {
     const length = early
       ? Math.round(lerp(400, 740, (id - 1) / (LEVELS_PER_ACT - 1)) / 10) * 10
       : Math.round((lerp(532, 2500, t) * (0.94 + 0.1 * u)) / 10) * 10;
-    const hardness = early
+    const hardness = HARD[id] ?? (early
       ? Math.round((0.55 + 0.3 * ((id - 1) / (LEVELS_PER_ACT - 1)) + (boss ? 0.05 : 0)) * 100) / 100
-      : Math.round(Math.max(0.7, Math.min(2.9, lerp(0.7, 2.75, t ** 1.6) + 0.25 * (u - 0.5) + (boss ? 0.05 : 0))) * 100) / 100;      // (gentle first half, steep last acts; each act rises and the next starts a step back)
+      : Math.round(Math.max(0.7, Math.min(2.9, lerp(0.7, 2.75, t ** 1.6) + 0.25 * (u - 0.5) + (boss ? 0.05 : 0))) * 100) / 100);      // (gentle first half, steep last acts; each act rises and the next starts a step back)
     // never 0: a level ball with nothing on it melted to death at the end of the 4 s grace (runner.js hungerTick) unless snow lay in the first 85 m
     const startTier = act >= 3 && idx === 7 ? 2 : 1;
 
