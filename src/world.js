@@ -19,6 +19,7 @@
 //   world.setTier(tier, ballD)  widen the slope + new-tier welcome food;  world.colorOf(type)
 //   world.gates / world.breakGate(g)  size gates;  world.events  (town / gate / golden cues for the HUD)
 //   world.zoneFree(d0, d1, kinds), world.specialQueue (golden snowballs for cigplus), world.dispose()
+import { sendChanged } from './upload.js';
 import * as THREE from 'three';
 import { CFG, MASS, fallbackMass, tierOf, foodRelAt, expectedRAt, LADDER } from './config.js';
 import { planAt, planSlope, crateRadius, RAMP_AIR_K, TOWN_THEMES, TOWN_LAD, terrainAt, ENDLESS_BAND } from './cigplan.js';
@@ -1858,7 +1859,6 @@ export class World {
     mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(MESH_CAP * 3).fill(1), 3).setUsage(THREE.DynamicDrawUsage);
     mesh.frustumCulled = false;
     mesh.count = 0;
-    mesh.userData.prev = 0;
     this.meshes[type] = mesh;
     this.meshList.push(mesh);
     this.group.add(mesh);
@@ -2241,7 +2241,7 @@ export class World {
       ts.scale.set(w, w * 96 / 560, 1); ts.position.y = ts.userData.y + 0.14 * w;
     }
     const meshes = this.meshList;
-    for (let i = 0; i < meshes.length; i++) { meshes[i].userData.prev = meshes[i].count; meshes[i].count = 0; meshes[i].userData.nd = 0; }
+    for (let i = 0; i < meshes.length; i++) { meshes[i].count = 0; meshes[i].userData.nd = 0; }
     const d0 = ballD - Math.min(this.behind, Math.max(this.camBack + 8, 26)), d1 = ballD + this.ahead;   // (the camera trails the ball by camBack: what is further behind is out of view)
     const tR = this.tintR, tE = this.tintEat;
     // the camera corridor (between the camera and the ball, widening with the view): nothing there is drawn, so no crate wall, bank tree
@@ -2332,15 +2332,9 @@ export class World {
       const mesh = meshes[i];
       if (mesh.count <= SPARSE_N && mesh.userData.nd > SPARSE_D) mesh.count = 0;   // a type with only a few far stragglers: not worth a draw call
       mesh.visible = mesh.count > 0; // empty types cost no draw call
-      if (!mesh.count && !mesh.userData.prev) continue;
-      const k = Math.max(1, mesh.count), u = mesh.userData;
-      const rm = u.rm || (u.rm = { start: 0, count: 0 }), rc = u.rc || (u.rc = { start: 0, count: 0 });   // one reused range object per attribute (addUpdateRange allocated two a mesh a frame)
-      const attr = mesh.instanceMatrix;
-      rm.count = k * 16; attr.updateRanges.length = 0; attr.updateRanges.push(rm);
-      attr.needsUpdate = true;
-      const ic = mesh.instanceColor;
-      rc.count = k * 3; ic.updateRanges.length = 0; ic.updateRanges.push(rc);
-      ic.needsUpdate = true;
+      if (!mesh.count) continue;
+      sendChanged(mesh.instanceMatrix, mesh.count * 16);
+      sendChanged(mesh.instanceColor, mesh.count * 3);
     }
     this.renderBoxes(d0, d1);
     this.renderPoles(ballD);
@@ -2387,8 +2381,8 @@ export class World {
     }
     mesh.count = n;
     mesh.visible = n > 0;
-    mesh.instanceMatrix.needsUpdate = true;
-    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    sendChanged(mesh.instanceMatrix, n * 16);
+    if (mesh.instanceColor) sendChanged(mesh.instanceColor, n * 3);
   }
 
   renderPoles(ballD) {
@@ -2413,8 +2407,8 @@ export class World {
     }
     mesh.count = n;
     mesh.visible = n > 0;
-    mesh.instanceMatrix.needsUpdate = true;
-    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    sendChanged(mesh.instanceMatrix, n * 16);
+    if (mesh.instanceColor) sendChanged(mesh.instanceColor, n * 3);
   }
 
   // ===================================================================== queries
