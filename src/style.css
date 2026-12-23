@@ -1378,8 +1378,10 @@ body:has(.fm-ov) #result { visibility: hidden; }   /* a panel (GÜÇ ...) over t
 .cig-hud .cg-bar { width: min(318px, calc(100vw - 24px)); height: 25px; border-radius: 13px; }
 .cig-hud .cg-bar .cg-tn { position: absolute; left: 9px; top: 0; bottom: 0; display: flex; align-items: center; padding: 0; background: none; font-size: 13px; z-index: 1; -webkit-text-stroke: 3px rgba(8, 22, 48, 0.92); paint-order: stroke fill; }
 .cig-hud .cg-bar .cg-nx { justify-content: flex-end; padding-right: 9px; font-size: 12.5px; }
-#hud.cig-endless:has(.cmb.on) .cig-hud .cg-bar { width: calc(100vw - 100px); }
-#hud.cig-endless:has(.cmb.on) .cig-hud { padding-left: 76px; box-sizing: border-box; }
+@media (max-width: 700px) {   /* a phone: the bar steps aside for the combo badge (a desktop keeps the small centred bar) */
+  #hud.cig-endless:has(.cmb.on) .cig-hud .cg-bar { width: calc(100vw - 100px); }
+  #hud.cig-endless:has(.cmb.on) .cig-hud { padding-left: 76px; box-sizing: border-box; }
+}
 .cig-hud:has(.cg-nx:not(:empty)) #cg-best { display: none; }   /* metres alone on the row; the record waits for the result card */
 
 /* hybrid pass: bigger metres readout; perk picker row at most ~80 px so the lane and ball stay visible */
@@ -1704,3 +1706,6 @@ body:has(.cmb.on) #cig-lv .cgl.zn, body.crush .cmb, body.crush #cig-banner, body
 /* short screens: the result card never runs under TEKRAR (it scrolls if it must) and drops its tip line on laptops */
 #result.rr .res-mid { overflow-y: auto; justify-content: safe center; }
 @media (min-aspect-ratio: 4/3) and (max-height: 800px) { #result.rr { gap: 4px; } #result.rr .res-extra { gap: 4px; margin-bottom: 0; } #result.rr .res-extra .rx-dim { display: none; } #result.rr #btn-retry { padding: 11px 0; font-size: 28px; } #result.rr .res-actions { gap: 7px; } #result.rr .res-pct { font-size: 56px; } }
+
+/* a big desktop window: the result column was a sixth of the screen wide; the same layout, a quarter larger */
+@media (min-width: 1200px) and (min-height: 900px) { #result > .res-top, #result > .res-mid, #result > .res-actions { zoom: 1.25; } }
