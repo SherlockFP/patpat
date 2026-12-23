@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { VERSION, MAX_HUMANS, NET_LOCAL, pickRival } from './proto.js';
-import { LIM, QUICK_CHAT, cleanText, cleanName, nickKey, pairCode } from './validate.js';
+import { LIM, QUICK_CHAT, cleanText, cleanName, nickKey, pairCode, nextCode, rkHash } from './validate.js';
 import { Terrain, NICE, NDEEP, NRAMP, NPAD, PAD_R, PAD_T, PAD_CD } from './terrain.js';
 import { generateNames, BOT_CHAT, RIVALS } from './names.js';
 import { Town } from './town.js';
@@ -62,6 +62,10 @@ const TIP_KEY = 'patpat.agar.tip';
 const BEST_KEY = 'patpat.agar.best', XP_KEY = 'patpat.agar.xp', NICK_KEY = 'patpat.agar.nick';
 const FRIENDS_KEY = 'patpat.agar.friends';
 const SEARCH_MS = 7000, MERGE_MS = 60000;   // a search looks this long for a room with people; a lonely new room keeps looking this long
+const HOLD_S = 30, IDLE_S = 30;   // a lost person's ball waits this long (a bot drives it); this long without input = gone
+const WAIT_MS = 2000, STALL_MS = 6000, AWAY_MS = 8000;   // client: say "waiting" / give the link up; host: the loop stood still so long that the others have moved on
+const TURN_MS = 3000, REJOIN_MS = 25000;   // taking over: the next in line waits this long for the one before; then give up
+const INTERP_S = 0.15, NS = 6;   // other balls are drawn this far in the past, out of the last NS snapshots
 const NET_OK_KEY = 'patpat.agar.netok'; // first-use online notice acknowledged
 const BTY_KEY = 'patpat.agar.bty', BTY_PAY = 30; // KRAL AVI: per-match bounty, picked by the solo match counter; pays snowflakes + one KÜRSÜ ÖDÜLÜ tick
 const BTY = [['Rakibini 2 kez yut', 2], ['Tacı 30 sn tut', 30], ['Bir kale ele geçir', 1]];
@@ -125,6 +129,19 @@ function canvasTex(w, h, draw, repeat) {
 }
 
 function sm(k) { return k * k * (3 - 2 * k); }
+const keyOf = (rec) => (rec.rk ? rkHash(rec.rk) : 0);
+/** what went wrong with a connection, in a sentence the player can act on */
+const netSays = (type) => (type === 'ice' ? 'Bu ağ doğrudan bağlantıyı engelliyor; Wi-Fi dene' : type === 'signal' || type === 'network' || type === 'server-error' || type === 'socket-error' ? 'Bağlantı sunucusuna ulaşılamadı, internetini kontrol et' : 'Bağlanılamadı');
+/** place a remote ball on its snapshot track at host time t (holds the newest point, runs on for at most 0.1 s past it) */
+function lerpAt(c, t) {
+  const h = c.hs, n = c.hn;
+  if (n < 2) { c.x = c.tx; c.z = c.tz; return; }
+  let a = n - 2;
+  while (a > 0 && h[a * 3] > t) a--;
+  const i = a * 3, span = h[i + 3] - h[i];
+  const k = span > 0 ? Math.max(0, Math.min((t - h[i]) / span, 1 + Math.min(0.1 / span, 1))) : 1;
+  c.x = h[i + 1] + (h[i + 4] - h[i + 1]) * k; c.z = h[i + 2] + (h[i + 5] - h[i + 2]) * k;
+}
 function nearPeer(peer, orr, keep, x, z) { return peer !== null && hyp(x - peer.x, z - peer.z) < peer.r + orr + keep; }
 
 function uploadSpan(attr, first, end) {
@@ -202,7 +219,7 @@ export class AgarMode {
     this.camH = 110; this.camX = 0; this.camZ = 0; this.fs = 1;
     this.inp = { dx: 0, dz: 0, mag: 0, ldx: 0, ldz: 1 };
     this.stickId = null; this.sx = 0; this.sy = 0; this.keys = { l: 0, r: 0, u: 0, d: 0 };
-    this.hudT = 0; this.lbT = 0; this.mapT = 0; this.netT = 0; this.sendT = 0; this.lastSnap = 0;
+    this.hudT = 0; this.lbT = 0; this.mapT = 0; this.netT = 0; this.sendT = 0; this.lastSnapW = 0;
     this.mDirty = true; this.cDirty = true; this.vDirty = true;
     this.deadT = 0; this.disposed = false;
     this.spareHint = FOOD;
@@ -248,7 +265,7 @@ export class AgarMode {
   // ------------------------------------------------------------------ data
   initData() {
     this.cells = [];
-    for (let i = 0; i < CAP; i++) this.cells.push({ on: false, o: 0, x: 0, z: 0, vx: 0, vz: 0, m: 0, r: 0, merge: 0, tx: 0, tz: 0, killer: -1, mvx: 0, mvz: 0, qx: 0, qy: 0, qz: 0, qw: 1, px0: 0, pz0: 0, lsx: 0, lsz: 0, rampT: 0, pcd: 0, bt: 0, pop: 0, avId: -1 }); // (every field declared up front: one hidden class, so simulate stays optimised)
+    for (let i = 0; i < CAP; i++) this.cells.push({ on: false, o: 0, x: 0, z: 0, vx: 0, vz: 0, m: 0, r: 0, merge: 0, tx: 0, tz: 0, killer: -1, mvx: 0, mvz: 0, qx: 0, qy: 0, qz: 0, qw: 1, px0: 0, pz0: 0, lsx: 0, lsz: 0, rampT: 0, pcd: 0, bt: 0, pop: 0, avId: -1, hs: new Float64Array(NS * 3), hn: 0 }); // (every field declared up front: one hidden class, so simulate stays optimised)
     this.act = new Int16Array(CAP);
     this.tmpIdx = new Int16Array(CAP);
     this.owners = [];
@@ -257,7 +274,7 @@ export class AgarMode {
         id: i, name: '', col: 0xffffff, cr: 1, cg: 1, cb: 1, bot: true, human: null, alive: false, wasAlive: false, cellN: 0, mass: 0, cx: 0, cz: 0, lx: 0, lz: 0, maxR: 1, maxM: 0, ext: 0,
         dx: 0, dz: 1, mag: 0, ldx: 0, ldz: 1, boostT: 0, boostCd: 0, boostMul: 2.4, boostCdMax: 2.4, tire: 0, tiring: false, hadThr: false, reactT: 0, trailT: 0, splitCd: 0, shield: 0, magnet: 0, speed: 0, away: false, respawnT: 0, aiT: Math.random(), tx: 0, tz: 0, wanderT: 0, dumbT: 0,
         bc: 0, hideT: 0, burCd: 0, fleeT: 0, bur: -1, kills: 0, xpRun: 0, t0: 0, bestRank: 99, maxMass: 0, seen: 0, killer: -1, spriteName: '', pers: 0, emoteAt: -9, hid: false, side: 1, escT: 0, escX: 0, escZ: 0, stX: 0, stZ: 0, stT: 0,
-        skin: 'classic', trail: 'classic', boss: false, prot: false, preyT: 0, hiT: 0, realName: '', chatAt: -9, ejCd: 0, isMeTag: null, // (all fields up front: one hidden class for every owner keeps the hot loops monomorphic)
+        skin: 'classic', trail: 'classic', boss: false, prot: false, key: 0, hold: 0, preyT: 0, hiT: 0, realName: '', chatAt: -9, ejCd: 0, isMeTag: null, // (all fields up front: one hidden class for every owner keeps the hot loops monomorphic)
       };
       this.owners.push(o);
     }
@@ -666,7 +683,7 @@ export class AgarMode {
     const names = generateNames(NOWN, [this.nick]);
     for (let i = 0; i < NOWN; i++) {
       const o = this.owners[i];
-      o.bot = i !== 0; o.human = null; o.away = false; o.alive = false; o.wasAlive = false; o.respawnT = 0; o.shield = o.magnet = o.speed = o.boostT = o.boostCd = 0;
+      o.bot = i !== 0; o.human = null; o.hold = 0; o.key = 0; o.away = false; o.alive = false; o.wasAlive = false; o.respawnT = 0; o.shield = o.magnet = o.speed = o.boostT = o.boostCd = 0;
       if (i === 0) { this.setSkin(o, this.mySkin(), this.myTrail()); this.setName(o, this.nick || 'Sen', true); } else {
         this.tmpC.setHSL((i * 0.6180339) % 1, 0.72, 0.56);
         this.setColor(o, this.tmpC.getHex()); this.botLook(o);
@@ -952,6 +969,7 @@ export class AgarMode {
     if (this.net) { try { this.net.close(); } catch { /* ignore */ } this.net = null; }
     this.stopPresence();
     this.unbindInput();
+    if (this.worker) { this.worker.terminate(); URL.revokeObjectURL(this.workerUrl); this.worker = null; }
     if (this.hud && this.hud.root) this.hud.root.remove();
     if (this.screenEl) this.screenEl.remove();
     if (this.resultEl) this.resultEl.remove();
@@ -1248,6 +1266,7 @@ export class AgarMode {
       if (o.magnet > 0) o.magnet -= dt;
       if (o.speed > 0) o.speed -= dt;
       if (o.fleeT > 0) o.fleeT -= dt;
+      if (o.hold && this.time > o.hold) { o.hold = 0; o.key = 0; this.removeBot(o, true); }
       o.tire = clampN(o.tire + (o.tiring ? dt * (o.pers === 4 ? 0.6 : o.pers === 2 ? 1.2 : 1) : -dt * 0.5), 0, 8);
       if (o.hideT > 0) {
         if (!o.alive) o.hideT = 0;
@@ -1259,7 +1278,7 @@ export class AgarMode {
         continue;
       }
       if (o.boss) { this.bossThink(o); if (this.terrain.walls) this.wallSense(o, o.lx, o.lz, o.maxR); } else if (o.preyT > this.time && o.bot && !o.human) { this.preyThink(o); if (this.terrain.walls) this.wallSense(o, o.lx, o.lz, o.maxR); } else if (o.bot) { o.aiT -= dt; if (o.aiT <= 0) { o.aiT = 0.18 + Math.random() * 0.1; if (this.qLv > 0 && !o.human) { const fd = Math.abs(o.lx - this.camX) + Math.abs(o.lz - this.camZ); if (fd > this.camH * 1.8 + 60) o.aiT *= 3; } this.think(o); } this.turnBot(o, dt); }
-      else if (o.human && o.human !== 'host' && this.time - o.seen > 8) { this.dropHuman(o.human); }
+      else if (o.human && o.human !== 'host' && this.time - o.seen > 3) { o.mag = 0; if (this.time - o.seen > IDLE_S) this.holdHuman(o.human); }
       if (o.boostT > 0) {
         o.trailT -= dt;
         if (o.trailT <= 0) {
@@ -2310,7 +2329,7 @@ export class AgarMode {
     let best = null, bs = 1e18;
     for (let i = 4; i < NOWN; i++) {
       const o = this.owners[i];
-      if (o.away || !o.bot || o.human || o.boss || i === this.me || (!this.mp && RIVALS[i])) continue;
+      if (o.away || !o.bot || o.human || o.hold || o.boss || i === this.me || (!this.mp && RIVALS[i])) continue;
       const sc = (o.alive ? o.mass : 0) * (0.6 + Math.random() * 0.8); // dead / small ones go first
       if (sc < bs) { bs = sc; best = o; }
     }
@@ -2327,7 +2346,7 @@ export class AgarMode {
   }
 
   dropHuman(id) {
-    for (let k = 1; k < NOWN; k++) {
+    for (let k = 0; k < NOWN; k++) {
       const o = this.owners[k];
       if (o.human === id) {
         o.human = null; o.bot = true; this.botLook(o);
@@ -2336,6 +2355,15 @@ export class AgarMode {
       }
     }
     if (this.net) this.net.kick(id);
+  }
+
+  /** a lost link (not a goodbye): the ball stays, a bot drives it until its owner is back or HOLD_S is over */
+  holdHuman(id) {
+    const o = this.owners.find((q) => q.human === id);
+    if (!o || !o.key) { this.dropHuman(id); return; }
+    o.human = null; o.bot = true; o.hold = this.time + HOLD_S; o.aiT = 0; o.pers = 1 + ((Math.random() * 5) | 0);
+    if (this.net) { this.net.broadcast({ t: 'own', i: o.id, n: o.name, c: o.col, h: 0, sk: o.skin, tr: o.trail }); this.net.kick(id); }
+    this.pushFeed(o.name + ' bağlantısı koptu');
   }
 
   // ------------------------------------------------------------------ result
@@ -2666,7 +2694,7 @@ export class AgarMode {
   /** back to the (bot demo) title world after an online session */
   resetToMenu() {
     this.closeNet();
-    this.mp = null; this.me = 0; this.state = 'title';
+    this.rj = 0; this.roster = null; this.mp = null; this.me = 0; this.state = 'title';
     this.closeResult();
     this.initWorld();
     this.hud.root.classList.add('ag-menu');
@@ -2785,12 +2813,7 @@ export class AgarMode {
     try {
       const { ArenaNet } = await import('./net.js');
       if (this.disposed || tok !== this._tok) return;
-      this.net = new ArenaNet({
-        onData: (id, msg) => this.onHostData(id, msg),
-        onGone: (id) => this.dropHuman(id),
-        onLate: (id, rec) => this.lateJoin(id, rec),
-        onClosed: () => { /* host side: nothing */ },
-      });
+      this.net = new ArenaNet(this.hostHandlers());
       const code = await this.net.host(nick, fixed);
       if (this.disposed || tok !== this._tok) { this.closeNet(); return; }
       this.net.pub = !!pub; this.net.friend = !!friend;
@@ -2921,20 +2944,21 @@ export class AgarMode {
     try {
       const { ArenaNet } = await import('./net.js');
       if (this.disposed || tok !== this._tok) return;
-      this.net = new ArenaNet({
-        onLobby: (list) => { if (this.state !== 'play') this.renderLobby(list, code, false); },
-        onStart: (m) => this.clientStart(m),
-        onData: (id, msg) => this.onClientData(msg),
-        onClosed: (why) => this.onRoomClosed(why, back),
-      });
-      await this.net.join(code, nick, this.mySkin(), this.myTrail());
+      // (a room whose host was lost lives on under the next code, so an old invite still finds it)
+      for (const c2 of [code, nextCode(code)]) {
+        this.net = new ArenaNet(this.clientHandlers(c2, back));
+        try { await this.net.join(c2, nick, this.mySkin(), this.myTrail()); break; } catch (e) {
+          if (c2 !== code || !e || e.type !== 'peer-unavailable' || tok !== this._tok) throw e;
+          this.closeNet();
+        }
+      }
       if (this.disposed || tok !== this._tok) { this.closeNet(); return; }
       this.stopPresence(); // players leave the discovery mesh once they are in a room
       st.textContent = 'Katıldın, oyun yükleniyor...';
     } catch (e) {
       this.closeNet();
       if (this.disposed || tok !== this._tok) return;
-      this.toast(e && e.type === 'peer-unavailable' ? 'Bu oda bulunamadı, kod yanlış ya da oda kapanmış olabilir' : e && e.type === 'timeout' ? 'Bağlantı zaman aşımı' : 'Bağlanılamadı');
+      this.toast(e && e.type === 'peer-unavailable' ? 'Bu oda bulunamadı, kod yanlış ya da oda kapanmış olabilir' : netSays(e && e.type), 4000);
       back();
     }
   }
@@ -2976,32 +3000,127 @@ export class AgarMode {
     }, 'go');
   }
 
+  hostHandlers() {
+    return { onData: (id, msg) => this.onHostData(id, msg), onGone: (id, left) => (left ? this.dropHuman(id) : this.holdHuman(id)), onLate: (id, rec) => this.lateJoin(id, rec), onClosed: () => { /* host side: nothing */ } };
+  }
+  clientHandlers(code, back) {
+    return { onLobby: (list) => { if (this.state !== 'play') this.renderLobby(list, code, false); }, onStart: (m) => this.clientStart(m), onData: (id, msg) => this.onClientData(msg), onClosed: (why) => this.onRoomClosed(why, back) };
+  }
+
   onRoomClosed(why, back) {
-    if (this.disposed || this.closedShown) return;
+    if (this.disposed || this.rj) return;
+    if (this.mp === 'client' && this.net?.started) { if (why === 'full' || why === 'ver') this.hostGone(why); else this.rejoin(why); return; }
+    if (this.closedShown) return;
     this.closedShown = true;
     this._tok++;
-    const inGame = this.mp === 'client';
-    if (inGame) { this.hostGone(); return; }
-    const msg = why === 'full' ? 'Oda dolu' : why === 'ver' ? 'Sürüm uyumsuz — oyunu güncelle' : why === 'timeout' ? 'Bağlantı zaman aşımı' : 'Oda kapandı';
+    const msg = why === 'full' ? 'Oda dolu' : why === 'ver' ? 'Sürüm uyumsuz — oyunu güncelle' : why === 'lost' ? 'Bağlantı zaman aşımı' : 'Oda kapandı';
     this.resetToMenu();
     this.toast(msg); (back || (() => this.openBrowser()))();
   }
 
-  /** host left mid-match: the world stays frozen under a dialog; the player may carry on alone against bots from the last snapshot */
-  hostGone() {
+  /** the link to the room is lost (or, as host, this device slept): the same room again, else everybody meets under the next code,
+   *  where the first in the roster opens it from the last snapshot and the others join. why: 'closed' = the host left on purpose */
+  async rejoin(why) {
+    const old = this.net;
+    if (this.rj || this.disposed || !old || !old.code) return;
+    const tok = ++this._tok, code = old.code, hosted = this.mp === 'host', ro = this.roster;
+    let rank = 1;
+    for (let k = 0; !hosted && ro && k < ro.length; k += 2) if (ro[k] === this.me) rank = k / 2;
+    this.rj = tok; this.mp = 'client';
+    old.close(true); this.net = null; this.stopPresence(); this.inp.mag = 0; this.stickId = null; this.hud.stick.style.display = 'none'; this.closeResult();
+    const c = this.card('BAĞLANTI KOPTU');
+    this.statusEl(c).textContent = why === 'closed' ? 'Oda sahibi ayrıldı, birlikte devam ediliyor...' : 'Yeniden bağlanılıyor...';
+    this.btn(c, 'MENÜ', () => { this._tok++; this.resetToMenu(); this.showTitle(); });
+    const { ArenaNet } = await import('./net.js');
+    const live = () => this.rj === tok && this._tok === tok && !this.disposed;
+    const nap = (ms) => new Promise((r) => setTimeout(r, ms));
+    let last = '';
+    const open = async (to, asHost, ms) => {
+      if (!live()) return false;
+      let refused = '';
+      const n = this.net = new ArenaNet(asHost ? this.hostHandlers() : Object.assign(this.clientHandlers(to), { onClosed: (w) => { if (this.net === n && !this.rj) this.onRoomClosed(w); else refused = w; } }));
+      try {
+        if (asHost) { await n.host(this.nick, to, ms); if (live()) { this.becomeHost(); return true; } } else {
+          await n.join(to, this.nick, this.mySkin(), this.myTrail(), ms);
+          for (let w = 0; w < ms && !n.started && !refused && live(); w += 100) await nap(100);
+          if (n.started) return true;
+          last = refused;
+        }
+      } catch (e) { last = (e && e.type) || ''; }
+      n.close(true); if (this.net === n) this.net = null;
+      return false;
+    };
+    while (document.hidden && live()) await nap(500);
+    if (!hosted && why !== 'closed' && await open(code, false, 3500)) return;
+    const next = nextCode(code), t0 = performance.now();
+    while (live() && performance.now() - t0 < REJOIN_MS) {
+      if (performance.now() - t0 >= rank * TURN_MS) { if (await open(next, true, 5000)) return; if (last === 'unavailable-id' && await open(next, false, 4000)) return; }
+      else if (await open(next, false, 3500)) return;
+      await nap(700);
+    }
+    if (!live()) return;
+    this.rj = 0;
+    this.hostGone(last, code);
+  }
+
+  /** everybody who was in the room finds this one; the world goes on from what the last snapshot showed */
+  becomeHost() {
+    const n = this.net, ro = this.roster;
+    this.rj = 0; this.closedShown = false; this.mp = 'host'; n.started = true; n.pub = this.roomPub; n.friend = this.roomFr;
+    this.clearScreen();
+    this.takeWorld();
+    const mine = this.owners[this.me];
+    mine.human = 'host'; mine.key = rkHash(n.rk);
+    for (let k = 0; ro && k + 1 < ro.length; k += 2) { const o = this.owners[ro[k]]; if (o && o !== mine) { o.hold = this.time + HOLD_S; o.key = ro[k + 1]; o.away = false; o.shield = Math.max(o.shield, 8); } }
+    mine.shield = Math.max(mine.shield, 5); // (the handover must not get anybody eaten)
+    this.state = mine.alive ? 'play' : 'dead';
+    this.deadT = mine.alive ? 0 : 0.3;
+    if (this.hud.btns) this.hud.btns.style.display = '';
+    this.netT = 0; this._sent = null;
+    this.hostClock();
+    if (n.pub) this.announceRoom();
+    this.toast('Oda artık sende, maç sürüyor', BANNER_MS, P_EVENT);
+  }
+
+  /** a client's picture of the world becomes a world this device can simulate (everybody but me is a bot) */
+  takeWorld() {
+    this.match = null; this.matchDone = false; this.rival = -1; this.fdn = 0; this.fd.fill(0);
+    this.boss.id = -1; this.boss.next = 280; this.duel.on = false; this.av.st = 0; this.av.next = 150; this.wo.st = 0; this.wo.next = 240; this.dirCalm = 25;
+    this.zn.st = 0; this.zn.r = R; this.zn.next = 150; this.rain.st = 0; this.rain.next = 150; this.storm.on = false; this.storm.next = 40;
+    this.popTarget = this.map.pop || this.popCenter(); this.popT = 8;
+    for (const f of this.forts) f.cand = -1;
+    for (let i = 0; i < NVIR; i++) if (!this.von[i]) this.vt[i] = 4 + Math.random() * 8;
+    for (let i = 0; i < NPUP; i++) if (!this.pon[i]) this.pt[i] = 4 + Math.random() * 8;
+    for (const c of this.cells) { c.killer = -1; c.vx = c.vz = c.mvx = c.mvz = 0; c.pop = c.bt = c.rampT = 0; c.merge = 0; c.tx = c.x; c.tz = c.z; c.px0 = c.lsx = c.x; c.pz0 = c.lsz = c.z; }
+    this.accumulate();
+    for (const o of this.owners) { o.bot = o.id !== this.me; o.human = null; o.hold = 0; o.boss = false; o.hideT = 0; o.away = false; o.pers = o.bot ? 1 + ((Math.random() * 5) | 0) : 0; o.respawnT = o.alive ? 0 : 3 + Math.random() * 3; o.wasAlive = o.alive; o.killer = -1; o.aiT = 0; }
+  }
+
+  /** a hidden tab or a switched-away app gets no animation frames: a worker's timer keeps a hosted room running (nothing is drawn) */
+  hostClock() {
+    if (this.worker || typeof Worker === 'undefined' || typeof Blob === 'undefined') return;
+    this.workerUrl = URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 50)'], { type: 'text/javascript' }));
+    this.worker = new Worker(this.workerUrl);
+    this.worker.onmessage = () => {
+      if (!document.hidden || this.mp !== 'host') return;
+      this.bg = true; this.inp.mag = 0; this.update(0.05); this.bg = false;
+    };
+  }
+
+  /** the room could not be reached again: carry on alone, or try once more */
+  hostGone(why, code = this.net?.code) {
     this.closeNet(); this.stopPresence(); this.closeResult();
     this.deadT = 1e9; this.inp.mag = 0; this.stickId = null; this.hud.stick.style.display = 'none';
-    const c = this.card('ODA SAHİBİ AYRILDI');
-    const s = document.createElement('div'); s.className = 'ag-sub'; s.textContent = 'Oda kapandı. Botlarla devam edebilirsin.'; c.appendChild(s);
+    const c = this.card('BAĞLANTI KOPTU');
+    const s = document.createElement('div'); s.className = 'ag-sub'; s.textContent = why === 'full' ? 'Oda dolu' : why === 'ver' ? 'Sürüm uyumsuz — oyunu güncelle' : why === 'ice' || why === 'signal' ? netSays(why) : 'Odaya yeniden bağlanılamadı.'; c.appendChild(s);
+    if (code && why !== 'ver') this.btn(c, 'TEKRAR KATIL', () => { this.mp = null; this.doJoin(code, () => { this.resetToMenu(); this.showTitle(); }); }, 'go');
     this.btn(c, '🤖 BOTLARLA DEVAM', () => this.continueSolo(), 'go');
     this.btn(c, 'MENÜ', () => { this.resetToMenu(); this.showTitle(); });
   }
   continueSolo() {
     this.clearScreen();
-    this.closedShown = false; this.mp = null; this.match = null; this.matchDone = false; this.rival = -1;
-    this.boss.id = -1; this.duel.on = false; this.fdn = 0; this.fd.fill(0);
-    for (const o of this.owners) { o.bot = o.id !== this.me; o.human = null; o.boss = false; o.hideT = 0; o.away = false; o.pers = o.bot ? 1 + ((Math.random() * 5) | 0) : 0; o.respawnT = 0; o.killer = -1; }
-    for (const c of this.cells) { c.killer = -1; c.vx = c.vz = 0; c.merge = 0; c.tx = c.x; c.tz = c.z; c.px0 = c.lsx = c.x; c.pz0 = c.lsz = c.z; }
+    this.closedShown = false; this.mp = null; this.net = null;
+    this.takeWorld();
     const me = this.owners[this.me];
     this.state = me.alive ? 'play' : 'dead';
     this.deadT = me.alive ? 0 : 0.3; this.deaths = 2; // no ghost phase for a late death: straight to the result card
@@ -3065,9 +3184,10 @@ export class AgarMode {
     this.hud.root.classList.remove('ag-menu');
     this.me = 0;
     this.initWorld(); // fresh world, bots filled (owner 0 left empty)
+    this._sent = null; this.hostClock();
     const used = new Set();
     const mine = this.owners[0];
-    mine.bot = false; mine.human = 'host';
+    mine.bot = false; mine.human = 'host'; mine.key = rkHash(this.net.rk || '');
     this.setName(mine, this.net.nick, true);
     used.add(this.net.nick);
     this.spawnOwner(mine, this.startMass());
@@ -3078,48 +3198,66 @@ export class AgarMode {
       let nm = this.net.clients.get(id).nick;
       while (used.has(nm)) nm += '2';
       used.add(nm);
-      o.bot = false; o.human = id; o.seen = this.time; this.setSkin(o, this.net.clients.get(id).sk, this.net.clients.get(id).tr);
+      o.bot = false; o.human = id; o.seen = this.time; o.key = keyOf(this.net.clients.get(id)); this.setSkin(o, this.net.clients.get(id).sk, this.net.clients.get(id).tr);
       this.setName(o, nm, false);
       this.spawnOwner(o, 24);
       this.pushFeed(nm + ' oyuna katıldı');
     });
     this.fdn = 0; this.fd.fill(0);
-    const food = this.foodPositions();
-    const own = this.owners.map((o) => [o.name, o.col, o.human ? 1 : 0, o.skin, o.trail]);
-    ids.forEach((id, k) => this.net.sendTo(id, { t: 'start', map: this.mapId, me: k + 1, owners: own, food, fc: this.foodColors(), seed: this.seed, pd: Uint32Array.from(this.props.deadList()) }));
+    ids.forEach((id, k) => this.sendStart(id, this.owners[k + 1]));
     this.state = 'play';
     this.lastLevel = lvlOf(this.xp);
     this.pushFeed('Oda açıldı - katılmak serbest!');
+  }
+
+  sendStart(id, o) {
+    const own = this.owners.map((q) => [q.name, q.col, q.human ? 1 : 0, q.skin, q.trail]);
+    const rec = this.net.clients.get(id);
+    if (rec) rec.full = true; // the next snapshot carries what is otherwise only sent on change
+    this.net.sendTo(id, { t: 'start', map: this.mapId, me: o.id, owners: own, food: this.foodPositions(), fc: this.foodColors(), seed: this.seed, pd: Uint32Array.from(this.props.deadList()), ro: this.rosterList(), pub: this.net.pub ? 1 : 0, fr: this.net.friend ? 1 : 0 });
+  }
+
+  /** [slot, rejoin key] of every person, in the order they would take over as host; this host last */
+  rosterList() {
+    const a = [];
+    for (const [id, rec] of this.net.clients) { const o = this.owners.find((q) => q.human === id); if (o) a.push(o.id, keyOf(rec)); }
+    for (const o of this.owners) if (o.hold) a.push(o.id, o.key);
+    a.push(this.me, rkHash(this.net.rk || ''));
+    return Int32Array.from(a);
   }
 
   foodColors() { const a = new Uint32Array(FOOD); for (let i = 0; i < FOOD; i++) a[i] = this.fcol[i]; return a; }
 
   /** a human connected while the match is running: he takes over the smallest bot slot as a fresh small ball */
   lateJoin(id, rec) {
-    let slot = null, slotW = 0;
-    for (let k = 1; k < NOWN; k++) {
+    const key = keyOf(rec);
+    const back = key ? this.owners.find((o) => o.hold && o.key === key) : null; // the same person again: same ball
+    let slot = back, slotW = 0;
+    for (let k = 0; !back && k < NOWN; k++) {
       const o = this.owners[k];
-      if (!o.bot || o.human) continue;
+      if (!o.bot || o.human || o.hold) continue;
       const w = o.away ? -2 : o.alive ? o.mass : -1; // free slots first, then dead bots, then the smallest
       if (!slot || w < slotW) { slot = o; slotW = w; }
     }
     if (!slot) return false;
-    if (!slot.away) this.pushFeed(slot.name + ' oyundan ayrıldı');
-    for (let i = 0; i < CAP; i++) {
-      const c = this.cells[i];
-      if (c.on && c.o === slot.id) { c.on = false; for (let k = 0; k < Math.min(8, c.m / 8); k++) this.spawnPellet(c.x + rnd(-c.r, c.r), c.z + rnd(-c.r, c.r), 1, slot.col); } // despawn with a poof of pellets
+    let nm = slot.name;
+    if (!back) {
+      if (!slot.away) this.pushFeed(slot.name + ' oyundan ayrıldı');
+      for (let i = 0; i < CAP; i++) {
+        const c = this.cells[i];
+        if (c.on && c.o === slot.id) { c.on = false; for (let k = 0; k < Math.min(8, c.m / 8); k++) this.spawnPellet(c.x + rnd(-c.r, c.r), c.z + rnd(-c.r, c.r), 1, slot.col); } // despawn with a poof of pellets
+      }
+      const used = new Set(this.owners.filter((q) => q !== slot && (q.human || q.id === this.me)).map((q) => q.name));
+      nm = rec.nick;
+      while (used.has(nm)) nm = nm.slice(0, 11) + ((Math.random() * 9 + 1) | 0);
     }
-    const used = new Set(this.owners.filter((q) => q !== slot && (q.human || q.id === this.me)).map((q) => q.name));
-    let nm = rec.nick;
-    while (used.has(nm)) nm = nm.slice(0, 11) + ((Math.random() * 9 + 1) | 0);
-    used.add(nm);
-    slot.bot = false; slot.human = id; slot.seen = this.time; this.setSkin(slot, rec.sk, rec.tr);
+    slot.bot = false; slot.human = id; slot.hold = 0; slot.key = key; slot.seen = this.time; this.setSkin(slot, rec.sk, rec.tr);
     this.setName(slot, nm, false);
-    this.spawnOwner(slot, 24);
-    const own = this.owners.map((o) => [o.name, o.col, o.human ? 1 : 0, o.skin, o.trail]);
-    this.net.sendTo(id, { t: 'start', map: this.mapId, me: slot.id, owners: own, food: this.foodPositions(), fc: this.foodColors(), seed: this.seed, pd: Uint32Array.from(this.props.deadList()) });
+    if (!back || !this.cells.some((c) => c.on && c.o === slot.id)) this.spawnOwner(slot, 24); else { slot.mag = 0; slot.shield = Math.max(slot.shield, 3); }
+    this.sendStart(id, slot);
     this.net.broadcast({ t: 'own', i: slot.id, n: slot.name, c: slot.col, h: 1, sk: slot.skin, tr: slot.trail });
-    this.pushFeed(nm + ' oyuna katıldı'); this.toast('👋 ' + nm + ' oyuna katıldı', BANNER_MS, P_EVENT);
+    const said = nm + (back ? ' geri döndü' : ' oyuna katıldı');
+    this.pushFeed(said); this.toast('👋 ' + said, BANNER_MS, P_EVENT);
     return true;
   }
 
@@ -3147,23 +3285,28 @@ export class AgarMode {
   sendSnapshot() {
     const net = this.net;
     if (!net || net.clients.size === 0) { this.fdn = 0; this.fd.fill(0); this.props.dropDelta(); return; }
-    // one message object reused for every client and every tick (the send serialises synchronously): no per-tick or per-client allocations
-    const S = this._sn || (this._sn = { t: 's', hn: 0, pn: 0, pd: null, st: [0, 0, 0], pr: [0, 0, 0], wo: [0, 0], mt: 0, du: 0, bs: 0, zn: [0, 0, 0, 0, 0, 0], fk: new Array(this.forts.length * 2).fill(0), hd: [], c: [], fd: [], v: new Array(NVIR * 2).fill(0), p: new Array(NPUP * 3).fill(0), me: [0, 0, 0, 0, 0, 0, 0] });
-    S.pd = this.props.takeDelta();
-    const c = S.c; c.length = 0;
-    for (let i = 0; i < CAP; i++) { const q = this.cells[i]; if (q.on) c.push(i, q.o, Math.round(q.x * 10) / 10, Math.round(q.z * 10) / 10, Math.round(q.m * 10) / 10); }
-    const fd = S.fd; fd.length = 0;
+    this.sentW = performance.now();
+    // one message object reused for every client and every tick (the send serialises synchronously); number lists go as raw bytes
+    const S = this._sn || (this._sn = { t: 's', hn: 0, pn: 0, pd: null, st: [0, 0, 0], pr: [0, 0, 0], wo: [0, 0], mt: 0, du: 0, bs: 0, zn: [0, 0, 0, 0, 0, 0], fk: new Array(this.forts.length * 2).fill(0), hd: [], c: null, fd: null, me: [0, 0, 0, 0, 0, 0, 0] });
+    const B = this._sb || (this._sb = { c: new Int16Array(CAP * 5), fd: new Int32Array(400 * 5), v: new Int32Array(NVIR * 2), p: new Int32Array(NPUP * 3) });
+    S.pd = Uint32Array.from(this.props.takeDelta());
+    let n = 0;
+    for (let i = 0; i < CAP; i++) { const q = this.cells[i]; if (!q.on) continue; const c = B.c; c[n++] = i; c[n++] = q.o; c[n++] = Math.round(q.x * 10); c[n++] = Math.round(q.z * 10); c[n++] = Math.round(Math.sqrt(q.m) * 100); }
+    S.c = B.c.slice(0, n);
     const fn = Math.min(this.fdn, 400);      // (the rest follows in the next snapshots: a pellet rain must not overflow the packer)
-    for (let k = 0; k < fn; k++) { const i = this.fdl[k]; fd.push(i, Math.round(this.fx[i] * 10), Math.round(this.fz[i] * 10), this.fv[i], this.fcol[i]); this.fd[i] = 0; }
+    for (let k = 0; k < fn; k++) { const i = this.fdl[k], fd = B.fd; fd[k * 5] = i; fd[k * 5 + 1] = Math.round(this.fx[i] * 10); fd[k * 5 + 2] = Math.round(this.fz[i] * 10); fd[k * 5 + 3] = this.fv[i]; fd[k * 5 + 4] = this.fcol[i]; this.fd[i] = 0; }
+    S.fd = B.fd.slice(0, fn * 5);
     this.fdl.copyWithin(0, fn, this.fdn); this.fdn -= fn;
     for (let i = 0; i < this.forts.length; i++) { const f = this.forts[i]; S.fk[i * 2] = f.own; S.fk[i * 2 + 1] = Math.round(f.prog * 100); }
     const hd = S.hd; hd.length = 0;
     for (let i = 0; i < NOWN; i++) if (this.owners[i].hideT > 0) hd.push(i);
-    const v = S.v;
-    for (let i = 0; i < NVIR; i++) { v[i * 2] = this.von[i] ? Math.round(this.vx[i] * 10) : 99999; v[i * 2 + 1] = Math.round(this.vz[i] * 10); }
-    const p = S.p;
-    for (let i = 0; i < NPUP; i++) { p[i * 3] = this.pon[i] ? Math.round(this.px[i] * 10) : 99999; p[i * 3 + 1] = Math.round(this.pz[i] * 10); p[i * 3 + 2] = this.ptype[i]; }
-    S.hn = net.clients.size + 1; S.pn = this.presentCount(); S.mt = Math.round(this.mt * 100) / 100;
+    // crystals, power-ups and the roster rarely change: sent when they do, and once to a newcomer
+    const last = this._sent || (this._sent = { v: '', p: '', ro: '' });
+    for (let i = 0; i < NVIR; i++) { B.v[i * 2] = this.von[i] ? Math.round(this.vx[i] * 10) : 999999; B.v[i * 2 + 1] = Math.round(this.vz[i] * 10); }
+    for (let i = 0; i < NPUP; i++) { B.p[i * 3] = this.pon[i] ? Math.round(this.px[i] * 10) : 999999; B.p[i * 3 + 1] = Math.round(this.pz[i] * 10); B.p[i * 3 + 2] = this.ptype[i]; }
+    const now = { v: B.v, p: B.p, ro: this.rosterList() }, changed = [];
+    for (const k in now) { const key = now[k].join(); if (key !== last[k]) { last[k] = key; changed.push(k); } }
+    S.hn = net.clients.size + 1; S.pn = this.presentCount(); S.mt = Math.round(this.mt * 1000) / 1000;
     S.st[0] = this.storm.on ? 1 : 0; S.st[1] = Math.round(this.storm.x); S.st[2] = Math.round(this.storm.z);
     S.pr[0] = this.rain.st; S.pr[1] = Math.round(this.rain.x); S.pr[2] = Math.round(this.rain.z);
     S.wo[0] = this.wo.st; S.wo[1] = Math.round(this.wo.t * 10) / 10;
@@ -3174,6 +3317,8 @@ export class AgarMode {
       const o = this.owners.find((q) => q.human === id);
       if (!o || !rec.conn.open) continue;
       const me = S.me; me[0] = o.shield; me[1] = o.magnet; me[2] = o.speed; me[3] = o.boostCd; me[4] = o.kills; me[5] = o.xpRun; me[6] = o.maxMass;
+      for (const k in now) { if (rec.full || changed.includes(k)) S[k] = now[k]; else delete S[k]; }
+      rec.full = false;
       net.sendTo(id, S);
     }
   }
@@ -3186,11 +3331,15 @@ export class AgarMode {
     this.clearScreen();
     this.hud.root.classList.remove('ag-menu');
     for (const c of this.cells) c.on = false;
+    this.rj = 0; this.closedShown = false; this.closeResult(); this.deadT = 0;
+    this.roster = m.ro; this.roomPub = !!m.pub; this.roomFr = !!m.fr;
+    if (this.net) { this.net.pub = this.roomPub; this.net.friend = this.roomFr; }
+    this.rt = null; this.snapMt = 0; this.lastSnapW = performance.now(); this.sentIn = ''; this.lastMyMass = 0;
     m.owners.forEach((d, i) => {
       const o = this.owners[i];
       this.setSkin(o, d[3], d[4]); this.setColor(o, d[1]);
       this.setName(o, d[0], i === this.me);
-      o.bot = !d[2]; o.alive = false; o.wasAlive = false;
+      o.bot = !d[2]; o.alive = false; o.wasAlive = false; o.boss = false; o.hold = 0;
     });
     for (let i = 0; i < FT; i++) { this.gRemove(i); this.fv[i] = 0; }
     this.ghead.fill(-1);
@@ -3203,7 +3352,6 @@ export class AgarMode {
     const me = this.owners[this.me];
     me.t0 = this.time; me.maxMass = 0; me.bestRank = 99; me.kills = 0; me.xpRun = 0;
     this.state = 'play';
-    this.lastSnap = this.time;
     this.lastLevel = lvlOf(this.xp);
   }
 
@@ -3218,8 +3366,9 @@ export class AgarMode {
   }
 
   applySnapshot(m) {
-    this.lastSnap = this.time;
-    this.mt = m.mt;
+    this.lastSnapW = performance.now();
+    this.mt = this.snapMt = m.mt;
+    if (m.ro) this.roster = m.ro;
     if (m.hn) this.humans = m.hn;
     if (m.pn) this.presentN = m.pn;
     { const b = m.bs, bb = this.boss; for (const q of this.owners) q.boss = false; if (b) { bb.id = b[0]; bb.hp = b[1]; bb.max = b[2]; if (this.owners[b[0]]) this.owners[b[0]].boss = true; } else bb.id = -1; }
@@ -3237,8 +3386,12 @@ export class AgarMode {
     for (let k = 0; k + 4 < c.length; k += 5) {
       const q = cells[c[k]];
       if (!q) continue;
-      if (!q.on) { q.on = true; q.x = c[k + 2]; q.z = c[k + 3]; q.r = KR * Math.sqrt(c[k + 4]); q.vx = q.vz = 0; q.px0 = q.x; q.pz0 = q.z; q.lsx = q.x; q.lsz = q.z; q.qx = q.qy = q.qz = 0; q.qw = 1; }
-      q.o = c[k + 1]; q.tx = c[k + 2]; q.tz = c[k + 3]; q.m = c[k + 4]; q.killer = 1;
+      const x = c[k + 2] / 10, z = c[k + 3] / 10, mass = (c[k + 4] / 100) ** 2;
+      if (!q.on || q.o !== c[k + 1]) { q.on = true; q.x = x; q.z = z; q.r = KR * Math.sqrt(mass); q.vx = q.vz = q.mvx = q.mvz = 0; q.px0 = x; q.pz0 = z; q.lsx = x; q.lsz = z; q.qx = q.qy = q.qz = 0; q.qw = 1; q.hn = 0; }
+      q.o = c[k + 1]; q.tx = x; q.tz = z; q.m = mass; q.killer = 1;
+      const h = q.hs;
+      if (q.hn === NS) h.copyWithin(0, 3); else q.hn++;
+      const e = (q.hn - 1) * 3; h[e] = m.mt; h[e + 1] = x; h[e + 2] = z;
     }
     for (let i = 0; i < CAP; i++) if (cells[i].on && cells[i].killer === 0) cells[i].on = false;
     this.props.applyDelta(m.pd);
@@ -3248,9 +3401,8 @@ export class AgarMode {
       if (fd[k + 4]) this.setFoodColor(i, fd[k + 4]);
       this.foodPlace(i, fd[k + 1] / 10, fd[k + 2] / 10, fd[k + 3]);
     }
-    for (let i = 0; i < NVIR; i++) { const x = m.v[i * 2]; this.von[i] = x < 90000 ? 1 : 0; this.vx[i] = x / 10; this.vz[i] = m.v[i * 2 + 1] / 10; }
-    this.vDirty = true;
-    for (let i = 0; i < NPUP; i++) { const x = m.p[i * 3]; this.pon[i] = x < 90000 ? 1 : 0; this.px[i] = x / 10; this.pz[i] = m.p[i * 3 + 1] / 10; const t = m.p[i * 3 + 2]; if (t !== this.ptype[i]) { this.ptype[i] = t; this.setPupColor(i); } }
+    if (m.v) { for (let i = 0; i < NVIR; i++) { const x = m.v[i * 2]; this.von[i] = x < 900000 ? 1 : 0; this.vx[i] = x / 10; this.vz[i] = m.v[i * 2 + 1] / 10; } this.vDirty = true; }
+    for (let i = 0; m.p && i < NPUP; i++) { const x = m.p[i * 3]; this.pon[i] = x < 900000 ? 1 : 0; this.px[i] = x / 10; this.pz[i] = m.p[i * 3 + 1] / 10; const t = m.p[i * 3 + 2]; if (t !== this.ptype[i]) { this.ptype[i] = t; this.setPupColor(i); } }
     const o = this.owners[this.me], a = m.me;
     // my own pellet / gulp sounds are inferred from the mass change (the host does the real simulation)
     let mm = 0; for (let i = 0; i < CAP; i++) if (cells[i].on && cells[i].o === this.me) mm += cells[i].m;
@@ -3260,18 +3412,40 @@ export class AgarMode {
   }
 
   clientSmooth(dt) {
-    const k = Math.min(1, dt * 12);
+    if (this.rj) return; // reconnecting: the picture stands still under the card
     this.mt += dt; this.mapTick(0);
-    for (let i = 0; i < CAP; i++) { const c = this.cells[i]; if (c.on) { c.x += (c.tx - c.x) * k; c.z += (c.tz - c.z) * k; } }
+    // the others are drawn INTERP_S in the past, on a clock that follows the host's gently, so uneven arrival does not show
+    const want = this.snapMt - INTERP_S;
+    this.rt = this.rt == null || Math.abs(want - this.rt) > 1 ? want : this.rt + dt + (want - this.rt - dt) * Math.min(1, dt * 2);
+    for (let i = 0; i < CAP; i++) {
+      const c = this.cells[i];
+      if (!c.on) continue;
+      if (c.o === this.me) this.predict(c, dt); else if (c.hn) lerpAt(c, this.rt);
+    }
     for (const o of this.owners) { if (o.boostCd > 0) o.boostCd -= dt; if (o.shield > 0) o.shield -= dt; if (o.magnet > 0) o.magnet -= dt; if (o.speed > 0) o.speed -= dt; }
     this.padTick(dt);
+    const now = performance.now();
     this.sendT -= dt;
-    if (this.sendT <= 0 && this.state === 'play') {
-      this.sendT = 0.05;
-      const i = this.inp;
-      this.net && this.net.send({ t: 'i', x: Math.round(i.dx * 100) / 100, z: Math.round(i.dz * 100) / 100, m: Math.round(i.mag * 100) / 100 });
+    if (this.sendT <= 0 && this.state === 'play' && this.net) {
+      const i = this.inp, x = Math.round(i.dx * 100) / 100, z = Math.round(i.dz * 100) / 100, m = Math.round(i.mag * 100) / 100, key = x + ' ' + z + ' ' + m;
+      // only changes (and a heartbeat) go out, and none while the link is still choking on the last ones
+      if ((key !== this.sentIn || now - this.sentAt > 1000) && !(this.net.conn?.dataChannel?.bufferedAmount > 2000)) { this.sendT = 0.05; this.sentIn = key; this.sentAt = now; this.net.send({ t: 'i', x, z, m }); }
     }
-    if (this.time - this.lastSnap > 8 && this.state !== 'title') this.onRoomClosed('closed');
+    const quiet = now - this.lastSnapW;
+    if (quiet > STALL_MS) this.onRoomClosed('lost');
+    else if (quiet > WAIT_MS && this.state !== 'title') this.toast('Oda sahibi bekleniyor...', 0, P_DANGER);
+  }
+
+  /** my own balls answer at once: moved by my input, then eased toward where the host last put them */
+  predict(c, dt) {
+    const o = this.owners[c.o], i = this.inp, on = this.state === 'play';
+    const zone = this.terrain.zone(c.x, c.z);
+    const sp = speedFor(c.m) * (o.speed > 0 ? 1.45 : 1) * (zone === Z_DEEP ? 0.62 : 1) * (on ? i.mag : 0), ik = zone === 1 ? Math.min(1, dt * 0.9) : 1;
+    c.mvx += (i.dx * sp - c.mvx) * ik; c.mvz += (i.dz * sp - c.mvz) * ik;
+    c.x += c.mvx * dt; c.z += c.mvz * dt;
+    const ex = c.tx - c.x, ez = c.tz - c.z, e = hyp(ex, ez), k = e > 30 ? 1 : Math.min(1, dt * (3 + e * 0.15)); // far off = a jump (split, respawn): go there
+    c.x += ex * k; c.z += ez * k;
+    if (this.terrain.walls) this.terrain.resolve(c);
   }
 
   // ------------------------------------------------------------------ feed
@@ -3287,9 +3461,16 @@ export class AgarMode {
   update(dt) {
     if (this.disposed) return;
     if (this.paused) { this.render(0); return; } // solo pause: the frozen arena is still drawn under the card
+    const wall = performance.now(), gap = wall - (this.tickW || wall);
+    this.tickW = wall;
+    if (gap > 1000) this.lastSnapW = wall; // I was away, not the host
+    if (gap > AWAY_MS && this.mp === 'host' && wall - this.sentW < gap + 2000) { this.rejoin('lost'); return; } // this device slept: the others have moved on
     if (dt > 0.05) dt = 0.05;
-    if (this.hitT > 0) { this.hitT -= dt; dt *= 0.12; } // hit-stop on a big swallow
-    if (this.slowT > 0) { this.slowT -= dt; dt *= 0.4; } // slow-mo when swallowed
+    // a slow host takes extra steps instead of putting the whole room into slow motion
+    let late = this.mp === 'host' && this.net?.clients.size ? Math.min(gap / 1000, 0.15) - dt : 0, extra = 0;
+    for (; late > 0.01; late -= 0.05) { const h = Math.min(late, 0.05); extra += h; this.time += h; this.simulate(h); this.accumulate(); this.checkDeaths(); }
+    if (this.hitT > 0) { this.hitT -= dt; if (!this.mp) dt *= 0.12; } // hit-stop on a big swallow (never online: it would slow everybody)
+    if (this.slowT > 0) { this.slowT -= dt; if (!this.mp) dt *= 0.4; } // slow-mo when swallowed
     this.time += dt;
     if (this.state === 'play') this.mouseSteer();
     if (this.mp === 'client') this.clientSmooth(dt);
@@ -3304,9 +3485,10 @@ export class AgarMode {
     this.watch(dt);
     if (this.mp !== 'client') this.checkDeaths();
     // host snapshots
-    if (this.mp === 'host') { this.netT -= dt; if (this.netT <= 0) { this.netT = 0.08; this.sendSnapshot(); } }
+    if (this.mp === 'host') { this.netT -= dt + extra; if (this.netT <= 0) { this.netT = Math.max(0, this.netT + 0.08); this.sendSnapshot(); } }
     this.ghostTick(dt);
     if (this.state === 'dead') { this.deadT -= dt; if (this.deadT <= 0 && !this.resultEl) this.showResult(); }
+    if (this.bg) return; // hidden host: nothing to draw
     this.render(dt);
     this.updateHud(dt);
   }

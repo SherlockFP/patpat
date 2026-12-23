@@ -1,6 +1,6 @@
 // Asserts for the KARTOPU ARENA network validators (src/agar/validate.js): hostile / malformed messages must be rejected or neutralised.
 import assert from 'node:assert/strict';
-import { LIM, QUICK_CHAT, cleanName, cleanText, vHello, vHostMsg, vClientMsg, vPresence } from '../src/agar/validate.js';
+import { LIM, QUICK_CHAT, cleanName, cleanText, vHello, vHostMsg, vClientMsg, vPresence, nextCode, rkHash, CODE_RE } from '../src/agar/validate.js';
 
 // names
 assert.equal(cleanName('<img src=x onerror=1>'), 'img src=x on');
@@ -29,32 +29,43 @@ assert.equal(vHostMsg({ t: 'chat', x: '<script>' }), null); // free text is gone
 assert.equal(vHostMsg({ t: 'chat', q: 99 }), null);
 assert.equal(vHostMsg({ t: 'chat', q: 1 }).x, QUICK_CHAT[1]);
 assert.equal(vHostMsg({ t: 'evil' }), null);
+// migration: everybody works out the same next room; a rejoin token is checked before it is kept
+assert.ok(CODE_RE.test(nextCode('ABCDE')) && nextCode('ABCDE') === nextCode('ABCDE') && nextCode('ABCDE') !== 'ABCDE');
+assert.equal(vHello({ t: 'hello', v: 5, rk: '<b>' }, 5).rk, '');
+assert.equal(vHello({ t: 'hello', v: 5, rk: 'ABCDEFGH23456789' }, 5).rk, 'ABCDEFGH23456789');
+assert.notEqual(rkHash('ABCDEFGH23456789'), rkHash('ABCDEFGH2345678A'));
 
 // snapshot
 const snap = () => ({
-  t: 's', hn: 2, pn: 40, pd: [], st: [0, 0, 0], pr: [0, 0, 0], wo: [0, 0], mt: 0, du: 0, bs: 0, zn: [0, 0, 0, 1100, 500, 0], fk: [-1, 0, -1, 0, -1, 0], hd: [],
-  c: [0, 1, 10, 10, 24], fd: [5, 100, 100, 1, 0xff0000], v: new Array(LIM.NVIR * 2).fill(0), p: Array.from({ length: LIM.NPUP * 3 }, (_, i) => (i % 3 === 2 ? 1 : 0)), me: [0, 0, 0, 0, 0, 0, 0],
+  t: 's', hn: 2, pn: 40, pd: new Uint32Array(0), st: [0, 0, 0], pr: [0, 0, 0], wo: [0, 0], mt: 0, du: 0, bs: 0, zn: [0, 0, 0, 1100, 500, 0], fk: [-1, 0, -1, 0, -1, 0], hd: [],
+  c: Int16Array.of(0, 1, 100, 100, 490), fd: Int32Array.of(5, 100, 100, 1, 0xff0000), v: new Int32Array(LIM.NVIR * 2), p: Int32Array.from({ length: LIM.NPUP * 3 }, (_, i) => (i % 3 === 2 ? 1 : 0)), ro: Int32Array.of(1, 7, 0, 9), me: [0, 0, 0, 0, 0, 0, 0],
 });
 const st = { started: true };
 assert.ok(vClientMsg(snap(), st));
 assert.ok(!vClientMsg(snap(), { started: false })); // snapshot before start
 const bad = (f) => { const m = snap(); f(m); return vClientMsg(m, st); };
-assert.ok(!bad((m) => { m.c[2] = NaN; }));
-assert.ok(!bad((m) => { m.c[4] = 1e9; }));
+assert.ok(!bad((m) => { m.c = [0, 1, 10, 10, 24]; })); // bytes only
+assert.ok(!bad((m) => { m.c[2] = 32767; })); // off the map
+assert.ok(!bad((m) => { m.c[4] = 32767; })); // too heavy
 assert.ok(!bad((m) => { m.c[0] = LIM.CAP; })); // cell index out of range
-assert.ok(!bad((m) => { m.c.push(1); })); // not a multiple of 5
-assert.ok(!bad((m) => { m.c = new Array(LIM.CAP * 5 + 5).fill(0); })); // array too long
+assert.ok(!bad((m) => { m.c[1] = LIM.NOWN; }));
+assert.ok(!bad((m) => { m.c = new Int16Array(6); })); // not a multiple of 5
+assert.ok(!bad((m) => { m.c = new Int16Array(LIM.CAP * 5 + 5); })); // too long
 assert.ok(!bad((m) => { m.fd[0] = -1; }));
-assert.ok(!bad((m) => { m.fd[4] = 'red'; }));
-assert.ok(!bad((m) => { m.v.length = 3; }));
+assert.ok(!bad((m) => { m.fd[4] = 0x1000000; }));
+assert.ok(!bad((m) => { m.v = new Int32Array(3); }));
 assert.ok(!bad((m) => { m.p[2] = 9; })); // pickup type out of range
-assert.ok(!bad((m) => { m.pd = new Array(9000).fill(1); }));
+assert.ok(!bad((m) => { m.ro = Int32Array.of(99, 1); })); // no such ball
+assert.ok(!bad((m) => { m.ro = new Int32Array(200); }));
+assert.ok(!bad((m) => { m.pd = new Uint32Array(9000); }));
+assert.ok(!bad((m) => { delete m.c; }));
+assert.ok(bad((m) => { delete m.v; delete m.p; delete m.ro; })); // unchanged since the last snapshot
 assert.ok(!bad((m) => { m.me = [1, 2]; }));
 assert.ok(!bad((m) => { delete m.zn; }));
 assert.ok(!bad((m) => { m.fk[0] = 99; }));
 
 // start
-const start = () => ({ t: 'start', map: 'classic', me: 1, seed: 123, owners: Array.from({ length: LIM.NOWN }, () => ['<b>x</b>', 0xffffff, 1, 'classic', 'classic']), food: new Int16Array(LIM.FOOD * 2).buffer, fc: new ArrayBuffer(0), pd: new ArrayBuffer(0) });
+const start = () => ({ t: 'start', map: 'classic', me: 1, seed: 123, ro: Int32Array.of(1, 7), owners: Array.from({ length: LIM.NOWN }, () => ['<b>x</b>', 0xffffff, 1, 'classic', 'classic']), food: new Int16Array(LIM.FOOD * 2).buffer, fc: new ArrayBuffer(0), pd: new ArrayBuffer(0) });
 const sm = start();
 assert.ok(vClientMsg(sm, { started: false }));
 assert.ok(!/[<>]/.test(sm.owners[0][0]));
@@ -179,7 +190,8 @@ assert.equal(t('SON 1 DAKİKA! Çember daralıyor'), 'LAST MINUTE! The ring is c
 assert.equal(t('Mert: selam'), 'Mert: hi'); // trash talk still works (last pattern)
 assert.equal(t('YUTTUN: Mert'), 'SWALLOWED: Mert'); assert.equal(t('Kara Delik 2/3'), 'Black Hole 2/3');
 for (const k of ['BUZ ÇEMBERİ! Dövüş zamanı', 'TAHTA OTURDUN ♛', 'Herkes seni avlıyor', 'Tahtı kaybettin ♛', 'TOPARLANMA: yem +%35, hız +%5', 'KÜRSÜ ÖDÜLÜ', '✔ Kara Delik açıldı', 'Kürsü Kralı']) assert.notEqual(t(k), k, k);
-for (const k of ['▶ OYNA', '🌐 ÇEVRİMİÇİ', 'ANLADIM', 'ODA SAHİBİ AYRILDI', '🤖 BOTLARLA DEVAM', 'Botlarla devam ediyorsun', '5 haneli kodu gir.', 'RAKİBİNİ YUTTUN! +bonus', 'Oda kapandı. Botlarla devam edebilirsin.',
+for (const k of ['▶ OYNA', '🌐 ÇEVRİMİÇİ', 'ANLADIM', 'BAĞLANTI KOPTU', '🤖 BOTLARLA DEVAM', 'Botlarla devam ediyorsun', '5 haneli kodu gir.', 'RAKİBİNİ YUTTUN! +bonus', 'Odaya yeniden bağlanılamadı.', 'TEKRAR KATIL', 'Oda sahibi ayrıldı, birlikte devam ediliyor...', 'Yeniden bağlanılıyor...', 'Oda artık sende, maç sürüyor', 'Oda sahibi bekleniyor...',
+  'Bu ağ doğrudan bağlantıyı engelliyor; Wi-Fi dene', 'Bağlantı sunucusuna ulaşılamadı, internetini kontrol et', 'Ada bağlantısı koptu', 'Ada geri döndü',
   'Çevrimiçi odalarda başka oyuncularla karşılaşırsın. İsimler filtrelenir, sohbet yalnızca hazır cümlelerle yapılır.']) assert.notEqual(t(k), k, k);
 // HUD rank line: every title and tier name must translate on its own (the joined 'title · tier' string has no entry)
 for (const k of ['Çömez', 'Kar Tanesi', 'Kartopu', 'Dev Kartopu', 'Çığ', 'Buzul', 'Kış Kralı', 'Efsane Yeti', 'Kartopu Tanrısı', 'KARTOPU', 'ÇIĞ', 'MEGA ÇIĞ', 'FELAKET', 'KIYAMET', 'ŞEHİR YUTUCU', 'DAĞ DEVİ', 'GEZEGEN',

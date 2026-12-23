@@ -1,5 +1,5 @@
 // Shared constants of the KARTOPU ARENA online protocol (tiny, statically imported).
-export const VERSION = 7; // bump when the wire protocol changes; rooms of other versions are hidden / refused
+export const VERSION = 8; // bump when the wire protocol changes; rooms of other versions are hidden / refused
 export const MAX_HUMANS = 8;
 export const MAP_IDS = ['classic', 'carsi', 'bogaz', 'kure']; // the only maps a room may name (rows in maps.js, same order)
 /** ?net=local keeps the client off the public P2P lobby (PeerJS / Nostr) entirely: test browsers must never join it */
