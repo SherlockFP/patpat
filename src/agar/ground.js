@@ -29,7 +29,12 @@ export function paintSnow(g, W, H) {
       }
     });
   }
-  for (let i = 0; i < 240; i++) { g.fillStyle = i % 3 ? 'rgba(255,255,255,0.95)' : 'rgba(150,182,228,0.45)'; g.fillRect(Math.random() * W, Math.random() * H, 2, 2); }
+  for (let i = 0; i < 240; i++) { g.fillStyle = i % 3 ? 'rgba(255,255,255,0.95)' : 'rgba(150,182,228,0.45)'; g.fillRect(Math.random() * W, Math.random() * H, 1.2, 1.2); }
+  let s = 91; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < 90; i++) { // crisp wind ripples: a thin lit crest over a thin blue lee line
+    const x = rnd() * W, y = rnd() * H, l = 14 + rnd() * 34;
+    wrap(x, y, (px, py) => { for (const [dy, col] of [[0, 'rgba(142,178,230,0.42)'], [-1.1, 'rgba(255,255,255,0.85)']]) { g.strokeStyle = col; g.lineWidth = 0.9; g.beginPath(); g.moveTo(px, py + dy); g.quadraticCurveTo(px + l * 0.5, py - l * 0.3 - 2 + dy, px + l, py - l * 0.45 + dy); g.stroke(); } });
+  }
 }
 
 /** the arena-wide layer (world x/z = canvas x/y): broad drift shading that hides the tile, snow with a tint, trodden paths, fort plazas */

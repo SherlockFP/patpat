@@ -120,13 +120,14 @@ function wmq(a, p, x, y, z, sx, sy, sz, qx, qy, qz, qw) {
   a[p + 12] = x; a[p + 13] = y; a[p + 14] = z; a[p + 15] = 1;
 }
 
+const GROUND_PX = typeof window !== 'undefined' && 'ontouchstart' in window ? 1024 : 2048;      // a snow tile is ~800 px wide on a desktop screen: 512 was a blur
 function canvasTex(w, h, draw, repeat) {
   const cv = document.createElement('canvas');
   cv.width = w; cv.height = h;
   draw(cv.getContext('2d'), w, h);
   const t = new THREE.CanvasTexture(cv);
   t.colorSpace = THREE.SRGBColorSpace;
-  if (repeat) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(repeat, repeat); t.anisotropy = 4; }
+  if (repeat) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(repeat, repeat); t.anisotropy = 8; }
   return t;
 }
 
@@ -170,7 +171,7 @@ function crystalGeometry() {
   const foot = new THREE.CircleGeometry(0.72, 8).rotateX(-Math.PI / 2).translate(0, -0.9, 0).toNonIndexed();
   const shade = (g, fn) => { g.deleteAttribute('uv'); const p = g.attributes.position, n = g.attributes.normal, c = new Float32Array(p.count * 3); for (let i = 0; i < p.count; i++) c.fill(fn(n.getX(i), n.getY(i)), i * 3, i * 3 + 3); g.setAttribute('color', new THREE.BufferAttribute(c, 3)); return g; };
   shade(gem, (nx, ny) => (ny > 0 ? (nx < 0 ? 1.15 : 0.88) : nx < 0 ? 0.62 : 0.45));
-  shade(foot, () => 0.2);
+  shade(foot, () => 0.42);
   const g = mergeGeometries([foot, gem]); gem.dispose(); foot.dispose();
   return g;
 }
@@ -298,12 +299,12 @@ export class AgarMode {
   // ------------------------------------------------------------------ scene
   buildScene() {
     const sc = this._scene;
-    this.ambient = new THREE.AmbientLight(0xffffff, 1.05); sc.add(this.ambient);
+    this.ambient = new THREE.HemisphereLight(0xffffff, 0x7f9ee0, 1.05); sc.add(this.ambient);
     const dl = new THREE.DirectionalLight(0xffffff, 1.35);
     dl.position.set(0.5, 1, 0.35);
     sc.add(dl);
     // ground, edge and set pieces belong to the map (mapscene.js); the snow tile is shared by all of them
-    this.groundTex = canvasTex(512, 512, paintSnow, 26); this.groundTex.userData = { keep: true };
+    this.groundTex = canvasTex(GROUND_PX, GROUND_PX, (g, W) => { g.scale(W / 512, W / 512); paintSnow(g, 512, 512); }, 26); this.groundTex.userData = { keep: true };
     this.buildMapScene();
     const mk = (geo, mat, n, color) => {
       const m = new THREE.InstancedMesh(geo, mat, n);
@@ -379,7 +380,7 @@ export class AgarMode {
     }
     this.burRingM = new THREE.MeshBasicMaterial({ color: 0x7fe9ff, transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, blending: THREE.AdditiveBlending, fog: false });
     { const rg = new THREE.RingGeometry(0.82, 1, 40).rotateX(-Math.PI / 2); for (let b = 0; b < NBUR; b++) { const m = new THREE.Mesh(rg, this.burRingM); m.position.set(BUR[b].x, 0.35, BUR[b].z); m.scale.setScalar(BUR_R * 1.9); m.renderOrder = 4; sc.add(m); this.burRings.push(m); } } // (static: frustum-culled)
-    this.aura = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), new THREE.MeshBasicMaterial({ color: 0x66bbff, transparent: true, opacity: 0.28, depthWrite: false }));
+    this.aura = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), new THREE.MeshBasicMaterial({ color: 0x66bbff, transparent: true, opacity: 0.16, depthWrite: false }));
     this.aura.visible = false; this.aura.frustumCulled = false;
     sc.add(this.aura);
     this.ring = new THREE.Mesh(new THREE.RingGeometry(0.94, 1, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xff6a6a, transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }));
@@ -415,7 +416,7 @@ export class AgarMode {
       for (let i = 0; i < 3; i++) { const m = new THREE.Mesh(sg, new THREE.MeshBasicMaterial({ color: 0xbff4ff, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, fog: false })); m.visible = false; m.frustumCulled = false; m.renderOrder = 8; sc.add(m); this.shk.push({ m, t: -1, r: 10 }); } }
     this.meRing = new THREE.Mesh(new THREE.RingGeometry(0.82, 1, 56).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: MY_RIM, transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, fog: false }));
     this.meRing.visible = false; this.meRing.frustumCulled = false; this.meRing.renderOrder = 6; sc.add(this.meRing);
-    this.meShadow = new THREE.Mesh(new THREE.CircleGeometry(1, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x0a2a4a, transparent: true, opacity: 0.28, depthWrite: false, fog: false }));
+    this.meShadow = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 2.3).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: shTex, transparent: true, opacity: 0.95, depthWrite: false, fog: false }));
     this.meShadow.visible = false; this.meShadow.frustumCulled = false; this.meShadow.renderOrder = 5; sc.add(this.meShadow);
     this.pulseRing = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 56).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffe066, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, fog: false }));
     this.pulseRing.visible = false; this.pulseRing.frustumCulled = false; this.pulseRing.renderOrder = 7; sc.add(this.pulseRing); this.pulseT = -1; this.msIdx = 0;
@@ -435,7 +436,7 @@ export class AgarMode {
     this.mapScene = new MapScene(this._scene, { map: this.map, terrain: this.terrain, lib: this.lib, groundTex: this.groundTex, plazaR: FR + 38, makeTex: (draw) => canvasTex(1024, 1024, draw) });
     const ms = this.mapScene, L = LOOKS[this.map.id];
     this.patches = ms.patches; this.cones = ms.cones; this.coneMesh = ms.coneMesh; this._m4 = ms._m4; this._pv = ms._pv; this._sv = ms._sv;
-    this.ambient.color.setHex(L.amb); this.ambient.intensity = L.ambK;
+    this.ambient.color.setHex(L.amb); this.ambient.intensity = L.ambK * 1.25;
   }
 
   /** switch the whole arena to another map and start a fresh world on it (title card, online rooms) */
@@ -3646,10 +3647,10 @@ export class AgarMode {
   setQuality(l) {
     if (l === this.qLv) return;
     this.qLv = l;
-    this.snowfall?.setCap([2400, 1200, 500][l]);
-    this.trails?.setCap([26000, 15000, 8000][l]);
-    this.props?.setQuality([1, 0.8, 0.6][l], [12, 6, 3][l]);
-    this.fmask = [0, 1, 3][l];
+    this.snowfall?.setCap([2400, 1800, 1200][l]);
+    this.trails?.setCap([26000, 20000, 14000][l]);
+    this.props?.setQuality(1, [12, 8, 5][l]);
+    this.fmask = 0;      // (the crystals never thin out: a low rung only trims the falling snow and the length of old grooves)
     this.qBad = this.qGood = 0;
   }
 

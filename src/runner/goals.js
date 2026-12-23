@@ -318,6 +318,7 @@ export class ChapterPlan {
 
   /** the segment of chapter n from s0. arm: metres of side road before anything else. sp: [a, b] the SPRINT stretch; r0: where the chapter's own rows begin. */
   _chapter(n, def, s0, arm) {
+    const H = this.o.home?.[def.id]; if (H) def = Object.assign({}, def, H);      // (the plain opening chapters are run in another land every time)
     // 1-2: 350 m, 3-6: 500-700 m, 7+: about 16-22 s of play (450-750 m: something new at least every ~800 m, a bonus counts)
     const len = (n === 1 && this.o.len1) || (this.o.lenK || 1) * def.len || (this.o.lenK || 1) * (n <= 2 ? 350 : n <= 6 ? 500 + Math.floor(ch1(this.seed % 7919, n + 50) * 200) : Math.max(450, Math.min(750, Math.round((16 + ch1(this.seed % 7919, n + 50) * 6) * this.speedFn(s0 + 60)))));      // (lenK: the fast pace asks for longer chapters, or a third of each would be fork and sprint)
     const seg = { n, id: def.id, def, s0, s1: 0, bonus: false, i: this.segs.length, arm, sp: null, r0: s0 + arm };

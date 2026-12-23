@@ -414,7 +414,7 @@ export class PostFX {
     const off = this.mode === 'pixel' || this.lite; // glitter and world-space streaks look wrong in the low-res pixel look
     SU.uSparkle.value = off ? 0 : 1;
     SU.uFx.value = off ? 0 : 1;
-    SU.uAO.value = this.lite ? 0 : AO_STRENGTH;
+    SU.uAO.value = AO_STRENGTH;      // (the ball keeps its contact shadow on every rung: without it the ball floats)
     SU.uLite.value = this.lite ? 1 : 0;
     syncTail();
   }
@@ -434,10 +434,10 @@ export class PostFX {
     }
     let w = this.size.x, h = this.size.y;
     if (this.mode === 'pixel') {
-      // ~200 px tall regardless of device resolution.
-      const k = 200 / h;
+      // ~400 px tall regardless of device resolution (200 was mush on a desktop screen)
+      const k = Math.min(1, 400 / h);
       w = Math.max(64, Math.round(w * k));
-      h = 200;
+      h = Math.round(h * k);
       SU.uSnap.value.set(w / 2, h / 2);
     } else {
       SU.uSnap.value.set(0, 0);

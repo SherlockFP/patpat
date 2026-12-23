@@ -192,6 +192,7 @@ const softLimit = (v, knee, max) => Math.abs(v) <= knee ? v : Math.sign(v) * (kn
 const lerp = (a, b, k) => a + (b - a) * k;
 const smooth01 = (v) => { const k = clamp(v, 0, 1); return k * k * (3 - 2 * k); };
 const BALL_Y = 0.36;      // the ball's place in Rush: this share of the half screen below the middle (68 % down)
+const HOMES = ['snow', 'istanbul', 'candy', 'kapadokya', 'pirate', 'sakura', 'town', 'desert', 'carnival', 'greenhill', 'neon', 'forest'];      // the land a run opens in: another one every run
 const CH_SKY = { orman: 'dawn', ray: 'canyon', rampa: 'canyon', duello: 'night', kaydirak: 'night' };      // chapter -> sky backdrop (biomes.js setBackdrop); the rest keep the procedural sky
 const SP_RMAX = 0.05;      // set-piece camera: the ball's largest on-screen radius, as a share of the screen height
 const ROUND_KINDS = new Set(['helix', 'halfpipe', 'tube', 'loop', 'corkscrew']);
@@ -304,6 +305,7 @@ export class Runner {
     const spd = this.sOff ? (s) => pace(s + this.sOff) : pace; this.spd = spd;
     // YOL AYRIMI (forks.js): "never seen" and the hunt letter are this player's own, so a daily offers its roads without them
     const mine = !dly, plan = fast ? { len1: 470, lenK: 1.3, sprint: 1, fork: this.ctx.noForks || duel ? null : makeFork, seen: mine ? (id) => this.chapterSeen(id) : null, letter: mine && !!this.ctx.meta?.letterHunt?.()?.letter } : {};
+    if (runs > 0 && !duel) { const H = (k) => { const b = Biomes.BIOMES[BIO_IX[HOMES[(runs + k) % HOMES.length]]]; return { biome: b.id, name: b.name.toLocaleUpperCase('tr-TR'), home: true }; }; plan.home = { yamac: H(0), orman: H(5) }; }
     const chp = this.chapters = !level && !this.tut ? opts.chapterPlan || new ChapterPlan(seed, best, spd, runs, sc, plan) : null;       // (opts.chapterPlan: a hand-made plan for tests)
     Biomes.setBiomeMap?.(chp ? (s) => { const bm = chapterBiome(chp, s); return bm ? BIO_IX[bm] : -1; } : null);      // every chapter pins its biome (the bonus keeps the one before): portals only at chapter borders
     this.track = new Track(scene, {
@@ -2858,7 +2860,7 @@ export class Runner {
     if (prev && !prev.bonus && this.crashes === this._endCrash) line = '✓ ' + line;      // (the end of the chapter before and this one's name: one short line; ✓ = it was run clean)
     if (ui.runnerChapter) ui.runnerChapter(line, seg.n, seg.bonus); else this.queueBanner(line, 4, 1.0);      // a 1 s name strip
     const look = seg.bonus ? null : def.look;      // chapter look: sky backdrop + radio tint (the km / 500 m palette remix stays out of its way)
-    const sky = seg.bonus ? null : look ? look.sky : CH_SKY[seg.id] || (seg.n === 1 ? 'dawn' : null);
+    const sky = seg.bonus || def.home && def.biome !== 'snow' ? null : look ? look.sky : CH_SKY[seg.id] || (seg.n === 1 ? 'dawn' : null);
     this._lookP = { sky, look, bi: biomeAt(this.b.s, this._ba || (this._ba = {})).index, s: this.b.s };
     this.env?.preloadBackdrop?.(sky);
     if (!sky || def.biome || seg.n === 1) this._lookApply();

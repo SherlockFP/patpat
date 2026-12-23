@@ -89,20 +89,20 @@ for (const Z of ZONES) {
   window.__forceZone = 'cartoon'; Zs.tick(run, 0.016); ok(meshes[0].material === a, 'zone materials are created once and reused'); run.b.s += 400; Zs.tick(run, 0.016); run.b.s = 0;
 }
 { // a rolled zone: opens at its chapter, at most once, never on a campaign run
-  const seed = [...Array(5000).keys()].find((s) => zoneRoll(s)?.n === 3);
+  const seed = [...Array(5000).keys()].find((s) => zoneRoll(s)?.n === 5);
   const ballMat = new THREE.MeshLambertMaterial(), ballM = new THREE.Mesh(box, ballMat); scene.add(ballM);
-  const r2 = Object.assign({}, run, { ctx: Object.assign({}, run.ctx, { ball: { snow: ballM } }), track: {}, seed, chap: { n: 2, bonus: false, s0: 0, s1: 350 }, b: { s: 10, vs: 20 }, mutCoin: 1 });
+  const r2 = Object.assign({}, run, { ctx: Object.assign({}, run.ctx, { ball: { snow: ballM } }), track: {}, seed, chap: { n: 4, bonus: false, s0: 0, s1: 350 }, b: { s: 10, vs: 20 }, mutCoin: 1 });
   r2.track = track; const T2 = { toWorld: track.toWorld }; r2.track = T2;
-  Zs.tick(r2, 0.016); ok(!Zs.on, 'rolled zone: closed in chapter 2');
-  r2.chap = { n: 3, bonus: false, s0: 350, s1: 900 }; r2.b.s = 351; Zs.tick(r2, 0.016);
-  ok(Zs.on && Zs.Z.id === zoneRoll(seed).id && Zs.s1 <= 900 - 10 + 1e-9, 'rolled zone: opens with chapter 3, ends inside it');
+  Zs.tick(r2, 0.016); ok(!Zs.on, 'rolled zone: closed in chapter 4');
+  r2.chap = { n: 5, bonus: false, s0: 350, s1: 900 }; r2.b.s = 351; Zs.tick(r2, 0.016);
+  ok(Zs.on && Zs.Z.id === zoneRoll(seed).id && Zs.s1 <= 900 - 10 + 1e-9, 'rolled zone: opens with chapter 5, ends inside it');
   ok(zonesFound().includes(Zs.Z.id), 'discovery log records the zone');
   ok(r2.mutCoin === 2 && Zs.s1 === Math.min(890, 350 + 320), 'rolled zone: x2 coins, end anchored to the chapter start');
   ok(!Zs.Z.base || (meshes[0].material.userData.noPatch && r2.ctx.ball.snow.material === ballMat), 'zone materials opt out of the runner patcher; the ball keeps its own material');
   r2.b.s = 1000; Zs.tick(r2, 0.016); ok(!Zs.on, 'rolled zone: closes');
   ok(r2.mutCoin === 1 && !r2.ctx.ball.snow.layers.isEnabled(OUTLINE_LAYER), 'rolled zone: coin factor and ball outline restored');
-  r2.chap = { n: 3, bonus: false, s0: 350, s1: 900 }; r2.b.s = 400; Zs.tick(r2, 0.016); ok(!Zs.on, 'at most one per run');
-  const r3 = Object.assign({}, r2, { track: { toWorld: track.toWorld }, level: { id: 4 }, chap: { n: 3, bonus: false, s0: 350, s1: 900 }, b: { s: 351, vs: 20 } });
+  r2.chap = { n: 5, bonus: false, s0: 350, s1: 900 }; r2.b.s = 400; Zs.tick(r2, 0.016); ok(!Zs.on, 'at most one per run');
+  const r3 = Object.assign({}, r2, { track: { toWorld: track.toWorld }, level: { id: 4 }, chap: { n: 5, bonus: false, s0: 350, s1: 900 }, b: { s: 351, vs: 20 } });
   Zs.tick(r3, 0.016); ok(!Zs.on, 'campaign run with the same seed: no zone');
 }
 { // last quality rung: GERÇEKÇİ uses the cheap Lambert variant, then restores

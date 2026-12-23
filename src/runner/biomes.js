@@ -276,14 +276,14 @@ export const BIOMES = [
   },
   {
     id: 'istanbul', name: 'İstanbul Boğazı', music: 'desert', depth: 58,
-    flank: { U: 64, e: 1.7, top: 0xe0c8a0, mid: 0x9c8a6a, rock: 0x6a6a72, rockAmt: 0.5 },
+    flank: { U: 64, e: 1.7, top: 0xffe6b4, mid: 0xe8c08a, rock: 0x6a6a72, rockAmt: 0.5 },
     sky: { top: 0x3a3a8a, mid: 0xe0608a, horizon: 0xffa860 },
     fog: { color: 0xf09a78, near: 43, far: 198 },
-    hemi: { sky: 0xd0b4dc, ground: 0x6a7aa8, intensity: 1.66 },
+    hemi: { sky: 0xffe0e4, ground: 0xd0a0a0, intensity: 1.85 },
     sun: { color: 0xff9a5a, intensity: 1.8, az: 2.4, el: 0.45 },
     disc: { color: 0xffc070, size: 0.12, az: 0.2, el: 0.18, kind: 'sun' },
     ground: [0x2a78b0, 0x3a90c8, 0x1e6498],
-    track: { tileA: 0x9a9488, tileB: 0x7e786e, edge: 0xf5f0e8, rail: 0xe03a3a, glow: 0xffd070, under: 0x6a5a58 },
+    track: { tileA: 0x9a9488, tileB: 0x8a8478, edge: 0xf5f0e8, rail: 0xe03a3a, glow: 0xffd070, under: 0x6a5a58 },
     clouds: 0xffb8a0, stars: 0, grid: 0, cloudAmt: 0.9,
     pulse: { sky: 0.04, glow: 0, grid: 0, spark: 0.3, lava: 0 }, glowBase: 1,
     particles: {
@@ -438,6 +438,7 @@ const TAGS = {
   pirate: 'Korsan koyunda define peşinde!', volcano: 'Lavlar yükseliyor!',
   aurora: 'Gökyüzünde kuzey ışıkları dans ediyor!', bamboo: 'Bambu ormanında sis var!', glacier: 'Buz krallığının kapıları açıldı!', carnival: 'Lunapark ışıl ışıl!',
 };
+const SEASIDE = { istanbul: 1, pirate: 1 };      // the water begins right behind the shore: ships and ferries pass close by
 const MODS = { moon: { gravity: 0.55 }, icecave: { grip: 0.6 }, istanbul: { wind: 0.3 } };
 for (const b of BIOMES) {
   b.tagline = TAGS[b.id];
@@ -445,6 +446,7 @@ for (const b of BIOMES) {
   if (b.id === 'snow') b.modsHard = Object.assign({}, b.mods, { fog: 0.3 }); // blizzard on the second lap and later
   if (b.cloudAmt === undefined) b.cloudAmt = 1;
   b.hemi.intensity *= 1.3;
+  if (SEASIDE[b.id]) b.flank.U = 26;
 }
 
 // Colour grade per biome (the display-space finish in shaders.js cigFinish, blended across portals like the rest of the look):
@@ -1710,27 +1712,70 @@ function lane(E, names, pal, k0, k1, o = O_FREE, far = 7) {
   }
   for (let j = 0; j < far; j++) { const c = (k0 + (k1 - k0) * R.next()) * 1.35; E._put(names[(R.next() * names.length) | 0], s0 + R.next() * CH, (R.next() < 0.5 ? -1 : 1) * (24 + 40 * R.next()), c, c * (o.my || 1), c, o.yaw, tint(), o); }
 }
-const accent = (E, p, name, k0, k1, o) => { if (E._r.next() < p) E._sc(name, 1, 34, 60, k0, k1, o); };
-const FACE = { yaw: 'face' };
+// The land's own sights stand behind the trees: some(E, name, how many per 50 m, from, to, scale, scale, options)
+const some = (E, name, n, u0, u1, k0, k1, o) => E._sc(name, n, u0, u1, k0, k1, o);
+const FACE = { yaw: 'face' }, SEA = { rel: true, floor: true, yaw: 'path', ov: 0.9 };
 const GEN = {
-  snow(E) { lane(E, ['pine', 'pine', 'pine_big'], P.pineTint, 0.85, 1.35); accent(E, 0.25, 'cabin', 1.4, 1.7, { yaw: 'face', pal: P.bld }); },
-  forest(E) { lane(E, ['roundtree'], P.treeTint, 1.0, 1.6); },
-  greenhill(E) { lane(E, ['palm', 'roundtree'], P.ghTree, 1.1, 1.7); accent(E, 0.3, 'hill', 12, 18, { my: 0.5, pal: P.ghHill, lift: -0.4 }); },
-  town(E) { lane(E, ['roundtree'], P.treeTint, 1.0, 1.6, O_FREE, 3); E._sc('house', 1.6, 26, 40, 1.3, 1.6, { yaw: 'face', pal: P.bld }); },
-  kapadokya(E) { lane(E, ['chimney'], P.ochre, 2.2, 4.2); accent(E, 0.5, 'balloon', 4, 6, { pal: P.balloon, liftR: [18, 45], block: false }); },
-  desert(E) { lane(E, ['cactus', 'cactus', 'rock'], P.treeTint, 1.4, 2.2); accent(E, 0.35, 'mesa', 14, 20, { my: 1.6, pal: P.mesaTint }); },
-  icecave(E) { lane(E, ['crystal', 'stalag'], P.iceGlow, 1.8, 3.4); },
-  sakura(E) { lane(E, ['sakuratree'], P.sakTree, 1.4, 2.2, O_FREE, 9); accent(E, 0.25, 'pavilion', 2.2, 2.8, FACE); },
-  istanbul(E) { lane(E, ['roundtree'], P.cypress, 1.3, 1.9, { block: false, my: 1.5 }, 4); E._sc('hut', 2, 26, 42, 8, 10.5, { pal: P.hutWall, yaw: 'face' }); accent(E, 0.15, 'galata', 4.5, 6, FACE); },
-  moon(E) { lane(E, ['rock'], P.moonRock, 1.4, 3.2); accent(E, 0.3, 'dome', 3.5, 5, { pal: P.white }); },
-  pirate(E) { lane(E, ['palm'], P.ghTree, 1.6, 2.5); accent(E, 0.2, 'ship', 2.6, 3.4, { yaw: 'path' }); },
-  candy(E) { lane(E, ['lollipop', 'cane'], P.candyAny, 1.6, 2.6); },
-  neon(E) { lane(E, ['pillar'], P.neon, 1.6, 2.2, { block: false, my: 6, yaw: 0 }); accent(E, 0.4, 'pyramid', 16, 26, { pal: P.neonHot }); },
-  aurora(E) { lane(E, ['pine', 'pine', 'crystal'], P.nightPine, 1.2, 1.9); },
-  bamboo(E) { lane(E, ['bamboo'], P.bamTint, 1.6, 2.6, O_FREE, 10); },
-  glacier(E) { lane(E, ['icespire', 'crystal'], P.glacSpire, 1.8, 3.4); },
-  carnival(E) { lane(E, ['lollipop'], P.carnHill, 1.6, 2.4, O_FREE, 3); E._sc('tent', 1.2, 26, 40, 2.6, 3.6, { yaw: 'face', pal: P.carnAny }); accent(E, 0.2, 'ferris', 3.6, 5, { yaw: 'face', pal: P.carnAny }); },
-  volcano(E) { lane(E, ['spire', 'rock'], P.volcRock, 1.6, 3.2); accent(E, 0.35, 'lava', 10, 16, { pal: P.lava, mz: 0.8, lift: 0.5, floor: true }); },
+  snow(E) {
+    lane(E, ['pine', 'pine', 'pine_big'], P.pineTint, 0.85, 1.35);
+    some(E, 'cabin', 0.9, 26, 48, 1.3, 1.7, { yaw: 'face', pal: P.bld }); some(E, 'igloo', 0.3, 24, 40, 2.2, 2.8, FACE); some(E, 'snowman', 0.35, 20, 30, 2.2, 2.8, FACE);
+  },
+  forest(E) {
+    lane(E, ['roundtree', 'pineG'], P.treeTint, 1.0, 1.6, O_FREE, 10);
+    some(E, 'cabin', 0.5, 26, 46, 1.3, 1.6, { yaw: 'face', pal: P.bld }); some(E, 'mushroom', 1, 17, 28, 1.6, 2.6, {}); some(E, 'logs', 0.7, 17, 26, 1.6, 2.1, {}); some(E, 'pond', 0.3, 34, 60, 12, 18, { pal: P.water, mz: 0.8, lift: 0.4 });
+  },
+  greenhill(E) {
+    lane(E, ['palm', 'roundtree'], P.ghTree, 1.2, 1.9);
+    some(E, 'sunflower', 7, 13, 24, 1.6, 2.4, { pal: P.ghSun, yaw: 'pathR' }); some(E, 'islet', 0.7, 34, 80, 5, 8, { pal: P.ghEarth, liftR: [12, 26], ov: 0.9 }); some(E, 'hill', 0.6, 50, 80, 12, 18, { my: 0.5, pal: P.ghHill, lift: -0.4 });
+  },
+  town(E) {
+    const R = E._r, s0 = E._ch.s0, B = ['house', 'house_tall', 'shop', 'apartment'];
+    for (const sd of [-1, 1]) for (let j = 0; j < 3; j++) { const c = 1.15 + 0.3 * R.next(); E._put(B[(R.next() * 4) | 0], s0 + 6 + j * 16.5 + R.next() * 2, sd * (20 + 3 * R.next()), c, c, c, 'face', P.bld[(R.next() * P.bld.length) | 0], O_FREE); }
+    lane(E, ['roundtree', 'lampost'], P.treeTint, 0.9, 1.3, O_FREE, 0);
+    some(E, 'house', 2, 36, 60, 1.3, 1.7, { yaw: 'face', pal: P.bld }); some(E, 'clocktower', 0.15, 38, 50, 1.2, 1.5, FACE);
+  },
+  kapadokya(E) {
+    lane(E, ['chimney'], P.ochre, 2.0, 3.8);
+    some(E, 'chimney', 2.5, 36, 80, 5, 9, { pal: P.ochre, ov: 0.8 }); some(E, 'balloon', 2.2, 24, 90, 3.5, 6, { pal: P.balloon, liftR: [14, 50], block: false }); some(E, 'arch', 0.3, 26, 40, 2, 3, FACE);
+  },
+  desert(E) {
+    lane(E, ['cactus', 'cactus', 'palm'], P.treeTint, 1.3, 2.1);
+    some(E, 'mesa', 0.9, 44, 90, 14, 24, { my: 1.7, pal: P.mesaTint }); some(E, 'pyramid', 0.25, 60, 95, 18, 30, { pal: P.sandHill }); some(E, 'camel', 0.8, 18, 30, 1.8, 2.1, { yaw: 'path' }); some(E, 'skullrock', 0.5, 20, 34, 2.0, 3.0, {});
+  },
+  icecave(E) { lane(E, ['crystal', 'stalag'], P.iceGlow, 1.6, 3.2); some(E, 'seal', 0.8, 17, 26, 2.2, 3, {}); },
+  sakura(E) {
+    lane(E, ['sakuratree'], P.sakTree, 1.2, 2.0, O_FREE, 9);
+    some(E, 'pavilion', 0.5, 30, 50, 2.0, 2.8, FACE); some(E, 'pond', 0.4, 30, 50, 10, 14, { pal: P.water, mz: 0.8, lift: 0.4 }); some(E, 'hill', 0.4, 60, 90, 18, 30, { my: 0.4, pal: P.sakHill, lift: -0.4 });
+  },
+  istanbul(E) {
+    lane(E, ['roundtree'], P.cypress, 1.0, 1.5, { block: false, my: 1.6 }, 0);
+    some(E, 'hut', 3.5, 17, 24, 7, 9, { pal: P.hutWall, yaw: 'face', ov: 0.8 }); some(E, 'stall', 1.2, 15, 20, 2.2, 3, FACE); some(E, 'galata', 0.45, 20, 26, 4.5, 5.5, FACE);
+    some(E, 'ferry', 1.8, 10, 60, 2.8, 4, SEA); some(E, 'kiz', 0.2, 14, 40, 3, 4, SEA); some(E, 'gull', 3, 16, 70, 3, 4.5, { liftR: [8, 26], block: false });
+  },
+  moon(E) {
+    lane(E, ['rock'], P.moonRock, 1.2, 2.8);
+    some(E, 'crater', 2, 34, 80, 6, 13, { pal: P.moonRock, lift: 0.15 }); some(E, 'dome', 0.6, 30, 55, 3.5, 5.5, { pal: P.white }); some(E, 'rover', 0.5, 18, 30, 1.8, 2.4, FACE); some(E, 'flag', 0.7, 15, 24, 1.8, 2.4, {});
+  },
+  pirate(E) {
+    lane(E, ['palm'], P.ghTree, 1.4, 2.3, O_FREE, 0);
+    some(E, 'chest', 0.8, 15, 22, 2, 2.8, FACE); some(E, 'ship', 0.9, 14, 60, 2.6, 3.4, SEA); some(E, 'lighthouse', 0.18, 14, 34, 4, 5, SEA); some(E, 'rock', 1.6, 8, 50, 1.6, 3.4, { rel: true, floor: true, pal: P.sandRock });
+  },
+  candy(E) {
+    lane(E, ['lollipop', 'cane'], P.candyAny, 1.4, 2.4);
+    some(E, 'donut', 1.2, 24, 50, 3, 5.5, { pal: P.candyAny, tilt: 0.45 }); some(E, 'icecream', 0.4, 28, 46, 2.4, 3.6, FACE); some(E, 'jellycube', 2, 16, 28, 1.8, 2.8, { pal: P.candyHill }); some(E, 'hill', 0.8, 40, 70, 8, 16, { my: 0.7, pal: P.candyHill, lift: -0.4 });
+  },
+  neon(E) {
+    lane(E, ['pillar'], P.neon, 1.4, 2.0, { block: false, my: 5, yaw: 0 }, 0);
+    some(E, 'tower', 3, 28, 70, 3, 6, { my: 4, pal: P.neon, ov: 0.9 }); some(E, 'robot', 0.8, 18, 28, 3, 4, { yaw: 'face', pal: P.neon }); some(E, 'pyramid', 0.5, 55, 90, 16, 30, { pal: P.neonHot });
+  },
+  aurora(E) { lane(E, ['pine', 'pine', 'crystal'], P.nightPine, 0.9, 1.5); some(E, 'igloo', 0.4, 24, 40, 2.2, 2.8, FACE); some(E, 'crystal', 1.5, 30, 60, 3, 5, { pal: P.auroraGlow }); },
+  bamboo(E) { lane(E, ['bamboo'], P.bamTint, 1.4, 2.3, O_FREE, 10); some(E, 'pavilion', 0.4, 28, 46, 2.2, 2.8, { yaw: 'face', pal: P.bld }); some(E, 'pond', 0.4, 32, 55, 10, 15, { pal: P.bamWater, mz: 0.8, lift: 0.4 }); },
+  glacier(E) { lane(E, ['icespire', 'crystal'], P.glacSpire, 1.6, 3.0); some(E, 'icespire', 1.5, 36, 70, 5, 9, { pal: P.glacSpire }); some(E, 'seal', 0.9, 17, 26, 2.2, 3, {}); some(E, 'igloo', 0.3, 24, 40, 2.4, 3, FACE); },
+  carnival(E) {
+    lane(E, ['lollipop'], P.carnHill, 1.4, 2.2, O_FREE, 0);
+    some(E, 'tent', 2, 24, 42, 2.4, 3.6, { yaw: 'face', pal: P.carnAny }); some(E, 'ferris', 0.45, 34, 55, 3.4, 5, { yaw: 'face', pal: P.carnAny }); some(E, 'balloon', 1.2, 24, 70, 3.5, 5.5, { pal: P.balloon, liftR: [14, 40], block: false });
+  },
+  volcano(E) { lane(E, ['spire', 'rock'], P.volcRock, 1.4, 2.8); some(E, 'volcano', 0.3, 70, 110, 24, 40, { my: 1.2, pal: P.volcRock, block: false }); some(E, 'lava', 0.8, 30, 60, 9, 15, { pal: P.lava, mz: 0.8, lift: 0.4 }); some(E, 'fire', 1, 15, 24, 1.8, 2.6, {}); },
 };
 
 // CHAPTER-END LANDMARKS (track.js: the last kicker of a chapter flies in slow motion towards one hero prop of the chapter's biome, the runner names it on a card).
@@ -1863,7 +1908,7 @@ export class Environment {
     this.fogPress = 0;    // 0..1 extra fog (blizzard / zones), written by the runner every frame; the runner never writes scene.fog
     this._vk = 0;         // eased speed amount (0..1) for the vignette
     this.ballVs = 0;      // ball speed (m/s), written by the runner every frame: the fog never closes in nearer than 2 s of running
-    this._bDepth = BIOMES.map((b) => b.depth * 0.2);      // (the land lies close to the road: trees stand beside it, not in a valley below)
+    this._bDepth = BIOMES.map((b) => b.depth * (SEASIDE[b.id] ? 0.16 : 0.2));      // (the land lies close to the road: trees stand beside it, not in a valley below)
     this._bU = BIOMES.map((b) => b.flank.U);
     this._bE = BIOMES.map((b) => b.flank.e);
 
@@ -2509,7 +2554,7 @@ export class Environment {
       const ridge = Math.abs(n2 - 0.5);
       if (ridge < 0.05 && frac > 0.1 && frac < 0.97) { const q = 1 - ridge / 0.05; r += (2.6 - r) * q; g += (0.9 - g) * q; b += (0.1 - b) * q; }
     }
-    const w = smooth(0.7, 1, frac); // melt into the valley floor
+    const w = smooth(SEASIDE[B.id] ? 0.93 : 0.7, 1, frac); // melt into the valley floor (a shore stays sand down to the water line)
     if (w > 0) {
       const A = this._vtmp;
       this._groundCol(bi, x, z, A);

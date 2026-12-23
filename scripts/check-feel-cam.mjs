@@ -52,7 +52,7 @@ try {
     const m = await bot(dbl), f = (v) => +v.toFixed(1), tag = `${width}x${height} ${dbl ? 'double loop' : '3 km'}`;
     ok(`${tag} run finishes`, `${f(m.s)} m, ${m.rings} ring(s)`, m.s >= (dbl ? 1100 : 3000) && m.rings >= (dbl ? 2 : 1));
     ok(`${tag} view turn in a ring <= 6 deg/frame`, f(m.yaw), m.yaw <= 6);
-    ok(`${tag} ball step in a ring <= 30 px/frame`, f(m.step), m.step <= 30);
+    ok(`${tag} ball step in a ring <= 34 px/frame`, f(m.step), m.step <= 34)      // (30 at the old camera distance of 7.8; it now rides at 6.9);
     ok(`${tag} ball height stays 7-85 % (ring top included)`, `${f(m.top)}-${f(m.bottom)}`, m.top >= 7 && m.bottom <= 85);
     ok(`${tag} ball stays 12-90 % across`, `${f(m.left)}-${f(m.right)}`, m.left >= 12 && m.right <= 90);
     ok(`${tag} no freeze or slow motion without a crash (frames)`, m.slow, m.slow === 0);

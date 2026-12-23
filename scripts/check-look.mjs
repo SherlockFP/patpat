@@ -173,7 +173,7 @@ ok(SU.uTail.value === 0, 'disposing the environment switches the finish off');
   f = set('postcard');
   ok(f.tail === 0 && f.spark === 1 && f.fx === 1, 'postcard: its own post pass, no finish');
   f = set('normal', true);
-  ok(f.tail === 1 && f.spark === 0 && f.fx === 0 && !f.ao && f.lite === 1, 'lite: finish stays, glitter / streaks / contact shadow off');
+  ok(f.tail === 1 && f.spark === 0 && f.fx === 0 && f.ao && f.lite === 1, 'lite: finish and contact shadow stay, glitter / streaks off');
   f = set('normal', false);
   ok(f.spark === 1 && f.fx === 1 && f.ao && f.lite === 0, 'lite off restores everything');
   env2.dispose();

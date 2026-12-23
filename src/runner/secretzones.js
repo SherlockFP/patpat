@@ -37,8 +37,8 @@ export function zoneRoll(seed) {
   for (let n = 2; n <= ZONE_MAX_N; n++) if (hash01(seed, n) < ZONE_P) return { n, id: ZONES[Math.floor(hash01(seed ^ 0x5bd1e995, n) * ZONES.length)].id };
   return null;
 }
-/** nobody waits 7 km for the first one: whoever has never found a zone meets one at chapter 2, from the second run */
-export const zoneDue = (r) => zoneRoll(r.seed);
+/** a late surprise: before chapter 5 a sudden pixel or ink look reads as a drop in quality, not as a find */
+export const zoneDue = (r) => { const z = zoneRoll(r.seed); return z && z.n >= 5 ? z : null; };
 /** Endless chapter runs only: no campaign level, tutorial or daily. (The weekly mutator is a normal Rush: allowed, the zone is look-only.) */
 export const zoneAllowed = (r) => !!(r && r.chapters && !r.level && !r.tut && !r.daily);
 
