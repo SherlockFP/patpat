@@ -36,6 +36,10 @@ const PANELS = ['openToday', 'openDaily', 'openAchievements', 'openPassport', 'o
     await run(() => { cig.fail('melt'); for (let i = 0; i < 20; i++) cig.sim(0.5); }); await look('cigResult', 3500);
     await run(() => { cig.menus.closeAll(); cig.menus.showLevelFailed({ level: 12, distance: 900, cause: 'fall' }, {}); }); await look('maceraFail', 1500);
     await run(() => { cig.menus.showLevelComplete({ level: 12, stars: 2, goalsMet: [true, true, false], rewards: { coins: 60, chest: { coins: 200 } }, hasNext: true }, {}); }); await look('maceraDone', 1800);
+    // ÇIĞ SONSUZ (with a combo running), KABUS and the weekly mountain
+    await run(() => { cig.menus.closeAll(); cig.cigEndless(); cig.sim(4); }); await look('cigEndlessHud', 1200);
+    await run(() => { cig.cigLevel(3, { kabus: true }); cig.sim(4); }); await look('kabusHud', 1200);
+    await run(() => cig.week()); await look('weeklyHud', 2500);
     await run(() => cig.agar()); await look('arenaLobby', 3000);
   } finally { await b.close(); process.kill(-srv.pid); }
   console.log(bad ? `check-layout: ${bad} finding(s)` : 'check-layout: OK'); process.exit(bad ? 1 : 0);

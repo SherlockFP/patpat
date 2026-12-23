@@ -1378,8 +1378,10 @@ body:has(.fm-ov) #result { visibility: hidden; }   /* a panel (GÜÇ ...) over t
 .cig-hud .cg-bar { width: min(318px, calc(100vw - 24px)); height: 25px; border-radius: 13px; }
 .cig-hud .cg-bar .cg-tn { position: absolute; left: 9px; top: 0; bottom: 0; display: flex; align-items: center; padding: 0; background: none; font-size: 13px; z-index: 1; -webkit-text-stroke: 3px rgba(8, 22, 48, 0.92); paint-order: stroke fill; }
 .cig-hud .cg-bar .cg-nx { justify-content: flex-end; padding-right: 9px; font-size: 12.5px; }
-#hud.cig-endless:has(.cmb.on) .cig-hud .cg-bar { width: calc(100vw - 100px); }
-#hud.cig-endless:has(.cmb.on) .cig-hud { padding-left: 76px; box-sizing: border-box; }
+@media (max-width: 700px) {   /* a phone: the bar steps aside for the combo badge (a desktop keeps the small centred bar) */
+  #hud.cig-endless:has(.cmb.on) .cig-hud .cg-bar { width: calc(100vw - 100px); }
+  #hud.cig-endless:has(.cmb.on) .cig-hud { padding-left: 76px; box-sizing: border-box; }
+}
 .cig-hud:has(.cg-nx:not(:empty)) #cg-best { display: none; }   /* metres alone on the row; the record waits for the result card */
 
 /* hybrid pass: bigger metres readout; perk picker row at most ~80 px so the lane and ball stay visible */

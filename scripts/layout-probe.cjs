@@ -20,7 +20,7 @@ module.exports = function probe() {
       if (r.bottom <= c.top + 1 || r.top >= c.bottom - 1 || r.right <= c.left + 1 || r.left >= c.right - 1) { gone = true; break; }
       const sx = /auto|scroll/.test(s.overflowX), sy = /auto|scroll/.test(s.overflowY);
       if ((!sx && (r.right > c.right + 2 || r.left < c.left - 2)) || (!sy && (r.bottom > c.bottom + 3 || r.top < c.top - 3))) cut = true;
-      if (sx || sy) { if (r.top < c.top - 1 || r.bottom > c.bottom + 1 || r.left < c.left - 1 || r.right > c.right + 1) gone = true; break; }
+      if (sx || sy) { if (r.top < c.top - 1 || r.bottom > c.bottom + 1 || r.left < c.left - 1 || r.right > c.right + 1) { gone = true; break; } }   // (else go on: the scroller may itself be clipped away)
     }
     if (gone) continue;
     if (r.right <= 0 || r.left >= W) continue;   // (a whole page to the side: the next act of a swipe strip)
