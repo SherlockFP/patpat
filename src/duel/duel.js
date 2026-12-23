@@ -125,8 +125,9 @@ export function openDuel(o) {
   }
   function showCall(from) {
     const box = root.querySelector('.du-calls');
-    if (!box || box.dataset.from === from) return;
-    box.dataset.from = from;
+    const now = performance.now();
+    if (!box || box.dataset.from === from || now - (+box.dataset.t || 0) < 3000) return; // (a flood of calls cannot churn the screen)
+    box.dataset.from = from; box.dataset.t = now;
     box.replaceChildren(el('b', '', from + ' seni düelloya çağırıyor'), btn('KATIL', () => { friend = from; start('friend'); }, 'go'));
     o.audio?.ui?.('open');
   }
@@ -207,7 +208,8 @@ export function openDuel(o) {
     state = 'race'; deadAt = 0; againMe = false; wonAt = 0; sendT = 0;
     if (againThem < round) againThem = 0;
     root.hidden = true; root.replaceChildren(); panel.hidden = true;
-    o.race(run);
+    const started = run;
+    o.race(run).then(() => { if (!dead && run === started && o.runner()?.duel !== started) o.exit(); }); // (the Rush chunk did not load: no dead screen)
   }
 
   function onMsg(m) {

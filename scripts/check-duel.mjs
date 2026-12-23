@@ -130,7 +130,13 @@ const RUN = {
     const both = await Promise.all([racing(a, 1), racing(b, 1)]), [A, B] = await Promise.all([info(a), info(b)]);
     ok('friends meet in one race', both[0] && both[1] && A.seed === B.seed && A.code === B.code, JSON.stringify([A, B]));
     await a.evaluate(() => window.__duel.back()); await tap(a, 'ÇIK');
-    await enter(a); await a.evaluate(() => [...document.querySelectorAll('.du-btn')].find((x) => x.textContent === 'RAKİP ARA').click());
+    await b.evaluate(() => window.__duel.back()); await tap(b, 'LEAVE');
+    const search = (p) => p.evaluate(() => document.querySelector('.du-btn.go').click());
+    await Promise.all([enter(a), enter(b)]); await Promise.all([search(a), search(b)]);
+    ok('a second visit finds a rival again', (await Promise.all([racing(a, 1), racing(b, 1)])).every(Boolean));
+    await b.evaluate(() => window.__duel.back()); await tap(b, 'LEAVE');
+    await a.evaluate(() => window.__duel.back()); await tap(a, 'ÇIK');
+    await enter(a); await search(a);
     await a.waitForTimeout(500); await a.evaluate(() => window.__duel.expire());
     ok('nobody found ends with a way on', await until(a, () => /bulunamadı/.test(document.querySelector('.du-root')?.innerText)) && /TEKRAR DENE/.test(await text(a, '.du-root'))); await shot(a, 'nobody-390');
     await tap(a, 'GERİ'); await tap(a, 'GERİ');
