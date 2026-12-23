@@ -26,6 +26,7 @@ import { rivalScores, rivalName, nextAbove, weekDay, weekKey, weekInfo, RIVAL_IC
 import { rollWeek, settleRun } from './progress.js';
 import { makeFork, placeIcon, PAYS, paintSigns, signMesh } from './forks.js';
 import { YetiRide } from './yetiride.js';
+import { Voice, voiceUi } from './voice.js';
 import { HUNT_LEN, pickGoal1, goal1Text, mboxRoll, PEN_CAP, PEN_PAY, PEN_FULL, PEN_COIN, PEN_GOAL, penTarget } from './hunt.js';
 
 // YETİ RUSH — endless Temple-Run-style downhill run (RUNNER.md).
@@ -244,7 +245,11 @@ if (typeof window !== 'undefined') window.patpatDailyRush = () => { window.__pat
 
 export class Runner {
   constructor(ctx) {
-    this.ctx = ctx; // { scene, camera, lib, ball, fx, ui, audio, platform, save, input, meta, menus }
+    // { scene, camera, lib, ball, fx, ui, audio, platform, save, input, meta, menus }; ui: the voiced view (voice.js)
+    const real = ctx.ui;
+    this.voice = new Voice(() => this.hushText(), () => !!real?.annBusy?.());
+    this.ctx = Object.create(ctx, { ui: { value: voiceUi(real, this.voice) } });
+    if (real && typeof real.runnerMilestone === 'function') real.runnerMilestone = () => { if (this.state === 'play') this.ctx.audio.milestone?.(1); };      // (the metres are in the HUD)
     window.__ppv = ppView; ppView.occ = () => ppOcc(ctx.scene, ctx.camera, ctx.ball.group);   // readability probe for scripts/smoke-e2e.mjs
     this.events = [];
     this.camPos = new THREE.Vector3();
@@ -904,7 +909,6 @@ export class Runner {
     if (pc.secName && !this.level && !this.daily) this.markSection(pc.secK);
     const nm = pc.secName || SECTION_NAME[pc.kind];      // (track.js SECS: a set-piece section names its first piece)
     if (!nm || pc.loop || (this.level && !pc.secName) || this.state !== 'play' || this.tut) return;      // (a ring: its DÖNGÜ! call-out says it, a strip would sit on the ball at the top)
-    if ((this.lmEnd || 0) > this.time) { this.after(this.lmEnd - this.time + 0.2, () => { if (this._secPc === pc && this.b.s < pc.s1) this.sectionStrip(pc); }); return; }      // (the landmark card sits in the same place)
     if (this.chap && this.b.s < this.chap.s0 + 30) return;      // the chapter pill + first-entry sentence own the first 30 m (one message at a time)
     if (ROUND_KINDS.has(pc.kind) || this.peak()) this.slot(7.5, true);      // the set piece's name always shows (a small pill) and holds the centre slot: flavour and skill tags wait (its own DÖNGÜ! call-out, 11, still lands)
     this.ctx.ui.runnerSection?.(nm);
@@ -1384,6 +1388,7 @@ export class Runner {
   _fkCards(txt, pick = -1) {
     if (typeof document === 'undefined') return;
     if (!txt) { const e = this._fkEl; if (e) { this._fkEl = null; if (pick >= 0) { e.classList.add('p' + pick); setTimeout(() => e.remove(), 420); } else e.remove(); } return; }
+    this.voice.hold(3);      // the two signs are the message
     this._fkEl?.remove();
     const el = this._fkEl = document.createElement('div');
     el.className = 'rf';
@@ -2070,7 +2075,17 @@ export class Runner {
     else this.bannerQ.push(text, level, hold);
   }
 
+  // an act-now message clears the stage first
+  hushText() {
+    const ui = this.ctx.ui;
+    ui._annReset?.(); if (ui.el?.floats) ui.el.floats.textContent = '';
+    ui.el?.chapPill?.classList?.remove('on'); ui._secEl?.classList?.remove('on');
+    this._tagA?.cancel();
+    if (typeof document !== 'undefined') { document.getElementById('hud-card')?.classList.remove('on'); ui._tkEl?.classList?.remove('on'); }
+  }
+
   tickBanner(rdt) {
+    this.voice.tick(rdt);
     this.tickFloatQ();
     if (this.bannerT > 0) this.bannerT -= rdt;
     const q = this.bannerQ;
@@ -2358,7 +2373,7 @@ export class Runner {
       const k = recPops(this.score, this.bestScore);
       if (this._rcPop < k && this.time - this._rcAt >= 0.5) {
         this._rcPop++; this._rcAt = this.time; this.coins += REC_POP;
-        ui.toastSoft?.(`★ YENİ REKOR +${NUM(this.score - this.bestScore)}`, { prio: 1 });
+        ui.toastSoft?.(`★ YENİ REKOR +${NUM(this.score - this.bestScore)}`, { prio: 2 });
         audio.milestone?.(Math.min(5, this._rcPop)); platform.haptic('light');
       }
     }
@@ -2807,7 +2822,7 @@ export class Runner {
 
   // ---------- chapters (PLAN_V3 §9; plan, rules and pieces: goals.js CHAPTERS) ----------
   chapterInit() {
-    this.chap = null; this.lmEnd = 0; this._lookP = null; this.chapSpd = 1; this.lowG = false; this._lookOn = false; this._words = {}; this.rainT = 0; this.chapCrash0 = 0; this.chapDone = 0; this.chapClean = 0; this.chapXp = 0; this.duelNear = 0; this._air = 0; this._armed = null; this.x2Up = 0;
+    this.chap = null; this.voice.reset(); this._lookP = null; this.chapSpd = 1; this.lowG = false; this._lookOn = false; this._words = {}; this.rainT = 0; this.chapCrash0 = 0; this.chapDone = 0; this.chapClean = 0; this.chapXp = 0; this.duelNear = 0; this._air = 0; this._armed = null; this.x2Up = 0;
     this.upOn = !!((this.perm.speed | 0) || this.upTier > 0);
     this.bestChapter = this.chapters ? this.readBestChapter() : 0;
     this.nextBossS = this.chapters ? Infinity : 1800;      // (with chapters the Yeti boss is the duel chapter's: chapterTick arms it)
@@ -2870,7 +2885,7 @@ export class Runner {
   // the run's road event and the themed tense stretches (obstacles.js ROADS / THEMES): a small tag, a sound, a payout for a clean one
   roadTick() {
     const O = this.obstacles, b = this.b;
-    if (this.state !== 'play' || this.countT > 0 || (this.lmEnd || 0) > this.time) return;      // (not under the landmark card: the tag would be dropped)
+    if (this.state !== 'play' || this.countT > 0) return;
     const r = O.roadAt;
     if (r && !r.told && b.s >= r.s - 40) { r.told = true; this.skillTag(r.name, '', 2, 8); this.ctx.audio.milestone?.(2); }
     const q = O.themes[0];
@@ -2906,9 +2921,8 @@ export class Runner {
     if (!seg.bonus && seg.n > this.bestChapter) { this.bestChapter = seg.n; this.saveBestChapter(); }
     if (seg.fork) return;
     let line = seg.bonus ? t('ALTIN DAMAR') : chapterLine(seg.n, def.parts ? def.parts.map(t).join(' × ') : def.name, def.parts ? (x) => x : t, getLang() === 'en');
-    if (def.word && !def.parts && !this._words[seg.id]) { this._words[seg.id] = 1; const wd = t(def.word); if (!line.toUpperCase().includes(wd.replace(/[!?]/g, '').toUpperCase())) line += ' · ' + wd; }      // (a word the name already says is not repeated: MISSILE RAIN · MISSILE!)      // the new rule in one word, first time per run (on the name pill: a float would lose to the other messages)
-    const strip = () => { if (this.chap !== seg) return; if (ui.runnerChapter) ui.runnerChapter(line, seg.n, seg.bonus); else this.queueBanner(line, 4, 1.0); }, wait = (this.lmEnd || 0) - this.time;
-    if (wait > 0) this.after(wait, strip); else strip();      // (after the landmark card of the chapter before: both sit in the same place)      // a 1 s name strip
+    if (prev && !prev.bonus && this.crashes === this._endCrash) line = '✓ ' + line;      // (the end of the chapter before and this one's name: one short line; ✓ = it was run clean)
+    if (ui.runnerChapter) ui.runnerChapter(line, seg.n, seg.bonus); else this.queueBanner(line, 4, 1.0);      // a 1 s name strip
     const look = seg.bonus ? null : def.look;      // chapter look: sky backdrop + radio tint (the km / 500 m palette remix stays out of its way)
     const sky = seg.bonus ? null : look ? look.sky : CH_SKY[seg.id] || (seg.n === 1 ? 'dawn' : null);
     this._lookP = { sky, look, bi: biomeAt(this.b.s, this._ba || (this._ba = {})).index, s: this.b.s };
@@ -2944,7 +2958,7 @@ export class Runner {
     }
     meta?.track?.('chapter_end', { n: prev.n, id: prev.id, clean, coins: R.coins, xp: R.xp });
     if (this.addFlow && clean) this.addFlow(4);
-    if (!this.quietRun) this.queueBanner((clean ? t('TEMİZ BÖLÜM! x2') : t('BÖLÜM TAMAM')) + ' · +' + R.coins + ' ❄️ · +' + R.xp + ' XP', 3);
+    this._endCrash = clean ? this.crashes : -1;
     this.ctx.audio.star?.(clean ? 2 : 1); this.ctx.platform.haptic('success');
   }
 
@@ -3878,13 +3892,7 @@ export class Runner {
       case 'slowmo':
         if (this.slowUntil < e.s1) {
           this.slowUntil = e.s1;
-          this.slowScale = 1;      // (the flight keeps the run's pace)
-          const c = e.lm && this.chap;
-          if (c && !c.bonus) {      // CHAPTER-END LANDMARK (first runs too: a name, no jargon): the postcard card names the hero ahead (the card sits in the sky band, clear of the ball and the road)
-            const d = c.def;
-            this.lmEnd = this.time + 2.7;
-            this.ctx.ui.runnerCard?.(chapterLine(c.n, d.parts ? d.parts.map(t).join(' × ') : d.name, d.parts ? (x) => x : t, getLang() === 'en'), t(Biomes.heroName(e.lm)), 'lm', 2600, t('BÖLÜM SONU'));      // (the plain navy card: the gold ceremony one is too big for a view moment)
-          }
+          this.slowScale = 1;      // (the flight keeps the run's pace; a chapter-end flight gets no card: the next chapter's line says it)
         }
         break;
       case 'zip':
@@ -4976,7 +4984,7 @@ export class Runner {
 
   tip(key, text, slow) {
     if (this.lesson) return false;
-    if (this.state !== 'play' || this.tipCd > 0 || this.countT > 0 || this.bannerT > 0 || this.hintOn || this.ctx.ui.annBusy?.() || (this.zone && this.zone.announced && this.b.s - this.zone.from < 60) || (this.time - this.floatT < 1.5 && this.floatPri >= 2)) return false;
+    if (this.state !== 'play' || this.voice.t < this.voice.end || this.tipCd > 0 || this.countT > 0 || this.bannerT > 0 || this.hintOn || this.ctx.ui.annBusy?.() || (this.zone && this.zone.announced && this.b.s - this.zone.from < 60) || (this.time - this.floatT < 1.5 && this.floatPri >= 2)) return false;
     if ((this.ctx.ui._cmN || 0) > 3) return false;     // no tips in a combo / at speed
     let runs = 0; try { runs = this.ctx.meta?.stats?.().runs || 0; } catch (e) { runs = 0; }
     if (runs >= 2 && this.b.s > 400) return false;      // tips are for new players
@@ -5088,6 +5096,11 @@ export class Runner {
     if (this.time < this.tagT && prio < this.tagPrio) return;
     if (prio < 7 && this.peak()) return;      // set piece / BLAST / rage: only the call-outs that matter (multiplier step, DÖNGÜ!, milestones)
     if (!this.slot(prio)) return;
+    if (/^(ÇARPAN x|TAVŞAN|DÖNÜŞ$)/.test(main)) return;      // (the multiplier chip / the hop chip / the turn itself already say it)
+    this.voice.say(prio >= 8 ? 3 : prio >= 7 ? 2 : 1, 0.85, () => this._tagShow(main, sub, lvl, prio), prio >= 8 ? 2 : 0);
+  }
+
+  _tagShow(main, sub, lvl, prio) {
     this.tagT = this.time + (prio >= 5 ? 0.55 : 0.3);
     this.tagPrio = prio;
     let el = this._tagEl;

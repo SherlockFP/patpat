@@ -39,3 +39,6 @@
 @keyframes rnSwipe { 0% { transform: translate(calc(var(--x) * -.3), calc(var(--y) * -.3)) scale(1.25); opacity: 0; } 20% { opacity: 1; transform: translate(calc(var(--x) * -.3), calc(var(--y) * -.3)); } 80% { opacity: 1; } 100% { transform: translate(var(--x), var(--y)); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .rn-finger i { animation-duration: 2s; } }
 @media (pointer: fine) { .rn-finger, #hint .finger { display: none; } }   /* a mouse and keys: no swiping finger over the ball */
+
+/* ONE VOICE: "+25" under the score only repeats the score */
+#hud.rush .score-pop { display: none !important; }

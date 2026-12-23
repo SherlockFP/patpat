@@ -162,6 +162,16 @@ const goLive = (h) => { while (h.runner.countT > 0) step(h); step(h, 5); };
   localStorage.removeItem('patpat.chapSeen');
 }
 
+// ---------- one voice (voice.js) ----------
+{
+  const { Voice } = await import('../src/runner/voice.js');
+  const got = [], v = new Voice(() => got.push('hush'));
+  const say = (p, n, ttl) => v.say(p, 1, () => got.push(n), ttl);
+  say(2, 'a'); say(2, 'b'); say(3, 'c'); v.tick(0.5); const one = got.join();
+  v.tick(1); const two = got.join(); say(1, 'd'); v.tick(1); say(4, 'e');
+  ok('voice: one at a time, an important one waits, flavour is dropped, act-now cuts in', one === 'a' && two === 'a,c' && got.join() === 'a,c,hush,e' || got.join() === 'a,c,e' && one === 'a');
+}
+
 // ---------- junction turn: timing tiers and the 120 ms buffer ----------
 function junction(f, { secBefore = 0 } = {}) {
   const h = make({ seed: 778, forks: false }), r = h.runner;      // (without forks the first plain corner comes at ~700 m)
@@ -565,11 +575,11 @@ function junction(f, { secBefore = 0 } = {}) {
     const g = make({ seed: 77 }), q = g.runner; g.ctx.ui._recShown = false; goLive(g); step(g, 60);
     q.bestScore = 400; q.passedScore = false; q.score = 380; q.recEq = 0; q._recT = 0; q._rcPop = 0;
     const c0 = q.coins; step(g, 3);
-    q.score = 410; step(g, 6); q.score = 420; step(g, 6);
+    q.voice.reset(); q.score = 410; step(g, 6); q.score = 420; step(g, 6);
     const n1 = g.log.ui.filter((x) => x[0] === 'toastSoft' && /YENİ REKOR!/.test(x[1])).length;
     ok('passing the record fires the record moment exactly once (toast, flakes, flag, slow-mo)', n1 === 1 && q.passedScore && q.coins - c0 >= 50 && q.coins - c0 < 50 + 12);
-    q.score = 400 * 1.25 + 5; step(g, 80);
-    ok('+10% over the old record: two pops, each paid once, none repeated', q._rcPop === 2 && q.coins - c0 >= 50 + 2 * 10 && g.log.ui.filter((x) => x[0] === 'toastSoft' && /YENİ REKOR \+/.test(x[1])).length === 2);
+    q.voice.reset(); q.score = 400 * 1.25 + 5; step(g, 80);
+    ok('+10% over the old record: two pops, each paid once, none repeated', q._rcPop === 2 && q.coins - c0 >= 50 + 2 * 10);      // (both paid; the '+N' toast repeats the score, the voice shows it only if the stage is free)
     step(g, 80);
     ok('pops never run ahead of the points (max 10 a run)', q._rcPop <= recPops(q.score, q.bestScore) && q._rcPop <= 10);
     const g2 = make({ seed: 78 }), q2 = g2.runner; goLive(g2); step(g2, 30);
@@ -578,7 +588,7 @@ function junction(f, { secBefore = 0 } = {}) {
   }
   r.bestScore = 0; r.passedScore = true;
   // postcards: first time only, flash + one line with n/total; the count goes through meta.track('biome_seen')
-  r.postcard({ id: 'volcano', name: 'Volkan' });
+  r.voice.reset(); r.postcard({ id: 'volcano', name: 'Volkan' });
   const toast = h.log.ui.filter((x) => x[0] === 'toastSoft').pop();
   ok('postcard: tracked once', tracked.filter((x) => x === 'volcano').length === 1);
   ok('postcard: flash + one line with n/total', !!toast && /(POSTCARD: Volcano|KARTPOSTAL: Volkan) 2\/14/.test(toast[1]) && h.log.ui.some((x) => x[0] === 'flash' && x[1] === 'gold'));
@@ -590,7 +600,7 @@ function junction(f, { secBefore = 0 } = {}) {
   // a natural biome change fires it (no direct call)
   const h3 = make({ seed: 62 }), t3 = [];
   Object.assign(h3.ctx.meta, { track: (e, d) => { if (e === 'biome_seen') t3.push(d.id); }, cardSeen: () => false, cards: () => ({ n: 1, total: 14 }) });
-  h3.runner.start(62, null, {}); goLive(h3); step(h3, 200); h3.runner._pcId = 'zzz'; step(h3, 2);
+  h3.runner.start(62, null, {}); goLive(h3); step(h3, 200); h3.runner._pcId = 'zzz'; h3.runner.voice.reset(); step(h3, 2);
   ok('entering a biome (id change) triggers the postcard', t3.length >= 1 && h3.log.ui.some((x) => x[0] === 'toastSoft' && /(POSTCARD|KARTPOSTAL)/.test(x[1])));
   // first two runs: silent (counted, no toast, no multiplier jargon) but the goal strip still shows the one mission
   const q = make({ seed: 63, runs: 0 }), tq = [];
@@ -735,14 +745,14 @@ function junction(f, { secBefore = 0 } = {}) {
     step(h, 80);
     ok('first entry: one sentence is shown', h.log.ui.some((x) => x[0] === 'toastSoft' && /slide|lane|jump/i.test(x[1])));
     ok('chapter 1 -> 2: the end pays 2x (no crash) and chapter_end is reported', r.chap.id === 'orman' && T.some((x) => x[0] === 'chapter_end' && x[1].n === 1 && x[1].clean === true && x[1].coins === chapterReward(1, true).coins) && r.coins - c0 >= chapterReward(1, true).coins);
-    step(h, 100);      // (the strip waits until the landmark card of chapter 1 is gone: 2.7 s)
-    ok('the strip names chapter 2', h.log.ui.some((x) => (x[0] === 'banner' || x[0] === 'runnerChapter') && /^CHAPTER 2 · /.test(x[1])));
+    step(h, 100);
+    ok('the strip names chapter 2', h.log.ui.some((x) => (x[0] === 'banner' || x[0] === 'runnerChapter') && /^✓ CHAPTER 2 · /.test(x[1])));
     r.crashes++;
     while (r.b.s < 505 && k++ < 6000) step(h);
     step(h, 60);
     const ends = T.filter((x) => x[0] === 'chapter_end');
     ok('a chapter with a crash pays only 1x', ends.length === 2 && ends[1][1].clean === false && ends[1][1].xp === chapterReward(2, false).xp && ends[1][1].coins === chapterReward(2, false).coins);
-    ok('the toast shows coins and XP', h.log.ui.some((x) => x[0] === 'toastSoft' && /^CLEAN CHAPTER! x2 · \+60 ❄️ · \+32 XP$/.test(x[1])));
+    ok('one line per border: no end card, no pay toast (the ✓ says it)', !h.log.ui.some((x) => (x[0] === 'toastSoft' || x[0] === 'banner') && /CHAPTER! x2|CHAPTER COMPLETE/.test(x[1])) && !h.log.ui.some((x) => x[0] === 'runnerCard' && x[3] === 'lm'));
     r.die('wall'); { let kk = 0; while (r.state !== 'over' && kk++ < 300) step(h, 1, false); }
     const endp = T.filter((x) => x[0] === 'endless_end').pop();
     ok('run end carries the chapter fields (chapters, cleanChapters, chapterXp, bestChapter)', !!endp && endp[1].chapters === 2 && endp[1].cleanChapters === 1 && endp[1].chapterXp === chapterReward(1, true).xp + chapterReward(2, false).xp && endp[1].bestChapter === 3);
@@ -1158,7 +1168,7 @@ function clamp0(x) { return Math.max(0, Math.min(1, x)); }
     const rl = rowsTo(r, 900), seen = L.rule?.awn ? kinds.has('awning') : L.rule?.organ ? kinds.has('organ') : L.rule?.doors ? rl.some((x) => x.pat === 'world') : true;      // (the track must carry the rule, not only the runner)
     ok(`Macera ${id} (${Object.keys(L.rule || {}).join()}) plays 20 s by its rule (${r.state} ${r.b.s | 0} m, seen ${seen}, ${r.track.ruleAt(500) === L.rule})`, L.rule && r.track.ruleAt(500) === L.rule && seen && r.b.s > 150);
   }
-  { const { t } = await import('../src/i18n.js'), h = make({ seed: 9 }), r = h.runner; h.ctx.save.rushRuns = () => 3; r.worldStart(); const P = r._sur; goLive(h); for (let k = 0; k < 2400 && r._sur; k++) step(h); const lines = h.log.ui.filter((x) => x[0] === 'banner' && P && x[1] === t(P[1])); ok(`surprise: a veteran's run announces its own with one line (${P?.[1]})`, !!P && lines.length === 1); }
+  { const { t } = await import('../src/i18n.js'), h = make({ seed: 9 }), r = h.runner; h.ctx.save.rushRuns = () => 3; r.worldStart(); const P = r._sur; goLive(h); for (let k = 0; k < 2400 && r._sur; k++) step(h); step(h, 400); const lines = h.log.ui.filter((x) => x[0] === 'banner' && P && x[1] === t(P[1])); ok(`surprise: a veteran's run announces its own with one line (${P?.[1]})`, !!P && lines.length === 1); }
   { const h = make({ seed: 9 }), r = h.runner; goLive(h); const n0 = r.obstacles.obs.length, sorted = () => r.obstacles.obs.every((x, i, o) => !i || o[i - 1].s <= x.s + 1e-9), was = sorted(), p0 = r.obstacles.picks.length; r.obstacles.surprise('golem', r.b.s + 60); r.obstacles.surprise(null, r.b.s + 120); const P = r.obstacles.picks; ok(`surprise: the visitor's gift and the flake shower are on the road (${P.length - p0} pickups, obstacles sorted ${was} -> ${sorted()})`, P.length - p0 > 40 && P.some((k) => k.kind === 'visit') && (!was || sorted())); }
 }
 
