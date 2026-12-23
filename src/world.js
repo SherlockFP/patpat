@@ -1576,17 +1576,22 @@ export class World {
     if (bld) dur = clamp(0.42 + 0.16 * p.h / p.r, 0.5, 0.9) * (p.lad ? 1.15 : 1);   // (a house goes down in half a second, a tower takes its time)
     const big = bld && !!(p.lad || p.kule || p.kale);   // the ladder comes down floor by floor, in three beats
     if (big) dur = p.kule || p.kale ? 1.7 : 1.15;
-    this.falls.push({ big, stage: 0, type: p.type, def: p.def, kind: p.kind, x: p.x, y: p.y, d: p.d, rot: p.rot, s: p.s, r: p.r, h: p.h,
+    this.falls.push({ big, stage: 0, fly: big ? Math.max(0, vd) : 0, type: p.type, def: p.def, kind: p.kind, x: p.x, y: p.y, d: p.d, rot: p.rot, s: p.s, r: p.r, h: p.h,
       t: 0, delay, dur, dir, ax, az, fired: false, p, tint: null, bld, rb: -1 });
   }
 
-  updateFalls(dt) {
+  updateFalls(dt, ballD = 0) {
     const a = this.falls;
     let n = 0;
     for (let i = 0; i < a.length; i++) {
       const q = a[i];
       q.t += dt;
       if (!q.fired && q.t >= q.delay) { q.fired = true; if (this.onTopple) this.onTopple(q.p); }
+      // a tower the ball runs into is flung ahead and to the side, so its three beats play in view instead of behind the ball
+      if (q.fly && q.fired && q.t < q.delay + q.dur && q.d - ballD < 3 * this.ballR) {
+        q.d += 1.12 * q.fly * dt;
+        q.x += (q.x >= (this.camXlo + this.camXhi) / 2 ? 1 : -1) * (1.6 * this.ballR + q.r) / q.dur * dt;
+      }
       if (q.big && q.fired) { const s = Math.min(3, 1 + Math.floor(3 * (q.t - q.delay) / q.dur)); if (s > q.stage) { q.stage = s; this.onStage?.(q, s); } }
       if (q.bld) { const u = (q.t - q.delay) / q.dur; if (u > 0.35) this.rubbleAt?.(q, Math.min(1, (u - 0.35) / 0.65)); if (u < 1) a[n++] = q; }
       else if (q.t < q.delay + q.dur + 3.5) a[n++] = q;
@@ -2087,7 +2092,7 @@ export class World {
     this.updateMovers(dt);
     this.pruneEnemies(ballD);
     if (ball) this.updatePulls(dt, ball);
-    if (this.falls.length) this.updateFalls(dt);
+    if (this.falls.length) this.updateFalls(dt, ballD);
     this.updateGateAnim(dt);
     if (this.heats.length) this.animateHeat(ballD);
     this.render(ballD);
