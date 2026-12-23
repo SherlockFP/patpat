@@ -6,6 +6,8 @@ export const LOBBY_ROOM = 'patpat-arena-lobby-v1';
 const APP_ID = 'patpat-arena-presence';
 const STALE_MS = 6000, BEAT_MS = 2000, MAX_ROOMS = 40, MAX_PER_PEER = 2; // caps: a flooding peer cannot grow the list without bound
 
+let leaving = null; // the last room's leave(): joining before it ran hands back that same, dying room
+
 export class Presence {
   /** onChange(): called whenever the room list / online count changes */
   constructor(onChange) {
@@ -15,7 +17,7 @@ export class Presence {
     this.ok = false;
     this.failed = false;
     this.hostFn = null;
-    this.callFn = null; // () => { to, from, code, v } while waiting for a friend
+    this.callFn = null; // () => [{ to, from, code, v }] while waiting for friends
     this.onCall = null;
     this.room = null;
     this.act = null;
@@ -27,13 +29,14 @@ export class Presence {
     if (this.room || this.dead) return this.ok;
     try {
       const m = await import('trystero');
+      await leaving;
       if (this.dead) return false;
       const joinRoom = m.joinRoom || (m.default && m.default.joinRoom);
       this.room = joinRoom({ appId: APP_ID }, LOBBY_ROOM);
       this.act = this.room.makeAction('rooms');
       this.act.onMessage = (d, meta) => this._onMsg(d, meta && meta.peerId);
       this.callAct = this.room.makeAction('call');
-      this.callAct.onMessage = (d) => { const r = vCall(d); if (r && this.onCall) this.onCall(r); };
+      this.callAct.onMessage = (d, meta) => { const r = vCall(d); if (r && this.onCall) this.onCall(r, meta && meta.peerId); };
       this.room.onPeerJoin = (id) => { this._count(); this._beat(id); };
       this.room.onPeerLeave = (id) => {
         for (const [k, r] of this.rooms) if (r.peer === id) this.rooms.delete(k);
@@ -64,9 +67,14 @@ export class Presence {
     if (old && old.peer !== peer) return; // first announcer owns a code: nobody else can overwrite or delete it
     if (r.gone) { if (old) { this.rooms.delete(r.code); this.onChange(); } return; }
     if (!old) {
-      if (this.rooms.size >= MAX_ROOMS) return;
-      let own = 0; for (const x of this.rooms.values()) if (x.peer === peer) own++;
+      const per = new Map(); for (const x of this.rooms.values()) per.set(x.peer, (per.get(x.peer) || 0) + 1);
+      const own = per.get(peer) || 0;
       if (own >= MAX_PER_PEER) return;
+      if (this.rooms.size >= MAX_ROOMS) { // full: the peer holding the most entries gives one up, so a flood cannot shut real rooms out
+        const [top, n] = [...per].sort((a, b) => b[1] - a[1])[0];
+        if (n <= own + 1) return;
+        for (const [k, x] of this.rooms) if (x.peer === top) { this.rooms.delete(k); break; }
+      }
     }
     this.rooms.set(r.code, { code: r.code, name: r.name, host: r.host, n: r.n, max: r.max, map: r.map, v: r.v, ts: Date.now(), peer });
     this.onChange();
@@ -80,8 +88,8 @@ export class Presence {
   }
 
   _beat(target) {
-    const call = this.callAct && this.callFn && this.callFn();
-    if (call) { try { this.callAct.send(call, target ? { target } : undefined); } catch { /* ignore */ } }
+    const calls = this.callAct && this.callFn && this.callFn();
+    if (calls) for (const c of calls) { try { this.callAct.send(c, target ? { target } : undefined); } catch { /* ignore */ } }
     if (!this.act || !this.hostFn) return;
     const info = this.hostFn();
     if (!info) return;
@@ -91,7 +99,7 @@ export class Presence {
   /** become a public host: fn() returns the room description (or null to stay quiet) */
   announce(fn) { this.hostFn = fn; this._beat(); }
 
-  /** call one player by nickname until fn() returns null */
+  /** call players by nickname until fn() returns null */
   call(fn) { this.callFn = fn; this._beat(); }
 
   /** my public room is over: tell the others at once */
@@ -113,6 +121,6 @@ export class Presence {
     if (this.hostFn && this.act) { const i = this.hostFn(); if (i) { try { this.act.send({ code: i.code, gone: 1 }); } catch { /* ignore */ } } }
     this.hostFn = this.callFn = null;
     const r = this.room;
-    setTimeout(() => { try { r && r.leave(); } catch { /* ignore */ } }, 200);
+    if (r) leaving = new Promise((res) => setTimeout(res, 200)).then(() => r.leave()).catch(() => { /* ignore */ });
   }
 }
