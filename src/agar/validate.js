@@ -44,12 +44,17 @@ export const CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 /** two spellings of one nickname compare equal: case, spaces and the Turkish i's do not matter */
 export const nickKey = (s) => cleanName(s, '').toLocaleLowerCase('tr').replace(/ı/g, 'i').replace(/\s+/g, '');
 /** the room two friends share: both type the other's nickname and get the same code, whoever comes first */
-export function pairCode(a, b) {
-  const k = [nickKey(a), nickKey(b)].sort().join('\n');
+export function pairCode(a, b) { return codeOf([nickKey(a), nickKey(b)].sort().join('\n')); }
+/** where a room goes when its host is lost: everybody who was in it works out the same next code */
+export const nextCode = (code) => codeOf('next\n' + code);
+function codeOf(k) {
   let h = 2166136261, o = '';
   for (let j = 0; j < 5; j++) { for (let i = 0; i < k.length; i++) h = Math.imul(h ^ k.charCodeAt(i), 16777619); h = Math.imul(h ^ (h >>> 15), 2246822519); o += CHARS[(h >>> 13) % CHARS.length]; }
   return o;
 }
+// shortcut: a 32-bit FNV of the rejoin token, enough to stop one room member taking another's ball by accident; use SHA-256 if balls are ever worth stealing
+export const rkHash = (rk) => { let h = 2166136261; for (let i = 0; i < rk.length; i++) h = Math.imul(h ^ rk.charCodeAt(i), 16777619); return h | 0; };
+const RK = /^[A-Za-z0-9]{8,32}$/;
 /** "come and play": sent to everybody in the lobby, shown only to the player with that nickname. Returns a clean record or null. */
 export function vCall(d) {
   if (!d || typeof d !== 'object' || typeof d.code !== 'string' || !CODE_RE.test(d.code)) return null;
@@ -60,7 +65,7 @@ export function vCall(d) {
 // ---- host side: first message of a connection
 export function vHello(d, version) {
   if (!d || typeof d !== 'object' || d.t !== 'hello') return null;
-  return { v: isI(d.v, 0, 1000) ? d.v : -1, nick: cleanName(d.nick), sk: cleanId(d.sk), tr: cleanId(d.tr), ok: d.v === version };
+  return { v: isI(d.v, 0, 1000) ? d.v : -1, nick: cleanName(d.nick), sk: cleanId(d.sk), tr: cleanId(d.tr), rk: typeof d.rk === 'string' && RK.test(d.rk) ? d.rk : '', ok: d.v === version };
 }
 
 // ---- host side: input of a client. Returns a fresh normalised message or null.
@@ -74,13 +79,24 @@ export function vHostMsg(d) {
       if (l > 1) { x /= l; z /= l; }
       return { t: 'i', x, z, m: m < 0 ? 0 : m > 1 ? 1 : m };
     }
-    case 'b': case 's': case 'e': case 'respawn': return { t: d.t };
+    case 'b': case 's': case 'e': case 'respawn': case 'bye': return { t: d.t };
     case 'chat': return isI(d.q, 0, QUICK_CHAT.length - 1) ? { t: 'chat', x: QUICK_CHAT[d.q] } : null;
     default: return null;
   }
 }
 
 // ---- client side: messages of the host
+/** a number list received as raw bytes -> typed array, or null */
+const bin = (v, T, max) => {
+  const b = v instanceof ArrayBuffer ? v : ArrayBuffer.isView(v) ? v.buffer.slice(v.byteOffset, v.byteOffset + v.byteLength) : null;
+  return b && b.byteLength % T.BYTES_PER_ELEMENT === 0 && b.byteLength <= max * T.BYTES_PER_ELEMENT ? new T(b) : null;
+};
+const within = (a, step, from, lo, hi) => { for (let i = from; i < a.length; i += step) if (a[i] < lo || a[i] > hi) return false; return true; };
+/** who holds which ball: [slot, key of the rejoin token] per person, in the order they would take over as host (the present host last) */
+function vRoster(v) {
+  const r = bin(v, Int32Array, LIM.MAXH * 3 * 2);
+  return r && r.length % 2 === 0 && within(r, 2, 0, 0, LIM.NOWN - 1) ? r : null;
+}
 function vSnap(m) {
   const L = LIM;
   if (!isI(m.hn, 0, L.NOWN) || !isI(m.pn, 0, L.NOWN) || !isN(m.mt, 0, 1e6)) return false;
@@ -94,25 +110,22 @@ function vSnap(m) {
   for (let i = 0; i < L.NFORT; i++) if (!isI(m.fk[i * 2], -1, L.NOWN - 1) || !isN(m.fk[i * 2 + 1], -1e4, 1e4)) return false;
   if (!isA(m.hd, L.NOWN)) return false;
   for (let i = 0; i < m.hd.length; i++) if (!isI(m.hd[i], 0, L.NOWN - 1)) return false;
-  const c = m.c;
-  if (!isA(c, L.CAP * 5) || c.length % 5) return false;
-  for (let k = 0; k < c.length; k += 5) if (!isI(c[k], 0, L.CAP - 1) || !isI(c[k + 1], 0, L.NOWN - 1) || !isN(c[k + 2], -W, W) || !isN(c[k + 3], -W, W) || !isN(c[k + 4], 0, L.MAXM)) return false;
-  const fd = m.fd;
-  if (!isA(fd, FT * 5) || fd.length % 5) return false;
-  for (let k = 0; k < fd.length; k += 5) if (!isI(fd[k], 0, FT - 1) || !isN(fd[k + 1], -W * 10, W * 10) || !isN(fd[k + 2], -W * 10, W * 10) || !isN(fd[k + 3], 0, 1e3) || !isI(fd[k + 4], 0, 0xffffff)) return false;
-  if (!nums(m.v, L.NVIR * 2, -1e6, 1e6)) return false;
-  if (!Array.isArray(m.p) || m.p.length !== L.NPUP * 3) return false;
-  for (let i = 0; i < L.NPUP; i++) if (!isN(m.p[i * 3], -1e6, 1e6) || !isN(m.p[i * 3 + 1], -1e6, 1e6) || !isI(m.p[i * 3 + 2], 0, L.NPUPT - 1)) return false;
-  if (!isA(m.pd, 8192)) return false;
-  for (let i = 0; i < m.pd.length; i++) if (!isI(m.pd[i], 0, 1e6)) return false;
+  // cells: [index, owner, x * 10, z * 10, sqrt(mass) * 100] as int16
+  const c = m.c = bin(m.c, Int16Array, L.CAP * 5);
+  if (!c || c.length % 5 || !within(c, 5, 0, 0, L.CAP - 1) || !within(c, 5, 1, 0, L.NOWN - 1) || !within(c, 5, 2, -W * 10, W * 10) || !within(c, 5, 3, -W * 10, W * 10) || !within(c, 5, 4, 0, Math.ceil(Math.sqrt(L.MAXM) * 100))) return false;
+  const fd = m.fd = bin(m.fd, Int32Array, FT * 5);
+  if (!fd || fd.length % 5 || !within(fd, 5, 0, 0, FT - 1) || !within(fd, 5, 1, -W * 10, W * 10) || !within(fd, 5, 2, -W * 10, W * 10) || !within(fd, 5, 3, 0, 1e3) || !within(fd, 5, 4, 0, 0xffffff)) return false;
+  // crystals, power-ups and the roster are only sent when they changed
+  if (m.v !== undefined && !(m.v = bin(m.v, Int32Array, L.NVIR * 2))) return false;
+  if (m.v && m.v.length !== L.NVIR * 2) return false;
+  if (m.p !== undefined && !(m.p = bin(m.p, Int32Array, L.NPUP * 3))) return false;
+  if (m.p && (m.p.length !== L.NPUP * 3 || !within(m.p, 3, 2, 0, L.NPUPT - 1))) return false;
+  if (m.ro !== undefined && !(m.ro = vRoster(m.ro))) return false;
+  const pd = m.pd = bin(m.pd, Uint32Array, 8192);
+  if (!pd || !within(pd, 1, 0, 0, 1e6)) return false;
   return nums(m.me, 7, -1e9, 1e9);
 }
 
-/** a number list of the start message, received as raw bytes -> typed array, or null */
-const bin = (v, T, max) => {
-  const b = v instanceof ArrayBuffer ? v : ArrayBuffer.isView(v) ? v.buffer.slice(v.byteOffset, v.byteOffset + v.byteLength) : null;
-  return b && b.byteLength % T.BYTES_PER_ELEMENT === 0 && b.byteLength <= max * T.BYTES_PER_ELEMENT ? new T(b) : null;
-};
 export function vStart(m) {
   const L = LIM;
   if (!MAP_IDS.includes(m.map)) return false;
@@ -123,6 +136,8 @@ export function vStart(m) {
     if (!Array.isArray(d) || d.length < 5 || !isI(d[1], 0, 0xffffff)) return false;
     d[0] = cleanName(d[0], 'Yeti'); d[2] = d[2] ? 1 : 0; d[3] = cleanId(d[3]); d[4] = cleanId(d[4]);
   }
+  m.pub = m.pub ? 1 : 0; m.fr = m.fr ? 1 : 0;
+  if (!(m.ro = vRoster(m.ro))) return false;
   m.food = bin(m.food, Int16Array, L.FOOD * 2); m.fc = bin(m.fc, Uint32Array, L.FOOD); m.pd = bin(m.pd, Uint32Array, 8192);
   if (!m.food || m.food.length !== L.FOOD * 2 || !m.fc || !m.pd) return false;
   for (let i = 0; i < m.food.length; i++) if (!isN(m.food[i], -W * 10, W * 10)) return false;
