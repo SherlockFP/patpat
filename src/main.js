@@ -382,6 +382,7 @@ const menus = createMenus({
     onCigLevel: (n, o) => afterModels(() => startCigLevel(n, o)),
     kabusRec: (n) => kabusRec()['kabus' + n] || { stars: 0, best: null },
     onAgar: () => startAgar(),
+    onDuel: () => openDuel(),
     onPlayLevel: (id) => startLevel(id),
     onBallTap: () => lobbyBounce(),
     onBallGold: () => { window.__patpatGold = true; tintGold(); },
@@ -418,6 +419,7 @@ platform.onPause(() => {
 platform.onResume(() => { audio.resume(); music.resume?.(); });
 function onBack() {
   if (closeShop) { closeShop(); return; }
+  if (duel) { duel.back(); return; }
   if (menus.back()) return; // lobby panels / cards close first
   if (G.mode === 'agar') { if (agar && agar.onBack) agar.onBack(); else toMenu(); return; }
   if (G.state === 'runner') {
@@ -688,7 +690,21 @@ const pinned = new WeakSet();
 function pinPrograms() { for (const p of renderer.info.programs || []) if (!pinned.has(p)) { pinned.add(p); p.usedTimes++; } }
 
 // ---------- YETİ RUSH (endless runner) / MACERA levels ----------
+// DÜELLO (src/duel, lazy): the screens and the rival; the run itself is an ordinary YETİ RUSH on an agreed seed
+let duel = null;
+async function openDuel() {
+  const my = ++startGen;
+  let mod;
+  try { mod = await import('./duel/duel.js'); } catch (e) { console.error(e); ui.toast('Düello yüklenemedi'); return; }
+  if (my !== startGen || duel) return;
+  menus.hideMain();
+  duel = mod.openDuel({ scene, audio, runner: () => runner, warm: () => Promise.all([loadEndless(), modelsP]), race: (run) => startEndless(null, { duel: run }), exit: () => toMenu() });
+  if (DEBUG) window.__duel = { ...duel, runner: () => runner };
+}
+function endDuel() { duel?.close(); duel = null; }
+
 async function startEndless(level = null, opts = {}) {
+  if (!opts.duel) endDuel();
   menus.closeAll();
   audio.init();
   audio.ui();
@@ -732,7 +748,7 @@ async function startEndless(level = null, opts = {}) {
   refreshSkin();
   zones?.tick(null, 0);      // GİZLİ BÖLGE: a retry mid-zone restores before start() disposes the old run
   G.lastRun = null;
-  runner.start(undefined, level, { retry: !!opts.retry, startChapter: opts.startChapter | 0 });
+  runner.start(undefined, level, { retry: !!opts.retry, startChapter: opts.startChapter | 0, duel: opts.duel });
   if (!prewarmed) { prewarmed = true; fx.prewarm?.(renderer, scene, camera); }   // compile the streak shader before the first fast frame (the 383 ms hitch)
 }
 let prewarmed = false;
@@ -750,6 +766,7 @@ ui.hooks = {
 let debugNoTut = false;
 
 function leaveEndless() {
+  endDuel();
   if (G.mode !== 'runner') return;
   ui.runnerHud(false, '');
   try { runner?.closeOut?.(); } catch (e) { console.warn(e); }
@@ -1444,6 +1461,7 @@ function endShake() { if (!shake) return; shake.dispose(); shake = null; }
 // ---------- pause / buttons ----------
 function pause(on) {
   if (G.state !== 'play' && !(G.state === 'runner' && runner?.state === 'play')) return;
+  if (duel?.racing()) { if (on) duel.askLeave(); return; }   // (a duel never stops: the other player keeps running)
   G.paused = on;
   ui.showPause(on);
   if (on) {
@@ -2122,6 +2140,7 @@ function frame(now) {
     } else if (G.mode === 'agar') {
       if (agar && !G.paused) agar.update(dt);
     } else if (world) { zones?.tick(null, dt); cigFrame(dt); }      // (leaving YETİ RUSH restores any secret-zone look; a new player's first run starts before any lobby exists)
+    duel?.frame(dt);
   } catch (e) {
     frameError('[frame]', e);
   }

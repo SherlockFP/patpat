@@ -2676,7 +2676,13 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
     infoCard.appendChild(add(el('div', 'fm-todaywrap'), r.today)); // hidden state holder (badge, streak, season bar): the daily bar is the one BUGÜN entry
     r.arena = button('fm-arena', '', () => { sfx('confirm'); if (cb.onAgar) cb.onAgar(); }, 'Kartopu Arena');
     add(r.arena, setIcon(el('span', 'ico'), 'arena'), add(el('span', 'tx'), el('b', '', 'KARTOPU ARENA'), el('small', '', 'Dev harita · botlar')));
-    bot.appendChild(r.arena);
+    // DÜELLO shares the Arena's line: two ways to play with people, no extra height
+    r.duel = button('fm-arena', '', () => { sfx('confirm'); if (cb.onDuel) cb.onDuel(); }, 'Düello: arkadaşınla yarış');
+    add(r.duel, el('span', 'ico', '⚔️'), add(el('span', 'tx'), el('b', '', 'DÜELLO')));
+    r.duel.style.justifyContent = 'center';
+    const pvp = el('div', 'fm-pvp');
+    pvp.style.cssText = 'display:flex;gap:8px;width:min(100%,340px)';
+    bot.appendChild(add(pvp, r.arena, r.duel));
     const sPow = secBtn('c-pow', '💪', 'GÜÇ', () => openPower());
     r.sPow = sPow.b; r.bPow = sPow.bdg;
     const sShop = secBtn('c-shop', '👕', 'Dolap', () => { if (cb.onShop) cb.onShop(); });
@@ -3048,7 +3054,7 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
       }
     };
     sh(r.crPill.el, 'gems'); sh(r.info, 'tasks'); sh(r.today, 'rails'); sh(r.railR, 'rails');
-    sh(r.vil, 'rails'); sh(r.arena, 'arena');
+    sh(r.vil, 'rails'); sh(r.arena, 'arena'); sh(r.duel, 'rails');
     sh(r.sCig, 'cig'); sh(r.sMap, 'map'); sh(r.sShop, 'shop'); sh(r.sPow, 'shop'); sh(r.sMis, 'tasks');
     [...(r.root.querySelectorAll?.('.fm-new') || [])].slice(1).forEach((n) => n.classList.remove('fm-new'));   // (one NEW at a time: the next one shows once this is tapped)
     r.sCig.style.display = '';   // (ÇIĞ shows from the first menu, locked: a town to want)
