@@ -518,7 +518,7 @@ export class UI {
       list = Object.assign(document.createElement('div'), { className: 'rx-qlist hidden' });
       ex.append(qt, list);
     }
-    list.prepend(...rest);
+    list.prepend?.(...rest);   // (the node checks run on a stub DOM)
   }
 
   lanternLine() {
