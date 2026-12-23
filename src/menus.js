@@ -2245,12 +2245,9 @@ export function createMenus({ save, meta, root, callbacks = {} } = {}) {
     foldRes(ov, more);
     const done = (fn) => () => { sfx('confirm'); closeResult(); if (fn) { try { fn(); } catch { /* ignore */ } } };
     const btns = el('div', 'fm-rbtns');
-    // score chase: under 3 stars the fastest path is RETRY (big); a perfect clear leads on
-    const retryFirst = !!lv && stars < 3 && !!d.hasNext && !d.simple;
-    if (d.hasNext && !retryFirst) btns.appendChild(button('fm-btn big green', LB.next || 'SONRAKİ BÖLÜM ▶', done(h.onNext)));
-    if (retryFirst) btns.appendChild(button('fm-btn big green', LB.retry || '↻ TEKRAR', done(h.onRetry)));
-    const second = retryFirst ? button('fm-btn blue', LB.next || 'SONRAKİ ▶', done(h.onNext)) : button('fm-btn blue', LB.retry || '↻ TEKRAR', done(h.onRetry));
-    if (retryFirst) second.style.flex = '1.2 1 0';   // the main path (next mountain) keeps most of the row next to RETRY
+    // going on is the main path; a missing star is one tap beside it
+    if (d.hasNext) btns.appendChild(button('fm-btn big green', LB.next || 'SONRAKİ BÖLÜM ▶', done(h.onNext)));
+    const second = button('fm-btn blue', LB.retry || '↻ TEKRAR', done(h.onRetry));
     if (!d.simple || !d.hasNext) btns.appendChild(add(el('div', 'row'), second, button('fm-btn', LB.map ? '⛰️ ' + LB.map : '🗺️ HARİTA', done(h.onMap))));
     ov.appendChild(btns);
     ov.addEventListener('touchmove', (e) => e.stopPropagation(), { passive: true });
