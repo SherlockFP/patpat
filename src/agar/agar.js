@@ -810,6 +810,7 @@ export class AgarMode {
     this.pick = mapOfDay(this.playerLv); // GÜNÜN HARİTASI is chosen until the player taps another one
     this.showTitle();
     this.hud.root.classList.add('ag-menu');
+    this.link();
     const inv = takeArenaInvite();
     if (inv && !NET_LOCAL) setTimeout(() => { if (!this.disposed && this.state === 'title') this.onlineGate(() => this.doJoin(inv, () => this.openBrowser())); }, 150);
   }
@@ -840,7 +841,10 @@ export class AgarMode {
     this.bty = null; if (this.match) { const n = parseInt(lsGet(BTY_KEY, '0'), 10) || 0; lsSet(BTY_KEY, n + 1); this.bty = { k: n % BTY.length, v: 0, done: false }; } // seeded by the match index: rotates every match
     if (this.match) { this.zn.st = 0; this.zn.r = R; this.zn.next = 1e9; } // online rooms keep their ring; the ring of a solo match belongs to the last minute only
     if (this.match) { this.rain.st = 0; this.rain.next = RAIN_FIRST + Math.random() * 6; this.toast(this.map.hint || "4 dakikada ilk 3'e gir!", 3500, P_EVENT); }
+    this.link();
   }
+  // hand every shader to the driver at once (they link in parallel) instead of one blocking link per object on the first frame
+  link() { try { this.renderer.compile(this._scene, this._camera); } catch { /* a failed warm-up never stops the match */ } }
   /** one named rival: a bit heavier than you, it hunts you (think) and is marked on the leaderboard; eating it pays a bonus */
   rivalTick(dt) {
     this.rivalT -= dt;

@@ -229,5 +229,15 @@ let fullRate;
   disposeSkin(k); disposeSkin(c);
 }
 
+// ---- instance upload: only the changed span, and a span not yet drawn is not lost ----
+{
+  const { sendChanged } = await import('../src/upload.js');
+  const at = new THREE.InstancedBufferAttribute(new Float32Array(8), 1), span = () => { const r = at.updateRanges[0]; return r ? `${r.start}+${r.count}` : ''; };
+  at.array.set([1, 2, 3, 4]); sendChanged(at, 4); ok(span() === '0+4', 'first upload is everything in use');
+  at.clearUpdateRanges(); sendChanged(at, 4); ok(span() === '', 'nothing changed: nothing sent');
+  at.array[2] = 9; sendChanged(at, 4); ok(span() === '2+1', 'one changed slot');
+  at.array[0] = 7; sendChanged(at, 4); ok(span() === '0+3', 'a span that was not drawn yet is kept');
+}
+
 console.log(fails ? `${fails} check(s) failed` : 'fx: all checks passed');
 process.exit(fails ? 1 : 0);
